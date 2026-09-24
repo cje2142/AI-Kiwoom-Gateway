@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AI Kiwoom Gateway Common Event Envelope v0.1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "event_id",
+    "sequence",
+    "source",
+    "source_channel",
+    "event_type",
+    "asset_class",
+    "symbol",
+    "source_time",
+    "received_at",
+    "normalized_at",
+    "data_quality",
+    "payload"
+  ],
+  "properties": {
+    "schema_version": {"type": "string", "const": "0.1"},
+    "event_id": {"type": "string", "minLength": 1},
+    "sequence": {"type": "integer", "minimum": 0},
+    "source": {"type": "string", "const": "KIWOOM"},
+    "source_channel": {
+      "type": "string",
+      "enum": ["KIWOOM_REST", "KIWOOM_OPENAPI_PLUS"]
+    },
+    "event_type": {"type": "string", "minLength": 1},
+    "asset_class": {"type": "string", "minLength": 1},
+    "symbol": {"type": "string", "minLength": 1},
+    "market": {"type": ["string", "null"]},
+    "source_time": {"type": "string"},
+    "received_at": {"type": "string"},
+    "normalized_at": {"type": "string"},
+    "data_quality": {
+      "type": "string",
+      "enum": ["VERIFIED", "PARTIAL", "STALE", "MISSING", "INVALID"]
+    },
+    "age_ms": {"type": ["integer", "null"], "minimum": 0},
+    "missing_fields": {
+      "type": "array",
+      "items": {"type": "string"},
+      "default": []
+    },
+    "stale_fields": {
+      "type": "array",
+      "items": {"type": "string"},
+      "default": []
+    },
+    "validation_notes": {
+      "type": "array",
+      "items": {"type": "string"},
+      "default": []
+    },
+    "payload": {"type": "object"}
+  },
+  "additionalProperties": false
+}

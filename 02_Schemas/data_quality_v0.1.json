@@ -1,0 +1,16 @@
+{
+  "version": "0.1",
+  "states": {
+    "VERIFIED": "Required fields are present, fresh, and validated against known source semantics.",
+    "PARTIAL": "Usable object with one or more non-critical fields unavailable or only partially verified.",
+    "STALE": "Required value exists but exceeds its configured freshness threshold.",
+    "MISSING": "Required input is absent and no explicit fallback is available.",
+    "INVALID": "Value or object failed schema, sign, range, sequence, timestamp, or source-consistency checks."
+  },
+  "policy": {
+    "silent_stale_reuse": false,
+    "consumer_must_receive_quality_state": true,
+    "invalid_objects_must_not_enter_strategy_engine": true,
+    "missing_required_data_requires_explicit_fallback": true
+  }
+}

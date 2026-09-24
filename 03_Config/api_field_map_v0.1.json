@@ -1,0 +1,277 @@
+{
+  "version": "0.1",
+  "provider": "Kiwoom",
+  "registry_status": "INITIAL_VERIFIED_SUBSET",
+  "selection_policy": "VALIDATION_FIRST",
+  "usage_classes": [
+    "UNASSESSED",
+    "CORE",
+    "CONTEXT",
+    "RESEARCH",
+    "HOLD",
+    "REJECT"
+  ],
+  "quality_states": [
+    "VERIFIED",
+    "PARTIAL",
+    "STALE",
+    "MISSING",
+    "INVALID"
+  ],
+  "records": [
+    {
+      "id": "rest.stock.orderbook.0D",
+      "source_channel": "KIWOOM_REST",
+      "api_or_tr": "0D",
+      "name_ko": "주식호가잔량",
+      "asset_class": "KOREAN_EQUITY",
+      "transport": "WEBSOCKET",
+      "verified_capabilities": [
+        "ask_price_l1_l10",
+        "ask_size_l1_l10",
+        "bid_price_l1_l10",
+        "bid_size_l1_l10",
+        "queue_delta_fields",
+        "total_ask_size",
+        "total_bid_size",
+        "expected_execution_price",
+        "expected_execution_quantity",
+        "integrated_orderbook"
+      ],
+      "native_field_mapping_status": "TO_BE_EXPORTED_FROM_CURRENT_REST_SPEC",
+      "verification_status": "VERIFIED_DEMO_API_LEVEL",
+      "usage_class": "UNASSESSED",
+      "consumer_candidates": [
+        "AI_TRADING_MASTER"
+      ],
+      "notes": [
+        "Primary OFI must use previous-vs-current absolute snapshots.",
+        "Broker previous-delta fields are secondary cross-checks only.",
+        "KRX/NXT separated depth remained zero in demo and is not activated."
+      ]
+    },
+    {
+      "id": "rest.stock.trades.0B",
+      "source_channel": "KIWOOM_REST",
+      "api_or_tr": "0B",
+      "name_ko": "주식체결",
+      "asset_class": "KOREAN_EQUITY",
+      "transport": "WEBSOCKET",
+      "verified_capabilities": [
+        "trade_time",
+        "current_price",
+        "best_ask",
+        "best_bid",
+        "trade_volume",
+        "cumulative_volume",
+        "cumulative_value",
+        "execution_strength",
+        "cumulative_sell_execution",
+        "cumulative_buy_execution",
+        "single_trade_sell_execution",
+        "single_trade_buy_execution",
+        "net_buy_execution"
+      ],
+      "native_field_mapping_status": "TO_BE_EXPORTED_FROM_CURRENT_REST_SPEC",
+      "verification_status": "VERIFIED_DEMO_API_LEVEL",
+      "usage_class": "UNASSESSED",
+      "consumer_candidates": [
+        "AI_TRADING_MASTER"
+      ]
+    },
+    {
+      "id": "rest.program_flow.ka90005",
+      "source_channel": "KIWOOM_REST",
+      "api_or_tr": "ka90005",
+      "name_ko": "프로그램매매추이요청 시간대별",
+      "asset_class": "KOREAN_MARKET",
+      "transport": "REST",
+      "verified_capabilities": [
+        "arbitrage_sell",
+        "arbitrage_buy",
+        "arbitrage_net_buy",
+        "non_arbitrage_sell",
+        "non_arbitrage_buy",
+        "non_arbitrage_net_buy",
+        "total_sell",
+        "total_buy",
+        "total_net_buy",
+        "kospi200",
+        "basis"
+      ],
+      "native_field_mapping_status": "VERIFIED_RESPONSE_FAMILY_EXACT_EXPORT_PENDING",
+      "verification_status": "VERIFIED",
+      "usage_class": "UNASSESSED",
+      "consumer_candidates": [
+        "AI_MARKET_MASTER",
+        "AI_TRADING_MASTER"
+      ],
+      "notes": [
+        "Negative numeric strings may require normalization when double-sign forms are returned."
+      ]
+    },
+    {
+      "id": "rest.investor_intraday.ka10063",
+      "source_channel": "KIWOOM_REST",
+      "api_or_tr": "ka10063",
+      "name_ko": "장중투자자별매매요청",
+      "asset_class": "KOREAN_EQUITY",
+      "transport": "REST",
+      "verified_capabilities": [
+        "stock_code",
+        "stock_name",
+        "current_price",
+        "cumulative_volume",
+        "net_buy_amount",
+        "prior_net_buy_amount",
+        "buy_amount",
+        "sell_amount",
+        "net_buy_quantity",
+        "prior_net_buy_quantity",
+        "buy_quantity",
+        "sell_quantity"
+      ],
+      "native_field_mapping_status": "VERIFIED_RESPONSE_FAMILY_EXACT_EXPORT_PENDING",
+      "verification_status": "VERIFIED",
+      "usage_class": "UNASSESSED",
+      "consumer_candidates": [
+        "AI_MARKET_MASTER",
+        "AI_TRADING_MASTER"
+      ],
+      "notes": [
+        "Stock/intraday investor flow only; do not treat automatically as market-wide futures participant flow."
+      ]
+    },
+    {
+      "id": "openapi_plus.futures.orderbook",
+      "source_channel": "KIWOOM_OPENAPI_PLUS",
+      "real_type": "선물호가잔량",
+      "asset_class": "KOSPI200_FUTURES",
+      "transport": "OCX_REALTIME",
+      "fid_map": {
+        "quote_time": 21,
+        "best_ask": 27,
+        "best_bid": 28,
+        "ask_price_l1_l5": [41, 42, 43, 44, 45],
+        "bid_price_l1_l5": [51, 52, 53, 54, 55],
+        "ask_size_l1_l5": [61, 62, 63, 64, 65],
+        "bid_size_l1_l5": [71, 72, 73, 74, 75],
+        "ask_size_delta_l1_l5": [81, 82, 83, 84, 85],
+        "bid_size_delta_l1_l5": [91, 92, 93, 94, 95],
+        "ask_order_count_l1_l5": [101, 102, 103, 104, 105],
+        "bid_order_count_l1_l5": [111, 112, 113, 114, 115],
+        "total_ask_size": 121,
+        "total_ask_size_delta": 122,
+        "total_bid_size": 125,
+        "total_bid_size_delta": 126,
+        "net_buy_quantity": 128,
+        "quote_net_quantity": 137,
+        "cumulative_volume": 13,
+        "expected_execution_price": 23,
+        "expected_execution_volume": 292
+      },
+      "verification_status": "VERIFIED_DIRECT",
+      "usage_class": "UNASSESSED",
+      "consumer_candidates": [
+        "AI_MARKET_MASTER",
+        "AI_TRADING_MASTER"
+      ],
+      "candidate_features": [
+        "BSI",
+        "OFI",
+        "MULTILEVEL_ORDERBOOK_IMBALANCE",
+        "MICROPRICE",
+        "QUEUE_PRESSURE"
+      ],
+      "notes": [
+        "Primary OFI uses direct sequential snapshots; broker delta FIDs are secondary diagnostics."
+      ]
+    },
+    {
+      "id": "openapi_plus.futures.trades",
+      "source_channel": "KIWOOM_OPENAPI_PLUS",
+      "real_type": "선물시세",
+      "asset_class": "KOSPI200_FUTURES",
+      "transport": "OCX_REALTIME",
+      "fid_map": {
+        "trade_time": 20,
+        "current_price": 10,
+        "previous_difference": 11,
+        "return_pct": 12,
+        "best_ask": 27,
+        "best_bid": 28,
+        "signed_trade_volume": 15,
+        "cumulative_volume": 13,
+        "cumulative_turnover": 14,
+        "open": 16,
+        "high": 17,
+        "low": 18,
+        "open_interest": 195,
+        "open_interest_previous_day_change": 181,
+        "open_interest_change": 196,
+        "theoretical_price": 182,
+        "market_basis": 183,
+        "theoretical_basis": 184,
+        "divergence": 186,
+        "kospi200": 197,
+        "opening_open_interest": 246,
+        "high_open_interest": 247,
+        "low_open_interest": 248
+      },
+      "sign_convention": {
+        "signed_trade_volume": "positive=buy_execution, negative=sell_execution"
+      },
+      "verification_status": "VERIFIED_DIRECT",
+      "usage_class": "UNASSESSED",
+      "consumer_candidates": [
+        "AI_MARKET_MASTER",
+        "AI_TRADING_MASTER"
+      ],
+      "candidate_features": [
+        "SIGNED_TRADE",
+        "TRADE_IMBALANCE",
+        "CVD_STYLE_FLOW",
+        "DELTA_OI",
+        "BASIS_IMPULSE",
+        "POSITION_FLOW"
+      ]
+    },
+    {
+      "id": "openapi_plus.futures.front_contract_discovery",
+      "source_channel": "KIWOOM_OPENAPI_PLUS",
+      "api_or_tr": "GetFutureList/GetFutureCodeByIndex/GetMasterCodeName",
+      "asset_class": "KOSPI200_FUTURES",
+      "verification_status": "VERIFIED_DIRECT",
+      "usage_class": "CONTEXT",
+      "consumer_candidates": [
+        "AI_KIWOOM_GATEWAY"
+      ],
+      "notes": [
+        "Front-contract discovery is available and hard-coding is not required."
+      ]
+    },
+    {
+      "id": "openapi_plus.futures.participant_identity",
+      "source_channel": "KIWOOM_OPENAPI_PLUS",
+      "asset_class": "KOSPI200_FUTURES",
+      "requested_fields": [
+        "foreign_buy",
+        "foreign_sell",
+        "foreign_net_buy",
+        "institution_net_buy"
+      ],
+      "verification_status": "MISSING_VERIFIED_PUBLIC_SOURCE",
+      "usage_class": "HOLD",
+      "consumer_candidates": [
+        "AI_MARKET_MASTER"
+      ],
+      "notes": [
+        "OPT50038 did not provide front-futures participant flow.",
+        "OPT50039 unavailable in tested metadata.",
+        "OPT50061 absent in tested metadata.",
+        "OPT10059 returned stock investor rows but no rows for tested futures front contract.",
+        "Do not reconstruct participant identity from aggregate microstructure."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+# PROJECT INSTRUCTIONS — AI Kiwoom Gateway
+
+1. This project is a shared infrastructure layer. It must not contain Market Master or Trading Master strategy logic.
+2. Keep Kiwoom-specific fields behind versioned adapters and schemas.
+3. Separate cross-platform Core from the Windows-only OpenAPI+ adapter.
+4. No consumer may read broker-native FIDs/TR fields directly without normalization metadata.
+5. Every field requires source, API/TR/FID or field name, unit, sign convention, timestamp semantics and verification status.
+6. Data quality states are explicit: VERIFIED / PARTIAL / STALE / MISSING / INVALID.
+7. Never silently reuse stale values.
+8. Preserve source timestamp and local receive timestamp separately.
+9. Raw tick/order-book streams remain local by default; publish compact normalized snapshots/features upstream.
+10. Never commit App Keys, App Secrets, tokens, account numbers, passwords or personal account data.
+11. Bind local OpenAPI+ transport to localhost by default; remote access requires an explicit secure transport.
+12. Reconnect, heartbeat, duplicate-event protection and gap detection are mandatory before paper/live use.
+13. Execution/order functionality is a separate capability and remains disabled until explicitly authorized and validated.
+14. Schema changes require version bumps and backward-compatibility review.
+15. Observation -> Evidence -> Interpretation -> Validation remains the validation discipline.

@@ -1,0 +1,20 @@
+{
+  "version": "0.1",
+  "mode": "READ_ONLY",
+  "timezone": "Asia/Seoul",
+  "openapi_plus": {
+    "enabled": false,
+    "bind_host": "127.0.0.1",
+    "transport": "WEBSOCKET"
+  },
+  "rest": {
+    "enabled": true
+  },
+  "storage": {
+    "metadata_db": "sqlite",
+    "raw_high_frequency": "local_only"
+  },
+  "execution": {
+    "enabled": false
+  }
+}
