@@ -52,7 +52,7 @@ ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison and are S
 - ka90005 stored Raw integrity/read-back verification
 - offline Raw replay determinism
 - request-context secret-safety check
-- exact quantity arithmetic replay + amount residual characterization
+- amount/quantity arithmetic residual characterization as diagnostics
 - ka90005 Normalizer + Data Quality replay
 - DIRECT_RUNTIME promotion review
 

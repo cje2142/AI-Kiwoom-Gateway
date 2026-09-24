@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-09-24 — ka90005 quantity residual policy correction
+- Second offline replay exposed a provider quantity reconciliation residual: row 11 non-arbitrage quantity returned `--14059` while buy quantity minus sell quantity was `-14058`.
+- Removed the incorrect assumption that quantity aggregates must reconcile exactly.
+- Amount and quantity reconciliation are now both diagnostic residual analyses.
+- Provider Raw net fields remain authoritative Source Truth; no arbitrary tolerance, repair, recomputation, or overwrite is applied.
+- Non-zero residuals are reported with histogram and examples for semantic review.
+- DIRECT_RUNTIME remains withheld pending Normalizer/Data Quality replay and regression validation.
+
 ## 2026-09-24 — ka90005 replay arithmetic policy correction
 - First offline replay exposed a provider amount reconciliation residual: row 9 non-arbitrage amount returned `--751493` while buy minus sell was `-751494`.
 - Confirmed the failure occurred after Raw byte-size/SHA validation, so it is not evidence of Raw corruption.

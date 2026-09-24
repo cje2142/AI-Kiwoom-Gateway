@@ -89,6 +89,79 @@ def _parse_unsigned(value: Any) -> int:
     return int(text)
 
 
+def _summarize_residuals(
+    rows: list[dict[str, Any]],
+    definitions: tuple[tuple[str, str, str], ...],
+    observed: set[str],
+    *,
+    max_examples: int = 12,
+) -> dict[str, Any]:
+    checks = 0
+    exact = 0
+    residuals: dict[int, int] = {}
+    mismatch_examples: list[dict[str, Any]] = []
+
+    for row_index, row in enumerate(rows):
+        for net_key, buy_key, sell_key in definitions:
+            if net_key not in row or buy_key not in row or sell_key not in row:
+                raise ValueError(
+                    f"row {row_index} missing arithmetic field for {net_key}"
+                )
+
+            raw_net = str(row[net_key]).strip()
+            if raw_net.startswith("--"):
+                observed.add(net_key)
+
+            actual = _parse_net_for_validation(raw_net)
+            expected = _parse_unsigned(row[buy_key]) - _parse_unsigned(row[sell_key])
+            residual = actual - expected
+
+            checks += 1
+            residuals[residual] = residuals.get(residual, 0) + 1
+
+            if residual == 0:
+                exact += 1
+            elif len(mismatch_examples) < max_examples:
+                mismatch_examples.append(
+                    {
+                        "row_index": row_index,
+                        "field": net_key,
+                        "raw": raw_net,
+                        "parsed": actual,
+                        "buy_minus_sell": expected,
+                        "residual": residual,
+                    }
+                )
+
+    nonzero_residuals = {
+        str(key): value
+        for key, value in sorted(residuals.items())
+        if key != 0
+    }
+    max_abs_residual = max(
+        (abs(key) for key in residuals),
+        default=0,
+    )
+
+    return {
+        "checks": checks,
+        "exact_count": exact,
+        "mismatch_count": checks - exact,
+        "max_abs_residual": max_abs_residual,
+        "nonzero_residual_histogram": nonzero_residuals,
+        "mismatch_examples": mismatch_examples,
+        "status": (
+            "EXACT_PASS"
+            if exact == checks
+            else "SOURCE_RESIDUAL_OBSERVED_REVIEW_REQUIRED"
+        ),
+        "policy": (
+            "Diagnostic only. Raw provider values are authoritative Source Truth; "
+            "no tolerance, correction, recomputation, or overwrite is applied."
+        ),
+    }
+
+
 def _analyze_net_arithmetic(
     rows: list[dict[str, Any]],
 ) -> tuple[dict[str, Any], list[str]]:
@@ -123,85 +196,26 @@ def _analyze_net_arithmetic(
     )
 
     observed: set[str] = set()
-    amount_checks = 0
-    amount_exact = 0
-    amount_residuals: dict[int, int] = {}
-    amount_mismatch_examples: list[dict[str, Any]] = []
-    quantity_checks = 0
 
-    for row_index, row in enumerate(rows):
-        for net_key, buy_key, sell_key in amount_definitions:
-            if net_key not in row or buy_key not in row or sell_key not in row:
-                raise ValueError(
-                    f"row {row_index} missing arithmetic field for {net_key}"
-                )
-            raw_net = str(row[net_key]).strip()
-            if raw_net.startswith("--"):
-                observed.add(net_key)
-
-            actual = _parse_net_for_validation(raw_net)
-            expected = _parse_unsigned(row[buy_key]) - _parse_unsigned(row[sell_key])
-            residual = actual - expected
-            amount_checks += 1
-            amount_residuals[residual] = amount_residuals.get(residual, 0) + 1
-            if residual == 0:
-                amount_exact += 1
-            elif len(amount_mismatch_examples) < 12:
-                amount_mismatch_examples.append(
-                    {
-                        "row_index": row_index,
-                        "field": net_key,
-                        "raw": raw_net,
-                        "parsed": actual,
-                        "buy_minus_sell": expected,
-                        "residual": residual,
-                    }
-                )
-
-        for net_key, buy_key, sell_key in quantity_definitions:
-            if net_key not in row or buy_key not in row or sell_key not in row:
-                raise ValueError(
-                    f"row {row_index} missing arithmetic field for {net_key}"
-                )
-            raw_net = str(row[net_key]).strip()
-            if raw_net.startswith("--"):
-                observed.add(net_key)
-
-            actual = _parse_net_for_validation(raw_net)
-            expected = _parse_unsigned(row[buy_key]) - _parse_unsigned(row[sell_key])
-            quantity_checks += 1
-            if actual != expected:
-                raise ValueError(
-                    f"row {row_index} {net_key} quantity arithmetic mismatch: "
-                    f"raw={raw_net} parsed={actual} expected={expected}"
-                )
-
-    nonzero_amount_residuals = {
-        str(key): value
-        for key, value in sorted(amount_residuals.items())
-        if key != 0
-    }
-    max_abs_amount_residual = max(
-        (abs(key) for key in amount_residuals),
-        default=0,
+    amount = _summarize_residuals(
+        rows,
+        amount_definitions,
+        observed,
+    )
+    quantity = _summarize_residuals(
+        rows,
+        quantity_definitions,
+        observed,
     )
 
     diagnostics = {
-        "quantity_checks": quantity_checks,
-        "quantity_status": "EXACT_PASS",
-        "amount_checks": amount_checks,
-        "amount_exact_count": amount_exact,
-        "amount_mismatch_count": amount_checks - amount_exact,
-        "amount_max_abs_residual": max_abs_amount_residual,
-        "amount_nonzero_residual_histogram": nonzero_amount_residuals,
-        "amount_mismatch_examples": amount_mismatch_examples,
-        "amount_status": (
-            "EXACT_PASS"
-            if amount_exact == amount_checks
-            else "SOURCE_RESIDUAL_OBSERVED_REVIEW_REQUIRED"
-        ),
-        "amount_policy": (
-            "Raw values preserved; no tolerance, correction, or recomputation applied."
+        "amount": amount,
+        "quantity": quantity,
+        "interpretation": (
+            "Arithmetic reconciliation is a consistency diagnostic only. "
+            "A non-zero residual does not prove Raw corruption because provider "
+            "aggregate fields may not share an independently verified identical "
+            "calculation or snapshot boundary."
         ),
     }
     return diagnostics, sorted(observed)

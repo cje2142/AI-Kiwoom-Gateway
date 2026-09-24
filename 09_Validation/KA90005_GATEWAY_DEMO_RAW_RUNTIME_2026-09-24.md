@@ -85,3 +85,28 @@ Validation policy was therefore corrected:
 - no source amount is overwritten or recomputed
 - residual distribution and examples are reported for review
 - DIRECT_RUNTIME remains withheld until the source residual pattern is characterized and Normalizer/Data Quality replay pass
+
+
+## Quantity residual discovery
+
+The next replay attempt reached row index 11 and exposed the same reconciliation issue in quantity:
+
+```text
+ndiffpro_trde_sell_qty      = 71452
+ndiffpro_trde_buy_qty       = 57394
+buy - sell                  = -14058
+ndiffpro_trde_netprps_qty   = --14059
+residual                    = -1
+```
+
+Therefore the previous policy that quantity must reconcile exactly was also too strong.
+
+Revised rule:
+
+- Raw provider net values remain authoritative Source Truth
+- buy-minus-sell arithmetic is a consistency diagnostic, not a replacement formula
+- amount and quantity residual distributions are both reported
+- no arbitrary tolerance is used to convert a mismatch into a pass
+- no value is repaired, recomputed, or overwritten
+- a non-zero residual alone does not classify the Raw capture as corrupt
+- DIRECT_RUNTIME still requires Normalizer/Data Quality semantics and regression validation

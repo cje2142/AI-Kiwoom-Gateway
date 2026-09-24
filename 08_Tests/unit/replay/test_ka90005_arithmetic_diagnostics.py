@@ -33,10 +33,41 @@ def test_amount_residual_is_reported_not_repaired() -> None:
 
     diagnostics, observed = verifier._analyze_net_arithmetic([row])
 
-    assert diagnostics["quantity_status"] == "EXACT_PASS"
-    assert diagnostics["amount_mismatch_count"] == 1
-    assert diagnostics["amount_max_abs_residual"] == 1
-    assert diagnostics["amount_nonzero_residual_histogram"] == {"1": 1}
-    assert diagnostics["amount_status"] == "SOURCE_RESIDUAL_OBSERVED_REVIEW_REQUIRED"
+    assert diagnostics["quantity"]["status"] == "EXACT_PASS"
+    assert diagnostics["quantity"]["mismatch_count"] == 0
+    assert diagnostics["amount"]["mismatch_count"] == 1
+    assert diagnostics["amount"]["max_abs_residual"] == 1
+    assert diagnostics["amount"]["nonzero_residual_histogram"] == {"1": 1}
+    assert diagnostics["amount"]["status"] == "SOURCE_RESIDUAL_OBSERVED_REVIEW_REQUIRED"
     assert "ndiffpro_trde_netprps" in observed
+    assert "ndiffpro_trde_netprps_qty" in observed
+
+
+
+def test_quantity_residual_is_reported_not_repaired() -> None:
+    verifier = _load_verifier()
+    row = {
+        "dfrt_trde_sel": "399596",
+        "dfrt_trde_buy": "479642",
+        "dfrt_trde_netprps": "+80046",
+        "ndiffpro_trde_sel": "6985273",
+        "ndiffpro_trde_buy": "6234193",
+        "ndiffpro_trde_netprps": "--751080",
+        "all_sel": "7384869",
+        "all_buy": "6713835",
+        "all_netprps": "--671034",
+        "dfrt_trde_sell_qty": "2016",
+        "dfrt_trde_buy_qty": "2472",
+        "dfrt_trde_netprps_qty": "+456",
+        "ndiffpro_trde_sell_qty": "71452",
+        "ndiffpro_trde_buy_qty": "57394",
+        "ndiffpro_trde_netprps_qty": "--14059",
+    }
+
+    diagnostics, observed = verifier._analyze_net_arithmetic([row])
+
+    assert diagnostics["quantity"]["mismatch_count"] == 1
+    assert diagnostics["quantity"]["max_abs_residual"] == 1
+    assert diagnostics["quantity"]["nonzero_residual_histogram"] == {"-1": 1}
+    assert diagnostics["quantity"]["status"] == "SOURCE_RESIDUAL_OBSERVED_REVIEW_REQUIRED"
     assert "ndiffpro_trde_netprps_qty" in observed
