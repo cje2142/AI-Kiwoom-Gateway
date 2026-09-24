@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-09-24 — ka90005 Gateway demo Raw capture verified
+- Confirmed successful ka90005 demo capture through the actual Gateway runtime path and SQLite persistence.
+- Stored capture: 48,589 raw bytes, 100 rows, provider return_code=0.
+- Recorded payload SHA-256 `d7dacee507cb3bf294bcd41647da7e1960879406ffeb3b6fc9a5854c5df5d277`.
+- Reproduced the same three double-sign fields observed through kiwoomcli.
+- Added offline Raw integrity/replay helpers and a local verifier tool.
+- DIRECT_RUNTIME remains withheld until Raw replay plus Normalizer/Data Quality replay pass.
+
 ## 2026-09-24 — Windows timezone dependency fix
 - Added `tzdata` as a Windows project dependency so Python `zoneinfo` can resolve `Asia/Seoul` on systems without an OS IANA timezone database.
 - Refactored Kiwoom token parsing so missing/invalid token fields and missing timezone data are reported as distinct AuthError causes.

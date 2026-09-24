@@ -26,8 +26,8 @@ OAuth Token Spec: OFFICIAL VERIFIED
 REST Collector Code Batch 3 Spec Binding: IMPLEMENTED / OFFLINE REGRESSION 27 PASS
 ka90005 Spec: SPEC_VERIFIED / CLI DEMO RUNTIME PAYLOAD PASS / DISABLED
 ka10063 Spec: SPEC_VERIFIED (LOCAL KIWOO MCLI) / DISABLED
-Gateway MOCK Raw Capture Tool: READY / WINDOWS TZDATA FIX APPLIED / LOCAL RERUN NEXT
-REST Collector Runtime: NOT YET VALIDATED
+ka90005 Gateway Demo Raw Capture: VERIFIED / SQLite PERSISTED
+REST Collector Runtime: ka90005 DEMO RAW CAPTURE VERIFIED / ka10063 PENDING
 Realtime 0B/0D Collector: NOT IMPLEMENTED
 OpenAPI+ Windows Adapter: NOT IMPLEMENTED
 Paper/Shadow Runtime: NOT STARTED
@@ -45,14 +45,15 @@ Execution/Orders: DISABLED / NOT AUTHORIZED
 
 ## Current Safety Boundary
 
-ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison and are SPEC_VERIFIED. ka90005 also passed a direct Kiwoom demo REST payload-shape check through `kiwoomcli`, including observed double-sign fields. This is not yet a Gateway Raw capture, so both default endpoints remain disabled and DIRECT_RUNTIME is not granted.
+ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison and are SPEC_VERIFIED. ka90005 additionally passed both direct Kiwoom demo CLI payload validation and an actual Gateway-owned demo Raw capture persisted to SQLite. The default registry remains disabled. DIRECT_RUNTIME is still withheld until offline Raw replay plus Normalizer/Data Quality replay pass.
 
 ## Next Validation Gate
 
-- ka90005 Gateway-only validation enablement
-- Kiwoom MOCK Raw capture through BaseRestCollector
-- Raw field comparison
-- Replay validation
+- ka90005 stored Raw integrity/read-back verification
+- offline Raw replay determinism
+- request-context secret-safety check
+- field-specific double-sign arithmetic replay
+- ka90005 Normalizer + Data Quality replay
 - DIRECT_RUNTIME promotion review
 
 ## Validation Boundary
