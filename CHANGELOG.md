@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-09-24 — realtime package circular-import fix
+- Full regression exposed a package-initialization cycle between realtime Raw builder and collector base.
+- Removed eager imports from `collectors/realtime/__init__.py`.
+- Concrete realtime components must be imported from their explicit modules, keeping package initialization side-effect free.
+
 ## 2026-09-24 — realtime 0B/0D collector Batch 1 core
 - Re-verified official Kiwoom realtime WebSocket contract for 0B and 0D.
 - Added deny-by-default realtime endpoint registry, REG/REMOVE packet builders, subscription/frame models, and connection continuity tracker.

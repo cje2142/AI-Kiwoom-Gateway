@@ -1,25 +1,8 @@
-"""Realtime collector components for Kiwoom REST WebSocket feeds."""
+"""Realtime collector package.
 
-from ai_kiwoom_gateway.collectors.realtime.base import BaseRealtimeCollector
-from ai_kiwoom_gateway.collectors.realtime.connection import RealtimeConnectionTracker
-from ai_kiwoom_gateway.collectors.realtime.models import (
-    ConnectionSnapshot,
-    RealtimeEndpointSpec,
-    RealtimeFrame,
-    RealtimeSubscription,
-)
-from ai_kiwoom_gateway.collectors.realtime.packets import (
-    build_reg_packet,
-    build_remove_packet,
-)
+Keep package initialization intentionally lightweight. Import concrete
+components from their modules directly to avoid circular initialization between
+the Raw builder and collector core.
+"""
 
-__all__ = [
-    "BaseRealtimeCollector",
-    "ConnectionSnapshot",
-    "RealtimeConnectionTracker",
-    "RealtimeEndpointSpec",
-    "RealtimeFrame",
-    "RealtimeSubscription",
-    "build_reg_packet",
-    "build_remove_packet",
-]
+__all__: list[str] = []
