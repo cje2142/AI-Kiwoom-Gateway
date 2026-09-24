@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-09-24 — realtime 0B/0D Normalizer and DQ regression pass
+- Focused 0B/0D Normalizer/Data Quality tests passed: 11/11.
+- Full repository regression passed: 96/96.
+- Offline realtime Normalizer+DQ replay CLI import/help path was verified.
+- No market-time WebSocket capture was executed in this checkpoint.
+- Remaining gate is direct runtime validation of price-sign semantics, freshness and continuity.
+
 ## 2026-09-24 — realtime 0B/0D Normalizer and Data Quality v0.1
 - Added deterministic 0B TRADE_PRINT Normalizer using official FID20/10/15/13/14 semantics.
 - FID15 is converted field-specifically into BUY/SELL side plus absolute trade size while preserving signed quantity.
