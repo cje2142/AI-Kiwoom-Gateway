@@ -49,7 +49,7 @@ ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison and are S
 
 ## Next Validation Gate
 
-- amount/quantity selector runtime crosscheck (demo payloads byte-identical; inconclusive)
+- amount/quantity selector demo crosscheck COMPLETE: all compared fields 100/100 identical; mock limitation confirmed
 - real/runtime unit verification outside mock/demo
 - KOSPI200 scale direct verification
 - DIRECT_RUNTIME promotion review

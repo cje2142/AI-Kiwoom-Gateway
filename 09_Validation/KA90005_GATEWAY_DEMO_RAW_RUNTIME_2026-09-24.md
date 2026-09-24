@@ -233,3 +233,24 @@ Conclusion:
 - Official selector documentation remains valid as SPEC evidence.
 - Runtime unit verification is INCONCLUSIVE, not failed.
 - Do not promote ka90005 to DIRECT_RUNTIME on the basis of demo selector comparison.
+
+
+## Selector-mode runtime crosscheck result
+
+```text
+status                  = UNIT_RUNTIME_CROSSCHECK_COMPLETE
+amount rows             = 100
+quantity rows           = 100
+common timestamps       = 100
+all compared fields     = 100/100 equal
+KOSPI200                = 100/100 equal
+basis                   = 100/100 equal
+```
+
+Conclusion:
+
+- Gateway correctly persisted distinct request contexts for `amt_qty_tp=1` and `amt_qty_tp=2`.
+- The demo/mock response body is selector-insensitive in this sample.
+- Therefore selector semantics are confirmed by official specification, not by demo runtime behavior.
+- The demo crosscheck gate is COMPLETE and classified as MOCK_LIMITATION_CONFIRMED.
+- KOSPI200 native scale still requires independent direct verification.

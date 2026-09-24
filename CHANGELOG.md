@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-09-24 — ka90005 selector-mode crosscheck complete
+- Compared the stored amount-mode (`amt_qty_tp=1`) and quantity-mode (`amt_qty_tp=2`) Gateway demo captures offline.
+- Both captures contained 100 rows with 100 common timestamps.
+- Every compared field matched 100/100, including all program amount fields, quantity fields, KOSPI200 and basis.
+- This confirms the demo/mock provider payload is selector-insensitive for this endpoint/sample.
+- Official selector semantics remain SPEC_VERIFIED only; demo runtime cannot provide independent unit confirmation.
+- Remaining promotion blockers are non-demo runtime unit verification and KOSPI200 scale verification.
+
 ## 2026-09-24 — ka90005 quantity-mode demo capture inconclusive for unit verification
 - Captured ka90005 with `amt_qty_tp=2` through the Gateway demo path.
 - Quantity-mode capture ID: `5b1bc0a9-9b16-49cf-8134-eeb38a2e9e23`.
