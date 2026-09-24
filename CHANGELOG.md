@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-09-24 — Snapshot / Feature Engine Batch 1 regression pass
+- Finalizer / Latest State / Feature / Snapshot focused tests passed: 9/9.
+- Full Python repository regression passed: 118/118.
+- Self-contained win-x86 OpenAPI+ Adapter publish and structural self-test remained PASS.
+- Research microstructure features remain unpromoted; actual market-time validation is pending.
+- Participant identity remains HOLD and no strategy/signal logic was introduced.
+
 ## 2026-09-24 — Snapshot / Feature Engine Batch 1
 - Added deterministic Final Common Event finalizer after Normalizer + DQ.
 - Added monotonic Latest Event State keyed by event type and symbol.

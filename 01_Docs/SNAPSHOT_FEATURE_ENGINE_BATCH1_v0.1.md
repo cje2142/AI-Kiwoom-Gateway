@@ -1,7 +1,7 @@
 # Snapshot / Feature Engine Batch 1 v0.1
 
 Date: 2026-09-24  
-Status: IMPLEMENTED / REGRESSION PENDING
+Status: PASS / FINAL EVENT + STATE + RESEARCH FEATURE + SNAPSHOT REGRESSION VERIFIED
 
 ## Boundary
 
@@ -63,3 +63,15 @@ This is a deterministic descriptive feature, not a trading signal:
 - price up + OI down -> SHORT_COVERING
 - price down + OI down -> LONG_LIQUIDATION
 - zero/insufficient input -> UNCLASSIFIED/null
+
+
+## Validation result
+
+2026-09-24:
+
+- Finalizer / Latest State / Feature / Snapshot focused tests: 9 PASS
+- full Python repository regression: 118 PASS
+- self-contained win-x86 Adapter publish: PASS
+- Adapter structural/FID/extractor/buffer self-test: PASS
+- actual market-time runtime feature validation: pending
+- all feature usage remains RESEARCH; no CORE promotion
