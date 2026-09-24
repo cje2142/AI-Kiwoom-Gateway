@@ -1,6 +1,6 @@
 # Roadmap v0.1
 
-Current checkpoint: 2026-09-24 / Shadow Runtime Batch 2 integration PASS / ka10063 production preflight fix / full regression 167 PASS.
+Current checkpoint: 2026-09-24 / Shadow Runtime Batch 2 integration PASS / Phase 7 DIRECT_RUNTIME preflight implemented / full regression 170 PASS.
 
 ## Phase 0 — Architecture lock
 Status: COMPLETE FOR v0.1 / PRE-FREEZE
@@ -77,6 +77,7 @@ Completed:
 - actual Market + Trading Master process integration Batch 2
 - shadow hash-chain audit
 - execution boundary verification
+- Phase 7 DIRECT_RUNTIME local preflight runner and safety checks
 
 Next:
 - valid KRX market-time REST capture series

@@ -38,7 +38,8 @@ OpenAPI+  ───┘                                      |
 - Market Snapshot: BATCH 1-2 PASS / DIRECT RUNTIME PENDING
 - Sector Snapshot: BATCH 1 PASS / DIRECT RUNTIME PENDING
 - Paper / Shadow Runtime: BATCH 1-2 PASS / ACTUAL MARKET+TRADING MASTER PROCESS ADAPTER VERIFIED
-- Full Gateway regression at current checkpoint: 167 PASS
+- Phase 7 DIRECT_RUNTIME preflight: IMPLEMENTED / SAFE LOCAL CHECKS PASS
+- Full Gateway regression at current checkpoint: 170 PASS
 - Execution/order path: DISABLED / NOT AUTHORIZED
 
 ## Current validation gate

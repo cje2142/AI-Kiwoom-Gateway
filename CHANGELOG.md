@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-09-24 — Phase 7 DIRECT_RUNTIME preflight runner
+- Added a single local preflight command for the upcoming bounded market-time validation sequence.
+- Preflight reports credential presence without emitting secret values, required validation tools, Git cleanliness, OpenAPI+ executable/self-test state and Seoul market clock window.
+- Safety output is fixed to read_only=true, execution_enabled=false and production_request_performed=false.
+- Added deterministic credential, clock-window and no-execution boundary tests: 3 PASS.
+- Full Gateway regression: 170 PASS.
+- No production market-data request was executed and DIRECT_RUNTIME was not promoted.
+
 ## 2026-09-24 — ka10063 production validation preflight fix
 - Fixed the ka10063 production read-only capture tool to construct BaseRestCollector with PRODUCTION_BASE_URL instead of an invalid MOCK_BASE_URL reference.
 - Added regression coverage that locks the production base URL and read-only acknowledgement/execution boundary.
