@@ -15,7 +15,7 @@ from typing import Any, Mapping
 from zoneinfo import ZoneInfo
 
 
-NORMALIZER_VERSION = "ka90005-0.1.0"
+NORMALIZER_VERSION = "ka90005-0.1.1"
 FIELD_MAP_VERSION = "0.1"
 COLLECTOR_CONTRACT_VERSION = "0.1"
 
@@ -263,13 +263,18 @@ def normalize_ka90005_capture(
             },
             "context": {
                 "kospi200_native": parsed["kospi200"],
+                "kospi200_index_point": format(
+                    Decimal(parsed["kospi200"]) / Decimal("100"),
+                    ".2f",
+                ),
                 "basis": basis,
             },
             "native_unit_semantics": {
                 "request_amt_qty_tp": str(request_context.get("amt_qty_tp")),
                 "amount_scale": "UNVERIFIED_NATIVE_SCALE",
                 "quantity_scale": "UNVERIFIED_NATIVE_SCALE",
-                "kospi200_scale": "UNVERIFIED_NATIVE_SCALE",
+                "kospi200_scale": "VERIFIED_DIVIDE_100_INDEX_POINT",
+                "kospi200_scale_evidence": "KA90005_NATIVE_112612_MATCHES_KA20001_1126.12",
                 "basis_scale": "AS_REPORTED_DECIMAL",
             },
             "source_consistency": {
@@ -317,7 +322,8 @@ def normalize_ka90005_capture(
                 "transformations": sorted(transformations),
                 "notes": [
                     "Provider net fields preserved; no buy-minus-sell recomputation.",
-                    "Native amount/quantity/KOSPI200 scale not converted until directly verified.",
+                    "Native amount/quantity scale remains unconverted until directly verified.",
+                    "KOSPI200 scale verified by independent ka20001 cross-API demo comparison: native / 100 = INDEX_POINT.",
                     "Demo source_time is structurally derived but not wall-clock freshness evidence.",
                 ],
             },

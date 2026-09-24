@@ -113,8 +113,9 @@
         "Validated double-sign fields: ndiffpro_trde_netprps, ndiffpro_trde_netprps_qty, all_netprps.",
         "Amount and quantity buy-minus-sell residuals of +/-1 were observed; reconciliation is diagnostic only.",
         "Provider net values are never recomputed or overwritten.",
-        "Native amount, quantity and KOSPI200 scale is preserved without conversion until directly verified.",
-        "Demo cntr_tm must not be used as wall-clock freshness evidence."
+        "Demo cntr_tm must not be used as wall-clock freshness evidence.",
+        "Native amount and quantity scale remain unconverted pending non-demo verification.",
+        "KOSPI200 native scale verified by independent ka20001 demo cross-API comparison: +112612 -> +1126.12, canonical rule native / 100 = INDEX_POINT."
       ],
       "field_mapping_doc": "01_Docs/NATIVE_FIELD_MAPPING_v0.1.md",
       "cli_demo_runtime_sample": {
@@ -130,38 +131,26 @@
         "raw_replay": "PASS"
       },
       "normalizer": {
-        "version": "ka90005-0.1.0",
+        "version": "ka90005-0.1.1",
         "validated_double_sign_fields": [
           "ndiffpro_trde_netprps",
           "ndiffpro_trde_netprps_qty",
           "all_netprps"
         ],
         "provider_net_recomputation": false,
-        "native_scale_policy": "PRESERVE_UNVERIFIED_NO_CONVERSION",
-        "replay_status": "PASS_2026-09-24",
-        "semantic_hash": "1789d7cb88250d1ce6b46ba33f9407aaa484535062e732b3b7076565de5560c9"
+        "native_scale_policy": "PRESERVE_AMOUNT_QUANTITY_UNVERIFIED; KOSPI200_DIVIDE_100_VERIFIED",
+        "replay_status": "PENDING_REPLAY_AFTER_KOSPI200_SCALE_UPDATE"
       },
       "data_quality": {
         "policy_version": "0.1",
-        "replay_status": "PASS_2026-09-24",
+        "replay_status": "PENDING_REPLAY_AFTER_NORMALIZER_0.1.1",
         "replay_source_verification": "PENDING_DIRECT_RUNTIME",
         "demo_freshness_policy": "EXCLUDE_WALL_CLOCK",
         "unverified_unit_fields": [
           "amount_scale",
-          "quantity_scale",
-          "kospi200_scale"
+          "quantity_scale"
         ],
-        "residual_anomaly_policy": "WARNING_DIAGNOSTIC_NO_REPAIR",
-        "semantic_hash": "13c24326898bf21e26a415ff8f901d3f08cd53d54291d08dcfa3a2b74765e86e",
-        "quality_counts": {
-          "PARTIAL": 100
-        },
-        "gate_counts": {
-          "DEGRADED": 100
-        },
-        "anomaly_counts": {
-          "SOURCE_NET_RECONCILIATION_RESIDUAL": 64
-        }
+        "residual_anomaly_policy": "WARNING_DIAGNOSTIC_NO_REPAIR"
       },
       "unit_contract": {
         "official_request_selector": {
@@ -171,7 +160,7 @@
           "status": "OFFICIAL_SPEC_VERIFIED"
         },
         "response_runtime_crosscheck": "COMPLETE_MOCK_LIMITATION_CONFIRMED",
-        "kospi200_scale": "PENDING_DIRECT_VERIFICATION",
+        "kospi200_scale": "VERIFIED_CROSS_API_DEMO_DIVIDE_100_INDEX_POINT",
         "amount_capture_sha256": "d7dacee507cb3bf294bcd41647da7e1960879406ffeb3b6fc9a5854c5df5d277",
         "quantity_capture_sha256": "d7dacee507cb3bf294bcd41647da7e1960879406ffeb3b6fc9a5854c5df5d277",
         "quantity_capture_id": "5b1bc0a9-9b16-49cf-8134-eeb38a2e9e23",
@@ -184,13 +173,19 @@
         "common_time_count": 100,
         "all_compared_fields_equal": "100/100",
         "kospi200_equal": "100/100",
-        "basis_equal": "100/100"
+        "basis_equal": "100/100",
+        "kospi200_evidence": {
+          "ka90005_native": "+112612",
+          "ka20001_cur_prc": "+1126.12",
+          "canonical_rule": "native / 100 = INDEX_POINT",
+          "status": "DIRECT_CROSS_API_DEMO_VERIFIED_2026-09-24"
+        }
       },
       "expected_output_freeze": {
         "version": "ka90005-demo-2026-09-24-v0.1",
-        "regression_status": "PASS_2026-09-24",
+        "regression_status": "HISTORICAL_V0.1_PASS_SUPERSEDED_BY_NORMALIZER_0.1.1",
         "failed_checks": [],
-        "next_gate": "AMT_QTY_TP_2_GATEWAY_RUNTIME_CAPTURE"
+        "next_gate": "REPLAY_NORMALIZER_0.1.1_AND_DQ"
       }
     },
     {

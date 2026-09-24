@@ -75,9 +75,11 @@ def test_normalizes_validated_double_sign_fields_only() -> None:
     assert candidate["payload"]["non_arbitrage"]["net_buy_quantity"] == -14071
     assert candidate["payload"]["total"]["net_buy_amount"] == -673427
     assert candidate["payload"]["context"]["kospi200_native"] == 112612
+    assert candidate["payload"]["context"]["kospi200_index_point"] == "1126.12"
     assert candidate["payload"]["context"]["basis"] == "1.63"
     assert len(candidate["normalization"]["transformations"]) == 3
     assert candidate["payload"]["native_unit_semantics"]["amount_scale"] == "UNVERIFIED_NATIVE_SCALE"
+    assert candidate["payload"]["native_unit_semantics"]["kospi200_scale"] == "VERIFIED_DIVIDE_100_INDEX_POINT"
 
 
 def test_does_not_recompute_provider_net_field_from_buy_sell() -> None:

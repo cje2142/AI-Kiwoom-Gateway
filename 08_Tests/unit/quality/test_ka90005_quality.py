@@ -42,7 +42,7 @@ def _candidate(*, residual: int = 0) -> dict:
             "native_unit_semantics": {
                 "amount_scale": "UNVERIFIED_NATIVE_SCALE",
                 "quantity_scale": "UNVERIFIED_NATIVE_SCALE",
-                "kospi200_scale": "UNVERIFIED_NATIVE_SCALE",
+                "kospi200_scale": "VERIFIED_DIVIDE_100_INDEX_POINT",
             },
         },
     }
@@ -57,7 +57,7 @@ def test_pending_direct_runtime_is_partial_degraded() -> None:
     assert result.data_quality == "PARTIAL"
     assert result.quality_report["gate_action"] == "DEGRADED"
     assert result.quality_report["age_basis"] == "UNKNOWN"
-    assert len(result.quality_report["unverified_fields"]) == 3
+    assert len(result.quality_report["unverified_fields"]) == 2
 
 
 def test_residual_is_warning_not_invalid() -> None:

@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-09-24 — ka90005 KOSPI200 scale directly cross-verified
+- Queried independent Kiwoom ka20001 KOSPI200 sector current price in demo mode and received `+1126.12`.
+- The ka90005 Raw capture reported `kospi200=+112612`.
+- Verified canonical conversion rule: ka90005 native KOSPI200 / 100 = INDEX_POINT.
+- Bumped ka90005 Normalizer to v0.1.1.
+- Normalizer now preserves `kospi200_native` and emits `kospi200_index_point`.
+- Amount/quantity native scales remain unconverted pending non-demo verification because mock selector modes were byte-identical.
+- Existing frozen v0.1 output remains historical; Normalizer/Data Quality replay must be refreshed before a new freeze.
+
 ## 2026-09-24 — ka90005 selector-mode crosscheck complete
 - Compared the stored amount-mode (`amt_qty_tp=1`) and quantity-mode (`amt_qty_tp=2`) Gateway demo captures offline.
 - Both captures contained 100 rows with 100 common timestamps.

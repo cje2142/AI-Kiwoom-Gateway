@@ -254,3 +254,32 @@ Conclusion:
 - Therefore selector semantics are confirmed by official specification, not by demo runtime behavior.
 - The demo crosscheck gate is COMPLETE and classified as MOCK_LIMITATION_CONFIRMED.
 - KOSPI200 native scale still requires independent direct verification.
+
+
+## KOSPI200 scale cross-API verification
+
+Independent Kiwoom demo query:
+
+```text
+ka20001
+market = kospi200
+code   = 201
+cur_prc = +1126.12
+```
+
+The ka90005 demo Raw capture reported:
+
+```text
+kospi200 = +112612
+```
+
+These values match exactly under:
+
+```text
+ka90005 kospi200 native / 100 = KOSPI200 index point
+112612 / 100 = 1126.12
+```
+
+Status: DIRECT_CROSS_API_DEMO_VERIFIED.
+
+Normalizer v0.1.1 therefore preserves `kospi200_native` and additionally emits canonical `kospi200_index_point`. Amount and quantity unit scales remain conservative/pending because the mock server returned byte-identical payloads for amt_qty_tp 1 and 2.
