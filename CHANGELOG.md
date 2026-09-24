@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-09-24 — realtime 0B/0D Normalizer and Data Quality v0.1
+- Added deterministic 0B TRADE_PRINT Normalizer using official FID20/10/15/13/14 semantics.
+- FID15 is converted field-specifically into BUY/SELL side plus absolute trade size while preserving signed quantity.
+- Added deterministic 0D ORDERBOOK_SNAPSHOT Normalizer for native 10-level depth without re-sorting.
+- Preserved native signed price values and kept price-sign semantics pending direct runtime; no global abs() repair is used.
+- Added source-time derivation from FID20/21 plus received-at Seoul trading date.
+- Added LIVE_TRADE and LIVE_ORDERBOOK Data Quality evaluators with delivery-latency freshness and continuity gating.
+- Added offline NDJSON Normalizer+DQ replay tool and focused tests.
+- Local regression remains pending for this commit.
+
 ## 2026-09-24 — realtime runtime validation local regression pass
 - Focused 0B/0D runtime-validation tests passed: 13/13.
 - Full repository regression passed: 85/85.

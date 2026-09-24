@@ -58,6 +58,27 @@
         "full_frame_hash": "PRESERVED_WHEN_RAW_BYTES_AVAILABLE",
         "gap_capability": "HEARTBEAT_TRANSPORT_ONLY",
         "source_sequence": "UNAVAILABLE_DO_NOT_INVENT_GAP"
+      },
+      "normalizer": {
+        "version": "realtime-0D-0.1.0",
+        "status": "IMPLEMENTED_PENDING_RUNTIME_REPLAY",
+        "event_type": "ORDERBOOK_SNAPSHOT",
+        "source_time": "FID21_HHMMSS_PLUS_RECEIVED_AT_SEOUL_DATE",
+        "depth_levels": 10,
+        "level_policy": "NATIVE_FID_ORDER_NO_RESORT",
+        "quantity_unit": "ONE_SHARE",
+        "price_sign_policy": "PENDING_DIRECT_RUNTIME_NO_GLOBAL_ABS"
+      },
+      "data_quality": {
+        "policy_version": "0.1",
+        "freshness_profile": "LIVE_ORDERBOOK",
+        "stale_after_sec": 3,
+        "block_after_sec": 10,
+        "source_verification_cap": "PENDING_DIRECT_RUNTIME",
+        "continuity_required_for_verified": "CONTIGUOUS",
+        "unverified_fields": [
+          "payload.price_sign_semantics"
+        ]
       }
     },
     {
@@ -97,6 +118,27 @@
         "full_frame_hash": "PRESERVED_WHEN_RAW_BYTES_AVAILABLE",
         "gap_capability": "HEARTBEAT_TRANSPORT_ONLY",
         "source_sequence": "UNAVAILABLE_DO_NOT_INVENT_GAP"
+      },
+      "normalizer": {
+        "version": "realtime-0B-0.1.0",
+        "status": "IMPLEMENTED_PENDING_RUNTIME_REPLAY",
+        "event_type": "TRADE_PRINT",
+        "source_time": "FID20_HHMMSS_PLUS_RECEIVED_AT_SEOUL_DATE",
+        "trade_side": "FID15_POSITIVE_BUY_NEGATIVE_SELL_VERIFIED",
+        "quantity_unit": "ONE_SHARE",
+        "cumulative_turnover": "MILLION_KRW_X1000000_TO_KRW",
+        "price_sign_policy": "PENDING_DIRECT_RUNTIME_NO_GLOBAL_ABS"
+      },
+      "data_quality": {
+        "policy_version": "0.1",
+        "freshness_profile": "LIVE_TRADE",
+        "stale_after_sec": 15,
+        "block_after_sec": 60,
+        "source_verification_cap": "PENDING_DIRECT_RUNTIME",
+        "continuity_required_for_verified": "CONTIGUOUS",
+        "unverified_fields": [
+          "payload.price_sign_semantics"
+        ]
       }
     },
     {
