@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-09-24 — ka90005 bounded production capture-series runner
+- Added a bounded production read-only series runner that delegates every request to the existing hardened ka90005 production capture tool.
+- Series defaults to 6 captures at 10-second intervals and enforces count 2..20 and interval 5..300 seconds.
+- The runner invokes the offline freshness audit automatically after capture completion.
+- Secrets remain environment-only and are never printed or written to the manifest.
+- The runner never auto-promotes DIRECT_RUNTIME.
+- Added unit tests for schedule bounds and an operator guide for the next valid market-time run.
+
 ## 2026-09-24 — ka90005 freshness audit executed
 - Ran the new offline production freshness audit against both stored production captures.
 - Audit result: `FRESHNESS_AUDIT_FAIL_FUTURE_SOURCE_TIME`.
