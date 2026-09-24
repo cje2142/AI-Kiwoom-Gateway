@@ -377,3 +377,27 @@ Conclusion:
 - `amt_qty_tp` does not discriminate the returned payload in the observed production runtime.
 - Selector-based runtime unit validation is therefore retired for ka90005.
 - Unit verification must instead be grounded in field-level semantics and authoritative field-unit evidence.
+
+
+## Official ka90005 response-unit evidence
+
+Authoritative source: Kiwoom-Securities/Kiwoom-REST-API `kiwoom/_data/kiwoom_api_spec.json`.
+
+The ka90005 response metadata explicitly defines:
+
+```text
+dfrt_trde_sel/buy/netprps        = million KRW
+ndiffpro_trde_sel/buy/netprps    = million KRW
+all_sel/all_buy/all_netprps      = million KRW
+*_qty                             = 1000 shares
+```
+
+Gateway canonical unit contract requires money=KRW and quantity=SHARE. Normalizer v0.2.0 therefore performs exact integer scaling:
+
+```text
+million KRW -> KRW    x 1,000,000
+1000 shares -> SHARE  x 1,000
+KOSPI200 native -> INDEX_POINT / 100
+```
+
+The production selector-insensitive response is no longer treated as a unit-verification blocker because response field units are independently and explicitly specified by the authoritative field schema.

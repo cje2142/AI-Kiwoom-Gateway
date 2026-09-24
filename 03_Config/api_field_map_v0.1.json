@@ -114,8 +114,9 @@
         "Amount and quantity buy-minus-sell residuals of +/-1 were observed; reconciliation is diagnostic only.",
         "Provider net values are never recomputed or overwritten.",
         "Demo cntr_tm must not be used as wall-clock freshness evidence.",
-        "Native amount and quantity scale remain unconverted pending non-demo verification.",
-        "KOSPI200 native scale verified by independent ka20001 demo cross-API comparison: +112612 -> +1126.12, canonical rule native / 100 = INDEX_POINT."
+        "KOSPI200 native scale verified by independent ka20001 demo cross-API comparison: +112612 -> +1126.12, canonical rule native / 100 = INDEX_POINT.",
+        "Official Kiwoom ka90005 response specification defines amount fields in million KRW and *_qty fields in 1000 shares.",
+        "Normalizer canonical conversion policy: million KRW x 1,000,000 -> KRW; 1000 shares x 1,000 -> SHARE."
       ],
       "field_mapping_doc": "01_Docs/NATIVE_FIELD_MAPPING_v0.1.md",
       "cli_demo_runtime_sample": {
@@ -131,37 +132,23 @@
         "raw_replay": "PASS"
       },
       "normalizer": {
-        "version": "ka90005-0.1.1",
+        "version": "ka90005-0.2.0",
         "validated_double_sign_fields": [
           "ndiffpro_trde_netprps",
           "ndiffpro_trde_netprps_qty",
           "all_netprps"
         ],
         "provider_net_recomputation": false,
-        "native_scale_policy": "PRESERVE_AMOUNT_QUANTITY_UNVERIFIED; KOSPI200_DIVIDE_100_VERIFIED",
-        "replay_status": "PASS_2026-09-24",
-        "semantic_hash": "0f249e020d35686035c477174e76c44c57593d1fad92cd0f866ccc36b1e7a6eb"
+        "native_scale_policy": "AMOUNT_MILLION_KRW_TO_KRW; QUANTITY_1000_SHARE_TO_SHARE; KOSPI200_DIVIDE_100",
+        "replay_status": "PENDING_REPLAY_AFTER_CANONICAL_UNIT_CONVERSION"
       },
       "data_quality": {
         "policy_version": "0.1",
-        "replay_status": "PASS_2026-09-24_NORMALIZER_0.1.1",
+        "replay_status": "PENDING_REPLAY_AFTER_NORMALIZER_0.2.0",
         "replay_source_verification": "PENDING_DIRECT_RUNTIME",
         "demo_freshness_policy": "EXCLUDE_WALL_CLOCK",
-        "unverified_unit_fields": [
-          "amount_scale",
-          "quantity_scale"
-        ],
-        "residual_anomaly_policy": "WARNING_DIAGNOSTIC_NO_REPAIR",
-        "semantic_hash": "4603fe3286e9c2133be8e1842e0040f9f73a770c5a816e5c7e92642a260f65f5",
-        "quality_counts": {
-          "PARTIAL": 100
-        },
-        "gate_counts": {
-          "DEGRADED": 100
-        },
-        "anomaly_counts": {
-          "SOURCE_NET_RECONCILIATION_RESIDUAL": 64
-        }
+        "unverified_unit_fields": [],
+        "residual_anomaly_policy": "WARNING_DIAGNOSTIC_NO_REPAIR"
       },
       "unit_contract": {
         "official_request_selector": {
@@ -175,7 +162,7 @@
         "amount_capture_sha256": "d7dacee507cb3bf294bcd41647da7e1960879406ffeb3b6fc9a5854c5df5d277",
         "quantity_capture_sha256": "d7dacee507cb3bf294bcd41647da7e1960879406ffeb3b6fc9a5854c5df5d277",
         "quantity_capture_id": "5b1bc0a9-9b16-49cf-8134-eeb38a2e9e23",
-        "runtime_unit_verification": "SELECTOR_NOT_USABLE_FOR_RUNTIME_UNIT_DISCRIMINATION",
+        "runtime_unit_verification": "FIELD_UNITS_OFFICIAL_SPEC_VERIFIED; PRODUCTION_SELECTOR_INSENSITIVE_CONFIRMED",
         "notes": [
           "Official selector contract says amt_qty_tp=1 amount(million KRW), 2 quantity(thousand shares).",
           "Demo/mock responses for selector modes 1 and 2 were byte-identical.",
@@ -194,17 +181,20 @@
         },
         "production_amount_capture_id": "c3d3d422-0d97-4b70-b6fc-38575aafed8c",
         "production_quantity_capture_id": "38f315b6-9ce2-49fc-b376-5bffb96a04af",
-        "production_payloads_byte_identical": true
+        "production_payloads_byte_identical": true,
+        "field_level_response_units": {
+          "source": "Kiwoom-Securities/Kiwoom-REST-API kiwoom/_data/kiwoom_api_spec.json",
+          "status": "OFFICIAL_SPEC_VERIFIED",
+          "amount_fields": "million_KRW",
+          "quantity_fields": "1000_shares",
+          "canonical_amount": "KRW",
+          "canonical_quantity": "SHARE"
+        }
       },
       "expected_output_freeze": {
-        "version": "ka90005-demo-2026-09-24-v0.1.1",
-        "historical_version": "ka90005-demo-2026-09-24-v0.1",
-        "regression_status": "PASS_2026-09-24",
-        "normalizer_version": "ka90005-0.1.1",
-        "normalizer_semantic_hash": "0f249e020d35686035c477174e76c44c57593d1fad92cd0f866ccc36b1e7a6eb",
-        "data_quality_semantic_hash": "4603fe3286e9c2133be8e1842e0040f9f73a770c5a816e5c7e92642a260f65f5",
-        "next_gate": "FIELD_UNIT_EVIDENCE_REVIEW",
-        "failed_checks": []
+        "historical_version": "ka90005-demo-2026-09-24-v0.1.1",
+        "regression_status": "PENDING_NEW_FREEZE_AFTER_NORMALIZER_0.2.0",
+        "next_gate": "NORMALIZER_0.2.0_REPLAY"
       },
       "demo_validation_status": "COMPLETE_2026-09-24",
       "production_readonly_amount_capture": {

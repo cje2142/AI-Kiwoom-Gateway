@@ -15,9 +15,12 @@ from typing import Any, Mapping
 from zoneinfo import ZoneInfo
 
 
-NORMALIZER_VERSION = "ka90005-0.1.1"
+NORMALIZER_VERSION = "ka90005-0.2.0"
 FIELD_MAP_VERSION = "0.1"
 COLLECTOR_CONTRACT_VERSION = "0.1"
+
+_AMOUNT_NATIVE_TO_KRW = 1_000_000
+_QUANTITY_NATIVE_TO_SHARE = 1_000
 
 _DOUBLE_SIGN_FIELDS = {
     "ndiffpro_trde_netprps",
@@ -241,25 +244,25 @@ def normalize_ka90005_capture(
 
         canonical_payload = {
             "arbitrage": {
-                "sell_amount": parsed["dfrt_trde_sel"],
-                "buy_amount": parsed["dfrt_trde_buy"],
-                "net_buy_amount": parsed["dfrt_trde_netprps"],
-                "sell_quantity": parsed["dfrt_trde_sell_qty"],
-                "buy_quantity": parsed["dfrt_trde_buy_qty"],
-                "net_buy_quantity": parsed["dfrt_trde_netprps_qty"],
+                "sell_amount": parsed["dfrt_trde_sel"] * _AMOUNT_NATIVE_TO_KRW,
+                "buy_amount": parsed["dfrt_trde_buy"] * _AMOUNT_NATIVE_TO_KRW,
+                "net_buy_amount": parsed["dfrt_trde_netprps"] * _AMOUNT_NATIVE_TO_KRW,
+                "sell_quantity": parsed["dfrt_trde_sell_qty"] * _QUANTITY_NATIVE_TO_SHARE,
+                "buy_quantity": parsed["dfrt_trde_buy_qty"] * _QUANTITY_NATIVE_TO_SHARE,
+                "net_buy_quantity": parsed["dfrt_trde_netprps_qty"] * _QUANTITY_NATIVE_TO_SHARE,
             },
             "non_arbitrage": {
-                "sell_amount": parsed["ndiffpro_trde_sel"],
-                "buy_amount": parsed["ndiffpro_trde_buy"],
-                "net_buy_amount": parsed["ndiffpro_trde_netprps"],
-                "sell_quantity": parsed["ndiffpro_trde_sell_qty"],
-                "buy_quantity": parsed["ndiffpro_trde_buy_qty"],
-                "net_buy_quantity": parsed["ndiffpro_trde_netprps_qty"],
+                "sell_amount": parsed["ndiffpro_trde_sel"] * _AMOUNT_NATIVE_TO_KRW,
+                "buy_amount": parsed["ndiffpro_trde_buy"] * _AMOUNT_NATIVE_TO_KRW,
+                "net_buy_amount": parsed["ndiffpro_trde_netprps"] * _AMOUNT_NATIVE_TO_KRW,
+                "sell_quantity": parsed["ndiffpro_trde_sell_qty"] * _QUANTITY_NATIVE_TO_SHARE,
+                "buy_quantity": parsed["ndiffpro_trde_buy_qty"] * _QUANTITY_NATIVE_TO_SHARE,
+                "net_buy_quantity": parsed["ndiffpro_trde_netprps_qty"] * _QUANTITY_NATIVE_TO_SHARE,
             },
             "total": {
-                "sell_amount": parsed["all_sel"],
-                "buy_amount": parsed["all_buy"],
-                "net_buy_amount": parsed["all_netprps"],
+                "sell_amount": parsed["all_sel"] * _AMOUNT_NATIVE_TO_KRW,
+                "buy_amount": parsed["all_buy"] * _AMOUNT_NATIVE_TO_KRW,
+                "net_buy_amount": parsed["all_netprps"] * _AMOUNT_NATIVE_TO_KRW,
             },
             "context": {
                 "kospi200_native": parsed["kospi200"],
@@ -271,11 +274,16 @@ def normalize_ka90005_capture(
             },
             "native_unit_semantics": {
                 "request_amt_qty_tp": str(request_context.get("amt_qty_tp")),
-                "amount_scale": "UNVERIFIED_NATIVE_SCALE",
-                "quantity_scale": "UNVERIFIED_NATIVE_SCALE",
+                "amount_scale": "VERIFIED_MILLION_KRW_TO_KRW_X1000000",
+                "quantity_scale": "VERIFIED_1000_SHARE_TO_SHARE_X1000",
                 "kospi200_scale": "VERIFIED_DIVIDE_100_INDEX_POINT",
                 "kospi200_scale_evidence": "KA90005_NATIVE_112612_MATCHES_KA20001_1126.12",
                 "basis_scale": "AS_REPORTED_DECIMAL",
+                "canonical_units": {
+                    "money": "KRW",
+                    "quantity": "SHARE",
+                    "index": "INDEX_POINT",
+                },
             },
             "source_consistency": {
                 "provider_net_fields_are_not_recomputed": True,
@@ -322,8 +330,9 @@ def normalize_ka90005_capture(
                 "transformations": sorted(transformations),
                 "notes": [
                     "Provider net fields preserved; no buy-minus-sell recomputation.",
-                    "Native amount/quantity scale remains unconverted until directly verified.",
-                    "KOSPI200 scale verified by independent ka20001 cross-API demo comparison: native / 100 = INDEX_POINT.",
+                    "Official Kiwoom ka90005 response spec verifies amount fields as million KRW and quantity fields as 1000 shares.",
+                    "Canonical conversion applied: million KRW -> KRW and 1000 shares -> SHARE.",
+                    "KOSPI200 scale verified by independent ka20001 cross-API comparison: native / 100 = INDEX_POINT.",
                     "Demo source_time is structurally derived but not wall-clock freshness evidence.",
                 ],
             },

@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-09-24 — ka90005 official field units verified and canonicalized
+- Extracted the authoritative ka90005 entry from Kiwoom's official `kiwoom/_data/kiwoom_api_spec.json`.
+- Official response metadata states amount fields are in million KRW and `*_qty` fields are in 1000 shares.
+- Production `amt_qty_tp=1` and `2` responses are byte-identical, so selector-dependent interpretation is retired.
+- Bumped Normalizer to `ka90005-0.2.0`.
+- Canonical conversion now follows the Gateway contract: million KRW x 1,000,000 -> KRW; 1000 shares x 1,000 -> SHARE; KOSPI200 native / 100 -> INDEX_POINT.
+- Raw remains immutable and provider net fields remain unrecomputed.
+- Amount/quantity unit uncertainty is closed; DIRECT_RUNTIME still requires actual market-data freshness/continuity validation.
+
 ## 2026-09-24 — ka90005 production selector-insensitive behavior confirmed
 - Successfully captured production read-only ka90005 with `amt_qty_tp=2`.
 - Quantity capture ID: `38f315b6-9ce2-49fc-b376-5bffb96a04af`.

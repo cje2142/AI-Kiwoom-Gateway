@@ -40,8 +40,8 @@ def _candidate(*, residual: int = 0) -> dict:
                 "net_buy_amount": -70,
             },
             "native_unit_semantics": {
-                "amount_scale": "UNVERIFIED_NATIVE_SCALE",
-                "quantity_scale": "UNVERIFIED_NATIVE_SCALE",
+                "amount_scale": "VERIFIED_MILLION_KRW_TO_KRW_X1000000",
+                "quantity_scale": "VERIFIED_1000_SHARE_TO_SHARE_X1000",
                 "kospi200_scale": "VERIFIED_DIVIDE_100_INDEX_POINT",
             },
         },
@@ -57,7 +57,7 @@ def test_pending_direct_runtime_is_partial_degraded() -> None:
     assert result.data_quality == "PARTIAL"
     assert result.quality_report["gate_action"] == "DEGRADED"
     assert result.quality_report["age_basis"] == "UNKNOWN"
-    assert len(result.quality_report["unverified_fields"]) == 2
+    assert len(result.quality_report["unverified_fields"]) == 0
 
 
 def test_residual_is_warning_not_invalid() -> None:
@@ -71,14 +71,14 @@ def test_residual_is_warning_not_invalid() -> None:
     assert result.quality_report["anomalies"][0]["code"] == "SOURCE_NET_RECONCILIATION_RESIDUAL"
 
 
-def test_direct_runtime_still_partial_while_units_unverified() -> None:
+def test_direct_runtime_is_verified_when_units_are_verified() -> None:
     result = evaluate_ka90005_candidate(
         _candidate(),
         source_verification="DIRECT_RUNTIME",
         replay_demo_mode=True,
     )
-    assert result.data_quality == "PARTIAL"
-    assert result.quality_report["gate_action"] == "DEGRADED"
+    assert result.data_quality == "VERIFIED"
+    assert result.quality_report["gate_action"] == "ACCEPT"
 
 
 def test_invalid_normalization_blocks() -> None:

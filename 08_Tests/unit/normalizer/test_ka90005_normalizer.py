@@ -71,14 +71,17 @@ def test_normalizes_validated_double_sign_fields_only() -> None:
     assert candidate["event_type"] == "PROGRAM_FLOW"
     assert candidate["market"] == "KOSPI"
     assert candidate["source_time"] == "2026-09-24T20:05:00+09:00"
-    assert candidate["payload"]["non_arbitrage"]["net_buy_amount"] == -753473
-    assert candidate["payload"]["non_arbitrage"]["net_buy_quantity"] == -14071
-    assert candidate["payload"]["total"]["net_buy_amount"] == -673427
+    assert candidate["payload"]["non_arbitrage"]["net_buy_amount"] == -753473000000
+    assert candidate["payload"]["non_arbitrage"]["net_buy_quantity"] == -14071000
+    assert candidate["payload"]["total"]["net_buy_amount"] == -673427000000
     assert candidate["payload"]["context"]["kospi200_native"] == 112612
     assert candidate["payload"]["context"]["kospi200_index_point"] == "1126.12"
     assert candidate["payload"]["context"]["basis"] == "1.63"
     assert len(candidate["normalization"]["transformations"]) == 3
-    assert candidate["payload"]["native_unit_semantics"]["amount_scale"] == "UNVERIFIED_NATIVE_SCALE"
+    assert candidate["payload"]["native_unit_semantics"]["amount_scale"] == "VERIFIED_MILLION_KRW_TO_KRW_X1000000"
+    assert candidate["payload"]["native_unit_semantics"]["quantity_scale"] == "VERIFIED_1000_SHARE_TO_SHARE_X1000"
+    assert candidate["payload"]["native_unit_semantics"]["canonical_units"]["money"] == "KRW"
+    assert candidate["payload"]["native_unit_semantics"]["canonical_units"]["quantity"] == "SHARE"
     assert candidate["payload"]["native_unit_semantics"]["kospi200_scale"] == "VERIFIED_DIVIDE_100_INDEX_POINT"
 
 
@@ -89,7 +92,7 @@ def test_does_not_recompute_provider_net_field_from_buy_sell() -> None:
     row["ndiffpro_trde_netprps"] = "--751493"
 
     candidate = normalize_ka90005_capture(_record(row))[0]
-    assert candidate["payload"]["non_arbitrage"]["net_buy_amount"] == -751493
+    assert candidate["payload"]["non_arbitrage"]["net_buy_amount"] == -751493000000
     assert candidate["payload"]["source_consistency"]["provider_net_fields_are_not_recomputed"] is True
 
 

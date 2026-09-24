@@ -8,8 +8,8 @@ Data Contract: HARMONIZED v0.1
 Collector Contract: DESIGNED v0.1
 Collection Schedule/Event Policy: DESIGNED v0.1
 Native Field Mapping: DOCUMENTED v0.1 / PENDING DIRECT RUNTIME
-Normalizer Contract: DESIGNED v0.1 / ka90005 v0.1.1 IMPLEMENTED + REPLAY PASS
-Data Quality Policy: DESIGNED v0.1 / ka90005 IMPLEMENTED + v0.1.1 REPLAY PASS
+Normalizer Contract: DESIGNED v0.1 / ka90005 v0.2.0 CANONICAL UNIT CONVERSION IMPLEMENTED / REPLAY NEXT
+Data Quality Policy: DESIGNED v0.1 / ka90005 UNIT FIELDS VERIFIED / REPLAY REFRESH NEXT
 Schema Harmonization: DESIGNED v0.1
 Normalized Candidate Schema: HARMONIZED v0.1 / store_sequence lineage
 Quality Report Schema: ADDED v0.1
@@ -45,7 +45,7 @@ Execution/Orders: DISABLED / NOT AUTHORIZED
 
 ## Current Safety Boundary
 
-ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison and are SPEC_VERIFIED. ka90005 additionally passed both direct Kiwoom demo CLI payload validation and an actual Gateway-owned demo Raw capture persisted to SQLite. The default registry remains disabled. ka90005 demo validation is complete. DIRECT_RUNTIME remains withheld only for non-demo read-only amount/quantity unit verification and promotion review.
+ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison and are SPEC_VERIFIED. ka90005 additionally passed both direct Kiwoom demo CLI payload validation and an actual Gateway-owned demo Raw capture persisted to SQLite. The default registry remains disabled. ka90005 demo validation is complete. DIRECT_RUNTIME remains withheld for actual market-data freshness/continuity validation and promotion review; amount/quantity field units are now officially verified.
 
 ## Next Validation Gate
 
@@ -55,7 +55,9 @@ ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison and are S
 - v0.1.1 expected-output frozen regression COMPLETE
 - non-demo read-only amount capture COMPLETE
 - non-demo read-only quantity capture COMPLETE
-- production selector-insensitive behavior review / field-unit evidence review
+- production selector-insensitive behavior CONFIRMED
+- amount/quantity field units OFFICIAL SPEC VERIFIED
+- Normalizer v0.2.0 canonical-unit replay + DQ replay + new freeze
 - DIRECT_RUNTIME promotion review
 
 ## Validation Boundary
