@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-09-24 — Market Snapshot Batch 2 regression pass
+- ka20001 demo response shape verified for both KOSPI and KOSDAQ primary index/breadth.
+- ka10051 demo aggregate rows verified as 001 종합(KOSPI) and 101 종합(KOSDAQ).
+- Focused Batch 2 Collector/Normalizer/DQ/Composite Market Snapshot tests passed: 7/7.
+- Full Python repository regression passed: 147/147.
+- Updated prior Market Snapshot/Consumer capability regressions to the intentional Batch 2 contract.
+- Source verification remains SPEC_VERIFIED/PARTIAL; DIRECT_RUNTIME was not promoted.
+
 ## 2026-09-24 — Market Snapshot Batch 2
 - Verified ka20001 official request/response contract and demo payloads for KOSPI/KOSDAQ primary index and breadth.
 - Verified ka10051 aggregate rows 001 종합(KOSPI) / 101 종합(KOSDAQ) and sector investor-flow contract.

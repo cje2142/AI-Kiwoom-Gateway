@@ -1,7 +1,7 @@
 # Market Snapshot Batch 2 v0.1
 
 Date: 2026-09-24
-Status: IMPLEMENTED / REGRESSION PENDING
+Status: PASS / OFFLINE REGRESSION + DEMO SOURCE SHAPE VERIFIED / DIRECT RUNTIME PENDING
 
 ## Official source mapping
 
@@ -47,3 +47,21 @@ Market Snapshot now combines latest:
 
 All three still default to PARTIAL/DEGRADED until direct current runtime
 freshness/semantics validation is passed. No auto-promotion occurs.
+
+
+## Validation result
+
+2026-09-24:
+
+- ka20001 KOSPI demo response: PASS
+  - primary index 7080.92
+  - advancers 311 / unchanged 55 / decliners 548
+- ka20001 KOSDAQ demo response: PASS
+  - primary index 844.48
+  - advancers 983 / unchanged 86 / decliners 667
+- ka10051 KOSPI demo aggregate row: 001 / 종합(KOSPI)
+- ka10051 KOSDAQ demo aggregate row: 101 / 종합(KOSDAQ)
+- focused Batch 2 tests: 7 PASS
+- full Python repository regression: 147 PASS
+- DIRECT_RUNTIME promotion: NOT performed
+- current source verification remains SPEC_VERIFIED/PARTIAL until current market-time production validation
