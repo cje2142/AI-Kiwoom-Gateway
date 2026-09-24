@@ -109,9 +109,23 @@
         "AI_TRADING_MASTER"
       ],
       "notes": [
-        "Negative numeric strings may require normalization when double-sign forms are returned."
+        "Negative net fields in the 2026-09-24 demo CLI sample used a double-sign form such as --753473.",
+        "Observed fields: ndiffpro_trde_netprps, ndiffpro_trde_netprps_qty, all_netprps.",
+        "Do not enable a global double-minus repair; confirm through Gateway Raw capture first.",
+        "Demo cntr_tm must not be used as wall-clock freshness evidence."
       ],
-      "field_mapping_doc": "01_Docs/NATIVE_FIELD_MAPPING_v0.1.md"
+      "field_mapping_doc": "01_Docs/NATIVE_FIELD_MAPPING_v0.1.md",
+      "cli_demo_runtime_sample": {
+        "status": "VERIFIED_2026-09-24",
+        "response_root": "prm_trde_trnsn",
+        "observed_double_sign_fields": [
+          "ndiffpro_trde_netprps",
+          "ndiffpro_trde_netprps_qty",
+          "all_netprps"
+        ],
+        "gateway_raw_capture": "PENDING",
+        "freshness_use": "NOT_VALIDATED_FROM_DEMO_TIME"
+      }
     },
     {
       "id": "rest.investor_intraday.ka10063",

@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-09-24 — ka90005 CLI demo runtime payload validation
+- Received a successful ka90005 demo REST response through `kiwoomcli` with `return_code=0`.
+- Confirmed runtime response root `prm_trde_trnsn` and the documented row field family.
+- Reproduced double-sign negative values in `ndiffpro_trde_netprps`, `ndiffpro_trde_netprps_qty`, and `all_netprps`.
+- Arithmetic cross-check confirmed these values semantically represent ordinary negative net values.
+- Did not add a global double-minus repair rule; Gateway Raw reproduction is still required.
+- Demo response times were not treated as wall-clock freshness evidence.
+- ka90005 remains disabled in the default Gateway registry and is not DIRECT_RUNTIME yet.
+
 ## 2026-09-24 — ka10063 local spec verification
 - Compared local `kiwoomcli spec show ka10063` output against the Gateway registry.
 - Confirmed POST `/api/dostk/mrkcond`.

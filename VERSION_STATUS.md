@@ -24,9 +24,9 @@ REST Collector Code Batch 1: IMPLEMENTED / OFFLINE TESTED
 REST Collector Code Batch 2: IMPLEMENTED / OFFLINE REGRESSION 20 PASS
 OAuth Token Spec: OFFICIAL VERIFIED
 REST Collector Code Batch 3 Spec Binding: IMPLEMENTED / OFFLINE REGRESSION 27 PASS
-ka90005 Spec: SPEC_VERIFIED (LOCAL KIWOO MCLI) / DISABLED
+ka90005 Spec: SPEC_VERIFIED / CLI DEMO RUNTIME PAYLOAD PASS / DISABLED
 ka10063 Spec: SPEC_VERIFIED (LOCAL KIWOO MCLI) / DISABLED
-MOCK Runtime Raw Capture: NEXT VALIDATION GATE
+Gateway MOCK Raw Capture: NEXT VALIDATION GATE
 REST Collector Runtime: NOT YET VALIDATED
 Realtime 0B/0D Collector: NOT IMPLEMENTED
 OpenAPI+ Windows Adapter: NOT IMPLEMENTED
@@ -45,12 +45,12 @@ Execution/Orders: DISABLED / NOT AUTHORIZED
 
 ## Current Safety Boundary
 
-ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison and are SPEC_VERIFIED. Both remain disabled until MOCK Raw capture validation. No live request can pass the default Endpoint Guard.
+ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison and are SPEC_VERIFIED. ka90005 also passed a direct Kiwoom demo REST payload-shape check through `kiwoomcli`, including observed double-sign fields. This is not yet a Gateway Raw capture, so both default endpoints remain disabled and DIRECT_RUNTIME is not granted.
 
 ## Next Validation Gate
 
-- One endpoint enablement at a time
-- Kiwoom MOCK Raw capture
+- ka90005 Gateway-only validation enablement
+- Kiwoom MOCK Raw capture through BaseRestCollector
 - Raw field comparison
 - Replay validation
 - DIRECT_RUNTIME promotion review

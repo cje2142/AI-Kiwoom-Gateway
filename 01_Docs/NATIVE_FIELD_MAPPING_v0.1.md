@@ -93,7 +93,25 @@ Local CLI also reports a capture-observed source quirk:
 some negative numeric fields may arrive as --N
 ```
 
-This confirms that double-sign output exists at source/runtime level, but the affected field set is not yet pinned. Do not apply a global repair. A field-specific versioned normalizer rule may be added only after the Gateway captures and identifies the exact affected fields.
+A 2026-09-24 Kiwoom demo REST runtime sample obtained through `kiwoomcli` reproduced the double-sign form consistently in the following fields:
+
+```text
+ndiffpro_trde_netprps
+ndiffpro_trde_netprps_qty
+all_netprps
+```
+
+First-row arithmetic cross-check:
+
+```text
+6235489 - 6988962 = -753473  -> source returned --753473
+57417   - 71488   = -14071   -> source returned --14071
+6715131 - 7388558 = -673427  -> source returned --673427
+```
+
+This is strong evidence that the extra leading minus is a source-format quirk for negative net fields in this sample. The observation is not assumed exhaustive. Do not apply a global `--` repair to all fields. A field-specific versioned normalizer rule should be activated only after the same behavior is reproduced through the Gateway Raw-capture path.
+
+The same demo sample returned times such as `200500` while the local validation session occurred earlier in the day. Therefore demo `cntr_tm` is valid for payload-shape/timestamp-format validation but must not be treated as current wall-clock freshness evidence.
 
 Do not interpret program flow strength at mapping layer.
 
@@ -311,7 +329,7 @@ verification date/source
 ## 10. Current State
 
 ```text
-ka90005: local spec comparison PASS / SPEC_VERIFIED; direct runtime Raw sample comparison pending
+ka90005: local spec PASS / CLI demo runtime payload PASS / Gateway Raw sample pending
 ka10063: local spec comparison PASS / SPEC_VERIFIED; direct runtime Raw sample comparison pending
 0B: FID mapping documented; direct runtime sample comparison pending
 0D: FID mapping documented; direct runtime sample comparison pending
