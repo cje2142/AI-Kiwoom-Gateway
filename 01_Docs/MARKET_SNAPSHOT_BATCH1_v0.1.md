@@ -1,7 +1,7 @@
 # Market Snapshot Batch 1 v0.1
 
 Date: 2026-09-24  
-Status: IMPLEMENTED / REGRESSION PENDING
+Status: PASS / MARKET SNAPSHOT DEGRADED CONTRACT VERIFIED
 
 ## Scope
 
@@ -54,3 +54,16 @@ overwriting the current market state.
 - no inferred foreign/institution futures flow
 - no missing-to-zero conversion
 - no trading or regime judgment
+
+
+## Validation result
+
+2026-09-24:
+
+- Market Snapshot builder/runtime/API focused tests: 7 PASS
+- full Python repository regression: 140 PASS
+- market snapshot capability: AVAILABLE_DEGRADED
+- breadth: PENDING
+- aggregate investor flow: PENDING
+- primary KOSPI/KOSDAQ index: PENDING
+- no synthetic market-wide flow was created from ka10063 stock rows

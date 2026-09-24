@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-09-24 — Market Snapshot Batch 1 regression pass
+- Market Snapshot builder/runtime/API focused tests passed: 7/7.
+- Full Python repository regression passed: 140/140.
+- Updated prior Consumer API capability regression to reflect the intentional market_snapshot AVAILABLE_DEGRADED state.
+- Breadth, aggregate investor flow and primary KOSPI/KOSDAQ index remain explicitly PENDING.
+- No synthetic market-wide flow was created from ka10063 stock rows.
+
 ## 2026-09-24 — Market Snapshot Batch 1
 - Added market-wide snapshot builder using verified ka90005 PROGRAM_FLOW only.
 - Added KOSPI200 as an explicitly labeled reference index for KOSPI; it is not mislabeled as the KOSPI primary index.
