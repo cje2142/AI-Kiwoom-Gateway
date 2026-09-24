@@ -330,6 +330,13 @@
         "unverified_fields": [
           "quote.price_sign_semantics"
         ]
+      },
+      "validation_tools": {
+        "demo_capture": "09_Validation/tools/capture_ka10063_demo.py",
+        "production_readonly_capture": "09_Validation/tools/capture_ka10063_production_readonly.py",
+        "normalizer_replay": "09_Validation/tools/replay_ka10063_normalizer.py",
+        "data_quality_replay": "09_Validation/tools/replay_ka10063_quality.py",
+        "status": "IMPLEMENTED_RUNTIME_SAMPLE_PENDING"
       }
     },
     {

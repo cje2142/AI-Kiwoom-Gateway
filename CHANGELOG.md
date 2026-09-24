@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-09-24 — ka10063 capture and replay validation tools
+- Added one-shot demo Raw capture tool for ka10063.
+- Added separate production read-only capture tool with explicit acknowledgement and execution disabled.
+- Added deterministic Normalizer replay and Data Quality replay tools.
+- Added ka10063 validation-pipeline documentation.
+- No ka10063 network capture was executed in this checkpoint; runtime sample remains pending.
+
 ## 2026-09-24 — ka10063 Normalizer and Data Quality v0.1
 - Re-verified ka10063 against Kiwoom's authoritative API specification before implementation.
 - Confirmed participant codes, amount unit (million KRW), quantity unit (one share), and absence of a response source timestamp.
