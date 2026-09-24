@@ -74,7 +74,9 @@ def test_capabilities_are_machine_readable_and_do_not_overpromise_market_snapsho
     assert body["execution_enabled"] is False
     assert body["broker_native_fields_exposed"] is False
     assert body["data_products"]["consumer_bundle"] == "AVAILABLE"
-    assert body["data_products"]["market_snapshot"] == "PENDING"
+    assert body["data_products"]["market_snapshot"] == "AVAILABLE_DEGRADED"
+    assert body["market_snapshot_components"]["breadth"] == "PENDING"
+    assert body["market_snapshot_components"]["aggregate_investor_flow"] == "PENDING"
 
 
 def test_bundle_rest_and_ws_include_readiness() -> None:
