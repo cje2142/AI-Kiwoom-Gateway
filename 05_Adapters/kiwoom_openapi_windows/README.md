@@ -1,6 +1,6 @@
 # Kiwoom OpenAPI+ Windows Adapter
 
-Status: Batch 1 implementation.
+Status: Batch 1-3 PASS / structural self-test verified / actual market-time OCX runtime pending.
 
 This process isolates the Windows/OCX dependency from the cross-platform Gateway Core.
 
@@ -14,12 +14,13 @@ This process isolates the Windows/OCX dependency from the cross-platform Gateway
 - execution/orders are not exposed
 - no strategy logic
 
-## Batch 1 endpoints
+## Local read-only endpoints
 
 - `GET /health`
 - `GET /status`
 - `GET /futures/front`
 - `GET /futures/realtime/latest`
+- `GET /futures/realtime/events?after_sequence=N&limit=500`
 
 The default bind address is `127.0.0.1:18765`. Non-local bind addresses are rejected in v0.1.
 
@@ -47,16 +48,19 @@ dotnet run -c Release -- --login
 Login discovers the KOSPI200 futures front contract with `GetFutureCodeByIndex(0)`.
 No account number is exposed by the localhost API.
 
-## Deferred to Batch 2
+## Current implementation
 
-- futures realtime registration with `SetRealReg`
-- `OnReceiveRealData` FID extraction
-- trade/orderbook event stream
-- heartbeat / reconnect event stream
-- Raw bridge integration into Python Core
+- futures realtime registration with `SetRealReg`: implemented
+- `OnReceiveRealData` FID extraction: implemented
+- trade/orderbook event stream: implemented
+- bounded 4096-event FIFO sequence buffer: implemented
+- overflow detection and RESET_REQUIRED continuity boundary: implemented
+- localhost Python Raw bridge integration: implemented
+- execution/order methods: not exposed
+- actual current market-time OCX runtime validation: pending
 
 
-## Batch 2 futures realtime
+## Futures realtime
 
 After explicit login and front-contract discovery, the adapter registers the verified
 KOSPI200 futures FID union with `SetRealReg`.
