@@ -1,1 +1,44 @@
-"""Gateway exception hierarchy placeholder; implementation follows in Code Batch 1."""
+"""Gateway exception hierarchy."""
+
+class GatewayError(Exception):
+    """Base class for all gateway-specific errors."""
+
+
+class ConfigError(GatewayError):
+    """Configuration is missing or invalid."""
+
+
+class AuthError(GatewayError):
+    """Authentication or token lifecycle failure."""
+
+
+class TransportError(GatewayError):
+    """Base class for transport failures."""
+
+
+class TransportTimeout(TransportError):
+    """Transport request timed out."""
+
+
+class TransportUnavailable(TransportError):
+    """Transport could not reach the provider."""
+
+
+class ProviderError(GatewayError):
+    """Provider returned a logical/API error."""
+
+
+class RateLimitError(ProviderError):
+    """Provider or local policy rate limit was reached."""
+
+
+class EndpointNotAllowedError(GatewayError):
+    """Requested endpoint is not present in the read-only allowlist."""
+
+
+class StorageError(GatewayError):
+    """Local persistence failed."""
+
+
+class ReplayError(GatewayError):
+    """Replay execution or input validation failed."""
