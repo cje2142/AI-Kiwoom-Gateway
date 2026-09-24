@@ -553,7 +553,18 @@
       ],
       "notes": [
         "Front-contract discovery is available and hard-coding is not required."
-      ]
+      ],
+      "adapter": {
+        "version": "0.1.0",
+        "batch": "OPENAPI_WINDOWS_BATCH_1",
+        "status": "IMPLEMENTED_BUILD_PENDING",
+        "platform": "WINDOWS_X86",
+        "runtime": ".NET_6_WINFORMS",
+        "package": "KHOpenApi.NET_1.5.8",
+        "bridge": "LOCALHOST_HTTP_READ_ONLY",
+        "front_contract_method": "GetFutureCodeByIndex(0)",
+        "execution_enabled": false
+      }
     },
     {
       "id": "openapi_plus.futures.participant_identity",

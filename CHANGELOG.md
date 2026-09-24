@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-09-24 — OpenAPI+ Windows Adapter Batch 1
+- Revalidated the existing local research environment: .NET 6.0.417 / WinForms / KHOpenApi.NET 1.5.8 builds successfully with zero errors.
+- Added isolated Windows x86 OpenAPI+ Adapter project under 05_Adapters.
+- Added localhost-only read-only health/status/front-futures bridge.
+- Adapter options reject non-local bind addresses in v0.1.
+- Execution/orders are structurally disabled and no account identifiers are exposed.
+- Added safe self-test mode that does not instantiate the OCX.
+- Login is explicit via --login; front contract uses GetFutureCodeByIndex(0).
+- Futures realtime SetRealReg/OnReceiveRealData/GetCommRealData integration remains Batch 2.
+
 ## 2026-09-24 — realtime 0B/0D Normalizer and DQ regression pass
 - Focused 0B/0D Normalizer/Data Quality tests passed: 11/11.
 - Full repository regression passed: 96/96.
