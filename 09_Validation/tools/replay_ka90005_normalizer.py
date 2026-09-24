@@ -80,7 +80,7 @@ def main() -> int:
         "first_source_time": first[0]["source_time"] if first else None,
         "last_source_time": first[-1]["source_time"] if first else None,
         "normalizer_version": first[0]["normalizer_version"] if first else None,
-        "unit_conversion": "NONE_UNVERIFIED_NATIVE_SCALE_PRESERVED",
+        "unit_conversion": "KOSPI200_NATIVE_DIVIDE_100_TO_INDEX_POINT; AMOUNT_QUANTITY_NATIVE_SCALE_PRESERVED",
         "provider_net_recomputation": False,
         "data_quality_replay": "NEXT",
         "direct_runtime": "NOT_YET_PROMOTED",

@@ -139,7 +139,8 @@
         ],
         "provider_net_recomputation": false,
         "native_scale_policy": "PRESERVE_AMOUNT_QUANTITY_UNVERIFIED; KOSPI200_DIVIDE_100_VERIFIED",
-        "replay_status": "PENDING_REPLAY_AFTER_KOSPI200_SCALE_UPDATE"
+        "replay_status": "PASS_2026-09-24",
+        "semantic_hash": "0f249e020d35686035c477174e76c44c57593d1fad92cd0f866ccc36b1e7a6eb"
       },
       "data_quality": {
         "policy_version": "0.1",
@@ -185,7 +186,7 @@
         "version": "ka90005-demo-2026-09-24-v0.1",
         "regression_status": "HISTORICAL_V0.1_PASS_SUPERSEDED_BY_NORMALIZER_0.1.1",
         "failed_checks": [],
-        "next_gate": "REPLAY_NORMALIZER_0.1.1_AND_DQ"
+        "next_gate": "DATA_QUALITY_REPLAY_REFRESH"
       }
     },
     {

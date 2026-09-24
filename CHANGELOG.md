@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-09-24 — ka90005 Normalizer v0.1.1 replay pass
+- Confirmed Normalizer v0.1.1 replay PASS for all 100 PROGRAM_FLOW candidates.
+- Recorded new semantic hash `0f249e020d35686035c477174e76c44c57593d1fad92cd0f866ccc36b1e7a6eb`.
+- Candidate IDs remained unique and deterministic.
+- Updated replay summary text to reflect verified KOSPI200 native / 100 conversion while preserving amount/quantity native scales.
+- Next gate is refreshed Data Quality replay against Normalizer v0.1.1.
+
 ## 2026-09-24 — ka90005 KOSPI200 scale directly cross-verified
 - Queried independent Kiwoom ka20001 KOSPI200 sector current price in demo mode and received `+1126.12`.
 - The ka90005 Raw capture reported `kospi200=+112612`.

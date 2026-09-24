@@ -283,3 +283,18 @@ ka90005 kospi200 native / 100 = KOSPI200 index point
 Status: DIRECT_CROSS_API_DEMO_VERIFIED.
 
 Normalizer v0.1.1 therefore preserves `kospi200_native` and additionally emits canonical `kospi200_index_point`. Amount and quantity unit scales remain conservative/pending because the mock server returned byte-identical payloads for amt_qty_tp 1 and 2.
+
+
+## Normalizer v0.1.1 replay result
+
+```text
+status                         = NORMALIZER_REPLAY_PASS
+candidate_count                = 100
+semantic_hash                  = 0f249e020d35686035c477174e76c44c57593d1fad92cd0f866ccc36b1e7a6eb
+candidate_ids_unique           = true
+double_sign_transformed_rows   = 100
+normalizer_version             = ka90005-0.1.1
+provider_net_recomputation     = false
+```
+
+Normalizer v0.1.1 replay passed after adding canonical KOSPI200 index-point conversion. The replay summary label was updated to reflect that KOSPI200 is now converted while amount/quantity native scales remain preserved pending non-demo verification.
