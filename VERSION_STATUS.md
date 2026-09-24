@@ -24,7 +24,7 @@ REST Collector Code Batch 1: IMPLEMENTED / OFFLINE TESTED
 REST Collector Code Batch 2: IMPLEMENTED / OFFLINE REGRESSION 20 PASS
 OAuth Token Spec: OFFICIAL VERIFIED
 REST Collector Code Batch 3 Spec Binding: IMPLEMENTED / OFFLINE REGRESSION 27 PASS
-ka90005 Spec: SPEC_MIRROR_VERIFIED / DISABLED
+ka90005 Spec: SPEC_VERIFIED (LOCAL KIWOO MCLI) / DISABLED
 ka10063 Spec: SPEC_MIRROR_VERIFIED / DISABLED
 MOCK Runtime Raw Capture: NEXT VALIDATION GATE
 REST Collector Runtime: NOT YET VALIDATED
@@ -45,11 +45,11 @@ Execution/Orders: DISABLED / NOT AUTHORIZED
 
 ## Current Safety Boundary
 
-ka90005 and ka10063 remain disabled. The known path/body is recorded for validation, but no live request can pass the default Endpoint Guard.
+ka90005 local `kiwoomcli spec show ka90005` comparison passed and the endpoint is now SPEC_VERIFIED, but it remains disabled until MOCK Raw capture validation. ka10063 remains SPEC_MIRROR_VERIFIED and disabled. No live request can pass the default Endpoint Guard.
 
 ## Next Validation Gate
 
-- Local/direct spec comparison
+- Local/direct spec comparison for ka10063
 - One endpoint enablement at a time
 - Kiwoom MOCK Raw capture
 - Raw field comparison

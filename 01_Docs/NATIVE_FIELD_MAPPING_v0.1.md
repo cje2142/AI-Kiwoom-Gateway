@@ -32,6 +32,30 @@ Current mapping is documented from existing project validation plus current spec
 
 ## 3. ka90005 — Program Trading Trend
 
+Verification:
+
+```text
+LOCAL KIWOO MCLI SPEC SHOW: PASS
+Spec state: SPEC_VERIFIED
+Runtime sample state: PENDING_DIRECT_RUNTIME
+```
+
+Direct local spec comparison confirmed:
+
+```text
+POST /api/dostk/mrkcond
+
+Required request body:
+date
+amt_qty_tp
+mrkt_tp
+min_tic_tp
+stex_tp
+
+Response root:
+prm_trde_trnsn
+```
+
 Response family:
 
 ```text
@@ -62,6 +86,14 @@ source_time_raw
 ```
 
 Request context must be retained together with response because market/type/unit selectors affect replay semantics.
+
+Local CLI also reports a capture-observed source quirk:
+
+```text
+some negative numeric fields may arrive as --N
+```
+
+This confirms that double-sign output exists at source/runtime level, but the affected field set is not yet pinned. Do not apply a global repair. A field-specific versioned normalizer rule may be added only after the Gateway captures and identifies the exact affected fields.
 
 Do not interpret program flow strength at mapping layer.
 
@@ -247,7 +279,7 @@ verification date/source
 ## 10. Current State
 
 ```text
-ka90005: mapping documented; direct runtime sample comparison pending
+ka90005: local spec comparison PASS / SPEC_VERIFIED; direct runtime Raw sample comparison pending
 ka10063: mapping documented; direct runtime sample comparison pending
 0B: FID mapping documented; direct runtime sample comparison pending
 0D: FID mapping documented; direct runtime sample comparison pending

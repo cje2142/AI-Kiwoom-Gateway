@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-09-24 — ka90005 local spec verification
+- Compared local `kiwoomcli spec show ka90005` output against the Gateway registry.
+- Confirmed POST `/api/dostk/mrkcond`.
+- Confirmed required request fields: `date`, `amt_qty_tp`, `mrkt_tp`, `min_tic_tp`, `stex_tp`.
+- Confirmed response root `prm_trde_trnsn` and documented response field family.
+- Promoted ka90005 endpoint metadata from `SPEC_MIRROR_VERIFIED` to `SPEC_VERIFIED`.
+- Endpoint remains `enabled=false`; no live Kiwoom call is enabled yet.
+- Recorded capture-observed `--N` double-sign source quirk without introducing a global repair rule.
+- DIRECT_RUNTIME still requires actual Gateway Raw capture and replay validation.
+
 ## 2026-09-24 — v0.1 REST collector code batch 3 spec binding
 - Implemented KiwoomTokenIssuer from the current official OAuth token contract.
 - Added ka90005 and ka10063 typed request builders.

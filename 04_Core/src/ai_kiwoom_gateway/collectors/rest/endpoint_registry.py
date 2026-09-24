@@ -14,7 +14,7 @@ ENDPOINTS: dict[str, EndpointSpec] = {
         http_method="POST",
         enabled=False,
         read_only=True,
-        verification="SPEC_MIRROR_VERIFIED",
+        verification="SPEC_VERIFIED",
         request_context_allowlist=(
             "date",
             "amt_qty_tp",

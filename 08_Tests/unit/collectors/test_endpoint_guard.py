@@ -7,13 +7,13 @@ from ai_kiwoom_gateway.collectors.rest.endpoint_registry import (
 from ai_kiwoom_gateway.errors import EndpointNotAllowedError
 
 
-def test_known_endpoint_has_mirror_verified_path_but_remains_disabled() -> None:
+def test_ka90005_has_direct_local_spec_verified_path_but_remains_disabled() -> None:
     spec = get_endpoint("ka90005")
 
     assert spec.read_only is True
     assert spec.enabled is False
     assert spec.http_path == "/api/dostk/mrkcond"
-    assert spec.verification == "SPEC_MIRROR_VERIFIED"
+    assert spec.verification == "SPEC_VERIFIED"
 
 
 def test_unknown_endpoint_is_denied() -> None:
