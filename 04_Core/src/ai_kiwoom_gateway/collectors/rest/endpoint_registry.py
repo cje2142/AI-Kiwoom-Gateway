@@ -22,6 +22,8 @@ ENDPOINTS: dict[str, EndpointSpec] = {
             "min_tic_tp",
             "stex_tp",
         ),
+        asset_class="KOREAN_MARKET",
+        market=None,
     ),
     "ka10063": EndpointSpec(
         source_endpoint="ka10063",
@@ -39,6 +41,8 @@ ENDPOINTS: dict[str, EndpointSpec] = {
             "smtm_netprps_tp",
             "stex_tp",
         ),
+        asset_class="KOREAN_EQUITY",
+        market=None,
     ),
 }
 
@@ -64,7 +68,9 @@ def require_endpoint_allowed(
             "execution-enabled runtime is not permitted in Gateway v0.1"
         )
     if not spec.read_only:
-        raise EndpointNotAllowedError(f"endpoint is not read-only: {source_endpoint}")
+        raise EndpointNotAllowedError(
+            f"endpoint is not read-only: {source_endpoint}"
+        )
     if not spec.enabled:
         raise EndpointNotAllowedError(
             f"endpoint is not enabled: {source_endpoint} "

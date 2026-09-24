@@ -20,41 +20,49 @@ Raw Capture Schema: ADDED v0.1
 Replay Manifest Schema: ADDED v0.1
 SQLite Storage Schema: ADDED v0.1
 Python Implementation Skeleton: ADDED v0.1
-REST Collector Code Batch 1: IMPLEMENTED / OFFLINE TESTED 13 PASS
-REST Collector Code Batch 2: NEXT
-REST Collector Runtime: NOT IMPLEMENTED
+REST Collector Code Batch 1: IMPLEMENTED / OFFLINE TESTED
+REST Collector Code Batch 2: IMPLEMENTED / OFFLINE REGRESSION 20 PASS
+REST Collector Code Batch 3: NEXT — DIRECT SPEC + MOCK RUNTIME
+REST Collector Runtime: NOT YET VALIDATED
 Realtime 0B/0D Collector: NOT IMPLEMENTED
 OpenAPI+ Windows Adapter: NOT IMPLEMENTED
 Paper/Shadow Runtime: NOT STARTED
 Execution/Orders: DISABLED / NOT AUTHORIZED
 
-## Batch 1 Implemented
+## Batch 2 Implemented
 
-- Config loader/models/secrets
-- Error hierarchy
-- Transport protocol/models/fake transport
-- Raw-byte hashing
-- Request-context sanitizer
-- Reserved-range store_sequence allocator
-- Endpoint registry / deny-by-default guard
-- Foundational unit tests
+- Token Manager with single-flight refresh
+- TokenIssuer abstraction
+- Real httpx transport
+- Raw Capture Builder
+- SQLiteStore
+- Central StorageWriter
+- StorageAck failure visibility
+- BaseRestCollector
+- Raw-first integration tests
+- Malformed-body persistence test
 
-ka90005 and ka10063 remain disabled with PENDING_DIRECT_SPEC and null HTTP paths.
+## Current Safety Boundary
+
+ka90005 and ka10063 remain disabled with PENDING_DIRECT_SPEC and null HTTP paths. No live Kiwoom request is possible through the default endpoint registry.
+
+Provider-specific OAuth request fields are not guessed; a concrete Kiwoom TokenIssuer is deferred until direct spec verification.
 
 ## Next Code Batch
 
-- Token Manager
-- Real httpx transport
-- SQLite store
-- Central Storage Writer
-- Raw Capture Builder
-- Base REST Collector
-- Raw-first integration tests
+- Direct token spec verification
+- Direct ka90005 spec verification
+- Direct ka10063 spec verification
+- Kiwoom TokenIssuer
+- ka90005 adapter
+- ka10063 adapter
+- Kiwoom MOCK Raw capture
+- Replay / DIRECT_RUNTIME validation
 
 ## Validation Boundary
 
-The 13-pass result is an offline isolated test-harness result, not Kiwoom runtime validation. Native mappings remain capped below VERIFIED until direct runtime samples promote each endpoint separately to DIRECT_RUNTIME.
+20 PASS is an offline isolated regression result, not Kiwoom runtime validation. Source verification caps remain in force.
 
 ## Contract Freeze
 
-v0.1 is still pre-freeze. First validated runtime sample is required before v0.1 Contract Freeze.
+v0.1 remains pre-freeze until first validated runtime sample.

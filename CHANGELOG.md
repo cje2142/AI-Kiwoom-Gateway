@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 2026-09-24 — v0.1 REST collector code batch 2
+- Implemented concurrency-safe Token Manager and TokenIssuer abstraction.
+- Implemented real async httpx transport while retaining Fake Transport compatibility.
+- Implemented PendingRawCapture and Raw Capture Builder.
+- Implemented SQLiteStore and central StorageWriter with explicit persistence acknowledgement.
+- Implemented BaseRestCollector Raw-first pipeline.
+- Added Raw-first SQLite integration test, malformed-body persistence test, storage-failure visibility test, token concurrency test, and httpx response-byte preservation test.
+- Full offline regression result: 20 passed.
+- ka90005/ka10063 remain disabled with PENDING_DIRECT_SPEC and null HTTP paths.
+- No provider token body or endpoint path was guessed.
+- Execution/order capability remains disabled.
+
 ## 2026-09-24 — v0.1 REST collector code batch 1
 - Implemented typed config loader/models and environment secret provider.
 - Implemented Gateway error hierarchy.
@@ -14,8 +26,6 @@
 
 ## 2026-09-24 — v0.1 Python implementation skeleton checkpoint
 - Added root `pyproject.toml` with `04_Core/src` package discovery.
-- Added `PYTHON_IMPLEMENTATION_SKELETON_v0.1.md`.
-- Expanded `gateway_config.example.json`.
 - Added Python package/test skeleton.
 - Execution/order capability remains disabled.
 
