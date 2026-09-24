@@ -62,7 +62,7 @@ def main() -> int:
     parser.add_argument("--capture-id", required=True)
     parser.add_argument(
         "--freeze",
-        default="09_Validation/frozen/ka90005_demo_2026-09-24_v0.1.1.json",
+        default="09_Validation/frozen/ka90005_demo_2026-09-24_v0.2.0.json",
     )
     args = parser.parse_args()
 
@@ -114,7 +114,7 @@ def main() -> int:
         "capture_id": args.capture_id,
         "checks": checks,
         "failed_checks": failed,
-        "unit_runtime_crosscheck": "DEMO_COMPLETE_MOCK_LIMITATION_CONFIRMED",
+        "unit_runtime_crosscheck": "OFFICIAL_FIELD_UNITS_VERIFIED_PRODUCTION_SELECTOR_INSENSITIVE_CONFIRMED",
         "direct_runtime": "NOT_YET_PROMOTED",
     }
     print(json.dumps(summary, ensure_ascii=False, indent=2))

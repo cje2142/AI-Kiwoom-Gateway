@@ -102,7 +102,7 @@
         "basis"
       ],
       "native_field_mapping_status": "GATEWAY_RAW_REPLAY_VERIFIED_NORMALIZER_IMPLEMENTED",
-      "verification_status": "DEMO_VALIDATION_COMPLETE_PENDING_NON_DEMO_UNIT_RUNTIME",
+      "verification_status": "UNIT_VERIFIED_PENDING_DIRECT_RUNTIME_FRESHNESS_CONTINUITY",
       "usage_class": "UNASSESSED",
       "consumer_candidates": [
         "AI_MARKET_MASTER",
@@ -140,15 +140,26 @@
         ],
         "provider_net_recomputation": false,
         "native_scale_policy": "AMOUNT_MILLION_KRW_TO_KRW; QUANTITY_1000_SHARE_TO_SHARE; KOSPI200_DIVIDE_100",
-        "replay_status": "PENDING_REPLAY_AFTER_CANONICAL_UNIT_CONVERSION"
+        "replay_status": "PASS_2026-09-24_V0.2.0",
+        "semantic_hash": "79e51a44ffed785489d33234929013522c2ca6dcf08ff674a700cf4e46c8ac74"
       },
       "data_quality": {
         "policy_version": "0.1",
-        "replay_status": "PENDING_REPLAY_AFTER_NORMALIZER_0.2.0",
+        "replay_status": "PASS_2026-09-24_NORMALIZER_0.2.0",
         "replay_source_verification": "PENDING_DIRECT_RUNTIME",
         "demo_freshness_policy": "EXCLUDE_WALL_CLOCK",
         "unverified_unit_fields": [],
-        "residual_anomaly_policy": "WARNING_DIAGNOSTIC_NO_REPAIR"
+        "residual_anomaly_policy": "WARNING_DIAGNOSTIC_NO_REPAIR",
+        "semantic_hash": "07ff16a353c387f591eaaa21b0848d431b2c7a010f4d10267f701ddffcb44f46",
+        "quality_counts": {
+          "PARTIAL": 100
+        },
+        "gate_counts": {
+          "DEGRADED": 100
+        },
+        "anomaly_counts": {
+          "SOURCE_NET_RECONCILIATION_RESIDUAL": 64
+        }
       },
       "unit_contract": {
         "official_request_selector": {
@@ -192,9 +203,16 @@
         }
       },
       "expected_output_freeze": {
-        "historical_version": "ka90005-demo-2026-09-24-v0.1.1",
-        "regression_status": "PENDING_NEW_FREEZE_AFTER_NORMALIZER_0.2.0",
-        "next_gate": "NORMALIZER_0.2.0_REPLAY"
+        "version": "ka90005-demo-2026-09-24-v0.2.0",
+        "historical_versions": [
+          "ka90005-demo-2026-09-24-v0.1",
+          "ka90005-demo-2026-09-24-v0.1.1"
+        ],
+        "regression_status": "PENDING_LOCAL_REGRESSION",
+        "normalizer_version": "ka90005-0.2.0",
+        "normalizer_semantic_hash": "79e51a44ffed785489d33234929013522c2ca6dcf08ff674a700cf4e46c8ac74",
+        "data_quality_semantic_hash": "07ff16a353c387f591eaaa21b0848d431b2c7a010f4d10267f701ddffcb44f46",
+        "next_gate": "FROZEN_REGRESSION_V0.2.0_THEN_FRESHNESS_CONTINUITY"
       },
       "demo_validation_status": "COMPLETE_2026-09-24",
       "production_readonly_amount_capture": {

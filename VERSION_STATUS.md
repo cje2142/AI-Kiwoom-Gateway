@@ -8,8 +8,8 @@ Data Contract: HARMONIZED v0.1
 Collector Contract: DESIGNED v0.1
 Collection Schedule/Event Policy: DESIGNED v0.1
 Native Field Mapping: DOCUMENTED v0.1 / PENDING DIRECT RUNTIME
-Normalizer Contract: DESIGNED v0.1 / ka90005 v0.2.0 CANONICAL UNIT CONVERSION IMPLEMENTED / REPLAY NEXT
-Data Quality Policy: DESIGNED v0.1 / ka90005 UNIT FIELDS VERIFIED / REPLAY REFRESH NEXT
+Normalizer Contract: DESIGNED v0.1 / ka90005 v0.2.0 CANONICAL UNIT CONVERSION + REPLAY PASS
+Data Quality Policy: DESIGNED v0.1 / ka90005 UNIT FIELDS VERIFIED + v0.2.0 REPLAY PASS
 Schema Harmonization: DESIGNED v0.1
 Normalized Candidate Schema: HARMONIZED v0.1 / store_sequence lineage
 Quality Report Schema: ADDED v0.1
@@ -27,7 +27,7 @@ REST Collector Code Batch 3 Spec Binding: IMPLEMENTED / OFFLINE REGRESSION 27 PA
 ka90005 Spec: SPEC_VERIFIED / CLI DEMO RUNTIME PAYLOAD PASS / DISABLED
 ka10063 Spec: SPEC_VERIFIED (LOCAL KIWOO MCLI) / DISABLED
 ka90005 Gateway Demo Validation: COMPLETE / RAW + NORMALIZER v0.1.1 + DQ + FROZEN REGRESSION PASS
-REST Collector Runtime: ka90005 DEMO COMPLETE + PRODUCTION READ-ONLY AMOUNT CAPTURE VERIFIED / ka10063 PENDING
+REST Collector Runtime: ka90005 DEMO COMPLETE + PRODUCTION READ-ONLY AMOUNT/QUANTITY CAPTURE VERIFIED / ka10063 PENDING
 Realtime 0B/0D Collector: NOT IMPLEMENTED
 OpenAPI+ Windows Adapter: NOT IMPLEMENTED
 Paper/Shadow Runtime: NOT STARTED
@@ -57,7 +57,9 @@ ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison and are S
 - non-demo read-only quantity capture COMPLETE
 - production selector-insensitive behavior CONFIRMED
 - amount/quantity field units OFFICIAL SPEC VERIFIED
-- Normalizer v0.2.0 canonical-unit replay + DQ replay + new freeze
+- Normalizer v0.2.0 canonical-unit replay COMPLETE
+- DQ replay COMPLETE / unverified unit fields = none
+- v0.2.0 frozen regression
 - DIRECT_RUNTIME promotion review
 
 ## Validation Boundary

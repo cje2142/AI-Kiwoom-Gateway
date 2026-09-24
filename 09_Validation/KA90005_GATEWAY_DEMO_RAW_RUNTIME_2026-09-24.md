@@ -401,3 +401,30 @@ KOSPI200 native -> INDEX_POINT / 100
 ```
 
 The production selector-insensitive response is no longer treated as a unit-verification blocker because response field units are independently and explicitly specified by the authoritative field schema.
+
+
+## Normalizer v0.2.0 canonical-unit replay
+
+```text
+status              = NORMALIZER_REPLAY_PASS
+candidate_count     = 100
+semantic_hash       = 79e51a44ffed785489d33234929013522c2ca6dcf08ff674a700cf4e46c8ac74
+normalizer_version  = ka90005-0.2.0
+amount conversion   = million KRW x 1,000,000 -> KRW
+quantity conversion = 1000 shares x 1,000 -> SHARE
+KOSPI200 conversion = native / 100 -> INDEX_POINT
+```
+
+## Data Quality replay after canonical-unit conversion
+
+```text
+status             = DATA_QUALITY_REPLAY_PASS
+candidate_count    = 100
+semantic_hash      = 07ff16a353c387f591eaaa21b0848d431b2c7a010f4d10267f701ddffcb44f46
+quality_counts     = PARTIAL: 100
+gate_counts        = DEGRADED: 100
+total_anomalies    = 64
+unverified_units   = none
+```
+
+PARTIAL/DEGRADED now reflects only the source verification state (PENDING_DIRECT_RUNTIME), not unit uncertainty. The remaining promotion gate is actual market-data freshness/continuity validation.

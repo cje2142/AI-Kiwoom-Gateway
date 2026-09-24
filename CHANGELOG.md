@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-09-24 — ka90005 Normalizer v0.2.0 replay and freeze candidate
+- Full project regression passed locally: 41 tests.
+- Normalizer v0.2.0 replay passed for 100 candidates with semantic hash `79e51a44ffed785489d33234929013522c2ca6dcf08ff674a700cf4e46c8ac74`.
+- Data Quality replay passed with semantic hash `07ff16a353c387f591eaaa21b0848d431b2c7a010f4d10267f701ddffcb44f46`.
+- Unit fields are fully verified; DQ remains PARTIAL/DEGRADED only because source verification is still PENDING_DIRECT_RUNTIME.
+- Fixed DQ replay summary to derive unverified fields from the evaluator instead of hard-coding amount/quantity.
+- Added expected-output freeze candidate `ka90005-demo-2026-09-24-v0.2.0`.
+- Added `*.egg-info/` to .gitignore for editable-install build artifacts.
+
 ## 2026-09-24 — ka90005 official field units verified and canonicalized
 - Extracted the authoritative ka90005 entry from Kiwoom's official `kiwoom/_data/kiwoom_api_spec.json`.
 - Official response metadata states amount fields are in million KRW and `*_qty` fields are in 1000 shares.

@@ -91,12 +91,14 @@ def main() -> int:
     gate_counts: dict[str, int] = {}
     anomaly_counts: dict[str, int] = {}
     total_anomalies = 0
+    unverified_unit_fields: set[str] = set()
 
     for item in first:
         quality = item["data_quality"]
         gate = item["quality_report"]["gate_action"]
         quality_counts[quality] = quality_counts.get(quality, 0) + 1
         gate_counts[gate] = gate_counts.get(gate, 0) + 1
+        unverified_unit_fields.update(item["quality_report"].get("unverified_fields", []))
         for anomaly in item["quality_report"]["anomalies"]:
             code = anomaly["code"]
             anomaly_counts[code] = anomaly_counts.get(code, 0) + 1
@@ -115,7 +117,7 @@ def main() -> int:
         "total_anomalies": total_anomalies,
         "anomaly_counts": anomaly_counts,
         "freshness_mode": "DEMO_REPLAY_EXCLUDED_FROM_WALL_CLOCK",
-        "unverified_unit_fields": ["amount_scale", "quantity_scale"],
+        "unverified_unit_fields": sorted(unverified_unit_fields),
         "expected_output_freeze": "NEXT",
         "direct_runtime": "NOT_YET_PROMOTED",
     }

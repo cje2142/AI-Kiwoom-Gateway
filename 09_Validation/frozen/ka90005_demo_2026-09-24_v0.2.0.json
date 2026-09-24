@@ -1,0 +1,53 @@
+{
+  "freeze_version": "ka90005-demo-2026-09-24-v0.2.0",
+  "source_endpoint": "ka90005",
+  "capture_id": "9b65b90b-d960-41dd-b595-9236dbb76fff",
+  "store_sequence": 1,
+  "request_context": {
+    "date": "20260924",
+    "amt_qty_tp": "1",
+    "mrkt_tp": "P00101",
+    "min_tic_tp": "1",
+    "stex_tp": "1"
+  },
+  "raw": {
+    "payload_sha256": "d7dacee507cb3bf294bcd41647da7e1960879406ffeb3b6fc9a5854c5df5d277",
+    "payload_size_bytes": 48589,
+    "semantic_sha256": "cc5169e68a38898e89e370283557b3fa649966c125973a8cb6fa5f20577441b5",
+    "row_count": 100
+  },
+  "normalizer": {
+    "version": "ka90005-0.2.0",
+    "semantic_hash": "79e51a44ffed785489d33234929013522c2ca6dcf08ff674a700cf4e46c8ac74",
+    "candidate_count": 100,
+    "candidate_ids_unique": true,
+    "provider_net_recomputation": false,
+    "canonical_units": {
+      "amount": "KRW",
+      "quantity": "SHARE",
+      "kospi200": "INDEX_POINT"
+    },
+    "conversions": {
+      "amount": "million_KRW_x_1000000",
+      "quantity": "1000_shares_x_1000",
+      "kospi200": "native_divide_100"
+    }
+  },
+  "data_quality": {
+    "policy_version": "0.1",
+    "semantic_hash": "07ff16a353c387f591eaaa21b0848d431b2c7a010f4d10267f701ddffcb44f46",
+    "source_verification": "PENDING_DIRECT_RUNTIME",
+    "quality_counts": {
+      "PARTIAL": 100
+    },
+    "gate_counts": {
+      "DEGRADED": 100
+    },
+    "anomaly_counts": {
+      "SOURCE_NET_RECONCILIATION_RESIDUAL": 64
+    },
+    "freshness_mode": "DEMO_REPLAY_EXCLUDED_FROM_WALL_CLOCK",
+    "unverified_unit_fields": []
+  },
+  "promotion_state": "FROZEN_EXPECTED_OUTPUT_PENDING_FRESHNESS_CONTINUITY_RUNTIME_VALIDATION"
+}
