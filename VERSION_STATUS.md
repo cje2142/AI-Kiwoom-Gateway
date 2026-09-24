@@ -34,6 +34,7 @@ Paper/Shadow Runtime: NOT STARTED
 Execution/Orders: DISABLED / NOT AUTHORIZED
 Freshness Audit: FAIL_CURRENT_SAMPLE / FUTURE_SOURCE_TIME / DIRECT_RUNTIME NOT ELIGIBLE
 Production Capture Series Runner: IMPLEMENTED v0.1 / VALID MARKET-TIME RUN PENDING
+Production Capture Series Runner Tests: 9 PASS / Full Regression: 50 PASS
 
 ## Batch 3 Implemented
 

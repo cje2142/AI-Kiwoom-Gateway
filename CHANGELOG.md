@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-09-24 — ka90005 production series runner regression pass
+- Verified runner CLI help without making a network request.
+- Production series runner unit tests passed: 9/9.
+- Full repository regression passed: 50/50.
+- Local working tree remained clean.
+- This checkpoint is ready for the next valid KRX market-time production series run.
+
 ## 2026-09-24 — ka90005 bounded production capture-series runner
 - Added a bounded production read-only series runner that delegates every request to the existing hardened ka90005 production capture tool.
 - Series defaults to 6 captures at 10-second intervals and enforces count 2..20 and interval 5..300 seconds.
