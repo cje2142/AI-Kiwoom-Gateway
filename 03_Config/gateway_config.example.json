@@ -1,18 +1,28 @@
 {
   "version": "0.1",
   "mode": "READ_ONLY",
+  "environment": "MOCK",
   "timezone": "Asia/Seoul",
+  "rest": {
+    "enabled": true,
+    "collector_id": "kiwoom-rest-main",
+    "base_urls": {
+      "PRODUCTION": "https://api.kiwoom.com",
+      "MOCK": "https://mockapi.kiwoom.com"
+    },
+    "timeout_sec": 5,
+    "auth": {
+      "token_path": "/oauth2/token",
+      "refresh_safety_margin_sec": 300
+    }
+  },
   "openapi_plus": {
     "enabled": false,
     "bind_host": "127.0.0.1",
     "transport": "WEBSOCKET"
   },
-  "rest": {
-    "enabled": true
-  },
   "storage": {
-    "metadata_db": "sqlite",
-    "raw_high_frequency": "local_only"
+    "policy_file": "03_Config/storage_policy_v0.1.json"
   },
   "execution": {
     "enabled": false

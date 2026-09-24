@@ -19,23 +19,31 @@ Storage Policy: ADDED v0.1
 Raw Capture Schema: ADDED v0.1
 Replay Manifest Schema: ADDED v0.1
 SQLite Storage Schema: ADDED v0.1
+Python Implementation Skeleton: ADDED v0.1
+Python Package Path: 04_Core/src/ai_kiwoom_gateway
 Field Registry: COLLECTOR MAPPING DOCUMENTED / VALIDATION FIRST
-REST Collector Implementation: NEXT
+REST Collector Code Batch 1: NEXT
+REST Collector Runtime: NOT IMPLEMENTED
 Realtime 0B/0D Collector: NOT IMPLEMENTED
 OpenAPI+ Windows Adapter: NOT IMPLEMENTED
 Paper/Shadow Runtime: NOT STARTED
 Execution/Orders: DISABLED / NOT AUTHORIZED
 
-## Storage Direction
+## Next Code Batch
 
-- SQLite: metadata, sessions, low-frequency REST/system Raw, replay state, segment catalog.
-- NDJSON segments: high-frequency realtime Raw such as 0B/0D.
-- Parquet: optional later compaction/archive after runtime validation.
-- store_sequence: global Raw ingest ordering; gaps allowed; no reuse.
+- Config loader/models/secrets
+- Error hierarchy
+- Transport protocol/models/fake transport
+- Hashing and sanitizer
+- Store sequence allocator
+- Endpoint registry / deny-by-default guard
+- Foundational unit tests
+
+No live Kiwoom connection is required for this batch.
 
 ## Validation Boundary
 
-Native mappings remain capped below VERIFIED until local spec comparison and actual runtime sample validation promote each endpoint separately to DIRECT_RUNTIME.
+ka90005 and ka10063 HTTP path/body definitions remain disabled until direct Kiwoom spec verification. Native mappings remain capped below VERIFIED until runtime sample validation promotes each endpoint separately to DIRECT_RUNTIME.
 
 ## Contract Freeze
 
