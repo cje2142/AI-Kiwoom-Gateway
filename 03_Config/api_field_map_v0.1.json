@@ -143,7 +143,7 @@
       },
       "data_quality": {
         "policy_version": "0.1",
-        "replay_status": "PENDING_LOCAL_RUN",
+        "replay_status": "PASS_2026-09-24",
         "replay_source_verification": "PENDING_DIRECT_RUNTIME",
         "demo_freshness_policy": "EXCLUDE_WALL_CLOCK",
         "unverified_unit_fields": [
@@ -151,7 +151,27 @@
           "quantity_scale",
           "kospi200_scale"
         ],
-        "residual_anomaly_policy": "WARNING_DIAGNOSTIC_NO_REPAIR"
+        "residual_anomaly_policy": "WARNING_DIAGNOSTIC_NO_REPAIR",
+        "semantic_hash": "13c24326898bf21e26a415ff8f901d3f08cd53d54291d08dcfa3a2b74765e86e",
+        "quality_counts": {
+          "PARTIAL": 100
+        },
+        "gate_counts": {
+          "DEGRADED": 100
+        },
+        "anomaly_counts": {
+          "SOURCE_NET_RECONCILIATION_RESIDUAL": 64
+        }
+      },
+      "unit_contract": {
+        "official_request_selector": {
+          "source": "Kiwoom-Securities/Kiwoom-REST-API official example",
+          "amt_qty_tp_1": "amount_million_KRW",
+          "amt_qty_tp_2": "quantity_thousand_shares",
+          "status": "OFFICIAL_SPEC_VERIFIED"
+        },
+        "response_runtime_crosscheck": "PENDING_AMT_QTY_TP_2_CAPTURE",
+        "kospi200_scale": "PENDING_DIRECT_VERIFICATION"
       }
     },
     {

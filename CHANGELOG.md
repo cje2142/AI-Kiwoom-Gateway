@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-09-24 — ka90005 Data Quality replay pass and expected-output freeze
+- Confirmed Data Quality replay PASS for all 100 ka90005 candidates.
+- Frozen DQ semantic hash `13c24326898bf21e26a415ff8f901d3f08cd53d54291d08dcfa3a2b74765e86e`.
+- Expected result remains PARTIAL/DEGRADED for all 100 demo candidates while runtime source/unit verification is incomplete.
+- Recorded 64 SOURCE_NET_RECONCILIATION_RESIDUAL warning anomalies without repair.
+- Added immutable expected-output freeze manifest and offline regression checker.
+- Recorded official Kiwoom selector semantics: amt_qty_tp=1 amount in million KRW, amt_qty_tp=2 quantity in thousand shares.
+- Added amount-mode vs quantity-mode runtime comparison tool.
+- DIRECT_RUNTIME remains withheld pending selector runtime crosscheck and KOSPI200 scale verification.
+
 ## 2026-09-24 — ka90005 Normalizer replay pass and Data Quality v0.1
 - Confirmed ka90005 Normalizer replay PASS with 100 deterministic PROGRAM_FLOW candidates.
 - Frozen Normalizer semantic hash `1789d7cb88250d1ce6b46ba33f9407aaa484535062e732b3b7076565de5560c9` as the current replay reference.

@@ -162,3 +162,30 @@ provider_net_recomputation     = false
 ```
 
 The 100 Raw rows therefore produce deterministic PROGRAM_FLOW candidates. The next gate is Data Quality replay. Until native unit scale is directly verified, Data Quality is intentionally capped at PARTIAL/DEGRADED even if the source later receives DIRECT_RUNTIME status.
+
+
+## Data Quality replay result
+
+```text
+status             = DATA_QUALITY_REPLAY_PASS
+candidate_count    = 100
+semantic_hash      = 13c24326898bf21e26a415ff8f901d3f08cd53d54291d08dcfa3a2b74765e86e
+quality_counts     = PARTIAL: 100
+gate_counts        = DEGRADED: 100
+total_anomalies    = 64
+anomaly_code       = SOURCE_NET_RECONCILIATION_RESIDUAL
+freshness_mode     = DEMO_REPLAY_EXCLUDED_FROM_WALL_CLOCK
+```
+
+This is the expected conservative result because the source is still PENDING_DIRECT_RUNTIME and native unit scale is not fully runtime-crosschecked.
+
+## Official unit-selector evidence
+
+The official Kiwoom-Securities/Kiwoom-REST-API ka90005 example documents:
+
+```text
+amt_qty_tp=1 -> amount (million KRW)
+amt_qty_tp=2 -> quantity (thousand shares)
+```
+
+Gateway policy: treat this as OFFICIAL_SPEC_VERIFIED selector semantics, but perform a second quantity-mode Gateway runtime capture before final runtime-unit promotion. KOSPI200 scale remains independently pending.
