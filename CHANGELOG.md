@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-09-24 — realtime 0B/0D collector Batch 2
+- Added Kiwoom realtime WebSocket transport with LOGIN acknowledgement, PING echo, timeout and raw-wire preservation.
+- Added `websockets>=13` runtime dependency.
+- Added append-only NDJSON realtime segment writer preserving store_sequence and Raw lineage.
+- Added deterministic offline tests for WebSocket protocol behavior and segment persistence.
+- SQLite segment catalog, rotation/recovery, and reconnect/resubscribe orchestration remain Batch 3.
+
 ## 2026-09-24 — realtime package circular-import fix
 - Full regression exposed a package-initialization cycle between realtime Raw builder and collector base.
 - Removed eager imports from `collectors/realtime/__init__.py`.
