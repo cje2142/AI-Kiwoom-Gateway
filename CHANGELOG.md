@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-09-24 — ka90005 production selector-insensitive behavior confirmed
+- Successfully captured production read-only ka90005 with `amt_qty_tp=2`.
+- Quantity capture ID: `38f315b6-9ce2-49fc-b376-5bffb96a04af`.
+- Production quantity payload SHA-256 and size were exactly identical to production amount mode and the demo payload.
+- This confirms that `amt_qty_tp` cannot be used as a runtime unit discriminator for the observed ka90005 production response.
+- Unit verification is redirected to field-level semantics and authoritative field-unit evidence.
+
 ## 2026-09-24 — ka90005 production read-only amount capture pass
 - Successfully captured ka90005 from the production REST endpoint with read-only execution boundary enforced.
 - Production capture ID: `c3d3d422-0d97-4b70-b6fc-38575aafed8c`.

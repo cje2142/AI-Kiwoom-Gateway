@@ -54,7 +54,8 @@ ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison and are S
 - KOSPI200 scale direct verification COMPLETE via ka20001 cross-API demo (+112612 -> +1126.12)
 - v0.1.1 expected-output frozen regression COMPLETE
 - non-demo read-only amount capture COMPLETE
-- non-demo read-only quantity capture + amount-vs-quantity comparison
+- non-demo read-only quantity capture COMPLETE
+- production selector-insensitive behavior review / field-unit evidence review
 - DIRECT_RUNTIME promotion review
 
 ## Validation Boundary

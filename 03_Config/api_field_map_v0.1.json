@@ -170,16 +170,17 @@
           "amt_qty_tp_2": "quantity_thousand_shares",
           "status": "OFFICIAL_SPEC_VERIFIED"
         },
-        "response_runtime_crosscheck": "COMPLETE_MOCK_LIMITATION_CONFIRMED",
+        "response_runtime_crosscheck": "PRODUCTION_SELECTOR_INSENSITIVE_BYTE_IDENTICAL_CONFIRMED",
         "kospi200_scale": "VERIFIED_CROSS_API_DEMO_DIVIDE_100_INDEX_POINT",
         "amount_capture_sha256": "d7dacee507cb3bf294bcd41647da7e1960879406ffeb3b6fc9a5854c5df5d277",
         "quantity_capture_sha256": "d7dacee507cb3bf294bcd41647da7e1960879406ffeb3b6fc9a5854c5df5d277",
         "quantity_capture_id": "5b1bc0a9-9b16-49cf-8134-eeb38a2e9e23",
-        "runtime_unit_verification": "PRODUCTION_AMOUNT_CAPTURED_PENDING_PRODUCTION_QUANTITY_CROSSCHECK",
+        "runtime_unit_verification": "SELECTOR_NOT_USABLE_FOR_RUNTIME_UNIT_DISCRIMINATION",
         "notes": [
           "Official selector contract says amt_qty_tp=1 amount(million KRW), 2 quantity(thousand shares).",
           "Demo/mock responses for selector modes 1 and 2 were byte-identical.",
-          "Treat selector semantics as SPEC_VERIFIED only until non-demo runtime verification is available."
+          "Treat selector semantics as SPEC_VERIFIED only until non-demo runtime verification is available.",
+          "Production amt_qty_tp=1 and amt_qty_tp=2 responses were byte-identical; selector cannot be used as runtime unit discriminator for this endpoint."
         ],
         "common_time_count": 100,
         "all_compared_fields_equal": "100/100",
@@ -190,7 +191,10 @@
           "ka20001_cur_prc": "+1126.12",
           "canonical_rule": "native / 100 = INDEX_POINT",
           "status": "DIRECT_CROSS_API_DEMO_VERIFIED_2026-09-24"
-        }
+        },
+        "production_amount_capture_id": "c3d3d422-0d97-4b70-b6fc-38575aafed8c",
+        "production_quantity_capture_id": "38f315b6-9ce2-49fc-b376-5bffb96a04af",
+        "production_payloads_byte_identical": true
       },
       "expected_output_freeze": {
         "version": "ka90005-demo-2026-09-24-v0.1.1",
@@ -199,7 +203,7 @@
         "normalizer_version": "ka90005-0.1.1",
         "normalizer_semantic_hash": "0f249e020d35686035c477174e76c44c57593d1fad92cd0f866ccc36b1e7a6eb",
         "data_quality_semantic_hash": "4603fe3286e9c2133be8e1842e0040f9f73a770c5a816e5c7e92642a260f65f5",
-        "next_gate": "PRODUCTION_QUANTITY_CAPTURE_AND_RUNTIME_UNIT_CROSSCHECK",
+        "next_gate": "FIELD_UNIT_EVIDENCE_REVIEW",
         "failed_checks": []
       },
       "demo_validation_status": "COMPLETE_2026-09-24",
@@ -217,6 +221,22 @@
           "ndiffpro_trde_netprps_qty"
         ],
         "matches_demo_amount_payload": true
+      },
+      "production_readonly_quantity_capture": {
+        "status": "VERIFIED_2026-09-24",
+        "capture_id": "38f315b6-9ce2-49fc-b376-5bffb96a04af",
+        "request_amt_qty_tp": "2",
+        "payload_sha256": "d7dacee507cb3bf294bcd41647da7e1960879406ffeb3b6fc9a5854c5df5d277",
+        "payload_size_bytes": 48589,
+        "row_count": 100,
+        "return_code": 0,
+        "observed_double_sign_fields": [
+          "all_netprps",
+          "ndiffpro_trde_netprps",
+          "ndiffpro_trde_netprps_qty"
+        ],
+        "matches_production_amount_payload": true,
+        "matches_demo_payload": true
       }
     },
     {

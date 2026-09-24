@@ -353,3 +353,27 @@ return_code          = 0
 ```
 
 The production amount-mode payload is byte-identical to the earlier demo amount-mode payload. This verifies production connectivity and the read-only Gateway path, but does not by itself prove selector-dependent unit behavior. The next gate is a production quantity-mode capture and production amount-vs-quantity comparison.
+
+
+## Production read-only quantity-mode capture
+
+```text
+environment          = PRODUCTION
+read_only            = true
+execution_enabled    = false
+capture_id           = 38f315b6-9ce2-49fc-b376-5bffb96a04af
+request_amt_qty_tp   = 2
+payload_sha256       = d7dacee507cb3bf294bcd41647da7e1960879406ffeb3b6fc9a5854c5df5d277
+payload_size_bytes   = 48589
+row_count            = 100
+return_code          = 0
+```
+
+The production quantity-mode payload is byte-identical to the production amount-mode payload and to the demo payload.
+
+Conclusion:
+
+- Production connectivity and read-only request construction are verified for both selector values.
+- `amt_qty_tp` does not discriminate the returned payload in the observed production runtime.
+- Selector-based runtime unit validation is therefore retired for ka90005.
+- Unit verification must instead be grounded in field-level semantics and authoritative field-unit evidence.
