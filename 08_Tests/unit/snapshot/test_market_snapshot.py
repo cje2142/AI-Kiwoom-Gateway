@@ -24,21 +24,31 @@ def _event(market="KOSPI", quality="PARTIAL", gate="DEGRADED"):
     }
 
 
-def test_market_snapshot_uses_only_verified_market_wide_input() -> None:
-    snapshot = build_market_snapshot(_event())
+def test_program_only_market_snapshot_remains_partial() -> None:
+    snapshot = build_market_snapshot(
+        market="KOSPI",
+        program_event=_event(),
+    )
     assert snapshot["market"] == "KOSPI"
     assert snapshot["program_flow"]["total_net_buy"] == 50_000_000
     assert snapshot["program_flow"]["unit"] == "KRW"
-    assert snapshot["index"]["name"] == "KOSPI200"
-    assert snapshot["index"]["value"] == 1126.12
+    assert snapshot["index"]["name"] is None
+    assert snapshot["index"]["value"] is None
+    assert snapshot["reference_index"]["name"] == "KOSPI200"
+    assert snapshot["reference_index"]["value"] == 1126.12
     assert snapshot["breadth"]["advancers"] is None
     assert snapshot["investor_flow"]["foreign_net_buy"] is None
     assert snapshot["component_status"]["breadth"]["status"] == "MISSING"
     assert snapshot["component_status"]["investor_flow"]["status"] == "MISSING"
 
 
-def test_kosdaq_does_not_mislabel_kospi200_as_primary_index() -> None:
-    snapshot = build_market_snapshot(_event(market="KOSDAQ"))
+def test_kosdaq_program_only_does_not_mislabel_kospi200() -> None:
+    snapshot = build_market_snapshot(
+        market="KOSDAQ",
+        program_event=_event(market="KOSDAQ"),
+    )
     assert snapshot["index"]["name"] is None
     assert snapshot["index"]["value"] is None
+    assert snapshot["reference_index"]["name"] is None
+    assert snapshot["reference_index"]["value"] is None
     assert snapshot["component_status"]["primary_market_index"]["status"] == "MISSING"
