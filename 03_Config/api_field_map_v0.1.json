@@ -302,13 +302,34 @@
         "AI_TRADING_MASTER"
       ],
       "notes": [
-        "Stock/intraday investor flow only; do not treat automatically as market-wide futures participant flow."
+        "Stock/intraday investor flow only; do not treat automatically as market-wide futures participant flow.",
+        "Official response spec verifies amount fields as million KRW and quantity fields as one share.",
+        "Response contract has no source timestamp; Normalizer keeps source_time=null/MISSING and runtime freshness must use received_at.",
+        "Current-price sign semantics remain pending direct runtime validation; no global abs() conversion is authorized."
       ],
       "field_mapping_doc": "01_Docs/NATIVE_FIELD_MAPPING_v0.1.md",
       "response_root": "opmr_invsr_trde",
       "native_field_aliases": {
         "prev_pot_netprps_qty": "previous_net_buy_quantity",
         "netprps_irds": "net_buy_quantity_change"
+      },
+      "normalizer": {
+        "version": "ka10063-0.1.0",
+        "status": "IMPLEMENTED_PENDING_RUNTIME_REPLAY",
+        "participant_identity": "REQUEST_CONTEXT_ONLY",
+        "amount_conversion": "MILLION_KRW_X1000000_TO_KRW",
+        "quantity_conversion": "ONE_SHARE_TO_SHARE",
+        "source_time_policy": "NULL_MISSING",
+        "price_sign_policy": "PENDING_DIRECT_RUNTIME_NO_ABS"
+      },
+      "data_quality": {
+        "policy_version": "0.1",
+        "status": "IMPLEMENTED_PENDING_RUNTIME_REPLAY",
+        "source_verification_cap": "PENDING_DIRECT_RUNTIME",
+        "freshness_basis": "RECEIVED_AT_PENDING_RUNTIME",
+        "unverified_fields": [
+          "quote.price_sign_semantics"
+        ]
       }
     },
     {

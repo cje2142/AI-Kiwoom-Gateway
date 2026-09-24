@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-09-24 — ka10063 Normalizer and Data Quality v0.1
+- Re-verified ka10063 against Kiwoom's authoritative API specification before implementation.
+- Confirmed participant codes, amount unit (million KRW), quantity unit (one share), and absence of a response source timestamp.
+- Added deterministic `ka10063-0.1.0` STOCK_INVESTOR_FLOW Normalizer.
+- Participant identity is taken only from request context.
+- Amount fields convert million KRW -> KRW; quantities remain canonical SHARE.
+- Source time remains null/MISSING because ka10063 does not provide one.
+- Current-price sign semantics are intentionally left pending direct runtime validation; no `abs()` repair is applied.
+- Added ka10063 Data Quality evaluator and focused unit tests.
+- Direct runtime capture/replay remains the next validation gate.
+
 ## 2026-09-24 — ka90005 production series runner regression pass
 - Verified runner CLI help without making a network request.
 - Production series runner unit tests passed: 9/9.
