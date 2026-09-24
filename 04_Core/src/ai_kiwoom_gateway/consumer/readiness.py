@@ -13,6 +13,7 @@ _REQUIRED_EVENTS = {
         "FUTURES_TRADE_PRINT",
         "FUTURES_ORDERBOOK_SNAPSHOT",
     ),
+    "market": ("PROGRAM_FLOW",),
 }
 
 
@@ -70,6 +71,25 @@ def evaluate_readiness(
         reasons.extend(f"{event_type}_DEGRADED" for event_type in degraded)
         if continuity not in {"CONTIGUOUS", "NOT_APPLICABLE"}:
             reasons.append(f"CONTINUITY_{continuity}")
+
+        if asset == "market" and isinstance(snapshot, Mapping):
+            component_status = snapshot.get("component_status")
+            if isinstance(component_status, Mapping):
+                for name in (
+                    "breadth",
+                    "investor_flow",
+                    "primary_market_index",
+                ):
+                    component = component_status.get(name)
+                    if (
+                        isinstance(component, Mapping)
+                        and component.get("status") != "VERIFIED"
+                    ):
+                        reasons.append(
+                            f"MARKET_COMPONENT_{name.upper()}_"
+                            f"{component.get('status', 'MISSING')}"
+                        )
+
         state = "DEGRADED" if reasons else "READY"
 
     return {

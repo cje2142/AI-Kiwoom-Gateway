@@ -11,6 +11,7 @@ from ai_kiwoom_gateway.snapshot.builders import (
     build_futures_context,
     build_stock_snapshot,
 )
+from ai_kiwoom_gateway.snapshot.market import build_market_snapshot
 from ai_kiwoom_gateway.state.latest_events import LatestEventState
 
 
@@ -19,6 +20,7 @@ _FUTURES_EVENTS = {
     "FUTURES_TRADE_PRINT",
     "FUTURES_ORDERBOOK_SNAPSHOT",
 }
+_MARKET_EVENTS = {"PROGRAM_FLOW"}
 
 
 def normalize_consumer_symbol(value: str) -> str:
@@ -43,24 +45,33 @@ class ConsumerRuntime:
         self.hub = hub or SnapshotHub()
         self._stock: dict[str, dict[str, Any]] = {}
         self._futures: dict[str, dict[str, Any]] = {}
+        self._market: dict[str, dict[str, Any]] = {}
+        self._market_event: dict[str, dict[str, Any]] = {}
         self._quality: dict[tuple[str, str], dict[str, Any]] = {}
         self._generation: dict[tuple[str, str], int] = {}
         self._snapshot_generation: dict[tuple[str, str], int] = {}
 
     @property
     def has_data(self) -> bool:
-        return bool(self._stock or self._futures)
+        return bool(self._stock or self._futures or self._market)
 
     async def ingest_event(self, event: Mapping[str, Any]) -> bool:
         symbol_raw = event.get("symbol")
         event_type = str(event.get("event_type", ""))
-        if not isinstance(symbol_raw, str) or not symbol_raw:
-            return False
-        if event_type not in _STOCK_EVENTS | _FUTURES_EVENTS:
+        if event_type not in _STOCK_EVENTS | _FUTURES_EVENTS | _MARKET_EVENTS:
             return False
 
-        symbol = normalize_consumer_symbol(symbol_raw)
-        asset = "stock" if event_type in _STOCK_EVENTS else "futures"
+        if event_type in _MARKET_EVENTS:
+            market_raw = event.get("market")
+            if not isinstance(market_raw, str) or not market_raw:
+                return False
+            symbol = normalize_consumer_symbol(market_raw)
+            asset = "market"
+        else:
+            if not isinstance(symbol_raw, str) or not symbol_raw:
+                return False
+            symbol = normalize_consumer_symbol(symbol_raw)
+            asset = "stock" if event_type in _STOCK_EVENTS else "futures"
         key = (asset, symbol)
         self._generation[key] = self._generation.get(key, 0) + 1
 
@@ -91,6 +102,21 @@ class ConsumerRuntime:
         if gate_action == "BLOCK":
             await self._publish_bundle(asset=asset, symbol=symbol)
             return False
+
+        if event_type in _MARKET_EVENTS:
+            previous = self._market_event.get(symbol)
+            if previous is not None and not _is_newer_market_event(event, previous):
+                return False
+            self._market_event[symbol] = dict(event)
+            snapshot = build_market_snapshot(event)
+            self._market[symbol] = snapshot
+            self._snapshot_generation[key] = self._snapshot_generation.get(key, 0) + 1
+            await self.hub.publish(
+                self.topic("market", symbol),
+                snapshot,
+            )
+            await self._publish_bundle(asset="market", symbol=symbol)
+            return True
 
         accepted = self.state.ingest(event)
         if not accepted:
@@ -136,6 +162,10 @@ class ConsumerRuntime:
         value = self._futures.get(normalize_consumer_symbol(symbol))
         return dict(value) if value is not None else None
 
+    def market_snapshot(self, market: str) -> dict[str, Any] | None:
+        value = self._market.get(normalize_consumer_symbol(market))
+        return dict(value) if value is not None else None
+
     def feature_snapshot(
         self,
         *,
@@ -150,8 +180,14 @@ class ConsumerRuntime:
                 "FUTURES_ORDERBOOK_SNAPSHOT",
                 normalized,
             )
+        elif asset == "market":
+            return {
+                "feature_version": None,
+                "usage_class": "NONE",
+                "continuity_status": "NOT_APPLICABLE",
+            }
         else:
-            raise ValueError("asset must be stock or futures")
+            raise ValueError("asset must be stock, futures or market")
         return self.features.feature_snapshot(
             symbol=normalized,
             orderbook_event=book,
@@ -172,10 +208,12 @@ class ConsumerRuntime:
                 "FUTURES_ORDERBOOK_SNAPSHOT",
             )
             if asset == "futures"
+            else ("PROGRAM_FLOW",)
+            if asset == "market"
             else None
         )
         if event_types is None:
-            raise ValueError("asset must be stock or futures")
+            raise ValueError("asset must be stock, futures or market")
 
         rows = [
             self._quality.get((event_type, normalized))
@@ -246,8 +284,15 @@ class ConsumerRuntime:
                 "quality_state": "AVAILABLE",
                 "consumer_bundle": "AVAILABLE",
                 "compact_websocket": "AVAILABLE",
-                "market_snapshot": "PENDING",
+                "market_snapshot": "AVAILABLE_DEGRADED",
                 "sector_snapshot": "PENDING",
+            },
+            "market_snapshot_components": {
+                "program_flow": "AVAILABLE",
+                "reference_index": "PARTIAL_KOSPI200_CONTEXT_ONLY",
+                "primary_market_index": "PENDING",
+                "breadth": "PENDING",
+                "aggregate_investor_flow": "PENDING",
             },
             "feature_policy": {
                 "default_usage_class": "RESEARCH",
@@ -262,7 +307,12 @@ class ConsumerRuntime:
                         "quality_state",
                         "consumer_bundle",
                     ],
-                    "pending": ["market_snapshot", "sector_snapshot"],
+                    "pending": [
+                        "market_primary_index",
+                        "market_breadth",
+                        "aggregate_investor_flow",
+                        "sector_snapshot",
+                    ],
                 },
                 "AI_TRADING_MASTER": {
                     "available_now": [
@@ -299,16 +349,47 @@ class ConsumerRuntime:
             return self.stock_snapshot(symbol)
         if asset == "futures":
             return self.futures_context(symbol)
-        raise ValueError("asset must be stock or futures")
+        if asset == "market":
+            return self.market_snapshot(symbol)
+        raise ValueError("asset must be stock, futures or market")
 
     @staticmethod
     def bundle_topic(asset: str, symbol: str) -> str:
-        if asset not in {"stock", "futures"}:
-            raise ValueError("asset must be stock or futures")
+        if asset not in {"stock", "futures", "market"}:
+            raise ValueError("asset must be stock, futures or market")
         return f"bundle:{asset}:{normalize_consumer_symbol(symbol)}"
 
     @staticmethod
     def topic(asset: str, symbol: str) -> str:
-        if asset not in {"stock", "futures"}:
-            raise ValueError("asset must be stock or futures")
+        if asset not in {"stock", "futures", "market"}:
+            raise ValueError("asset must be stock, futures or market")
         return f"{asset}:{normalize_consumer_symbol(symbol)}"
+
+
+
+def _is_newer_market_event(
+    candidate: Mapping[str, Any],
+    previous: Mapping[str, Any],
+) -> bool:
+    candidate_time = str(
+        candidate.get("source_time") or candidate.get("received_at") or ""
+    )
+    previous_time = str(
+        previous.get("source_time") or previous.get("received_at") or ""
+    )
+    if candidate_time != previous_time:
+        return candidate_time > previous_time
+
+    candidate_lineage = candidate.get("lineage")
+    previous_lineage = previous.get("lineage")
+    candidate_sequence = (
+        int(candidate_lineage.get("store_sequence", -1))
+        if isinstance(candidate_lineage, Mapping)
+        else -1
+    )
+    previous_sequence = (
+        int(previous_lineage.get("store_sequence", -1))
+        if isinstance(previous_lineage, Mapping)
+        else -1
+    )
+    return candidate_sequence > previous_sequence

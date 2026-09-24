@@ -2,55 +2,179 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "AI Kiwoom Gateway Market Snapshot Payload v0.1",
   "type": "object",
-  "required": ["market", "snapshot_time", "index", "breadth", "investor_flow", "program_flow"],
+  "required": [
+    "market",
+    "snapshot_time",
+    "index",
+    "breadth",
+    "investor_flow",
+    "program_flow",
+    "component_status",
+    "data_quality"
+  ],
   "properties": {
-    "market": {"type": "string"},
-    "snapshot_time": {"type": "string"},
+    "market": {
+      "type": "string"
+    },
+    "snapshot_time": {
+      "type": "string"
+    },
     "index": {
       "type": "object",
-      "required": ["value", "change_pct"],
+      "required": [
+        "value",
+        "change_pct"
+      ],
       "properties": {
-        "value": {"type": ["number", "null"]},
-        "change_pct": {"type": ["number", "null"]},
-        "volume": {"type": ["number", "null"]},
-        "turnover": {"type": ["number", "null"]}
+        "value": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "change_pct": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "volume": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "turnover": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "role": {
+          "type": "string"
+        }
       },
       "additionalProperties": false
     },
     "breadth": {
       "type": "object",
-      "required": ["advancers", "decliners", "unchanged"],
+      "required": [
+        "advancers",
+        "decliners",
+        "unchanged"
+      ],
       "properties": {
-        "advancers": {"type": ["integer", "null"]},
-        "decliners": {"type": ["integer", "null"]},
-        "unchanged": {"type": ["integer", "null"]}
+        "advancers": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "decliners": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "unchanged": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
       },
       "additionalProperties": false
     },
     "investor_flow": {
       "type": "object",
       "properties": {
-        "foreign_net_buy": {"type": ["number", "null"]},
-        "institution_net_buy": {"type": ["number", "null"]},
-        "individual_net_buy": {"type": ["number", "null"]},
-        "unit": {"type": ["string", "null"]}
+        "foreign_net_buy": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "institution_net_buy": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "individual_net_buy": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "unit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
       },
       "additionalProperties": false
     },
     "program_flow": {
       "type": "object",
       "properties": {
-        "arbitrage_net_buy": {"type": ["number", "null"]},
-        "non_arbitrage_net_buy": {"type": ["number", "null"]},
-        "total_net_buy": {"type": ["number", "null"]},
-        "unit": {"type": ["string", "null"]}
+        "arbitrage_net_buy": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "non_arbitrage_net_buy": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "total_net_buy": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "unit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
       },
       "additionalProperties": false
     },
     "feature_refs": {
       "type": "array",
-      "items": {"type": "string"},
+      "items": {
+        "type": "string"
+      },
       "default": []
+    },
+    "component_status": {
+      "type": "object"
+    },
+    "data_quality": {
+      "type": "object",
+      "properties": {
+        "program_flow": {
+          "type": "string"
+        },
+        "continuity": {
+          "type": "string"
+        },
+        "market_snapshot_completeness": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": false

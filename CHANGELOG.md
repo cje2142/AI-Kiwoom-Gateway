@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-09-24 — Market Snapshot Batch 1
+- Added market-wide snapshot builder using verified ka90005 PROGRAM_FLOW only.
+- Added KOSPI200 as an explicitly labeled reference index for KOSPI; it is not mislabeled as the KOSPI primary index.
+- Market breadth, primary KOSPI/KOSDAQ index and aggregate investor flow remain explicit MISSING/PENDING.
+- ka10063 stock-level investor rows are not aggregated into synthetic market-wide participant flow.
+- Added market Consumer Runtime path, market snapshot REST endpoint, market bundle/WebSocket support and degraded readiness.
+- Market event ordering uses source_time because multiple ka90005 rows share one store_sequence.
+- Added focused builder/runtime/API tests; regression pending.
+
 ## 2026-09-24 — Consumer API Batch 2 / Master Contract regression pass
 - Readiness / Bundle Runtime / API focused tests passed: 9/9.
 - Full Python repository regression passed: 133/133.
