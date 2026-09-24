@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-09-24 — realtime 0B/0D collector Batch 1 core
+- Re-verified official Kiwoom realtime WebSocket contract for 0B and 0D.
+- Added deny-by-default realtime endpoint registry, REG/REMOVE packet builders, subscription/frame models, and connection continuity tracker.
+- Added Raw-first REAL-entry capture builder using STRUCTURED_NATIVE fidelity with optional full-frame SHA-256 lineage.
+- Added BaseRealtimeCollector for filtering/splitting REAL data entries without strategy interpretation.
+- Added deterministic fake realtime transport and unit tests.
+- Gap policy remains transport/heartbeat based only; source-sequence gaps are never invented.
+- Network WebSocket runtime and NDJSON segment storage remain subsequent batches.
+
 ## 2026-09-24 — ka10063 capture and replay validation tools
 - Added one-shot demo Raw capture tool for ka10063.
 - Added separate production read-only capture tool with explicit acknowledgement and execution disabled.

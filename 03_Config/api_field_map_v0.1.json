@@ -38,8 +38,8 @@
         "expected_execution_quantity",
         "integrated_orderbook"
       ],
-      "native_field_mapping_status": "DOCUMENTED_V0.1_PENDING_DIRECT_RUNTIME",
-      "verification_status": "VERIFIED_DEMO_API_LEVEL",
+      "native_field_mapping_status": "OFFICIAL_SPEC_VERIFIED_COLLECTOR_CORE_IMPLEMENTED_PENDING_DIRECT_RUNTIME",
+      "verification_status": "SPEC_VERIFIED",
       "usage_class": "UNASSESSED",
       "consumer_candidates": [
         "AI_TRADING_MASTER"
@@ -49,7 +49,16 @@
         "Broker previous-delta fields are secondary cross-checks only.",
         "KRX/NXT separated depth remained zero in demo and is not activated."
       ],
-      "field_mapping_doc": "01_Docs/NATIVE_FIELD_MAPPING_v0.1.md"
+      "field_mapping_doc": "01_Docs/NATIVE_FIELD_MAPPING_v0.1.md",
+      "collector_core": {
+        "batch": "REALTIME_BATCH_1",
+        "status": "IMPLEMENTED_OFFLINE_TEST_PENDING",
+        "websocket_path": "/api/dostk/websocket",
+        "raw_fidelity": "STRUCTURED_NATIVE_ENTRY",
+        "full_frame_hash": "PRESERVED_WHEN_RAW_BYTES_AVAILABLE",
+        "gap_capability": "HEARTBEAT_TRANSPORT_ONLY",
+        "source_sequence": "UNAVAILABLE_DO_NOT_INVENT_GAP"
+      }
     },
     {
       "id": "rest.stock.trades.0B",
@@ -73,13 +82,22 @@
         "single_trade_buy_execution",
         "net_buy_execution"
       ],
-      "native_field_mapping_status": "DOCUMENTED_V0.1_PENDING_DIRECT_RUNTIME",
-      "verification_status": "VERIFIED_DEMO_API_LEVEL",
+      "native_field_mapping_status": "OFFICIAL_SPEC_VERIFIED_COLLECTOR_CORE_IMPLEMENTED_PENDING_DIRECT_RUNTIME",
+      "verification_status": "SPEC_VERIFIED",
       "usage_class": "UNASSESSED",
       "consumer_candidates": [
         "AI_TRADING_MASTER"
       ],
-      "field_mapping_doc": "01_Docs/NATIVE_FIELD_MAPPING_v0.1.md"
+      "field_mapping_doc": "01_Docs/NATIVE_FIELD_MAPPING_v0.1.md",
+      "collector_core": {
+        "batch": "REALTIME_BATCH_1",
+        "status": "IMPLEMENTED_OFFLINE_TEST_PENDING",
+        "websocket_path": "/api/dostk/websocket",
+        "raw_fidelity": "STRUCTURED_NATIVE_ENTRY",
+        "full_frame_hash": "PRESERVED_WHEN_RAW_BYTES_AVAILABLE",
+        "gap_capability": "HEARTBEAT_TRANSPORT_ONLY",
+        "source_sequence": "UNAVAILABLE_DO_NOT_INVENT_GAP"
+      }
     },
     {
       "id": "rest.program_flow.ka90005",
