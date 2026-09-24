@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ai_kiwoom_gateway.auth.models import AccessToken
 from ai_kiwoom_gateway.config.secrets import SecretProvider
@@ -80,18 +80,33 @@ class KiwoomTokenIssuer:
             )
 
         try:
-            expires_at = datetime.strptime(
-                str(payload["expires_dt"]),
-                "%Y%m%d%H%M%S",
-            ).replace(
-                tzinfo=ZoneInfo("Asia/Seoul")
-            )
+            expires_raw = str(payload["expires_dt"])
             token_type = str(payload["token_type"])
             token = str(payload["token"])
-        except (KeyError, TypeError, ValueError) as exc:
+        except (KeyError, TypeError) as exc:
             raise AuthError(
                 "token response missing required fields"
             ) from exc
+
+        try:
+            expires_naive = datetime.strptime(
+                expires_raw,
+                "%Y%m%d%H%M%S",
+            )
+        except ValueError as exc:
+            raise AuthError(
+                "token response has invalid expires_dt"
+            ) from exc
+
+        try:
+            seoul_tz = ZoneInfo("Asia/Seoul")
+        except ZoneInfoNotFoundError as exc:
+            raise AuthError(
+                "timezone database unavailable for Asia/Seoul; "
+                "install project dependencies including tzdata"
+            ) from exc
+
+        expires_at = expires_naive.replace(tzinfo=seoul_tz)
 
         return AccessToken(
             token=token,

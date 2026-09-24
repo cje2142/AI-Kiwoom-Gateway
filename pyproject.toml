@@ -7,7 +7,10 @@ name = "ai-kiwoom-gateway"
 version = "0.1.0"
 description = "Read-only Kiwoom data gateway for AI Market Master and AI Trading Master"
 requires-python = ">=3.11"
-dependencies = ["httpx"]
+dependencies = [
+  "httpx",
+  "tzdata; platform_system == 'Windows'",
+]
 
 [project.optional-dependencies]
 test = ["pytest", "pytest-asyncio"]

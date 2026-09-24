@@ -1,7 +1,9 @@
 import json
 
 import pytest
+from zoneinfo import ZoneInfoNotFoundError
 
+import ai_kiwoom_gateway.auth.kiwoom_issuer as kiwoom_issuer_module
 from ai_kiwoom_gateway.auth.kiwoom_issuer import KiwoomTokenIssuer
 from ai_kiwoom_gateway.errors import AuthError
 from ai_kiwoom_gateway.transport.fake_transport import FakeRestTransport
@@ -71,4 +73,45 @@ async def test_issuer_rejects_provider_error() -> None:
     )
 
     with pytest.raises(AuthError):
+        await issuer.issue_token()
+
+
+@pytest.mark.asyncio
+async def test_issuer_reports_missing_timezone_database_clearly(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    transport = FakeRestTransport()
+    transport.enqueue_response(
+        http_status=200,
+        body_bytes=json.dumps(
+            {
+                "expires_dt": "20260925130000",
+                "token_type": "bearer",
+                "token": "token-value",
+                "return_code": 0,
+            }
+        ).encode(),
+    )
+
+    def missing_zone(key: str):
+        raise ZoneInfoNotFoundError(key)
+
+    monkeypatch.setattr(
+        kiwoom_issuer_module,
+        "ZoneInfo",
+        missing_zone,
+    )
+
+    issuer = KiwoomTokenIssuer(
+        base_url="https://mockapi.kiwoom.com",
+        token_path="/oauth2/token",
+        transport=transport,
+        secrets=Secrets(),
+        timeout_sec=5,
+    )
+
+    with pytest.raises(
+        AuthError,
+        match="timezone database unavailable",
+    ):
         await issuer.issue_token()

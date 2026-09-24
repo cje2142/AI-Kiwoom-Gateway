@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-09-24 — Windows timezone dependency fix
+- Added `tzdata` as a Windows project dependency so Python `zoneinfo` can resolve `Asia/Seoul` on systems without an OS IANA timezone database.
+- Refactored Kiwoom token parsing so missing/invalid token fields and missing timezone data are reported as distinct AuthError causes.
+- Added a unit test for the missing-timezone-database error path.
+- This fixes the local Python 3.13 Windows failure seen after successful Kiwoom token response retrieval.
+
 ## 2026-09-24 — ka90005 Gateway demo capture tool
 - Added a one-shot ka90005 demo validation tool that runs through the actual Gateway TokenManager, httpx transport, BaseRestCollector, RawCaptureBuilder, StorageWriter, and SQLite path.
 - Default endpoint registry remains disabled; the validation resolver permits only ka90005 in read-only demo validation.
