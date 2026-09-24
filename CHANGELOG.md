@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-09-24 — Paper / Shadow Runtime Batch 2 end-to-end pass
+- Gateway Master Process focused tests passed: 4/4.
+- Full Gateway Python regression passed: 165/165.
+- AI Market Master Gateway adapter focused tests passed: 2/2.
+- AI Trading Master Gateway adapter focused tests passed: 2/2 after fixing its test import path.
+- Actual Gateway -> AI Market Master adapter invocation completed with ENGINE_INPUT_READY and SHADOW_AUDIT_PASS.
+- Actual Gateway -> AI Trading Master adapter invocation completed with ENGINE_INPUT_READY and SHADOW_AUDIT_PASS.
+- HOLD inputs returned DATA_BLOCKED from both Master adapters.
+- Both adapters kept master_execution_performed=false and execution_enabled=false; no strategy/trade decision was fabricated.
+
 ## 2026-09-24 — Paper / Shadow Runtime Batch 2 Master Process Adapter
 - Added strict Gateway Master Process Request/Response contracts for AI Market Master and AI Trading Master.
 - Added safe local subprocess invocation using shell=false, explicit argv, timeout and bounded stdout/stderr.

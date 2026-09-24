@@ -1,7 +1,7 @@
 # Shadow Runtime Batch 2 — Master Process Adapter v0.1
 
 Date: 2026-09-24  
-Status: IMPLEMENTED / REGRESSION PENDING
+Status: PASS / ACTUAL MARKET+TRADING MASTER PROCESS INTEGRATION VERIFIED
 
 ## Goal
 
@@ -60,3 +60,27 @@ not a completed strategy judgment.
 
 No broker order endpoint is introduced. Shadow Recorder remains read-only and
 execution_attempt_count must remain zero.
+
+
+## Validation result
+
+2026-09-24:
+
+- Gateway Master Process focused tests: 4 PASS
+- full Gateway Python regression: 165 PASS
+- one-shot Shadow Master CLI import/help: PASS
+- AI Market Master adapter focused tests: 2 PASS
+- AI Trading Master adapter focused tests: 2 PASS
+- actual Gateway -> AI Market Master process:
+  - adapter_status: ENGINE_INPUT_READY
+  - master_execution_performed: false
+  - execution_enabled: false
+  - SHADOW_AUDIT_PASS
+- actual Gateway -> AI Trading Master process:
+  - adapter_status: ENGINE_INPUT_READY
+  - master_execution_performed: false
+  - execution_enabled: false
+  - SHADOW_AUDIT_PASS
+- HOLD input check on both Master adapters: DATA_BLOCKED
+- child-process Kiwoom secret inheritance test: PASS
+- no strategy/trade action was synthesized by the integration layer
