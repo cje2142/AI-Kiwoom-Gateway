@@ -144,14 +144,24 @@
       },
       "data_quality": {
         "policy_version": "0.1",
-        "replay_status": "PENDING_REPLAY_AFTER_NORMALIZER_0.1.1",
+        "replay_status": "PASS_2026-09-24_NORMALIZER_0.1.1",
         "replay_source_verification": "PENDING_DIRECT_RUNTIME",
         "demo_freshness_policy": "EXCLUDE_WALL_CLOCK",
         "unverified_unit_fields": [
           "amount_scale",
           "quantity_scale"
         ],
-        "residual_anomaly_policy": "WARNING_DIAGNOSTIC_NO_REPAIR"
+        "residual_anomaly_policy": "WARNING_DIAGNOSTIC_NO_REPAIR",
+        "semantic_hash": "4603fe3286e9c2133be8e1842e0040f9f73a770c5a816e5c7e92642a260f65f5",
+        "quality_counts": {
+          "PARTIAL": 100
+        },
+        "gate_counts": {
+          "DEGRADED": 100
+        },
+        "anomaly_counts": {
+          "SOURCE_NET_RECONCILIATION_RESIDUAL": 64
+        }
       },
       "unit_contract": {
         "official_request_selector": {
@@ -183,10 +193,13 @@
         }
       },
       "expected_output_freeze": {
-        "version": "ka90005-demo-2026-09-24-v0.1",
-        "regression_status": "HISTORICAL_V0.1_PASS_SUPERSEDED_BY_NORMALIZER_0.1.1",
-        "failed_checks": [],
-        "next_gate": "DATA_QUALITY_REPLAY_REFRESH"
+        "version": "ka90005-demo-2026-09-24-v0.1.1",
+        "historical_version": "ka90005-demo-2026-09-24-v0.1",
+        "regression_status": "PENDING_LOCAL_REGRESSION",
+        "normalizer_version": "ka90005-0.1.1",
+        "normalizer_semantic_hash": "0f249e020d35686035c477174e76c44c57593d1fad92cd0f866ccc36b1e7a6eb",
+        "data_quality_semantic_hash": "4603fe3286e9c2133be8e1842e0040f9f73a770c5a816e5c7e92642a260f65f5",
+        "next_gate": "FROZEN_REGRESSION_V0.1.1"
       }
     },
     {

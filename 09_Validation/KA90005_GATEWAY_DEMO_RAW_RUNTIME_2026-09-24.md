@@ -298,3 +298,19 @@ provider_net_recomputation     = false
 ```
 
 Normalizer v0.1.1 replay passed after adding canonical KOSPI200 index-point conversion. The replay summary label was updated to reflect that KOSPI200 is now converted while amount/quantity native scales remain preserved pending non-demo verification.
+
+
+## Data Quality replay after Normalizer v0.1.1
+
+```text
+status             = DATA_QUALITY_REPLAY_PASS
+candidate_count    = 100
+semantic_hash      = 4603fe3286e9c2133be8e1842e0040f9f73a770c5a816e5c7e92642a260f65f5
+quality_counts     = PARTIAL: 100
+gate_counts        = DEGRADED: 100
+total_anomalies    = 64
+unverified_units   = amount_scale, quantity_scale
+KOSPI200 scale     = VERIFIED
+```
+
+The KOSPI200 verification did not destabilize Data Quality semantics. Remaining unit uncertainty is limited to amount/quantity scale because the demo/mock server is selector-insensitive. A new expected-output freeze `ka90005-demo-2026-09-24-v0.1.1` is created for regression validation.

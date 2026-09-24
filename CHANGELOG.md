@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-09-24 — ka90005 Data Quality replay pass on Normalizer v0.1.1
+- Confirmed Data Quality replay PASS for all 100 candidates after KOSPI200 canonical conversion.
+- Recorded DQ semantic hash `4603fe3286e9c2133be8e1842e0040f9f73a770c5a816e5c7e92642a260f65f5`.
+- Quality remained PARTIAL/DEGRADED for all candidates because amount/quantity unit scales remain pending non-demo verification.
+- KOSPI200 is no longer an unverified unit field.
+- Created expected-output freeze `ka90005-demo-2026-09-24-v0.1.1`.
+- Preserved the older v0.1 freeze as historical regression evidence.
+- Updated DQ replay output to name remaining unverified unit fields explicitly.
+
 ## 2026-09-24 — ka90005 Normalizer v0.1.1 replay pass
 - Confirmed Normalizer v0.1.1 replay PASS for all 100 PROGRAM_FLOW candidates.
 - Recorded new semantic hash `0f249e020d35686035c477174e76c44c57593d1fad92cd0f866ccc36b1e7a6eb`.

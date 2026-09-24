@@ -115,7 +115,7 @@ def main() -> int:
         "total_anomalies": total_anomalies,
         "anomaly_counts": anomaly_counts,
         "freshness_mode": "DEMO_REPLAY_EXCLUDED_FROM_WALL_CLOCK",
-        "unverified_unit_scale": True,
+        "unverified_unit_fields": ["amount_scale", "quantity_scale"],
         "expected_output_freeze": "NEXT",
         "direct_runtime": "NOT_YET_PROMOTED",
     }

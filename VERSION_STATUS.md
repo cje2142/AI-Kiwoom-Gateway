@@ -9,7 +9,7 @@ Collector Contract: DESIGNED v0.1
 Collection Schedule/Event Policy: DESIGNED v0.1
 Native Field Mapping: DOCUMENTED v0.1 / PENDING DIRECT RUNTIME
 Normalizer Contract: DESIGNED v0.1 / ka90005 v0.1.1 IMPLEMENTED + REPLAY PASS
-Data Quality Policy: DESIGNED v0.1 / ka90005 IMPLEMENTED / REPLAY REFRESH NEXT
+Data Quality Policy: DESIGNED v0.1 / ka90005 IMPLEMENTED + v0.1.1 REPLAY PASS
 Schema Harmonization: DESIGNED v0.1
 Normalized Candidate Schema: HARMONIZED v0.1 / store_sequence lineage
 Quality Report Schema: ADDED v0.1
@@ -52,7 +52,7 @@ ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison and are S
 - amount/quantity selector demo crosscheck COMPLETE: all compared fields 100/100 identical; mock limitation confirmed
 - real/runtime unit verification outside mock/demo
 - KOSPI200 scale direct verification COMPLETE via ka20001 cross-API demo (+112612 -> +1126.12)
-- Data Quality replay refresh for Normalizer v0.1.1
+- v0.1.1 expected-output frozen regression
 - DIRECT_RUNTIME promotion review
 
 ## Validation Boundary
