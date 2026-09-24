@@ -175,7 +175,7 @@
         "amount_capture_sha256": "d7dacee507cb3bf294bcd41647da7e1960879406ffeb3b6fc9a5854c5df5d277",
         "quantity_capture_sha256": "d7dacee507cb3bf294bcd41647da7e1960879406ffeb3b6fc9a5854c5df5d277",
         "quantity_capture_id": "5b1bc0a9-9b16-49cf-8134-eeb38a2e9e23",
-        "runtime_unit_verification": "SPEC_ONLY_PENDING_NON_DEMO",
+        "runtime_unit_verification": "PRODUCTION_AMOUNT_CAPTURED_PENDING_PRODUCTION_QUANTITY_CROSSCHECK",
         "notes": [
           "Official selector contract says amt_qty_tp=1 amount(million KRW), 2 quantity(thousand shares).",
           "Demo/mock responses for selector modes 1 and 2 were byte-identical.",
@@ -199,10 +199,25 @@
         "normalizer_version": "ka90005-0.1.1",
         "normalizer_semantic_hash": "0f249e020d35686035c477174e76c44c57593d1fad92cd0f866ccc36b1e7a6eb",
         "data_quality_semantic_hash": "4603fe3286e9c2133be8e1842e0040f9f73a770c5a816e5c7e92642a260f65f5",
-        "next_gate": "NON_DEMO_READ_ONLY_AMOUNT_QUANTITY_UNIT_VERIFICATION",
+        "next_gate": "PRODUCTION_QUANTITY_CAPTURE_AND_RUNTIME_UNIT_CROSSCHECK",
         "failed_checks": []
       },
-      "demo_validation_status": "COMPLETE_2026-09-24"
+      "demo_validation_status": "COMPLETE_2026-09-24",
+      "production_readonly_amount_capture": {
+        "status": "VERIFIED_2026-09-24",
+        "capture_id": "c3d3d422-0d97-4b70-b6fc-38575aafed8c",
+        "request_amt_qty_tp": "1",
+        "payload_sha256": "d7dacee507cb3bf294bcd41647da7e1960879406ffeb3b6fc9a5854c5df5d277",
+        "payload_size_bytes": 48589,
+        "row_count": 100,
+        "return_code": 0,
+        "observed_double_sign_fields": [
+          "all_netprps",
+          "ndiffpro_trde_netprps",
+          "ndiffpro_trde_netprps_qty"
+        ],
+        "matches_demo_amount_payload": true
+      }
     },
     {
       "id": "rest.investor_intraday.ka10063",

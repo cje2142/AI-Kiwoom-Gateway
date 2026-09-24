@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-09-24 — ka90005 production read-only amount capture pass
+- Successfully captured ka90005 from the production REST endpoint with read-only execution boundary enforced.
+- Production capture ID: `c3d3d422-0d97-4b70-b6fc-38575aafed8c`.
+- Request selector was `amt_qty_tp=1`.
+- Raw payload SHA-256 was `d7dacee507cb3bf294bcd41647da7e1960879406ffeb3b6fc9a5854c5df5d277`, size 48,589 bytes, 100 rows.
+- The production amount payload is byte-identical to the demo amount payload.
+- Production connectivity is verified; selector-dependent unit behavior still requires production quantity-mode crosscheck.
+
 ## 2026-09-24 — add ka90005 production read-only unit validation tool
 - Added a production-only ka90005 capture tool for the final amount/quantity unit verification gate.
 - The tool permits only ka90005, requires read-only endpoint metadata, permanently disables execution, and requires an explicit acknowledgement flag.

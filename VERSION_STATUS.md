@@ -27,7 +27,7 @@ REST Collector Code Batch 3 Spec Binding: IMPLEMENTED / OFFLINE REGRESSION 27 PA
 ka90005 Spec: SPEC_VERIFIED / CLI DEMO RUNTIME PAYLOAD PASS / DISABLED
 ka10063 Spec: SPEC_VERIFIED (LOCAL KIWOO MCLI) / DISABLED
 ka90005 Gateway Demo Validation: COMPLETE / RAW + NORMALIZER v0.1.1 + DQ + FROZEN REGRESSION PASS
-REST Collector Runtime: ka90005 DEMO RAW CAPTURE VERIFIED / ka10063 PENDING
+REST Collector Runtime: ka90005 DEMO COMPLETE + PRODUCTION READ-ONLY AMOUNT CAPTURE VERIFIED / ka10063 PENDING
 Realtime 0B/0D Collector: NOT IMPLEMENTED
 OpenAPI+ Windows Adapter: NOT IMPLEMENTED
 Paper/Shadow Runtime: NOT STARTED
@@ -53,7 +53,8 @@ ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison and are S
 - real/runtime unit verification outside mock/demo
 - KOSPI200 scale direct verification COMPLETE via ka20001 cross-API demo (+112612 -> +1126.12)
 - v0.1.1 expected-output frozen regression COMPLETE
-- non-demo read-only amount/quantity unit verification
+- non-demo read-only amount capture COMPLETE
+- non-demo read-only quantity capture + amount-vs-quantity comparison
 - DIRECT_RUNTIME promotion review
 
 ## Validation Boundary

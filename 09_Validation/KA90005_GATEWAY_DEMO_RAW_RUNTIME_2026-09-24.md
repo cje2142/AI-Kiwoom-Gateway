@@ -336,3 +336,20 @@ unit_runtime_crosscheck   = DEMO_COMPLETE_MOCK_LIMITATION_CONFIRMED
 ```
 
 Conclusion: the ka90005 demo validation pipeline is COMPLETE. DIRECT_RUNTIME is intentionally not promoted until amount/quantity units are confirmed through a non-demo, read-only runtime path.
+
+
+## Production read-only amount-mode capture
+
+```text
+environment          = PRODUCTION
+read_only            = true
+execution_enabled    = false
+capture_id           = c3d3d422-0d97-4b70-b6fc-38575aafed8c
+request_amt_qty_tp   = 1
+payload_sha256       = d7dacee507cb3bf294bcd41647da7e1960879406ffeb3b6fc9a5854c5df5d277
+payload_size_bytes   = 48589
+row_count            = 100
+return_code          = 0
+```
+
+The production amount-mode payload is byte-identical to the earlier demo amount-mode payload. This verifies production connectivity and the read-only Gateway path, but does not by itself prove selector-dependent unit behavior. The next gate is a production quantity-mode capture and production amount-vs-quantity comparison.
