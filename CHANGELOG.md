@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-09-24 — ka90005 v0.1.1 frozen regression pass
+- Replayed frozen reference `ka90005-demo-2026-09-24-v0.1.1`.
+- All regression checks passed: capture ID, Raw SHA-256, payload size, Raw semantic hash, row count, Normalizer semantic hash, candidate count, candidate-ID uniqueness, and Data Quality semantic hash.
+- No failed checks were reported.
+- Demo selector crosscheck remains classified as MOCK_LIMITATION_CONFIRMED.
+- ka90005 demo validation pipeline is now COMPLETE.
+- DIRECT_RUNTIME remains withheld only for non-demo read-only amount/quantity unit verification and final promotion review.
+
 ## 2026-09-24 — ka90005 Data Quality replay pass on Normalizer v0.1.1
 - Confirmed Data Quality replay PASS for all 100 candidates after KOSPI200 canonical conversion.
 - Recorded DQ semantic hash `4603fe3286e9c2133be8e1842e0040f9f73a770c5a816e5c7e92642a260f65f5`.

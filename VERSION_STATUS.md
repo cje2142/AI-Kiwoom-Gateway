@@ -26,7 +26,7 @@ OAuth Token Spec: OFFICIAL VERIFIED
 REST Collector Code Batch 3 Spec Binding: IMPLEMENTED / OFFLINE REGRESSION 27 PASS
 ka90005 Spec: SPEC_VERIFIED / CLI DEMO RUNTIME PAYLOAD PASS / DISABLED
 ka10063 Spec: SPEC_VERIFIED (LOCAL KIWOO MCLI) / DISABLED
-ka90005 Gateway Demo Raw Capture: VERIFIED / RAW + NORMALIZER + DQ + FROZEN REGRESSION PASS
+ka90005 Gateway Demo Validation: COMPLETE / RAW + NORMALIZER v0.1.1 + DQ + FROZEN REGRESSION PASS
 REST Collector Runtime: ka90005 DEMO RAW CAPTURE VERIFIED / ka10063 PENDING
 Realtime 0B/0D Collector: NOT IMPLEMENTED
 OpenAPI+ Windows Adapter: NOT IMPLEMENTED
@@ -45,14 +45,15 @@ Execution/Orders: DISABLED / NOT AUTHORIZED
 
 ## Current Safety Boundary
 
-ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison and are SPEC_VERIFIED. ka90005 additionally passed both direct Kiwoom demo CLI payload validation and an actual Gateway-owned demo Raw capture persisted to SQLite. The default registry remains disabled. DIRECT_RUNTIME is still withheld until offline Raw replay plus Normalizer/Data Quality replay pass.
+ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison and are SPEC_VERIFIED. ka90005 additionally passed both direct Kiwoom demo CLI payload validation and an actual Gateway-owned demo Raw capture persisted to SQLite. The default registry remains disabled. ka90005 demo validation is complete. DIRECT_RUNTIME remains withheld only for non-demo read-only amount/quantity unit verification and promotion review.
 
 ## Next Validation Gate
 
 - amount/quantity selector demo crosscheck COMPLETE: all compared fields 100/100 identical; mock limitation confirmed
 - real/runtime unit verification outside mock/demo
 - KOSPI200 scale direct verification COMPLETE via ka20001 cross-API demo (+112612 -> +1126.12)
-- v0.1.1 expected-output frozen regression
+- v0.1.1 expected-output frozen regression COMPLETE
+- non-demo read-only amount/quantity unit verification
 - DIRECT_RUNTIME promotion review
 
 ## Validation Boundary

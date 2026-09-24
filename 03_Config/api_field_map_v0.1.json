@@ -102,7 +102,7 @@
         "basis"
       ],
       "native_field_mapping_status": "GATEWAY_RAW_REPLAY_VERIFIED_NORMALIZER_IMPLEMENTED",
-      "verification_status": "GATEWAY_RAW_REPLAY_VERIFIED",
+      "verification_status": "DEMO_VALIDATION_COMPLETE_PENDING_NON_DEMO_UNIT_RUNTIME",
       "usage_class": "UNASSESSED",
       "consumer_candidates": [
         "AI_MARKET_MASTER",
@@ -195,12 +195,14 @@
       "expected_output_freeze": {
         "version": "ka90005-demo-2026-09-24-v0.1.1",
         "historical_version": "ka90005-demo-2026-09-24-v0.1",
-        "regression_status": "PENDING_LOCAL_REGRESSION",
+        "regression_status": "PASS_2026-09-24",
         "normalizer_version": "ka90005-0.1.1",
         "normalizer_semantic_hash": "0f249e020d35686035c477174e76c44c57593d1fad92cd0f866ccc36b1e7a6eb",
         "data_quality_semantic_hash": "4603fe3286e9c2133be8e1842e0040f9f73a770c5a816e5c7e92642a260f65f5",
-        "next_gate": "FROZEN_REGRESSION_V0.1.1"
-      }
+        "next_gate": "NON_DEMO_READ_ONLY_AMOUNT_QUANTITY_UNIT_VERIFICATION",
+        "failed_checks": []
+      },
+      "demo_validation_status": "COMPLETE_2026-09-24"
     },
     {
       "id": "rest.investor_intraday.ka10063",

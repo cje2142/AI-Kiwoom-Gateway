@@ -314,3 +314,25 @@ KOSPI200 scale     = VERIFIED
 ```
 
 The KOSPI200 verification did not destabilize Data Quality semantics. Remaining unit uncertainty is limited to amount/quantity scale because the demo/mock server is selector-insensitive. A new expected-output freeze `ka90005-demo-2026-09-24-v0.1.1` is created for regression validation.
+
+
+## v0.1.1 frozen regression result
+
+```text
+status                    = EXPECTED_OUTPUT_REGRESSION_PASS
+freeze_version            = ka90005-demo-2026-09-24-v0.1.1
+capture_id                = 9b65b90b-d960-41dd-b595-9236dbb76fff
+capture_id                = PASS
+payload_sha256            = PASS
+payload_size_bytes        = PASS
+raw_semantic_sha256       = PASS
+row_count                 = PASS
+normalizer_semantic_hash  = PASS
+candidate_count           = PASS
+candidate_ids_unique      = PASS
+quality_semantic_hash     = PASS
+failed_checks             = none
+unit_runtime_crosscheck   = DEMO_COMPLETE_MOCK_LIMITATION_CONFIRMED
+```
+
+Conclusion: the ka90005 demo validation pipeline is COMPLETE. DIRECT_RUNTIME is intentionally not promoted until amount/quantity units are confirmed through a non-demo, read-only runtime path.
