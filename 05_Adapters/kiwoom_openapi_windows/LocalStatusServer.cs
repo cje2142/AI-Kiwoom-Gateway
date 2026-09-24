@@ -8,12 +8,17 @@ internal sealed class LocalStatusServer : IAsyncDisposable
 {
     private readonly HttpListener _listener = new();
     private readonly AdapterStateStore _state;
+    private readonly FuturesRealtimeEventStore _realtime;
     private readonly CancellationTokenSource _cts = new();
     private Task? _loop;
 
-    public LocalStatusServer(AdapterOptions options, AdapterStateStore state)
+    public LocalStatusServer(
+        AdapterOptions options,
+        AdapterStateStore state,
+        FuturesRealtimeEventStore realtime)
     {
         _state = state;
+        _realtime = realtime;
         var host = options.BindHost == "localhost" ? "localhost" : "127.0.0.1";
         _listener.Prefixes.Add($"http://{host}:{options.Port}/");
     }
@@ -78,10 +83,16 @@ internal sealed class LocalStatusServer : IAsyncDisposable
                         ? "MISSING"
                         : "DIRECT_RUNTIME_DISCOVERED"
                 },
+                "/futures/realtime/latest" => _realtime.Snapshot(),
                 _ => new { error = "not_found" }
             };
 
-            await WriteJsonAsync(context, path is "/health" or "/status" or "/futures/front" ? 200 : 404, body);
+            await WriteJsonAsync(
+                context,
+                path is "/health" or "/status" or "/futures/front" or "/futures/realtime/latest"
+                    ? 200
+                    : 404,
+                body);
         }
         catch
         {

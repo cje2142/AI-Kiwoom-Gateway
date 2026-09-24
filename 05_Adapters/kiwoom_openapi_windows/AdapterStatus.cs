@@ -11,6 +11,8 @@ internal sealed record AdapterStatus(
     string? ServerType,
     string? FrontFutureCode,
     string? FrontFutureName,
+    bool RealtimeRegistered,
+    DateTimeOffset? LastRealtimeAt,
     long AdapterSequence,
     DateTimeOffset UpdatedAt,
     string? LastError)
@@ -26,6 +28,8 @@ internal sealed record AdapterStatus(
         ServerType: null,
         FrontFutureCode: null,
         FrontFutureName: null,
+        RealtimeRegistered: false,
+        LastRealtimeAt: null,
         AdapterSequence: 0,
         UpdatedAt: DateTimeOffset.UtcNow,
         LastError: null);

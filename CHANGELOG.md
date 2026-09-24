@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-09-24 — OpenAPI+ Windows Adapter Batch 2 futures realtime
+- Added verified KOSPI200 futures trade/orderbook FID registries.
+- Added SetRealReg registration after explicit login and front-contract discovery.
+- Added OnReceiveRealData + GetCommRealData native-string extraction.
+- Added separate FUTURES_TRADE_RAW and FUTURES_ORDERBOOK_RAW event models and latest-event cache.
+- Added GET /futures/realtime/latest to the localhost read-only bridge.
+- Adapter performs no canonical conversion, OFI/CVD calculation, participant inference, or execution.
+- Expanded safe self-test to validate FID registry and extractor without instantiating OCX.
+
 ## 2026-09-24 — OpenAPI+ Windows Adapter Batch 1 validation pass
 - Release x86 build passed with zero errors and zero warnings.
 - Framework-dependent self-test could not run because x86 .NET 6 runtime is not installed; this was an environment/runtime issue, not a code failure.

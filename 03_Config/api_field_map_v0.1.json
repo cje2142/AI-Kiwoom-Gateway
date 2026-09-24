@@ -490,7 +490,18 @@
       ],
       "notes": [
         "Primary OFI uses direct sequential snapshots; broker delta FIDs are secondary diagnostics."
-      ]
+      ],
+      "adapter": {
+        "version": "0.1.0",
+        "batch": "OPENAPI_WINDOWS_BATCH_2",
+        "status": "IMPLEMENTED_BUILD_PENDING",
+        "platform": "WINDOWS_X86_SELF_CONTAINED",
+        "subscription": "SetRealReg",
+        "receive_event": "OnReceiveRealData",
+        "field_read": "GetCommRealData",
+        "raw_policy": "NATIVE_STRING_NO_NORMALIZATION",
+        "execution_enabled": false
+      }
     },
     {
       "id": "openapi_plus.futures.trades",
@@ -539,7 +550,18 @@
         "DELTA_OI",
         "BASIS_IMPULSE",
         "POSITION_FLOW"
-      ]
+      ],
+      "adapter": {
+        "version": "0.1.0",
+        "batch": "OPENAPI_WINDOWS_BATCH_2",
+        "status": "IMPLEMENTED_BUILD_PENDING",
+        "platform": "WINDOWS_X86_SELF_CONTAINED",
+        "subscription": "SetRealReg",
+        "receive_event": "OnReceiveRealData",
+        "field_read": "GetCommRealData",
+        "raw_policy": "NATIVE_STRING_NO_NORMALIZATION",
+        "execution_enabled": false
+      }
     },
     {
       "id": "openapi_plus.futures.front_contract_discovery",

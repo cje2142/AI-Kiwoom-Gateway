@@ -21,8 +21,9 @@ internal static class Program
 
         ApplicationConfiguration.Initialize();
         var state = new AdapterStateStore(options);
+        var realtime = new FuturesRealtimeEventStore();
 
-        await using var server = new LocalStatusServer(options, state);
+        await using var server = new LocalStatusServer(options, state, realtime);
         try
         {
             server.Start();
@@ -34,7 +35,7 @@ internal static class Program
         }
 
         state.Update(s => s with { State = "LOCAL_BRIDGE_READY" });
-        Application.Run(new OpenApiHostForm(options, state));
+        Application.Run(new OpenApiHostForm(options, state, realtime));
         return 0;
     }
 }

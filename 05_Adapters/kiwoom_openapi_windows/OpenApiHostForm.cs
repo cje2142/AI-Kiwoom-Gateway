@@ -6,6 +6,7 @@ internal sealed class OpenApiHostForm : Form
 {
     private readonly AdapterOptions _options;
     private readonly AdapterStateStore _state;
+    private readonly FuturesRealtimeEventStore _realtime;
     private AxKHOpenAPI? _api;
     private readonly Label _label = new()
     {
@@ -14,10 +15,14 @@ internal sealed class OpenApiHostForm : Form
         TextAlign = ContentAlignment.MiddleCenter
     };
 
-    public OpenApiHostForm(AdapterOptions options, AdapterStateStore state)
+    public OpenApiHostForm(
+        AdapterOptions options,
+        AdapterStateStore state,
+        FuturesRealtimeEventStore realtime)
     {
         _options = options;
         _state = state;
+        _realtime = realtime;
         Text = "AI Kiwoom OpenAPI+ Windows Adapter v0.1";
         Width = 640;
         Height = 220;
@@ -32,6 +37,7 @@ internal sealed class OpenApiHostForm : Form
         {
             _api = new AxKHOpenAPI(Handle);
             _api.AsyncTimeOut = 15000;
+            _api.OnReceiveRealData += Api_OnReceiveRealData;
 
             _state.Update(s => s with
             {
@@ -71,6 +77,17 @@ internal sealed class OpenApiHostForm : Form
                 catch { }
             }
 
+            bool realtimeRegistered = false;
+            if (!string.IsNullOrWhiteSpace(frontCode))
+            {
+                _api.SetRealReg(
+                    FuturesRealtimeSpec.ScreenNo,
+                    frontCode,
+                    FuturesRealtimeSpec.AllFidsCsv,
+                    "0");
+                realtimeRegistered = true;
+            }
+
             _state.Update(s => s with
             {
                 State = "READY",
@@ -78,6 +95,7 @@ internal sealed class OpenApiHostForm : Form
                 ServerType = server,
                 FrontFutureCode = string.IsNullOrWhiteSpace(frontCode) ? null : frontCode,
                 FrontFutureName = string.IsNullOrWhiteSpace(frontName) ? null : frontName,
+                RealtimeRegistered = realtimeRegistered,
                 LastError = null
             });
             RefreshLabel();
@@ -94,6 +112,31 @@ internal sealed class OpenApiHostForm : Form
         }
     }
 
+    private void Api_OnReceiveRealData(
+        object sender,
+        _DKHOpenAPIEvents_OnReceiveRealDataEvent e)
+    {
+        var api = _api;
+        if (api is null)
+            return;
+
+        var sequence = _state.NextSequence();
+        var value = FuturesRealtimeExtractor.Extract(
+            e.sRealKey,
+            e.sRealType,
+            fid => api.GetCommRealData(e.sRealKey, fid),
+            sequence);
+        if (value is null)
+            return;
+
+        _realtime.Publish(value);
+        _state.Update(s => s with
+        {
+            LastRealtimeAt = value.ReceivedAt,
+            LastError = null
+        });
+    }
+
     private void RefreshLabel()
     {
         var s = _state.Snapshot();
@@ -101,11 +144,23 @@ internal sealed class OpenApiHostForm : Form
             $"State: {s.State}\r\n" +
             $"OCX: {s.OcxCreated} / Connected: {s.Connected}\r\n" +
             $"Front Future: {s.FrontFutureCode ?? "(pending)"}\r\n" +
+            $"Realtime: {s.RealtimeRegistered}\r\n" +
             $"Execution: DISABLED";
     }
 
     private void DisposeApi()
     {
+        if (_api is not null)
+        {
+            try
+            {
+                _api.OnReceiveRealData -= Api_OnReceiveRealData;
+                _api.SetRealRemove(FuturesRealtimeSpec.ScreenNo, "ALL");
+            }
+            catch
+            {
+            }
+        }
         _api = null;
     }
 }

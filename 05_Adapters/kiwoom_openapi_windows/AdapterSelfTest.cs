@@ -26,6 +26,29 @@ internal static class AdapterSelfTest
             if (status.BindHost != "127.0.0.1")
                 return Fail("localhost_boundary");
 
+            if (!FuturesRealtimeSpec.TradeFids.Contains(15)
+                || !FuturesRealtimeSpec.TradeFids.Contains(195)
+                || !FuturesRealtimeSpec.OrderbookFids.Contains(41)
+                || !FuturesRealtimeSpec.OrderbookFids.Contains(125))
+                return Fail("futures_fid_registry");
+
+            var fakeFields = new Dictionary<int, string>
+            {
+                [20] = "100001",
+                [15] = "+3",
+                [195] = "12345"
+            };
+            var rawTrade = FuturesRealtimeExtractor.Extract(
+                "A016C000",
+                FuturesRealtimeSpec.TradeRealType,
+                fid => fakeFields.TryGetValue(fid, out var value) ? value : "",
+                state.NextSequence());
+            if (rawTrade is null
+                || rawTrade.EventType != "FUTURES_TRADE_RAW"
+                || rawTrade.Fields["15"] != "+3"
+                || rawTrade.ExecutionEnabled)
+                return Fail("futures_trade_extractor");
+
             var envelope = AdapterEnvelope.Create(
                 "ADAPTER_SELF_TEST",
                 state.NextSequence(),
@@ -49,6 +72,8 @@ internal static class AdapterSelfTest
             Console.WriteLine("execution_enabled=false");
             Console.WriteLine("localhost_only=true");
             Console.WriteLine("ocx_instantiated=false");
+            Console.WriteLine("futures_fid_registry=true");
+            Console.WriteLine("realtime_extractor=true");
             return 0;
         }
         catch (Exception ex)

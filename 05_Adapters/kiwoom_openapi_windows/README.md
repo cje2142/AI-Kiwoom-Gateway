@@ -19,6 +19,7 @@ This process isolates the Windows/OCX dependency from the cross-platform Gateway
 - `GET /health`
 - `GET /status`
 - `GET /futures/front`
+- `GET /futures/realtime/latest`
 
 The default bind address is `127.0.0.1:18765`. Non-local bind addresses are rejected in v0.1.
 
@@ -53,3 +54,17 @@ No account number is exposed by the localhost API.
 - trade/orderbook event stream
 - heartbeat / reconnect event stream
 - Raw bridge integration into Python Core
+
+
+## Batch 2 futures realtime
+
+After explicit login and front-contract discovery, the adapter registers the verified
+KOSPI200 futures FID union with `SetRealReg`.
+
+Supported native event types:
+
+- `선물시세` -> `FUTURES_TRADE_RAW`
+- `선물호가잔량` -> `FUTURES_ORDERBOOK_RAW`
+
+FID values are returned exactly as broker strings. No abs(), unit conversion, OFI,
+CVD, participant inference, or strategy logic occurs in the Windows Adapter.
