@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-09-24 — Documentation state synchronization after Shadow Runtime Batch 2
+- Updated README to reflect the implemented read-only Gateway, Snapshot/Feature, Consumer API and Shadow Runtime state.
+- Updated Roadmap so Phase 0-6 implementation status matches the repository and Phase 7 is the active validation phase.
+- Updated VERSION_STATUS architecture state from INITIAL to IMPLEMENTED v0.1 / PRE-FREEZE and made the active DIRECT_RUNTIME gate explicit.
+- Preserved Execution/Orders as DISABLED / NOT AUTHORIZED.
+- No strategy logic, broker order capability or runtime promotion was introduced by this documentation-only change.
+
 ## 2026-09-24 — Paper / Shadow Runtime Batch 2 end-to-end pass
 - Gateway Master Process focused tests passed: 4/4.
 - Full Gateway Python regression passed: 165/165.

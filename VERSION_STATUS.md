@@ -2,8 +2,9 @@
 
 Version: v0.1
 Date: 2026-09-24
+Current Phase: PHASE 7 VALIDATION / MARKET-TIME DIRECT_RUNTIME PROMOTION
 
-Architecture: INITIAL
+Architecture: IMPLEMENTED v0.1 / PRE-FREEZE
 Data Contract: HARMONIZED v0.1
 Collector Contract: DESIGNED v0.1
 Collection Schedule/Event Policy: DESIGNED v0.1
@@ -76,4 +77,4 @@ ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison and are S
 
 ## Contract Freeze
 
-v0.1 remains pre-freeze until first validated runtime sample.
+v0.1 remains pre-freeze until valid market-time runtime evidence passes promotion review for the required read-only paths.
