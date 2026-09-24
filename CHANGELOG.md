@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-09-24 — Consumer API Batch 1
+- Added localhost-oriented read-only FastAPI Consumer API for stock snapshots, futures context, research features and data-quality state.
+- Added compact snapshot WebSocket channels; Raw ticks/orderbooks and Kiwoom-native TR/FIDs are not exposed.
+- Added bounded one-item per-subscriber queues so slow consumers retain only the newest pending snapshot.
+- Added ConsumerRuntime that records BLOCK quality state without allowing blocked events to replace the last usable snapshot.
+- Added localhost-only API runner; no order or execution endpoint exists.
+- Added focused API/runtime/hub tests; regression pending.
+
 ## 2026-09-24 — Snapshot / Feature Engine Batch 1 regression pass
 - Finalizer / Latest State / Feature / Snapshot focused tests passed: 9/9.
 - Full Python repository regression passed: 118/118.

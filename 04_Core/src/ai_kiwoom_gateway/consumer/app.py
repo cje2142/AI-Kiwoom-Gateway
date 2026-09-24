@@ -1,0 +1,125 @@
+"""FastAPI read-only Consumer API for Market/Trading Master."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+
+from ai_kiwoom_gateway.consumer.runtime import (
+    ConsumerRuntime,
+    normalize_consumer_symbol,
+)
+
+
+API_VERSION = "0.1"
+
+
+def create_app(
+    runtime: ConsumerRuntime | None = None,
+) -> FastAPI:
+    consumer = runtime or ConsumerRuntime()
+
+    app = FastAPI(
+        title="AI Kiwoom Gateway Consumer API",
+        version=API_VERSION,
+        description=(
+            "Read-only compact snapshots for AI Market Master "
+            "and AI Trading Master. No broker-native TR/FID API "
+            "and no execution endpoint."
+        ),
+    )
+    app.state.consumer_runtime = consumer
+
+    @app.get("/health")
+    async def health() -> dict:
+        return {
+            "status": "READY" if consumer.has_data else "READY_NO_DATA",
+            "api_version": API_VERSION,
+            "read_only": True,
+            "execution_enabled": False,
+            "raw_market_stream_exposed": False,
+            "feature_usage_class": "RESEARCH",
+        }
+
+    @app.get("/v1/stocks/{symbol}/snapshot")
+    async def stock_snapshot(symbol: str) -> dict:
+        value = _safe_symbol(symbol)
+        payload = consumer.stock_snapshot(value)
+        if payload is None:
+            raise HTTPException(status_code=404, detail="stock snapshot not found")
+        return payload
+
+    @app.get("/v1/futures/{symbol}/context")
+    async def futures_context(symbol: str) -> dict:
+        value = _safe_symbol(symbol)
+        payload = consumer.futures_context(value)
+        if payload is None:
+            raise HTTPException(status_code=404, detail="futures context not found")
+        return payload
+
+    @app.get("/v1/features/{asset}/{symbol}")
+    async def feature_snapshot(
+        asset: Literal["stock", "futures"],
+        symbol: str,
+    ) -> dict:
+        value = _safe_symbol(symbol)
+        return consumer.feature_snapshot(asset=asset, symbol=value)
+
+    @app.get("/v1/quality/{asset}/{symbol}")
+    async def quality_state(
+        asset: Literal["stock", "futures"],
+        symbol: str,
+    ) -> dict:
+        value = _safe_symbol(symbol)
+        return consumer.quality_state(asset=asset, symbol=value)
+
+    @app.websocket("/v1/ws/{asset}/{symbol}")
+    async def snapshot_ws(
+        websocket: WebSocket,
+        asset: str,
+        symbol: str,
+    ) -> None:
+        if asset not in {"stock", "futures"}:
+            await websocket.close(code=1008)
+            return
+        try:
+            value = normalize_consumer_symbol(symbol)
+        except ValueError:
+            await websocket.close(code=1008)
+            return
+
+        topic = consumer.topic(asset, value)
+        queue = await consumer.hub.subscribe(topic)
+        await websocket.accept()
+        try:
+            current = consumer.current_payload(asset=asset, symbol=value)
+            if current is not None:
+                await websocket.send_json({
+                    "type": "SNAPSHOT",
+                    "asset": asset,
+                    "symbol": value,
+                    "payload": current,
+                })
+
+            while True:
+                payload = await queue.get()
+                await websocket.send_json({
+                    "type": "SNAPSHOT",
+                    "asset": asset,
+                    "symbol": value,
+                    "payload": payload,
+                })
+        except WebSocketDisconnect:
+            pass
+        finally:
+            await consumer.hub.unsubscribe(topic, queue)
+
+    return app
+
+
+def _safe_symbol(symbol: str) -> str:
+    try:
+        return normalize_consumer_symbol(symbol)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="invalid symbol") from exc

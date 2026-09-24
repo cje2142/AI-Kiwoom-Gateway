@@ -9,6 +9,8 @@ description = "Read-only Kiwoom data gateway for AI Market Master and AI Trading
 requires-python = ">=3.11"
 dependencies = [
   "httpx",
+  "fastapi>=0.115",
+  "uvicorn>=0.30",
   "websockets>=13",
   "tzdata; platform_system == 'Windows'",
 ]
