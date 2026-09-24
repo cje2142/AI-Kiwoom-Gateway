@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-09-24 — realtime 0B/0D Batch 3 regression pass
+- Segment catalog/rotation and reconnect/resubscribe focused tests passed: 3/3.
+- Full repository regression passed: 75/75.
+- Realtime Batch 3 is now the stable offline checkpoint before bounded WebSocket runtime validation.
+
 ## 2026-09-24 — realtime 0B/0D collector Batch 3
 - Added SQLite raw_segment catalog create/progress/close operations.
 - Added realtime segment storage writer with gateway-global store_sequence and event-count rotation.
