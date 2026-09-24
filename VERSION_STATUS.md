@@ -60,7 +60,7 @@ ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison and are S
 - Normalizer v0.2.0 canonical-unit replay COMPLETE
 - DQ replay COMPLETE / unverified unit fields = none
 - v0.2.0 frozen regression COMPLETE
-- freshness / continuity runtime validation
+- freshness / continuity runtime validation: CURRENT PRODUCTION SAMPLE NOT ELIGIBLE (future source_time)
 - DIRECT_RUNTIME promotion review
 
 ## Validation Boundary

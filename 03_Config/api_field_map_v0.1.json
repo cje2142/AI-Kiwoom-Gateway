@@ -247,7 +247,18 @@
         "matches_production_amount_payload": true,
         "matches_demo_payload": true
       },
-      "validation_state": "CANONICAL_SEMANTICS_FROZEN_PENDING_FRESHNESS_CONTINUITY"
+      "validation_state": "CANONICAL_SEMANTICS_FROZEN_FRESHNESS_SAMPLE_REJECTED",
+      "freshness_runtime_validation": {
+        "status": "CURRENT_PRODUCTION_SAMPLE_NOT_ELIGIBLE",
+        "reason": "FUTURE_SOURCE_TIME_RELATIVE_TO_RECEIVED_AT",
+        "amount_capture_id": "c3d3d422-0d97-4b70-b6fc-38575aafed8c",
+        "quantity_capture_id": "38f315b6-9ce2-49fc-b376-5bffb96a04af",
+        "received_window_kst": "2026-09-24T16:22:34+09:00..2026-09-24T16:24:06+09:00",
+        "observed_source_time_range_kst": "2026-09-24T18:26:00+09:00..2026-09-24T20:05:00+09:00",
+        "payloads_byte_identical": true,
+        "direct_runtime_eligible": false,
+        "next_gate": "NEW_VALID_MARKET_TIME_CAPTURE_SERIES"
+      }
     },
     {
       "id": "rest.investor_intraday.ka10063",

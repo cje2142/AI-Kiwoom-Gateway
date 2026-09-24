@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-09-24 — ka90005 production freshness sample rejected
+- Added offline production freshness/continuity audit tooling.
+- Existing production captures were received around 16:22-16:24 KST but contained same-date `cntr_tm` values from 18:26 through 20:05 KST.
+- Future source times make the current production sample ineligible as market-time freshness evidence.
+- Byte-identical payloads across the two captures are recorded but are not alone treated as a failure.
+- DIRECT_RUNTIME remains not promoted; next gate is a new valid market-time capture series.
+- No network request or execution/order action is performed by the audit tool.
+
 ## 2026-09-24 — ka90005 v0.2.0 frozen regression pass
 - Confirmed Data Quality replay with no unverified unit fields.
 - Replayed `ka90005-demo-2026-09-24-v0.2.0` and passed all frozen checks.

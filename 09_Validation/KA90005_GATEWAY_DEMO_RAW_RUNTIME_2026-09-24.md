@@ -449,3 +449,22 @@ unverified_unit_fields    = none
 ```
 
 Canonical ka90005 semantics are now frozen at Normalizer v0.2.0. The remaining DIRECT_RUNTIME gate is freshness/continuity validation against actual market-time behavior, not field mapping or unit semantics.
+
+
+## Production freshness/continuity audit — current sample rejected
+
+Stored production captures were received at approximately 16:22:34 and 16:24:06 KST.
+
+The response rows reported `cntr_tm` values spanning 18:26:00 through 20:05:00 on the same request date. Those source times are in the future relative to `received_at`, so they cannot be used as valid current-market freshness evidence.
+
+The two production payloads were also byte-identical. Payload identity alone is not treated as a failure because a market may be static or closed; the decisive blocker for this sample is the future source time.
+
+Result:
+
+```text
+production transport/auth path = VERIFIED
+canonical field/unit semantics = FROZEN / VERIFIED
+current freshness sample        = NOT ELIGIBLE
+DIRECT_RUNTIME                  = NOT PROMOTED
+next evidence                   = new valid market-time capture series
+```
