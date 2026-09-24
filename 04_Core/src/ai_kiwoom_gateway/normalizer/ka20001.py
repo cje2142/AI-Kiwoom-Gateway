@@ -15,8 +15,8 @@ from ai_kiwoom_gateway.normalizer.market_rest_common import (
 )
 
 
-NORMALIZER_VERSION = "ka20001-0.1.0"
-_MARKET = {("0", "001"): "KOSPI", ("1", "101"): "KOSDAQ"}
+NORMALIZER_VERSION = "ka20001-0.2.0"
+_MARKET = {"0": ("KOSPI", "001"), "1": ("KOSDAQ", "101")}
 
 
 def normalize_ka20001_capture(
@@ -31,9 +31,16 @@ def normalize_ka20001_capture(
     if payload.get("return_code") != 0:
         raise MarketNormalizationError("provider return_code must be zero")
 
-    market = _MARKET.get((str(context.get("mrkt_tp")), str(context.get("inds_cd"))))
-    if market is None:
-        raise MarketNormalizationError("unsupported ka20001 market/index code")
+    market_info = _MARKET.get(str(context.get("mrkt_tp")))
+    if market_info is None:
+        raise MarketNormalizationError("unsupported ka20001 market code")
+    market, aggregate_code = market_info
+    sector_code = str(context.get("inds_cd", "")).strip()
+    if len(sector_code) != 3 or not sector_code.isdigit():
+        raise MarketNormalizationError("ka20001 inds_cd must be 3 digits")
+    is_market = sector_code == aggregate_code
+    event_type = "MARKET_INDEX_BREADTH" if is_market else "SECTOR_INDEX"
+    asset_class = "KOREAN_MARKET" if is_market else "KOREAN_SECTOR"
 
     required = (
         "cur_prc","pred_pre","flu_rt","trde_qty","trde_prica",
@@ -58,7 +65,7 @@ def normalize_ka20001_capture(
     capture_id = str(record["capture_id"])
     store_sequence = int(record["store_sequence"])
     material = (
-        f"{capture_id}|{store_sequence}|ka20001|{market}|{NORMALIZER_VERSION}"
+        f"{capture_id}|{store_sequence}|ka20001|{market}|{sector_code}|{NORMALIZER_VERSION}"
     ).encode()
     candidate_id = hashlib.sha256(material).hexdigest()
     clock = normalized_at or datetime.now(timezone.utc)
@@ -71,9 +78,9 @@ def normalize_ka20001_capture(
         "source_channel": "KIWOOM_REST",
         "source_endpoint": "ka20001",
         "transport": "REST",
-        "event_type": "MARKET_INDEX_BREADTH",
-        "asset_class": "KOREAN_MARKET",
-        "symbol": None,
+        "event_type": event_type,
+        "asset_class": asset_class,
+        "symbol": None if is_market else sector_code,
         "market": market,
         "source_time": None,
         "source_time_quality": "MISSING",
@@ -100,13 +107,18 @@ def normalize_ka20001_capture(
             ],
             "notes": [
                 "ka20001 demo structurally confirms signed index display values use direction prefixes.",
+                "Non-aggregate inds_cd is emitted as SECTOR_INDEX; code validity remains provider/spec scoped.",
                 "No response source timestamp exists in the summary; freshness uses received_at.",
                 "Volume/turnover remain native because canonical scale is not frozen yet.",
             ],
         },
         "payload": {
+            "scope": {
+                "sector_code": sector_code,
+                "is_market_aggregate": is_market,
+            },
             "index": {
-                "name": market,
+                "name": market if is_market else sector_code,
                 "value": current,
                 "change": format(change, "f"),
                 "change_pct": format(change_pct, "f"),

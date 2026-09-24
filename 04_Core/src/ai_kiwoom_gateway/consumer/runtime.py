@@ -12,6 +12,7 @@ from ai_kiwoom_gateway.snapshot.builders import (
     build_stock_snapshot,
 )
 from ai_kiwoom_gateway.snapshot.market import build_market_snapshot
+from ai_kiwoom_gateway.snapshot.sector import build_sector_snapshot
 from ai_kiwoom_gateway.state.latest_events import LatestEventState
 
 
@@ -25,6 +26,7 @@ _MARKET_EVENTS = {
     "MARKET_INDEX_BREADTH",
     "MARKET_INVESTOR_FLOW",
 }
+_SECTOR_EVENTS = {"SECTOR_INDEX", "SECTOR_INVESTOR_FLOW"}
 
 
 def normalize_consumer_symbol(value: str) -> str:
@@ -51,18 +53,20 @@ class ConsumerRuntime:
         self._futures: dict[str, dict[str, Any]] = {}
         self._market: dict[str, dict[str, Any]] = {}
         self._market_event: dict[tuple[str, str], dict[str, Any]] = {}
+        self._sector: dict[str, dict[str, Any]] = {}
+        self._sector_event: dict[tuple[str, str], dict[str, Any]] = {}
         self._quality: dict[tuple[str, str], dict[str, Any]] = {}
         self._generation: dict[tuple[str, str], int] = {}
         self._snapshot_generation: dict[tuple[str, str], int] = {}
 
     @property
     def has_data(self) -> bool:
-        return bool(self._stock or self._futures or self._market)
+        return bool(self._stock or self._futures or self._market or self._sector)
 
     async def ingest_event(self, event: Mapping[str, Any]) -> bool:
         symbol_raw = event.get("symbol")
         event_type = str(event.get("event_type", ""))
-        if event_type not in _STOCK_EVENTS | _FUTURES_EVENTS | _MARKET_EVENTS:
+        if event_type not in _STOCK_EVENTS | _FUTURES_EVENTS | _MARKET_EVENTS | _SECTOR_EVENTS:
             return False
 
         if event_type in _MARKET_EVENTS:
@@ -71,6 +75,17 @@ class ConsumerRuntime:
                 return False
             symbol = normalize_consumer_symbol(market_raw)
             asset = "market"
+        elif event_type in _SECTOR_EVENTS:
+            market_raw = event.get("market")
+            if (
+                not isinstance(market_raw, str)
+                or not market_raw
+                or not isinstance(symbol_raw, str)
+                or not symbol_raw
+            ):
+                return False
+            symbol = _sector_key(market_raw, symbol_raw)
+            asset = "sector"
         else:
             if not isinstance(symbol_raw, str) or not symbol_raw:
                 return False
@@ -128,6 +143,30 @@ class ConsumerRuntime:
                 snapshot,
             )
             await self._publish_bundle(asset="market", symbol=symbol)
+            await self._refresh_sector_market_reference(symbol)
+            return True
+
+        if event_type in _SECTOR_EVENTS:
+            sector_key = symbol
+            sector_event_key = (event_type, sector_key)
+            previous = self._sector_event.get(sector_event_key)
+            if previous is not None and not _is_newer_market_event(event, previous):
+                return False
+            self._sector_event[sector_event_key] = dict(event)
+            market_name, sector_code = _split_sector_key(sector_key)
+            snapshot = build_sector_snapshot(
+                market=market_name,
+                sector_code=sector_code,
+                index_event=self._sector_event.get(("SECTOR_INDEX", sector_key)),
+                investor_event=self._sector_event.get(("SECTOR_INVESTOR_FLOW", sector_key)),
+                market_snapshot=self._market.get(market_name),
+            )
+            if snapshot is None:
+                return False
+            self._sector[sector_key] = snapshot
+            self._snapshot_generation[key] = self._snapshot_generation.get(key, 0) + 1
+            await self.hub.publish(self.topic("sector", sector_key), snapshot)
+            await self._publish_bundle(asset="sector", symbol=sector_key)
             return True
 
         accepted = self.state.ingest(event)
@@ -178,6 +217,10 @@ class ConsumerRuntime:
         value = self._market.get(normalize_consumer_symbol(market))
         return dict(value) if value is not None else None
 
+    def sector_snapshot(self, market: str, sector_code: str) -> dict[str, Any] | None:
+        value = self._sector.get(_sector_key(market, sector_code))
+        return dict(value) if value is not None else None
+
     def feature_snapshot(
         self,
         *,
@@ -198,8 +241,21 @@ class ConsumerRuntime:
                 "usage_class": "NONE",
                 "continuity_status": "NOT_APPLICABLE",
             }
+        elif asset == "sector":
+            snapshot = self._sector.get(normalized)
+            relative = (
+                snapshot.get("relative_strength")
+                if isinstance(snapshot, Mapping)
+                else None
+            )
+            return {
+                "feature_version": "sector-relative-strength-0.1.0",
+                "usage_class": "RESEARCH",
+                "continuity_status": "NOT_APPLICABLE",
+                "relative_strength": relative,
+            }
         else:
-            raise ValueError("asset must be stock, futures or market")
+            raise ValueError("asset must be stock, futures, market or sector")
         return self.features.feature_snapshot(
             symbol=normalized,
             orderbook_event=book,
@@ -226,10 +282,12 @@ class ConsumerRuntime:
                 "MARKET_INVESTOR_FLOW",
             )
             if asset == "market"
+            else ("SECTOR_INDEX", "SECTOR_INVESTOR_FLOW")
+            if asset == "sector"
             else None
         )
         if event_types is None:
-            raise ValueError("asset must be stock, futures or market")
+            raise ValueError("asset must be stock, futures, market or sector")
 
         rows = [
             self._quality.get((event_type, normalized))
@@ -301,7 +359,7 @@ class ConsumerRuntime:
                 "consumer_bundle": "AVAILABLE",
                 "compact_websocket": "AVAILABLE",
                 "market_snapshot": "AVAILABLE_DEGRADED",
-                "sector_snapshot": "PENDING",
+                "sector_snapshot": "AVAILABLE_DEGRADED",
             },
             "market_snapshot_components": {
                 "program_flow": "AVAILABLE",
@@ -325,7 +383,7 @@ class ConsumerRuntime:
                     ],
                     "pending": [
                         "market_runtime_direct_validation",
-                        "sector_snapshot",
+                        "sector_runtime_direct_validation",
                     ],
                 },
                 "AI_TRADING_MASTER": {
@@ -339,6 +397,29 @@ class ConsumerRuntime:
                 },
             },
         }
+
+    async def _refresh_sector_market_reference(self, market: str) -> None:
+        market = normalize_consumer_symbol(market)
+        for sector_key in [
+            key for key in self._sector
+            if key.startswith(f"{market}-")
+        ]:
+            market_name, sector_code = _split_sector_key(sector_key)
+            snapshot = build_sector_snapshot(
+                market=market_name,
+                sector_code=sector_code,
+                index_event=self._sector_event.get(("SECTOR_INDEX", sector_key)),
+                investor_event=self._sector_event.get(("SECTOR_INVESTOR_FLOW", sector_key)),
+                market_snapshot=self._market.get(market_name),
+            )
+            if snapshot is None:
+                continue
+            self._sector[sector_key] = snapshot
+            key = ("sector", sector_key)
+            self._generation[key] = self._generation.get(key, 0) + 1
+            self._snapshot_generation[key] = self._snapshot_generation.get(key, 0) + 1
+            await self.hub.publish(self.topic("sector", sector_key), snapshot)
+            await self._publish_bundle(asset="sector", symbol=sector_key)
 
     async def _publish_bundle(
         self,
@@ -365,18 +446,20 @@ class ConsumerRuntime:
             return self.futures_context(symbol)
         if asset == "market":
             return self.market_snapshot(symbol)
-        raise ValueError("asset must be stock, futures or market")
+        if asset == "sector":
+            return dict(self._sector[symbol]) if symbol in self._sector else None
+        raise ValueError("asset must be stock, futures, market or sector")
 
     @staticmethod
     def bundle_topic(asset: str, symbol: str) -> str:
-        if asset not in {"stock", "futures", "market"}:
-            raise ValueError("asset must be stock, futures or market")
+        if asset not in {"stock", "futures", "market", "sector"}:
+            raise ValueError("asset must be stock, futures, market or sector")
         return f"bundle:{asset}:{normalize_consumer_symbol(symbol)}"
 
     @staticmethod
     def topic(asset: str, symbol: str) -> str:
-        if asset not in {"stock", "futures", "market"}:
-            raise ValueError("asset must be stock, futures or market")
+        if asset not in {"stock", "futures", "market", "sector"}:
+            raise ValueError("asset must be stock, futures, market or sector")
         return f"{asset}:{normalize_consumer_symbol(symbol)}"
 
 
@@ -407,3 +490,20 @@ def _is_newer_market_event(
         else -1
     )
     return candidate_sequence > previous_sequence
+
+
+
+def _sector_key(market: str, sector_code: str) -> str:
+    market_key = normalize_consumer_symbol(market)
+    code = normalize_consumer_symbol(sector_code)
+    if len(code) != 3 or not code.isdigit():
+        raise ValueError("sector_code must be a 3-digit industry code")
+    return f"{market_key}-{code}"
+
+
+def _split_sector_key(value: str) -> tuple[str, str]:
+    normalized = normalize_consumer_symbol(value)
+    market, sep, sector_code = normalized.partition("-")
+    if not sep or len(sector_code) != 3 or not sector_code.isdigit():
+        raise ValueError("invalid sector key")
+    return market, sector_code

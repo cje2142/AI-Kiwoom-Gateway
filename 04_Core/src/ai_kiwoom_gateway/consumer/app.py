@@ -62,6 +62,18 @@ def create_app(
             raise HTTPException(status_code=404, detail="market snapshot not found")
         return payload
 
+    @app.get("/v1/sectors/{market}/{sector_code}/snapshot")
+    async def sector_snapshot(market: str, sector_code: str) -> dict:
+        market_value = _safe_symbol(market)
+        code_value = _safe_symbol(sector_code)
+        try:
+            payload = consumer.sector_snapshot(market_value, code_value)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="invalid sector") from exc
+        if payload is None:
+            raise HTTPException(status_code=404, detail="sector snapshot not found")
+        return payload
+
     @app.get("/v1/futures/{symbol}/context")
     async def futures_context(symbol: str) -> dict:
         value = _safe_symbol(symbol)
@@ -72,7 +84,7 @@ def create_app(
 
     @app.get("/v1/features/{asset}/{symbol}")
     async def feature_snapshot(
-        asset: Literal["stock", "futures", "market"],
+        asset: Literal["stock", "futures", "market", "sector"],
         symbol: str,
     ) -> dict:
         value = _safe_symbol(symbol)
@@ -80,7 +92,7 @@ def create_app(
 
     @app.get("/v1/quality/{asset}/{symbol}")
     async def quality_state(
-        asset: Literal["stock", "futures", "market"],
+        asset: Literal["stock", "futures", "market", "sector"],
         symbol: str,
     ) -> dict:
         value = _safe_symbol(symbol)
@@ -88,7 +100,7 @@ def create_app(
 
     @app.get("/v1/bundle/{asset}/{symbol}")
     async def consumer_bundle(
-        asset: Literal["stock", "futures", "market"],
+        asset: Literal["stock", "futures", "market", "sector"],
         symbol: str,
     ) -> dict:
         value = _safe_symbol(symbol)
@@ -103,7 +115,7 @@ def create_app(
         asset: str,
         symbol: str,
     ) -> None:
-        if asset not in {"stock", "futures", "market"}:
+        if asset not in {"stock", "futures", "market", "sector"}:
             await websocket.close(code=1008)
             return
         try:
@@ -144,7 +156,7 @@ def create_app(
         asset: str,
         symbol: str,
     ) -> None:
-        if asset not in {"stock", "futures", "market"}:
+        if asset not in {"stock", "futures", "market", "sector"}:
             await websocket.close(code=1008)
             return
         try:

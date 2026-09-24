@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AI Kiwoom Gateway Sector Snapshot Payload v0.1",
+  "type": "object",
+  "required": [
+    "market","sector_code","sector_name","snapshot_time","index","breadth",
+    "investor_flow","relative_strength","component_status","data_quality"
+  ],
+  "properties": {
+    "market": {"type":"string"},
+    "sector_code": {"type":"string"},
+    "sector_name": {"type":["string","null"]},
+    "snapshot_time": {"type":"string"},
+    "index": {"type":"object"},
+    "breadth": {"type":"object"},
+    "investor_flow": {"type":"object"},
+    "relative_strength": {
+      "type":"object",
+      "properties":{
+        "value_pct_point":{"type":["number","null"]},
+        "formula":{"const":"SECTOR_CHANGE_PCT_MINUS_MARKET_CHANGE_PCT"},
+        "usage_class":{"const":"RESEARCH"},
+        "market_change_pct":{"type":["number","null"]}
+      },
+      "additionalProperties":false
+    },
+    "feature_refs":{"type":"array","items":{"type":"string"}},
+    "component_status":{"type":"object"},
+    "data_quality":{"type":"object"}
+  },
+  "additionalProperties":false
+}

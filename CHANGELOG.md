@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-09-24 — Sector Snapshot Batch 1
+- Extended ka20001 to emit SECTOR_INDEX for non-aggregate industry codes while preserving MARKET_INDEX_BREADTH for 001/101.
+- Reused existing ka10051 SECTOR_INVESTOR_FLOW rows; no synthetic market aggregation.
+- Added Sector Snapshot with index, sector breadth, investor flow and market-relative strength.
+- Relative strength is descriptive RESEARCH data only and is refreshed when the parent Market Snapshot changes.
+- Added Sector Consumer API, bundle/WebSocket compatibility and AVAILABLE_DEGRADED capability.
+- Extended Consumer Bundle asset schema to include market and sector.
+- Added focused Collector/Normalizer/DQ/Runtime/API tests; regression pending.
+
 ## 2026-09-24 — Market Snapshot Batch 2 regression pass
 - ka20001 demo response shape verified for both KOSPI and KOSDAQ primary index/breadth.
 - ka10051 demo aggregate rows verified as 001 종합(KOSPI) and 101 종합(KOSDAQ).

@@ -18,6 +18,7 @@ _REQUIRED_EVENTS = {
         "MARKET_INDEX_BREADTH",
         "MARKET_INVESTOR_FLOW",
     ),
+    "sector": ("SECTOR_INDEX", "SECTOR_INVESTOR_FLOW"),
 }
 
 
@@ -29,7 +30,7 @@ def evaluate_readiness(
 ) -> dict[str, Any]:
     required = _REQUIRED_EVENTS.get(asset)
     if required is None:
-        raise ValueError("asset must be stock or futures")
+        raise ValueError("asset must be stock, futures, market or sector")
 
     rows_raw = quality_state.get("events", [])
     rows = [
@@ -94,6 +95,19 @@ def evaluate_readiness(
                             f"MARKET_COMPONENT_{name.upper()}_"
                             f"{component.get('status', 'MISSING')}"
                         )
+
+        if asset == "sector" and isinstance(snapshot, Mapping):
+            component_status = snapshot.get("component_status")
+            market_reference = (
+                component_status.get("market_reference")
+                if isinstance(component_status, Mapping)
+                else None
+            )
+            if (
+                not isinstance(market_reference, Mapping)
+                or market_reference.get("status") != "AVAILABLE"
+            ):
+                reasons.append("SECTOR_COMPONENT_MARKET_REFERENCE_MISSING")
 
         state = "DEGRADED" if reasons else "READY"
 

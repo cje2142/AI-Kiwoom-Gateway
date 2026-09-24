@@ -16,7 +16,7 @@
   ],
   "properties": {
     "bundle_schema_version": {"const": "0.1"},
-    "asset": {"enum": ["stock", "futures"]},
+    "asset": {"enum": ["stock", "futures", "market", "sector"]},
     "symbol": {"type": "string"},
     "generation": {"type": "integer", "minimum": 0},
     "snapshot_generation": {"type": "integer", "minimum": 0},

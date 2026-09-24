@@ -93,3 +93,31 @@ def evaluate_ka10051_market_candidate(
         component="market_investor_flow",
         source_verification=source_verification,
     )
+
+
+def evaluate_ka20001_sector_candidate(
+    candidate: Mapping[str, Any],
+    *,
+    source_verification: str = "SPEC_VERIFIED",
+) -> QualityEvaluation:
+    return _evaluate(
+        candidate,
+        endpoint="ka20001",
+        event_type="SECTOR_INDEX",
+        component="sector_index",
+        source_verification=source_verification,
+    )
+
+
+def evaluate_ka10051_sector_candidate(
+    candidate: Mapping[str, Any],
+    *,
+    source_verification: str = "SPEC_VERIFIED",
+) -> QualityEvaluation:
+    return _evaluate(
+        candidate,
+        endpoint="ka10051",
+        event_type="SECTOR_INVESTOR_FLOW",
+        component="sector_investor_flow",
+        source_verification=source_verification,
+    )
