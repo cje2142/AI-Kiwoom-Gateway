@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-09-24 — realtime runtime validation local regression pass
+- Focused 0B/0D runtime-validation tests passed: 13/13.
+- Full repository regression passed: 85/85.
+- Demo, production read-only, and offline audit CLI help/import paths were verified locally.
+- No live WebSocket market-data capture was executed in this checkpoint.
+- Next gate is bounded market-time WebSocket runtime validation.
+
 ## 2026-09-24 — realtime 0B/0D bounded runtime validation tools
 - Added bounded demo and production read-only WebSocket validation wrappers for 0B/0D.
 - Added offline realtime audit for source-time freshness, progression, missing endpoints and time regressions.
