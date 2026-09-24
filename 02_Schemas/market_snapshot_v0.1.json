@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AI Kiwoom Gateway Market Snapshot Payload v0.1",
+  "type": "object",
+  "required": ["market", "snapshot_time", "index", "breadth", "investor_flow", "program_flow"],
+  "properties": {
+    "market": {"type": "string"},
+    "snapshot_time": {"type": "string"},
+    "index": {
+      "type": "object",
+      "required": ["value", "change_pct"],
+      "properties": {
+        "value": {"type": ["number", "null"]},
+        "change_pct": {"type": ["number", "null"]},
+        "volume": {"type": ["number", "null"]},
+        "turnover": {"type": ["number", "null"]}
+      },
+      "additionalProperties": false
+    },
+    "breadth": {
+      "type": "object",
+      "required": ["advancers", "decliners", "unchanged"],
+      "properties": {
+        "advancers": {"type": ["integer", "null"]},
+        "decliners": {"type": ["integer", "null"]},
+        "unchanged": {"type": ["integer", "null"]}
+      },
+      "additionalProperties": false
+    },
+    "investor_flow": {
+      "type": "object",
+      "properties": {
+        "foreign_net_buy": {"type": ["number", "null"]},
+        "institution_net_buy": {"type": ["number", "null"]},
+        "individual_net_buy": {"type": ["number", "null"]},
+        "unit": {"type": ["string", "null"]}
+      },
+      "additionalProperties": false
+    },
+    "program_flow": {
+      "type": "object",
+      "properties": {
+        "arbitrage_net_buy": {"type": ["number", "null"]},
+        "non_arbitrage_net_buy": {"type": ["number", "null"]},
+        "total_net_buy": {"type": ["number", "null"]},
+        "unit": {"type": ["string", "null"]}
+      },
+      "additionalProperties": false
+    },
+    "feature_refs": {
+      "type": "array",
+      "items": {"type": "string"},
+      "default": []
+    }
+  },
+  "additionalProperties": false
+}
