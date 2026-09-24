@@ -59,10 +59,15 @@ class RealtimeSubscriptionRunner:
                     frame,
                     subscription=subscription,
                 )
-                processed += 1
-                reconnect_attempts = 0
-                if max_frames is not None and processed >= max_frames:
-                    return processed
+                is_real = (
+                    isinstance(frame.payload, dict)
+                    and str(frame.payload.get("trnm", "")).upper() == "REAL"
+                )
+                if is_real:
+                    processed += 1
+                    reconnect_attempts = 0
+                    if max_frames is not None and processed >= max_frames:
+                        return processed
             except (TransportError, TransportUnavailable):
                 await self._transport.close()
                 if reconnect_attempts >= self._max_reconnect_attempts:

@@ -61,3 +61,39 @@ async def test_catalog_writer_rotates_and_closes_segments(tmp_path) -> None:
     assert rows[1]["event_count"] == 1
     assert rows[1]["status"] == "CLOSED"
     store.close()
+
+
+@pytest.mark.asyncio
+async def test_segment_partition_uses_explicit_seoul_trading_date(tmp_path) -> None:
+    store = SQLiteStore.open(tmp_path / "gateway.sqlite3")
+    store.initialize_schema("04_Core/storage/schema_v0.1.sql")
+    store.create_session(
+        session_id="s2",
+        gateway_version="0.1.0",
+        config_hash="cfg",
+        host_instance_id="test",
+    )
+    writer = RealtimeSegmentStorageWriter(
+        store=store,
+        allocator=StoreSequenceAllocator(store.connection, range_size=10),
+        root=tmp_path / "raw",
+        max_events=1,
+    )
+    capture = RealtimeRawCaptureBuilder().build_real_entry_capture(
+        session_id="s2",
+        collector_id="rt",
+        collector_sequence=1,
+        subscription_id="sub",
+        endpoint=get_realtime_endpoint("0B"),
+        entry={
+            "type": "0B",
+            "item": "005930",
+            "values": {"20": "003001", "15": "+1"},
+        },
+        received_at=datetime(2026, 9, 23, 15, 30, 1, tzinfo=timezone.utc),
+    )
+    await writer.submit(capture)
+    writer.close_all()
+    row = store.list_raw_segments("s2")[0]
+    assert "20260924" in row["file_path"].replace("\\", "/")
+    store.close()

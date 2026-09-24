@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-09-24 — realtime 0B/0D bounded runtime validation tools
+- Added bounded demo and production read-only WebSocket validation wrappers for 0B/0D.
+- Added offline realtime audit for source-time freshness, progression, missing endpoints and time regressions.
+- PASS is only a DIRECT_RUNTIME candidate; automatic promotion is permanently disabled.
+- Fixed realtime trading-date partitioning to explicit Asia/Seoul instead of host-local timezone.
+- Realtime runner now counts REAL frames only; REG/control frames do not consume the bounded REAL-frame budget.
+- Added raw_segment session listing and focused tests for audit bounds, control-frame counting and Seoul date partitioning.
+- Local regression remains pending because the authorized Remote Desktop device was offline at implementation time.
+
 ## 2026-09-24 — realtime 0B/0D Batch 3 regression pass
 - Segment catalog/rotation and reconnect/resubscribe focused tests passed: 3/3.
 - Full repository regression passed: 75/75.

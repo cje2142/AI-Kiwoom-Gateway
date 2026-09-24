@@ -261,5 +261,15 @@ class SQLiteStore:
             (segment_id,),
         ).fetchone()
 
+    def list_raw_segments(self, session_id: str) -> list[sqlite3.Row]:
+        return list(
+            self.connection.execute(
+                """SELECT * FROM raw_segment
+                WHERE session_id = ?
+                ORDER BY first_store_sequence""",
+                (session_id,),
+            ).fetchall()
+        )
+
     def close(self) -> None:
         self.connection.close()

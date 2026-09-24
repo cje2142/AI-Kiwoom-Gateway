@@ -104,3 +104,48 @@ async def test_runner_reconnects_and_marks_reset_required() -> None:
     assert snap.reconnect_count == 1
     assert snap.connection_epoch == 2
     assert snap.continuity_status == "RESET_REQUIRED"
+
+
+@pytest.mark.asyncio
+async def test_runner_does_not_count_control_frames_toward_real_limit() -> None:
+    captures = []
+
+    async def submit(capture):
+        captures.append(capture)
+        return StorageAck("PERSISTED", capture.capture_id, len(captures), "TEST")
+
+    collector = BaseRealtimeCollector(
+        collector_id="rt",
+        session_id="s",
+        storage_submitter=submit,
+    )
+    transport = FakeRealtimeTransport()
+    transport.enqueue(
+        {"trnm": "REG", "return_code": 0},
+        received_at=datetime(2026, 9, 24, 1, 0, tzinfo=timezone.utc),
+    )
+    transport.enqueue(
+        {
+            "trnm": "REAL",
+            "data": [{
+                "type": "0B",
+                "item": "005930",
+                "values": {"20": "100001", "15": "+1"},
+            }],
+        },
+        received_at=datetime(2026, 9, 24, 1, 0, 1, tzinfo=timezone.utc),
+    )
+
+    runner = RealtimeSubscriptionRunner(
+        transport=transport,
+        collector=collector,
+        token_provider=_token,
+    )
+    subscription = RealtimeSubscription(
+        subscription_id="sub",
+        symbols=("005930",),
+        source_endpoints=("0B",),
+    )
+    processed = await runner.run(subscription=subscription, max_frames=1)
+    assert processed == 1
+    assert len(captures) == 1

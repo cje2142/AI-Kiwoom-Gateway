@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from ai_kiwoom_gateway.capture.models import PendingRawCapture
 from ai_kiwoom_gateway.storage.models import StorageAck
@@ -62,7 +63,7 @@ class RealtimeSegmentStorageWriter:
             )
 
         store_sequence = await self._allocator.next_sequence()
-        trading_date = capture.received_at.astimezone().strftime("%Y%m%d")
+        trading_date = capture.received_at.astimezone(ZoneInfo("Asia/Seoul")).strftime("%Y%m%d")
         key = (capture.source_endpoint, trading_date, capture.symbol)
 
         segment = self._open.get(key)
