@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-09-24 — Consumer API Batch 2 / Master Contract regression pass
+- Readiness / Bundle Runtime / API focused tests passed: 9/9.
+- Full Python repository regression passed: 133/133.
+- Consumer API runner import/help path passed.
+- Localhost smoke test passed on 127.0.0.1:18767.
+- /health remained read_only=true / execution_enabled=false.
+- /v1/capabilities reported consumer_bundle AVAILABLE while market_snapshot and sector_snapshot remained explicitly PENDING.
+- One external Starlette TestClient deprecation warning was observed; no Gateway test failed.
+
 ## 2026-09-24 — Consumer API Batch 2 and Master Integration Contract
 - Added unified Consumer Bundle with snapshot, research features, latest quality, data readiness, generation and hard constraints.
 - Added READY / DEGRADED / HOLD data-readiness evaluator; states explicitly describe data usability, not trading actions.
