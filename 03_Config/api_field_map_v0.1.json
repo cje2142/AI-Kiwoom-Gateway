@@ -172,6 +172,12 @@
         },
         "response_runtime_crosscheck": "PENDING_AMT_QTY_TP_2_CAPTURE",
         "kospi200_scale": "PENDING_DIRECT_VERIFICATION"
+      },
+      "expected_output_freeze": {
+        "version": "ka90005-demo-2026-09-24-v0.1",
+        "regression_status": "PASS_2026-09-24",
+        "failed_checks": [],
+        "next_gate": "AMT_QTY_TP_2_GATEWAY_RUNTIME_CAPTURE"
       }
     },
     {

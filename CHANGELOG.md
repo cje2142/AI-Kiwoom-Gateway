@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-09-24 — ka90005 frozen expected-output regression pass
+- Replayed the frozen ka90005 demo capture through Raw, Normalizer and Data Quality paths.
+- All frozen checks passed: capture ID, Raw SHA-256, payload size, Raw semantic hash, row count, Normalizer semantic hash, candidate count, candidate-ID uniqueness and Data Quality semantic hash.
+- No failed checks were reported.
+- The frozen reference remains `ka90005-demo-2026-09-24-v0.1`.
+- Next gate is an amt_qty_tp=2 Gateway runtime capture and selector-mode crosscheck before DIRECT_RUNTIME review.
+
 ## 2026-09-24 — ka90005 Data Quality replay pass and expected-output freeze
 - Confirmed Data Quality replay PASS for all 100 ka90005 candidates.
 - Frozen DQ semantic hash `13c24326898bf21e26a415ff8f901d3f08cd53d54291d08dcfa3a2b74765e86e`.

@@ -189,3 +189,24 @@ amt_qty_tp=2 -> quantity (thousand shares)
 ```
 
 Gateway policy: treat this as OFFICIAL_SPEC_VERIFIED selector semantics, but perform a second quantity-mode Gateway runtime capture before final runtime-unit promotion. KOSPI200 scale remains independently pending.
+
+
+## Frozen expected-output regression result
+
+```text
+status                    = EXPECTED_OUTPUT_REGRESSION_PASS
+freeze_version            = ka90005-demo-2026-09-24-v0.1
+capture_id                = 9b65b90b-d960-41dd-b595-9236dbb76fff
+capture_id check          = PASS
+payload_sha256            = PASS
+payload_size_bytes        = PASS
+raw_semantic_sha256       = PASS
+row_count                 = PASS
+normalizer_semantic_hash  = PASS
+candidate_count           = PASS
+candidate_ids_unique      = PASS
+quality_semantic_hash     = PASS
+failed_checks             = none
+```
+
+The frozen regression baseline is now validated locally. The next validation gate is a Gateway-owned `amt_qty_tp=2` quantity-mode capture, followed by amount-vs-quantity selector runtime comparison.
