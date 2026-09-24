@@ -1,0 +1,30 @@
+import pytest
+
+from ai_kiwoom_gateway.collectors.rest.ka20001 import build_ka20001_request
+from ai_kiwoom_gateway.collectors.rest.ka10051 import build_ka10051_request
+from ai_kiwoom_gateway.errors import ConfigError
+
+
+def test_ka20001_market_mapping() -> None:
+    assert build_ka20001_request(market="KOSPI", request_id="x").body == {
+        "mrkt_tp": "0", "inds_cd": "001"
+    }
+    assert build_ka20001_request(market="KOSDAQ", request_id="x").body == {
+        "mrkt_tp": "1", "inds_cd": "101"
+    }
+
+
+def test_ka10051_market_mapping() -> None:
+    request = build_ka10051_request(
+        market="KOSPI", basis="amount", stex_tp="1", request_id="x"
+    )
+    assert request.body == {
+        "mrkt_tp": "0", "amt_qty_tp": "0", "stex_tp": "1"
+    }
+
+
+def test_market_builders_reject_bad_inputs() -> None:
+    with pytest.raises(ConfigError):
+        build_ka20001_request(market="ALL")
+    with pytest.raises(ConfigError):
+        build_ka10051_request(market="KOSPI", basis="bad")
