@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-09-24 — realtime 0B/0D collector Batch 3
+- Added SQLite raw_segment catalog create/progress/close operations.
+- Added realtime segment storage writer with gateway-global store_sequence and event-count rotation.
+- Closed segments record size and SHA-256.
+- Added reconnect/resubscribe runner with explicit RESET_REQUIRED continuity after transport reconnect.
+- Extended fake realtime transport with deterministic error injection.
+- Added offline integration-style tests for segment rotation/catalog and reconnect recovery.
+
 ## 2026-09-24 — realtime 0B/0D collector Batch 2
 - Added Kiwoom realtime WebSocket transport with LOGIN acknowledgement, PING echo, timeout and raw-wire preservation.
 - Added `websockets>=13` runtime dependency.

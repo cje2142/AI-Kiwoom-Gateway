@@ -145,5 +145,121 @@ class SQLiteStore:
             (capture_id,),
         ).fetchone()
 
+    def create_raw_segment(
+        self,
+        *,
+        segment_id: str,
+        session_id: str,
+        source_endpoint: str,
+        symbol: str,
+        file_path: str,
+        first_store_sequence: int,
+        first_received_at: datetime,
+        market: str | None = None,
+    ) -> None:
+        try:
+            self.connection.execute(
+                """INSERT INTO raw_segment(
+                    segment_id, session_id, source, source_channel,
+                    source_endpoint, market, symbol, file_path, format,
+                    first_store_sequence, first_received_at,
+                    event_count, status, created_at
+                ) VALUES (?, ?, 'KIWOOM', 'KIWOOM_REST',
+                    ?, ?, ?, ?, 'NDJSON',
+                    ?, ?, 0, 'OPEN', ?
+                )""",
+                (
+                    segment_id,
+                    session_id,
+                    source_endpoint,
+                    market,
+                    symbol,
+                    file_path,
+                    first_store_sequence,
+                    first_received_at.isoformat(),
+                    datetime.now(timezone.utc).isoformat(),
+                ),
+            )
+            self.connection.commit()
+        except sqlite3.Error as exc:
+            self.connection.rollback()
+            raise StorageError("failed to create raw segment catalog row") from exc
+
+    def update_raw_segment_progress(
+        self,
+        *,
+        segment_id: str,
+        last_store_sequence: int,
+        last_received_at: datetime,
+        event_count: int,
+        file_size_bytes: int,
+    ) -> None:
+        try:
+            self.connection.execute(
+                """UPDATE raw_segment
+                SET last_store_sequence = ?,
+                    last_received_at = ?,
+                    event_count = ?,
+                    file_size_bytes = ?
+                WHERE segment_id = ? AND status = 'OPEN'""",
+                (
+                    last_store_sequence,
+                    last_received_at.isoformat(),
+                    event_count,
+                    file_size_bytes,
+                    segment_id,
+                ),
+            )
+            self.connection.commit()
+        except sqlite3.Error as exc:
+            self.connection.rollback()
+            raise StorageError("failed to update raw segment catalog") from exc
+
+    def close_raw_segment(
+        self,
+        *,
+        segment_id: str,
+        last_store_sequence: int,
+        last_received_at: datetime,
+        event_count: int,
+        file_size_bytes: int,
+        segment_sha256: str,
+        status: str = "CLOSED",
+    ) -> None:
+        if status not in {"CLOSED", "VERIFIED", "RECOVERED", "CORRUPT", "ARCHIVED"}:
+            raise ValueError("unsupported raw segment close status")
+        try:
+            self.connection.execute(
+                """UPDATE raw_segment
+                SET last_store_sequence = ?,
+                    last_received_at = ?,
+                    event_count = ?,
+                    file_size_bytes = ?,
+                    segment_sha256 = ?,
+                    status = ?,
+                    closed_at = ?
+                WHERE segment_id = ?""",
+                (
+                    last_store_sequence,
+                    last_received_at.isoformat(),
+                    event_count,
+                    file_size_bytes,
+                    segment_sha256,
+                    status,
+                    datetime.now(timezone.utc).isoformat(),
+                    segment_id,
+                ),
+            )
+            self.connection.commit()
+        except sqlite3.Error as exc:
+            self.connection.rollback()
+            raise StorageError("failed to close raw segment catalog") from exc
+
+    def fetch_raw_segment(self, segment_id: str) -> sqlite3.Row | None:
+        return self.connection.execute(
+            "SELECT * FROM raw_segment WHERE segment_id = ?",
+            (segment_id,),
+        ).fetchone()
+
     def close(self) -> None:
         self.connection.close()

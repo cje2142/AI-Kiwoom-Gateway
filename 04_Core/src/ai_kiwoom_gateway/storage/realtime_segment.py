@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import dataclass
 from datetime import datetime
@@ -30,6 +31,7 @@ class RealtimeNdjsonSegmentWriter:
         source_endpoint: str,
         trading_date: str,
         symbol: str,
+        segment_id: str | None = None,
     ) -> None:
         if source_endpoint not in {"0B", "0D"}:
             raise ValueError("source_endpoint must be 0B or 0D")
@@ -38,11 +40,16 @@ class RealtimeNdjsonSegmentWriter:
         if not symbol:
             raise ValueError("symbol is required")
 
+        filename = (
+            f"{symbol}_{segment_id}.ndjson"
+            if segment_id
+            else f"{symbol}.ndjson"
+        )
         self._path = (
             Path(root)
             / source_endpoint
             / trading_date
-            / f"{symbol}.ndjson"
+            / filename
         )
         self._path.parent.mkdir(parents=True, exist_ok=True)
         self._line_number = self._existing_line_count()
@@ -50,6 +57,10 @@ class RealtimeNdjsonSegmentWriter:
     @property
     def path(self) -> Path:
         return self._path
+
+    @property
+    def event_count(self) -> int:
+        return self._line_number
 
     def append(
         self,
@@ -119,6 +130,15 @@ class RealtimeNdjsonSegmentWriter:
             event_sha256=sha256_bytes(encoded),
             file_size_bytes=self._path.stat().st_size,
         )
+
+    def close_summary(self) -> dict[str, Any]:
+        payload = self._path.read_bytes() if self._path.exists() else b""
+        return {
+            "file_path": str(self._path),
+            "event_count": self._line_number,
+            "file_size_bytes": len(payload),
+            "segment_sha256": hashlib.sha256(payload).hexdigest(),
+        }
 
     def _existing_line_count(self) -> int:
         if not self._path.exists():

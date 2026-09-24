@@ -13,7 +13,7 @@ from ai_kiwoom_gateway.collectors.realtime.models import RealtimeFrame
 class FakeRealtimeTransport:
     def __init__(self) -> None:
         self._connected = False
-        self._frames: asyncio.Queue[RealtimeFrame] = asyncio.Queue()
+        self._frames: asyncio.Queue[RealtimeFrame | Exception] = asyncio.Queue()
         self.sent: list[Any] = []
         self.connect_calls: list[dict[str, str]] = []
 
@@ -37,10 +37,16 @@ class FakeRealtimeTransport:
     async def receive(self) -> RealtimeFrame:
         if not self._connected:
             raise RuntimeError("fake realtime transport is not connected")
-        return await self._frames.get()
+        value = await self._frames.get()
+        if isinstance(value, Exception):
+            raise value
+        return value
 
     async def close(self) -> None:
         self._connected = False
+
+    def enqueue_error(self, error: Exception) -> None:
+        self._frames.put_nowait(error)
 
     def enqueue(
         self,
