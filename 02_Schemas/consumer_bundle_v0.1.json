@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AI Kiwoom Gateway Consumer Bundle v0.1",
+  "type": "object",
+  "required": [
+    "bundle_schema_version",
+    "asset",
+    "symbol",
+    "generation",
+    "snapshot_generation",
+    "readiness",
+    "snapshot",
+    "features",
+    "quality",
+    "constraints"
+  ],
+  "properties": {
+    "bundle_schema_version": {"const": "0.1"},
+    "asset": {"enum": ["stock", "futures"]},
+    "symbol": {"type": "string"},
+    "generation": {"type": "integer", "minimum": 0},
+    "snapshot_generation": {"type": "integer", "minimum": 0},
+    "readiness": {
+      "type": "object",
+      "required": [
+        "readiness_version",
+        "state",
+        "meaning",
+        "reasons",
+        "required_event_types",
+        "latest_event_gates",
+        "continuity_status"
+      ],
+      "properties": {
+        "readiness_version": {"const": "0.1"},
+        "state": {"enum": ["READY", "DEGRADED", "HOLD"]},
+        "meaning": {"const": "DATA_READINESS_ONLY_NOT_TRADING_ACTION"},
+        "reasons": {
+          "type": "array",
+          "items": {"type": "string"}
+        },
+        "required_event_types": {
+          "type": "array",
+          "items": {"type": "string"}
+        },
+        "latest_event_gates": {"type": "object"},
+        "continuity_status": {"type": "string"}
+      },
+      "additionalProperties": false
+    },
+    "snapshot": {"type": ["object", "null"]},
+    "features": {"type": "object"},
+    "quality": {
+      "type": "object",
+      "required": ["events"],
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": {"type": "object"}
+        }
+      },
+      "additionalProperties": false
+    },
+    "constraints": {
+      "type": "object",
+      "required": [
+        "read_only",
+        "execution_enabled",
+        "broker_native_fields_exposed",
+        "raw_market_stream_exposed",
+        "feature_usage_class"
+      ],
+      "properties": {
+        "read_only": {"const": true},
+        "execution_enabled": {"const": false},
+        "broker_native_fields_exposed": {"const": false},
+        "raw_market_stream_exposed": {"const": false},
+        "feature_usage_class": {"type": "string"}
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

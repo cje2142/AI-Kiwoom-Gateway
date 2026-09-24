@@ -1,0 +1,90 @@
+"""Consumer data-readiness evaluation. This is not a trading decision."""
+
+from __future__ import annotations
+
+from typing import Any, Mapping
+
+
+READINESS_VERSION = "0.1"
+
+_REQUIRED_EVENTS = {
+    "stock": ("TRADE_PRINT", "ORDERBOOK_SNAPSHOT"),
+    "futures": (
+        "FUTURES_TRADE_PRINT",
+        "FUTURES_ORDERBOOK_SNAPSHOT",
+    ),
+}
+
+
+def evaluate_readiness(
+    *,
+    asset: str,
+    snapshot: Mapping[str, Any] | None,
+    quality_state: Mapping[str, Any],
+) -> dict[str, Any]:
+    required = _REQUIRED_EVENTS.get(asset)
+    if required is None:
+        raise ValueError("asset must be stock or futures")
+
+    rows_raw = quality_state.get("events", [])
+    rows = [
+        row for row in rows_raw
+        if isinstance(row, Mapping)
+    ] if isinstance(rows_raw, list) else []
+    by_type = {
+        str(row.get("event_type")): row
+        for row in rows
+        if row.get("event_type")
+    }
+
+    missing = [event_type for event_type in required if event_type not in by_type]
+    blocked = [
+        event_type
+        for event_type, row in by_type.items()
+        if row.get("gate_action") == "BLOCK"
+    ]
+    degraded = [
+        event_type
+        for event_type, row in by_type.items()
+        if row.get("gate_action") == "DEGRADED"
+    ]
+
+    feature = quality_state.get("feature")
+    continuity = (
+        str(feature.get("continuity_status", "UNKNOWN"))
+        if isinstance(feature, Mapping)
+        else "UNKNOWN"
+    )
+
+    reasons: list[str] = []
+    if snapshot is None:
+        reasons.append("SNAPSHOT_MISSING")
+    reasons.extend(f"{event_type}_BLOCKED" for event_type in blocked)
+    if continuity in {"RESET_REQUIRED", "GAP_DETECTED"}:
+        reasons.append(f"CONTINUITY_{continuity}")
+
+    if reasons:
+        state = "HOLD"
+    else:
+        reasons.extend(f"{event_type}_MISSING" for event_type in missing)
+        reasons.extend(f"{event_type}_DEGRADED" for event_type in degraded)
+        if continuity not in {"CONTIGUOUS", "NOT_APPLICABLE"}:
+            reasons.append(f"CONTINUITY_{continuity}")
+        state = "DEGRADED" if reasons else "READY"
+
+    return {
+        "readiness_version": READINESS_VERSION,
+        "state": state,
+        "meaning": "DATA_READINESS_ONLY_NOT_TRADING_ACTION",
+        "reasons": reasons,
+        "required_event_types": list(required),
+        "latest_event_gates": {
+            event_type: (
+                by_type[event_type].get("gate_action")
+                if event_type in by_type
+                else "MISSING"
+            )
+            for event_type in required
+        },
+        "continuity_status": continuity,
+    }

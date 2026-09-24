@@ -42,6 +42,10 @@ def create_app(
             "feature_usage_class": "RESEARCH",
         }
 
+    @app.get("/v1/capabilities")
+    async def capabilities() -> dict:
+        return consumer.capabilities()
+
     @app.get("/v1/stocks/{symbol}/snapshot")
     async def stock_snapshot(symbol: str) -> dict:
         value = _safe_symbol(symbol)
@@ -73,6 +77,58 @@ def create_app(
     ) -> dict:
         value = _safe_symbol(symbol)
         return consumer.quality_state(asset=asset, symbol=value)
+
+    @app.get("/v1/bundle/{asset}/{symbol}")
+    async def consumer_bundle(
+        asset: Literal["stock", "futures"],
+        symbol: str,
+    ) -> dict:
+        value = _safe_symbol(symbol)
+        payload = consumer.bundle(asset=asset, symbol=value)
+        if payload is None:
+            raise HTTPException(status_code=404, detail="consumer bundle not found")
+        return payload
+
+    @app.websocket("/v1/ws/bundle/{asset}/{symbol}")
+    async def bundle_ws(
+        websocket: WebSocket,
+        asset: str,
+        symbol: str,
+    ) -> None:
+        if asset not in {"stock", "futures"}:
+            await websocket.close(code=1008)
+            return
+        try:
+            value = normalize_consumer_symbol(symbol)
+        except ValueError:
+            await websocket.close(code=1008)
+            return
+
+        topic = consumer.bundle_topic(asset, value)
+        queue = await consumer.hub.subscribe(topic)
+        await websocket.accept()
+        try:
+            current = consumer.bundle(asset=asset, symbol=value)
+            if current is not None:
+                await websocket.send_json({
+                    "type": "CONSUMER_BUNDLE",
+                    "asset": asset,
+                    "symbol": value,
+                    "payload": current,
+                })
+
+            while True:
+                payload = await queue.get()
+                await websocket.send_json({
+                    "type": "CONSUMER_BUNDLE",
+                    "asset": asset,
+                    "symbol": value,
+                    "payload": payload,
+                })
+        except WebSocketDisconnect:
+            pass
+        finally:
+            await consumer.hub.unsubscribe(topic, queue)
 
     @app.websocket("/v1/ws/{asset}/{symbol}")
     async def snapshot_ws(

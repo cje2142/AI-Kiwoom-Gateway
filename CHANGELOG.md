@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-09-24 — Consumer API Batch 2 and Master Integration Contract
+- Added unified Consumer Bundle with snapshot, research features, latest quality, data readiness, generation and hard constraints.
+- Added READY / DEGRADED / HOLD data-readiness evaluator; states explicitly describe data usability, not trading actions.
+- Added generation vs snapshot_generation so DQ-only deterioration is visible without overwriting the last good snapshot.
+- Added bundle WebSocket that broadcasts BLOCK/DEGRADED quality changes immediately.
+- Added machine-readable capabilities endpoint; full market/sector snapshot support is honestly marked PENDING.
+- Added Master Integration Contract for AI Market Master / AI Trading Master without broker-native TR/FID dependency.
+- Added focused readiness/runtime/API tests; regression pending.
+
 ## 2026-09-24 — Consumer API Batch 1 regression and smoke pass
 - Consumer Hub / Runtime / API focused tests passed: 6/6.
 - Full Python repository regression passed: 124/124.
