@@ -1,7 +1,7 @@
 # OpenAPI+ Windows Adapter Batch 1 v0.1
 
 Date: 2026-09-24  
-Status: IMPLEMENTED / BUILD + SELF-TEST PENDING
+Status: PASS / BUILD + SELF-CONTAINED X86 SELF-TEST VERIFIED
 
 ## Purpose
 
@@ -60,3 +60,16 @@ Remote bind addresses are rejected before server startup.
 ## Next batch
 
 Use verified `SetRealReg`, `OnReceiveRealData`, and `GetCommRealData` methods to emit futures trade/orderbook Raw events through the local bridge.
+
+
+## Validation result
+
+2026-09-24 local validation:
+
+- Release x86 build: PASS / 0 errors / 0 warnings
+- self-contained win-x86 publish: PASS
+- structural self-test: PASS
+- separate x86 .NET 6 runtime: not required for published adapter
+- Python repository regression after Batch 1: 96 PASS
+- OCX was not instantiated during self-test
+- Kiwoom login was not invoked during self-test

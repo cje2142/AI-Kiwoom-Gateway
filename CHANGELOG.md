@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-09-24 — OpenAPI+ Windows Adapter Batch 1 validation pass
+- Release x86 build passed with zero errors and zero warnings.
+- Framework-dependent self-test could not run because x86 .NET 6 runtime is not installed; this was an environment/runtime issue, not a code failure.
+- Self-contained win-x86 publish succeeded and the structural self-test passed.
+- Adapter deployment is now fixed to self-contained win-x86 so no separate x86 .NET 6 runtime is required.
+- Added .NET build-output ignore rules and ignored the local %ProgramData% artifact directory.
+- Python full regression remained 96/96 PASS.
+
 ## 2026-09-24 — OpenAPI+ Windows Adapter Batch 1
 - Revalidated the existing local research environment: .NET 6.0.417 / WinForms / KHOpenApi.NET 1.5.8 builds successfully with zero errors.
 - Added isolated Windows x86 OpenAPI+ Adapter project under 05_Adapters.

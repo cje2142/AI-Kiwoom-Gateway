@@ -8,7 +8,7 @@
     <PlatformTarget>x86</PlatformTarget>
     <Prefer32Bit>true</Prefer32Bit>
     <RuntimeIdentifier>win-x86</RuntimeIdentifier>
-    <SelfContained>false</SelfContained>
+    <SelfContained>true</SelfContained>
     <AssemblyName>AI.Kiwoom.OpenApi.WindowsAdapter</AssemblyName>
     <RootNamespace>AI.Kiwoom.OpenApi.WindowsAdapter</RootNamespace>
   </PropertyGroup>
