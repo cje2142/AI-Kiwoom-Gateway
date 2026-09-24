@@ -170,8 +170,17 @@
           "amt_qty_tp_2": "quantity_thousand_shares",
           "status": "OFFICIAL_SPEC_VERIFIED"
         },
-        "response_runtime_crosscheck": "PENDING_AMT_QTY_TP_2_CAPTURE",
-        "kospi200_scale": "PENDING_DIRECT_VERIFICATION"
+        "response_runtime_crosscheck": "DEMO_INCONCLUSIVE_BYTE_IDENTICAL",
+        "kospi200_scale": "PENDING_DIRECT_VERIFICATION",
+        "amount_capture_sha256": "d7dacee507cb3bf294bcd41647da7e1960879406ffeb3b6fc9a5854c5df5d277",
+        "quantity_capture_sha256": "d7dacee507cb3bf294bcd41647da7e1960879406ffeb3b6fc9a5854c5df5d277",
+        "quantity_capture_id": "5b1bc0a9-9b16-49cf-8134-eeb38a2e9e23",
+        "runtime_unit_verification": "WITHHELD",
+        "notes": [
+          "Official selector contract says amt_qty_tp=1 amount(million KRW), 2 quantity(thousand shares).",
+          "Demo/mock responses for selector modes 1 and 2 were byte-identical.",
+          "Treat selector semantics as SPEC_VERIFIED only until non-demo runtime verification is available."
+        ]
       },
       "expected_output_freeze": {
         "version": "ka90005-demo-2026-09-24-v0.1",

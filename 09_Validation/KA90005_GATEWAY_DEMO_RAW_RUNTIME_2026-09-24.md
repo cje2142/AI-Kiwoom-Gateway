@@ -210,3 +210,26 @@ failed_checks             = none
 ```
 
 The frozen regression baseline is now validated locally. The next validation gate is a Gateway-owned `amt_qty_tp=2` quantity-mode capture, followed by amount-vs-quantity selector runtime comparison.
+
+
+## Quantity-mode Gateway demo capture
+
+```text
+capture_id          = 5b1bc0a9-9b16-49cf-8134-eeb38a2e9e23
+request mode        = amt_qty_tp=2
+payload_sha256      = d7dacee507cb3bf294bcd41647da7e1960879406ffeb3b6fc9a5854c5df5d277
+payload_size_bytes  = 48589
+row_count           = 100
+return_code         = 0
+```
+
+The Raw response SHA-256 and size are exactly identical to the earlier `amt_qty_tp=1` amount-mode demo capture.
+
+Conclusion:
+
+- Gateway request construction for quantity mode executed successfully.
+- The demo/mock provider response is byte-identical across selector modes.
+- Therefore this demo environment cannot independently validate that response values change scale/unit with `amt_qty_tp`.
+- Official selector documentation remains valid as SPEC evidence.
+- Runtime unit verification is INCONCLUSIVE, not failed.
+- Do not promote ka90005 to DIRECT_RUNTIME on the basis of demo selector comparison.

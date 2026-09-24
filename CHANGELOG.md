@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-09-24 — ka90005 quantity-mode demo capture inconclusive for unit verification
+- Captured ka90005 with `amt_qty_tp=2` through the Gateway demo path.
+- Quantity-mode capture ID: `5b1bc0a9-9b16-49cf-8134-eeb38a2e9e23`.
+- Quantity-mode Raw payload SHA-256 and byte size were exactly identical to the earlier amount-mode capture: `d7dacee507cb3bf294bcd41647da7e1960879406ffeb3b6fc9a5854c5df5d277`, 48,589 bytes.
+- Because the response body is byte-for-byte identical across `amt_qty_tp=1` and `amt_qty_tp=2`, the demo/mock runtime cannot independently validate selector-dependent response units.
+- Official selector semantics remain SPEC_VERIFIED, but runtime unit promotion is withheld.
+- DIRECT_RUNTIME remains NOT PROMOTED.
+
 ## 2026-09-24 — ka90005 frozen expected-output regression pass
 - Replayed the frozen ka90005 demo capture through Raw, Normalizer and Data Quality paths.
 - All frozen checks passed: capture ID, Raw SHA-256, payload size, Raw semantic hash, row count, Normalizer semantic hash, candidate count, candidate-ID uniqueness and Data Quality semantic hash.

@@ -49,8 +49,8 @@ ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison and are S
 
 ## Next Validation Gate
 
-- amt_qty_tp=2 Gateway runtime capture
-- amount/quantity selector runtime crosscheck
+- amount/quantity selector runtime crosscheck (demo payloads byte-identical; inconclusive)
+- real/runtime unit verification outside mock/demo
 - KOSPI200 scale direct verification
 - DIRECT_RUNTIME promotion review
 
