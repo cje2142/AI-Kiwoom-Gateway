@@ -1,0 +1,188 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AI Kiwoom Gateway Quality Report v0.1",
+  "type": "object",
+  "required": [
+    "policy_version",
+    "gate_action",
+    "freshness_profile",
+    "age_ms",
+    "age_basis",
+    "delivery_latency_ms",
+    "source_verification",
+    "continuity_status",
+    "field_quality",
+    "component_quality",
+    "missing_fields",
+    "invalid_fields",
+    "stale_fields",
+    "unverified_fields",
+    "anomalies",
+    "notes"
+  ],
+  "properties": {
+    "policy_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "gate_action": {
+      "type": "string",
+      "enum": [
+        "ACCEPT",
+        "DEGRADED",
+        "BLOCK"
+      ]
+    },
+    "freshness_profile": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "age_ms": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "age_basis": {
+      "type": "string",
+      "enum": [
+        "SOURCE_TIME",
+        "RECEIVED_AT",
+        "UNKNOWN"
+      ]
+    },
+    "delivery_latency_ms": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "source_verification": {
+      "type": "string",
+      "enum": [
+        "DIRECT_RUNTIME",
+        "SPEC_VERIFIED",
+        "SPEC_MIRROR_VERIFIED",
+        "PENDING_DIRECT_RUNTIME",
+        "UNVERIFIED",
+        "HOLD"
+      ]
+    },
+    "continuity_status": {
+      "type": "string",
+      "enum": [
+        "CONTIGUOUS",
+        "GAP_DETECTED",
+        "RESET_REQUIRED",
+        "UNKNOWN",
+        "NOT_APPLICABLE"
+      ]
+    },
+    "field_quality": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "enum": [
+          "OK",
+          "MISSING",
+          "NULL",
+          "INVALID",
+          "STALE",
+          "UNVERIFIED",
+          "NOT_APPLICABLE"
+        ]
+      }
+    },
+    "component_quality": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "enum": [
+          "VERIFIED",
+          "PARTIAL",
+          "STALE",
+          "MISSING",
+          "INVALID"
+        ]
+      }
+    },
+    "missing_fields": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "invalid_fields": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "stale_fields": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "unverified_fields": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "anomalies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "severity",
+          "code"
+        ],
+        "properties": {
+          "severity": {
+            "type": "string",
+            "enum": [
+              "INFO",
+              "WARNING",
+              "CRITICAL"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "field": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "default": []
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    }
+  },
+  "additionalProperties": false
+}

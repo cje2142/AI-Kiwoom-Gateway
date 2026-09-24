@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 2026-09-24 — v0.1 normalizer / quality / schema checkpoint
+- Added `NORMALIZER_CONTRACT_v0.1.md`.
+- Added `DATA_QUALITY_POLICY_v0.1.md`.
+- Added `SCHEMA_HARMONIZATION_v0.1.md`.
+- Added `normalized_candidate_v0.1.json`.
+- Added `quality_report_v0.1.json`.
+- Harmonized `common_event_envelope_v0.1.json` for nullable market-wide symbols/source times, source endpoint, transport, lineage and quality report.
+- Expanded `data_quality_v0.1.json` with gate actions, freshness profiles, continuity states and source-verification caps.
+- Standardized `source_channel` as provider access channel and introduced `source_endpoint` for TR/realtime identity.
+- Defined Final Event `sequence` separately from `lineage.collector_sequence`.
+- Preserved conservative PENDING_DIRECT_RUNTIME quality cap.
+- Execution/order capability remains disabled.
+
 ## 2026-09-24 — v0.1 collector design checkpoint
 - Added `COLLECTOR_CONTRACT_v0.1.md`.
 - Added `COLLECTION_SCHEDULE_v0.1.md`.

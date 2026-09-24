@@ -6,68 +6,41 @@ Date: 2026-09-24
 
 ## 1. Purpose
 
-Collector의 책임은 Kiwoom 원천 데이터를 안전하게 수집하고 원본성을 보존한 상태로 다음 계층에 전달하는 것이다.
+Collector preserves Kiwoom source truth and forwards it without strategy interpretation.
 
-Collector는 다음을 하지 않는다.
-
-- Strategy Logic
-- 매수/매도 판단
-- 종목 선정
-- Feature 계산
-- 외국인/기관 행동 추론
-- 누락값 보간
-- 주문 실행
+Collector must not perform Strategy Logic, feature calculation, participant inference, value interpolation, or execution.
 
 ## 2. Layer Boundary
 
 ```text
 Kiwoom REST / Realtime
-        |
-        v
-Read-only Collector
-- auth/connect
-- request/subscribe
-- raw capture
-- minimal parse validation
-- received timestamp
-- local sequence
-- status/error capture
-        |
-        v
-Raw Collector Event
-        |
-        v
-Normalizer
-        |
-        v
-Data Quality Engine
-        |
-        v
-Snapshot / Storage / Feature
+-> Read-only Collector
+-> Raw Collector Event
+-> Raw Store / Normalizer
+-> Normalized Candidate
+-> Data Quality Engine
+-> Final Common Event
 ```
 
-Principle:
+## 3. Source Naming
+
+Use these meanings consistently:
 
 ```text
-Collector    = Source Truth preservation
-Normalizer   = semantic/type/unit normalization
-Data Quality = usability judgment
-Feature      = derived analytical values
-Engine       = decision logic
+source          = KIWOOM
+source_channel  = KIWOOM_REST | KIWOOM_OPENAPI_PLUS
+source_endpoint = ka90005 | ka10063 | 0D | 0B | ...
+transport       = REST | WEBSOCKET | OCX_REALTIME | OCX_TR
 ```
 
-## 3. Initial Sources
+Examples:
 
-| Source | Transport | Mode | Intended use |
-|---|---|---|---|
-| ka90005 | REST | POLL | program trading flow |
-| ka10063 | REST | POLL | intraday investor flow |
-| 0D | WebSocket | SUBSCRIBE | stock orderbook |
-| 0B | WebSocket | SUBSCRIBE | stock trades |
+```json
+{"source":"KIWOOM","source_channel":"KIWOOM_REST","source_endpoint":"ka90005","transport":"REST"}
+{"source":"KIWOOM","source_channel":"KIWOOM_REST","source_endpoint":"0D","transport":"WEBSOCKET"}
+```
 
-## 4. Read-only Allowlist
-
-Allowed source IDs:
+## 4. Initial Read-only Allowlist
 
 ```text
 ka90005
@@ -76,11 +49,9 @@ ka10063
 0B
 ```
 
-Execution/order/cancel/modify APIs are outside v0.1 and must be blocked.
+Order / cancel / modify / execution APIs remain blocked.
 
-## 5. Raw Collector Event
-
-Minimum fields:
+## 5. Raw Collector Event Minimum Fields
 
 ```text
 collector_contract_version
@@ -89,6 +60,7 @@ collector_sequence
 capture_id
 source
 source_channel
+source_endpoint
 transport
 capture_type
 asset_class
@@ -112,10 +84,8 @@ metadata
 Keep separate:
 
 - source_time: source event time if available
-- received_at: Gateway receive time
-- normalized_at: created later by Normalizer
-
-source_time_quality:
+- received_at: Gateway receipt time
+- normalized_at: later Normalizer completion time
 
 ```text
 EXACT
@@ -124,52 +94,25 @@ RECEIVE_TIME_FALLBACK
 MISSING
 ```
 
-Fallback time must never be mislabeled as exact source time.
+Fallback must never be mislabeled as exact.
 
 ## 7. Raw Preservation
 
-Collector must not silently:
-
-- rename native fields
-- change units
-- change signs
-- strip meaningful zeros
-- infer missing values
-- convert values into strategy meaning
-
-Raw payload is preserved first. Canonical conversion is a Normalizer responsibility.
+Do not silently rename native fields, change units/signs, strip meaningful zeros, infer missing values, or convert source data into strategy meaning.
 
 ## 8. REST Rule
 
-One REST response is one raw capture by default. Multi-row response bodies remain intact at Collector level. Row-level canonical events may be created by Normalizer.
+One REST response is one Raw Capture by default. Multi-row response remains intact until Normalizer expands rows.
 
 ## 9. Realtime Rule
 
-0B/0D require:
+0B/0D require connection state, subscription registry, reconnect, heartbeat, local sequence, gap diagnostics and resubscription.
 
-- connection state
-- subscription registry
-- reconnect
-- heartbeat
-- local sequence
-- gap diagnostics
-- resubscription
+Equal payload values alone are not proof of duplicate events.
 
-Repeated equal values are not sufficient proof of duplicate events.
+## 10. Sequence
 
-For 0B, same price + quantity + time is not sufficient for deduplication.
-
-## 10. Local Sequence
-
-Each Collector maintains a monotonically increasing local sequence for:
-
-- receive-order preservation
-- replay
-- crash analysis
-- gap investigation
-- deterministic testing
-
-collector_sequence is not an exchange sequence.
+`collector_sequence` is monotonic receive order local to the Collector. It is not an exchange sequence and is not the Final Event Publisher `sequence`.
 
 ## 11. Gap Detection
 
@@ -182,24 +125,9 @@ TRANSPORT
 UNAVAILABLE
 ```
 
-Do not invent DATA_GAP when source sequencing is unavailable. Record only observable connection loss or verified sequence discontinuity.
+Do not invent DATA_GAP when source sequencing is unavailable.
 
-## 12. Connection State
-
-```text
-INIT
-AUTHENTICATING
-READY
-DEGRADED
-DISCONNECTED
-RECONNECTING
-STOPPED
-FAILED
-```
-
-State changes are recorded as events.
-
-## 13. Error Classes
+## 12. Error Classes
 
 ```text
 AUTH
@@ -213,56 +141,17 @@ SUBSCRIPTION
 INTERNAL
 ```
 
-Errors and missing data must not be hidden as normal values.
+Errors and missing data must remain explicit.
 
-## 14. Retry
+## 13. Data Quality Boundary
 
-Retryable examples:
+Collector records facts such as parse status, payload presence, source-time presence and transport status. Final VERIFIED/PARTIAL/STALE/MISSING/INVALID judgment belongs to Data Quality Engine.
 
-- temporary timeout
-- temporary network failure
-- temporary provider failure
-- rate-limit backoff when allowed
+## 14. Security
 
-Non-retryable examples:
+Never persist API key, secret, access token, refresh token, password or full sensitive account credentials. Logs pass through secret sanitization.
 
-- invalid parameter
-- unknown endpoint
-- schema/configuration mismatch
-- programming error
-
-Same logical REST request keeps request_id while attempt count changes.
-
-## 15. Data Quality Boundary
-
-Collector supplies facts such as:
-
-```text
-parse_ok
-payload_present
-source_time_present
-transport_status
-last_success_at
-```
-
-Final VERIFIED / PARTIAL / STALE / MISSING / INVALID judgment belongs to Data Quality Engine.
-
-## 16. Security
-
-Never persist:
-
-- API key
-- secret
-- access token
-- refresh token
-- passwords
-- full sensitive account credentials
-
-Logs pass through secret sanitization.
-
-## 17. Collector Output Types
-
-v0.1 Collector output is limited to:
+## 15. Collector Output Types
 
 ```text
 RAW_REST_RESPONSE
@@ -274,29 +163,14 @@ DATA_GAP
 COLLECTION_SKIP
 ```
 
-Canonical market events are produced after normalization.
+Canonical market events are created after normalization.
 
-## 18. Completion Criteria
+## 16. Completion Criteria
 
-- ka90005 raw capture
-- ka10063 raw capture
-- 0D realtime capture
-- 0B realtime capture
-- received_at/source_time/local sequence tracking
-- reconnect and resubscribe
-- sanitized error events
+- raw capture for ka90005 / ka10063 / 0D / 0B
+- timestamps and collector sequence
+- reconnect / resubscribe
+- sanitized errors
 - read-only allowlist enforcement
-- raw replay support
-- deterministic normalization test input
-
-## 19. Explicitly Deferred
-
-Not fixed in this document:
-
-- collection interval
-- stale threshold
-- detailed native field map
-- SQLite schema
-- Feature definitions
-- Trading Logic
-- Execution Logic
+- replayable raw capture
+- deterministic Normalizer test input

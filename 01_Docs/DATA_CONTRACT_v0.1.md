@@ -2,63 +2,94 @@
 
 ## Objective
 
-Provide a stable contract between AI-Kiwoom-Gateway and AI Market Master / AI Trading Master regardless of whether the source is Kiwoom REST or OpenAPI+.
+Provide a stable contract between AI-Kiwoom-Gateway and AI Market Master / AI Trading Master regardless of source adapter.
 
-## 1. Common event envelope
+## 1. Official Data Stages
 
-Required fields:
+```text
+Raw Collector Event
+-> Normalized Candidate
+-> Final Common Event
+-> Snapshot / Feature
+```
+
+These are distinct contracts.
+
+## 2. Source Identity
+
+```text
+source          = provider, currently KIWOOM
+source_channel  = KIWOOM_REST | KIWOOM_OPENAPI_PLUS
+source_endpoint = actual TR/realtime type
+transport       = REST | WEBSOCKET | OCX_REALTIME | OCX_TR
+```
+
+## 3. Normalized Candidate
+
+Normalizer output uses `normalized_candidate_v0.1.json`. It does not contain final Data Quality.
+
+## 4. Final Common Event Envelope
+
+Required semantic fields:
 
 - schema_version
 - event_id
+- candidate_id
 - sequence
 - source
 - source_channel
+- source_endpoint
+- transport
 - event_type
 - asset_class
-- symbol
+- symbol (nullable for market-wide events)
 - market
-- source_time
+- source_time (nullable)
+- source_time_quality
 - received_at
 - normalized_at
 - data_quality
+- quality_report
+- lineage
 - payload
 
-## 2. Timestamp policy
+`sequence` is the Final Event Publisher sequence. Raw receive order remains in `lineage.collector_sequence`.
+
+## 5. Timestamp Policy
 
 Store separately:
-- source_time: timestamp supplied/derived from broker event
-- received_at: local gateway receipt time
-- normalized_at: normalization completion time
 
-Default business timezone: Asia/Seoul.
-Persist ISO-8601 timestamps with timezone whenever possible.
+- source_time
+- received_at
+- normalized_at
 
-## 3. Data quality
+Business timezone: Asia/Seoul.
 
-Allowed states:
-- VERIFIED
-- PARTIAL
-- STALE
-- MISSING
-- INVALID
+```text
+source_time_quality:
+EXACT
+DERIVED_DATE
+RECEIVE_TIME_FALLBACK
+MISSING
+```
 
-Each normalized object may also carry:
-- age_ms
-- missing_fields
-- stale_fields
-- validation_notes
+No silent stale/time reuse.
 
-No silent stale reuse.
+## 6. Data Quality
 
-## 4. Source channels
+Object states:
 
-Initial values:
-- KIWOOM_REST
-- KIWOOM_OPENAPI_PLUS
+```text
+VERIFIED
+PARTIAL
+STALE
+MISSING
+INVALID
+```
 
-Consumers may filter by event type but should not branch strategy logic on broker-native fields.
+Final events also include a structured `quality_report` with gate action, freshness, source verification, continuity and field/component diagnostics.
 
-## 5. Initial event types
+## 7. Initial Event Types
 
 Market:
 - MARKET_INDEX
@@ -87,25 +118,18 @@ System:
 - CONNECTION_STATE
 - DATA_GAP
 
-## 6. Feature publication rule
+## 8. Payload Schemas
 
-Raw fields can be retained locally, but upstream consumers should prefer compact normalized features, for example:
-- OFI
-- Trade Imbalance
-- Microprice
-- spread
-- execution pressure
-- relative strength
-- futures pressure components
+Consumer snapshot schemas remain payload-only contracts. Envelope metadata and quality metadata are not duplicated inside payload schemas.
 
-Feature definitions must be versioned and independently validated.
+## 9. Feature Publication
 
-## 7. Compatibility
+Raw fields may be retained locally, but consumers should prefer compact versioned normalized features. Feature definitions must be independently validated.
 
-Breaking schema changes:
-- increment major schema version
+## 10. Compatibility
 
-Additive optional fields:
-- minor version update
+Until first validated runtime sample, v0.1 remains pre-freeze draft. After v0.1 Contract Freeze:
 
-Consumers must reject unsupported major versions rather than guessing.
+- breaking schema change -> major version
+- additive optional change -> minor version
+- unsupported major versions must be rejected, not guessed

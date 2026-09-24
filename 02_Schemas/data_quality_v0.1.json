@@ -1,16 +1,90 @@
 {
   "version": "0.1",
   "states": {
-    "VERIFIED": "Required fields are present, fresh, and validated against known source semantics.",
-    "PARTIAL": "Usable object with one or more non-critical fields unavailable or only partially verified.",
-    "STALE": "Required value exists but exceeds its configured freshness threshold.",
+    "VERIFIED": "Required identity/core fields are present, fresh, structurally valid and allowed by source-verification policy.",
+    "PARTIAL": "Usable object with non-critical omissions, limited verification, or degraded context.",
+    "STALE": "Required value exists but exceeds configured freshness threshold.",
     "MISSING": "Required input is absent and no explicit fallback is available.",
-    "INVALID": "Value or object failed schema, sign, range, sequence, timestamp, or source-consistency checks."
+    "INVALID": "Object or required value failed structural, semantic, timestamp, sign, or source-consistency checks."
+  },
+  "gate_actions": [
+    "ACCEPT",
+    "DEGRADED",
+    "BLOCK"
+  ],
+  "field_statuses": [
+    "OK",
+    "MISSING",
+    "NULL",
+    "INVALID",
+    "STALE",
+    "UNVERIFIED",
+    "NOT_APPLICABLE"
+  ],
+  "continuity_statuses": [
+    "CONTIGUOUS",
+    "GAP_DETECTED",
+    "RESET_REQUIRED",
+    "UNKNOWN",
+    "NOT_APPLICABLE"
+  ],
+  "source_verification_states": [
+    "DIRECT_RUNTIME",
+    "SPEC_VERIFIED",
+    "SPEC_MIRROR_VERIFIED",
+    "PENDING_DIRECT_RUNTIME",
+    "UNVERIFIED",
+    "HOLD"
+  ],
+  "source_verification_caps": {
+    "DIRECT_RUNTIME": "VERIFIED",
+    "SPEC_VERIFIED": "PARTIAL",
+    "SPEC_MIRROR_VERIFIED": "PARTIAL",
+    "PENDING_DIRECT_RUNTIME": "PARTIAL",
+    "UNVERIFIED": "PARTIAL",
+    "HOLD": "MISSING"
+  },
+  "freshness_profiles": {
+    "PROGRAM_FLOW": {
+      "REGULAR": {
+        "stale_after_sec": 15,
+        "block_after_sec": 60
+      },
+      "CLOSING": {
+        "stale_after_sec": 10,
+        "block_after_sec": 30
+      }
+    },
+    "INVESTOR_FLOW": {
+      "REGULAR": {
+        "stale_after_sec": 30,
+        "block_after_sec": 120
+      },
+      "CLOSING": {
+        "stale_after_sec": 15,
+        "block_after_sec": 60
+      }
+    },
+    "LIVE_ORDERBOOK": {
+      "REGULAR": {
+        "stale_after_sec": 3,
+        "block_after_sec": 10
+      }
+    },
+    "LIVE_TRADE": {
+      "REGULAR": {
+        "stale_after_sec": 15,
+        "block_after_sec": 60
+      }
+    }
   },
   "policy": {
     "silent_stale_reuse": false,
     "consumer_must_receive_quality_state": true,
     "invalid_objects_must_not_enter_strategy_engine": true,
-    "missing_required_data_requires_explicit_fallback": true
+    "missing_required_data_requires_explicit_fallback": true,
+    "event_silence_alone_is_not_connection_failure": true,
+    "sequential_features_reset_after_verified_gap": true,
+    "quality_is_not_signal_confidence": true
   }
 }
