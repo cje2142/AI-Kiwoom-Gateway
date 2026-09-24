@@ -117,7 +117,7 @@ async def run(args: argparse.Namespace) -> int:
         await writer.start()
 
         collector = BaseRestCollector(
-            base_url=MOCK_BASE_URL,
+            base_url=PRODUCTION_BASE_URL,
             collector_id="kiwoom-rest-ka10063-production-readonly-validation",
             session_id=session_id,
             timeout_sec=10,

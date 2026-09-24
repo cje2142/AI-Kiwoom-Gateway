@@ -1,6 +1,6 @@
 # Roadmap v0.1
 
-Current checkpoint: 2026-09-24 / Shadow Runtime Batch 2 integration PASS / full regression 165 PASS.
+Current checkpoint: 2026-09-24 / Shadow Runtime Batch 2 integration PASS / ka10063 production preflight fix / full regression 167 PASS.
 
 ## Phase 0 — Architecture lock
 Status: COMPLETE FOR v0.1 / PRE-FREEZE

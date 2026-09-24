@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-09-24 — ka10063 production validation preflight fix
+- Fixed the ka10063 production read-only capture tool to construct BaseRestCollector with PRODUCTION_BASE_URL instead of an invalid MOCK_BASE_URL reference.
+- Added regression coverage that locks the production base URL and read-only acknowledgement/execution boundary.
+- Focused validation-tool regression: 2 PASS.
+- Full Gateway regression: 167 PASS.
+- No production request was executed; ka10063 DIRECT_RUNTIME remains pending a valid market-time sample.
+
 ## 2026-09-24 — Documentation state synchronization after Shadow Runtime Batch 2
 - Updated README to reflect the implemented read-only Gateway, Snapshot/Feature, Consumer API and Shadow Runtime state.
 - Updated Roadmap so Phase 0-6 implementation status matches the repository and Phase 7 is the active validation phase.
