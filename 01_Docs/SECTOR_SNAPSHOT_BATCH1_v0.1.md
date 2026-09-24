@@ -1,7 +1,7 @@
 # Sector Snapshot Batch 1 v0.1
 
 Date: 2026-09-24
-Status: IMPLEMENTED / REGRESSION PENDING
+Status: PASS / SECTOR INDEX+FLOW+MARKET-RELATIVE SNAPSHOT REGRESSION VERIFIED
 
 ## Source composition
 
@@ -34,3 +34,16 @@ are rebuilt so relative strength does not remain stale.
 
 ka20001/ka10051 remain SPEC_VERIFIED/PARTIAL until current-market-time direct
 runtime validation. Sector Snapshot is therefore AVAILABLE_DEGRADED.
+
+
+## Validation result
+
+2026-09-24:
+
+- Sector Collector / Normalizer / DQ / Runtime / API focused tests: 7 PASS
+- full Python repository regression: 154 PASS
+- Sector Snapshot capability: AVAILABLE_DEGRADED
+- relative-strength feature usage_class: RESEARCH
+- parent Market Snapshot refresh triggers Sector relative-strength rebuild
+- DIRECT_RUNTIME promotion: NOT performed
+- one external Starlette TestClient deprecation warning observed; no Gateway test failure

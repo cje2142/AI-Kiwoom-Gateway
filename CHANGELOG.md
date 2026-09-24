@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-09-24 — Sector Snapshot Batch 1 regression pass
+- Sector Collector / Normalizer / DQ / Runtime / API focused tests passed: 7/7.
+- Full Python repository regression passed: 154/154.
+- Sector Snapshot capability remains AVAILABLE_DEGRADED pending direct current-market runtime validation.
+- Parent Market Snapshot updates correctly rebuild existing sector relative-strength values.
+- Relative strength remains RESEARCH descriptive data; no sector ranking or trading signal was introduced.
+- One external Starlette TestClient deprecation warning was observed; no Gateway test failed.
+
 ## 2026-09-24 — Sector Snapshot Batch 1
 - Extended ka20001 to emit SECTOR_INDEX for non-aggregate industry codes while preserving MARKET_INDEX_BREADTH for 001/101.
 - Reused existing ka10051 SECTOR_INVESTOR_FLOW rows; no synthetic market aggregation.
