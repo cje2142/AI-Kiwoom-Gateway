@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-09-24 — Paper / Shadow Runtime Batch 1
+- Added immutable Consumer Bundle snapshot locking with deterministic SHA-256.
+- Added append-only Shadow run NDJSON with chained per-record SHA-256 integrity.
+- Added external AI Market Master / AI Trading Master decision logging that must reference an earlier locked Bundle.
+- Added hard no-execution fields and sensitive-key rejection for decision payloads.
+- Added localhost-only bounded Consumer Bundle WebSocket capture client and CLI.
+- Added offline Shadow run audit verifying sequence, hash chain, Bundle hashes, decision references and execution boundary.
+- No strategy logic, order endpoint, broker action or account data was added.
+- Added focused unit/integration tests; regression pending.
+
 ## 2026-09-24 — Sector Snapshot Batch 1 regression pass
 - Sector Collector / Normalizer / DQ / Runtime / API focused tests passed: 7/7.
 - Full Python repository regression passed: 154/154.
