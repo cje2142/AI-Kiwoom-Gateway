@@ -1,0 +1,1 @@
+"""Final common event construction."""

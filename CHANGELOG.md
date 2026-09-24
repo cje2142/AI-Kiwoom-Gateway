@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-09-24 — Snapshot / Feature Engine Batch 1
+- Added deterministic Final Common Event finalizer after Normalizer + DQ.
+- Added monotonic Latest Event State keyed by event type and symbol.
+- Added research microstructure feature engine: since-reset trade imbalance, level-1 sequential OFI, top-book imbalance, microprice, sequential OI delta and descriptive position-flow state.
+- Sequential feature baselines reset on GAP_DETECTED / RESET_REQUIRED.
+- Price-dependent features remain null until price-sign semantics are verified; no global abs is used before verification.
+- Added consumer-safe Stock Snapshot and Futures Context builders.
+- Participant identity remains HOLD and is never inferred from microstructure.
+- Extended stock/futures snapshot schemas with component data-quality metadata.
+- Added focused unit tests; regression pending.
+
 ## 2026-09-24 — OpenAPI+ futures Normalizer/DQ regression pass
 - OpenAPI+ futures shared segment / Normalizer / Data Quality focused tests passed: 8/8.
 - Full Python repository regression passed: 109/109.
