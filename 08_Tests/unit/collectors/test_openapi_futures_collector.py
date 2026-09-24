@@ -1,0 +1,106 @@
+import httpx
+import pytest
+
+from ai_kiwoom_gateway.collectors.openapi_futures import OpenApiFuturesCollector
+from ai_kiwoom_gateway.openapi_windows.client import OpenApiWindowsClient
+from ai_kiwoom_gateway.storage.models import StorageAck
+
+
+@pytest.mark.asyncio
+async def test_collector_persists_in_adapter_sequence_order() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "after_sequence": 0,
+                "oldest_sequence": 1,
+                "latest_sequence": 2,
+                "overflow_detected": False,
+                "event_count": 2,
+                "events": [
+                    {
+                        "SchemaVersion": "0.1",
+                        "EventType": "FUTURES_TRADE_RAW",
+                        "Symbol": "A016C000",
+                        "RealType": "선물시세",
+                        "AdapterSequence": 1,
+                        "ReceivedAt": "2026-09-24T10:00:00+00:00",
+                        "Fields": {"20": "190000", "15": "+1"},
+                        "SourceVerification": "VERIFIED_DIRECT_FID_REGISTRY",
+                        "ExecutionEnabled": False,
+                    },
+                    {
+                        "SchemaVersion": "0.1",
+                        "EventType": "FUTURES_ORDERBOOK_RAW",
+                        "Symbol": "A016C000",
+                        "RealType": "선물호가잔량",
+                        "AdapterSequence": 2,
+                        "ReceivedAt": "2026-09-24T10:00:00+00:00",
+                        "Fields": {"21": "190000", "41": "1128.50"},
+                        "SourceVerification": "VERIFIED_DIRECT_FID_REGISTRY",
+                        "ExecutionEnabled": False,
+                    },
+                ],
+            },
+        )
+
+    captures = []
+    async def submit(capture):
+        captures.append(capture)
+        return StorageAck("PERSISTED", capture.capture_id, len(captures), "TEST")
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(handler)
+    ) as http:
+        collector = OpenApiFuturesCollector(
+            client=OpenApiWindowsClient(client=http),
+            storage_submitter=submit,
+            session_id="s",
+        )
+        result = await collector.poll_once()
+        assert result.persisted_count == 2
+        assert result.latest_sequence == 2
+        assert result.continuity_status == "CONTIGUOUS"
+        assert [x.collector_sequence for x in captures] == [1, 2]
+
+
+@pytest.mark.asyncio
+async def test_collector_marks_reset_required_on_adapter_buffer_overflow() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "after_sequence": 1,
+                "oldest_sequence": 100,
+                "latest_sequence": 100,
+                "overflow_detected": True,
+                "event_count": 1,
+                "events": [{
+                    "SchemaVersion": "0.1",
+                    "EventType": "FUTURES_TRADE_RAW",
+                    "Symbol": "A016C000",
+                    "RealType": "선물시세",
+                    "AdapterSequence": 100,
+                    "ReceivedAt": "2026-09-24T10:00:00+00:00",
+                    "Fields": {"20": "190000", "15": "+1"},
+                    "SourceVerification": "VERIFIED_DIRECT_FID_REGISTRY",
+                    "ExecutionEnabled": False,
+                }],
+            },
+        )
+
+    async def submit(capture):
+        return StorageAck("PERSISTED", capture.capture_id, 1, "TEST")
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(handler)
+    ) as http:
+        collector = OpenApiFuturesCollector(
+            client=OpenApiWindowsClient(client=http),
+            storage_submitter=submit,
+            session_id="s",
+            start_after_sequence=1,
+        )
+        result = await collector.poll_once()
+        assert result.overflow_detected is True
+        assert result.continuity_status == "RESET_REQUIRED"

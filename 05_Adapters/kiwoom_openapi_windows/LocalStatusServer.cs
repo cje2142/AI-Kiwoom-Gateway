@@ -84,12 +84,17 @@ internal sealed class LocalStatusServer : IAsyncDisposable
                         : "DIRECT_RUNTIME_DISCOVERED"
                 },
                 "/futures/realtime/latest" => _realtime.Snapshot(),
+                "/futures/realtime/events" => QueryRealtimeEvents(context.Request),
                 _ => new { error = "not_found" }
             };
 
             await WriteJsonAsync(
                 context,
-                path is "/health" or "/status" or "/futures/front" or "/futures/realtime/latest"
+                path is "/health"
+                    or "/status"
+                    or "/futures/front"
+                    or "/futures/realtime/latest"
+                    or "/futures/realtime/events"
                     ? 200
                     : 404,
                 body);
@@ -98,6 +103,25 @@ internal sealed class LocalStatusServer : IAsyncDisposable
         {
             try { context.Response.Abort(); } catch { }
         }
+    }
+
+    private object QueryRealtimeEvents(HttpListenerRequest request)
+    {
+        long after = 0;
+        int limit = 500;
+
+        var afterRaw = request.QueryString["after_sequence"];
+        if (!string.IsNullOrWhiteSpace(afterRaw) && !long.TryParse(afterRaw, out after))
+            return new { error = "invalid_after_sequence" };
+
+        var limitRaw = request.QueryString["limit"];
+        if (!string.IsNullOrWhiteSpace(limitRaw) && !int.TryParse(limitRaw, out limit))
+            return new { error = "invalid_limit" };
+
+        if (after < 0 || limit is < 1 or > 1000)
+            return new { error = "invalid_query_range" };
+
+        return _realtime.QueryAfter(after, limit);
     }
 
     private static async Task WriteJsonAsync(

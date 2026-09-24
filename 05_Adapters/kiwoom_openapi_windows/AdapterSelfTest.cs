@@ -49,6 +49,15 @@ internal static class AdapterSelfTest
                 || rawTrade.ExecutionEnabled)
                 return Fail("futures_trade_extractor");
 
+            var realtimeStore = new FuturesRealtimeEventStore();
+            realtimeStore.Publish(rawTrade);
+            var rawTrade2 = rawTrade with { AdapterSequence = state.NextSequence() };
+            realtimeStore.Publish(rawTrade2);
+            var queryJson = JsonSerializer.Serialize(realtimeStore.QueryAfter(0, 10));
+            if (!queryJson.Contains("\"event_count\":2", StringComparison.Ordinal)
+                || !queryJson.Contains("\"overflow_detected\":false", StringComparison.Ordinal))
+                return Fail("realtime_buffer_query");
+
             var envelope = AdapterEnvelope.Create(
                 "ADAPTER_SELF_TEST",
                 state.NextSequence(),
@@ -74,6 +83,7 @@ internal static class AdapterSelfTest
             Console.WriteLine("ocx_instantiated=false");
             Console.WriteLine("futures_fid_registry=true");
             Console.WriteLine("realtime_extractor=true");
+            Console.WriteLine("realtime_buffer=true");
             return 0;
         }
         catch (Exception ex)

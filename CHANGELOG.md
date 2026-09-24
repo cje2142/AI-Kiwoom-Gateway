@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-09-24 — OpenAPI+ Windows Adapter Batch 3 Core bridge
+- Added bounded 4096-event C# realtime buffer with ordered after_sequence retrieval.
+- Added overflow detection so Core can force RESET_REQUIRED when it falls behind.
+- Added localhost-only Python OpenApiWindowsClient.
+- Added OpenAPI futures Raw capture builder preserving native FID strings and AdapterSequence.
+- Added Python OpenApiFuturesCollector that advances sequence only after Raw persistence succeeds.
+- Added focused offline tests for client safety, Raw construction, ordered persistence, and overflow continuity.
+
 ## 2026-09-24 — OpenAPI+ Windows Adapter Batch 2 regression pass
 - Self-contained win-x86 publish passed.
 - Adapter structural self-test passed.
