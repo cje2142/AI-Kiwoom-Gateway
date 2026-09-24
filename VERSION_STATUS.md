@@ -26,7 +26,7 @@ OAuth Token Spec: OFFICIAL VERIFIED
 REST Collector Code Batch 3 Spec Binding: IMPLEMENTED / OFFLINE REGRESSION 27 PASS
 ka90005 Spec: SPEC_VERIFIED / CLI DEMO RUNTIME PAYLOAD PASS / DISABLED
 ka10063 Spec: SPEC_VERIFIED (LOCAL KIWOO MCLI) / DISABLED
-ka90005 Gateway Demo Raw Capture: VERIFIED / SQLite PERSISTED
+ka90005 Gateway Demo Raw Capture: VERIFIED / SQLite PERSISTED / RAW HASH PATH REACHED
 REST Collector Runtime: ka90005 DEMO RAW CAPTURE VERIFIED / ka10063 PENDING
 Realtime 0B/0D Collector: NOT IMPLEMENTED
 OpenAPI+ Windows Adapter: NOT IMPLEMENTED
@@ -52,7 +52,7 @@ ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison and are S
 - ka90005 stored Raw integrity/read-back verification
 - offline Raw replay determinism
 - request-context secret-safety check
-- field-specific double-sign arithmetic replay
+- exact quantity arithmetic replay + amount residual characterization
 - ka90005 Normalizer + Data Quality replay
 - DIRECT_RUNTIME promotion review
 

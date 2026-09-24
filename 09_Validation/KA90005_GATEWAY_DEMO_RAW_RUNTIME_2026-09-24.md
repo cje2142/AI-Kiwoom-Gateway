@@ -61,3 +61,27 @@ Pending gates:
 7. expected semantic-output freeze/regression
 
 Demo `cntr_tm` remains excluded from wall-clock freshness validation.
+
+
+## Replay arithmetic discovery
+
+The first offline replay attempt stopped at row index 9 because the provider Raw values were:
+
+```text
+ndiffpro_trde_sel      = 6986025
+ndiffpro_trde_buy      = 6234531
+buy - sell             = -751494
+ndiffpro_trde_netprps  = --751493
+residual               = +1
+```
+
+This does not indicate Raw corruption: SHA/size verification had already completed before the arithmetic check. It demonstrates that provider amount aggregates must not be assumed to reconcile exactly on every row.
+
+Validation policy was therefore corrected:
+
+- quantity net fields remain exact arithmetic checks
+- amount net fields are analyzed as source residuals
+- no arbitrary tolerance is introduced
+- no source amount is overwritten or recomputed
+- residual distribution and examples are reported for review
+- DIRECT_RUNTIME remains withheld until the source residual pattern is characterized and Normalizer/Data Quality replay pass

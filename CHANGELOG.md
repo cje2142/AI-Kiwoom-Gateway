@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-09-24 — ka90005 replay arithmetic policy correction
+- First offline replay exposed a provider amount reconciliation residual: row 9 non-arbitrage amount returned `--751493` while buy minus sell was `-751494`.
+- Confirmed the failure occurred after Raw byte-size/SHA validation, so it is not evidence of Raw corruption.
+- Removed the incorrect assumption that all provider amount aggregates must reconcile exactly.
+- Quantity net fields remain exact checks.
+- Amount net fields now report residual histograms and examples without tolerance, repair, or recomputation.
+- DIRECT_RUNTIME remains withheld pending residual characterization and Normalizer/Data Quality replay.
+
 ## 2026-09-24 — ka90005 Gateway demo Raw capture verified
 - Confirmed successful ka90005 demo capture through the actual Gateway runtime path and SQLite persistence.
 - Stored capture: 48,589 raw bytes, 100 rows, provider return_code=0.

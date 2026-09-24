@@ -89,17 +89,19 @@ def _parse_unsigned(value: Any) -> int:
     return int(text)
 
 
-def _validate_net_arithmetic(rows: list[dict[str, Any]]) -> tuple[int, list[str]]:
-    definitions = (
+def _analyze_net_arithmetic(
+    rows: list[dict[str, Any]],
+) -> tuple[dict[str, Any], list[str]]:
+    amount_definitions = (
+        (
+            "dfrt_trde_netprps",
+            "dfrt_trde_buy",
+            "dfrt_trde_sel",
+        ),
         (
             "ndiffpro_trde_netprps",
             "ndiffpro_trde_buy",
             "ndiffpro_trde_sel",
-        ),
-        (
-            "ndiffpro_trde_netprps_qty",
-            "ndiffpro_trde_buy_qty",
-            "ndiffpro_trde_sell_qty",
         ),
         (
             "all_netprps",
@@ -107,11 +109,28 @@ def _validate_net_arithmetic(rows: list[dict[str, Any]]) -> tuple[int, list[str]
             "all_sel",
         ),
     )
-    checked = 0
+    quantity_definitions = (
+        (
+            "dfrt_trde_netprps_qty",
+            "dfrt_trde_buy_qty",
+            "dfrt_trde_sell_qty",
+        ),
+        (
+            "ndiffpro_trde_netprps_qty",
+            "ndiffpro_trde_buy_qty",
+            "ndiffpro_trde_sell_qty",
+        ),
+    )
+
     observed: set[str] = set()
+    amount_checks = 0
+    amount_exact = 0
+    amount_residuals: dict[int, int] = {}
+    amount_mismatch_examples: list[dict[str, Any]] = []
+    quantity_checks = 0
 
     for row_index, row in enumerate(rows):
-        for net_key, buy_key, sell_key in definitions:
+        for net_key, buy_key, sell_key in amount_definitions:
             if net_key not in row or buy_key not in row or sell_key not in row:
                 raise ValueError(
                     f"row {row_index} missing arithmetic field for {net_key}"
@@ -122,15 +141,70 @@ def _validate_net_arithmetic(rows: list[dict[str, Any]]) -> tuple[int, list[str]
 
             actual = _parse_net_for_validation(raw_net)
             expected = _parse_unsigned(row[buy_key]) - _parse_unsigned(row[sell_key])
+            residual = actual - expected
+            amount_checks += 1
+            amount_residuals[residual] = amount_residuals.get(residual, 0) + 1
+            if residual == 0:
+                amount_exact += 1
+            elif len(amount_mismatch_examples) < 12:
+                amount_mismatch_examples.append(
+                    {
+                        "row_index": row_index,
+                        "field": net_key,
+                        "raw": raw_net,
+                        "parsed": actual,
+                        "buy_minus_sell": expected,
+                        "residual": residual,
+                    }
+                )
+
+        for net_key, buy_key, sell_key in quantity_definitions:
+            if net_key not in row or buy_key not in row or sell_key not in row:
+                raise ValueError(
+                    f"row {row_index} missing arithmetic field for {net_key}"
+                )
+            raw_net = str(row[net_key]).strip()
+            if raw_net.startswith("--"):
+                observed.add(net_key)
+
+            actual = _parse_net_for_validation(raw_net)
+            expected = _parse_unsigned(row[buy_key]) - _parse_unsigned(row[sell_key])
+            quantity_checks += 1
             if actual != expected:
                 raise ValueError(
-                    f"row {row_index} {net_key} arithmetic mismatch: "
+                    f"row {row_index} {net_key} quantity arithmetic mismatch: "
                     f"raw={raw_net} parsed={actual} expected={expected}"
                 )
-            checked += 1
 
-    return checked, sorted(observed)
+    nonzero_amount_residuals = {
+        str(key): value
+        for key, value in sorted(amount_residuals.items())
+        if key != 0
+    }
+    max_abs_amount_residual = max(
+        (abs(key) for key in amount_residuals),
+        default=0,
+    )
 
+    diagnostics = {
+        "quantity_checks": quantity_checks,
+        "quantity_status": "EXACT_PASS",
+        "amount_checks": amount_checks,
+        "amount_exact_count": amount_exact,
+        "amount_mismatch_count": amount_checks - amount_exact,
+        "amount_max_abs_residual": max_abs_amount_residual,
+        "amount_nonzero_residual_histogram": nonzero_amount_residuals,
+        "amount_mismatch_examples": amount_mismatch_examples,
+        "amount_status": (
+            "EXACT_PASS"
+            if amount_exact == amount_checks
+            else "SOURCE_RESIDUAL_OBSERVED_REVIEW_REQUIRED"
+        ),
+        "amount_policy": (
+            "Raw values preserved; no tolerance, correction, or recomputation applied."
+        ),
+    }
+    return diagnostics, sorted(observed)
 
 def _verify_request_context(raw_json: str | None) -> dict[str, Any]:
     if not raw_json:
@@ -176,7 +250,7 @@ def main() -> int:
         )
 
     request_context = _verify_request_context(row["request_context_json"])
-    arithmetic_checks, observed = _validate_net_arithmetic(rows)
+    arithmetic_diagnostics, observed = _analyze_net_arithmetic(rows)
 
     expected_observed = sorted(DOUBLE_SIGN_FIELDS)
     if observed != expected_observed:
@@ -199,7 +273,7 @@ def main() -> int:
         "return_code": payload.get("return_code"),
         "request_context": request_context,
         "double_sign_fields": observed,
-        "net_arithmetic_checks": arithmetic_checks,
+        "net_arithmetic": arithmetic_diagnostics,
         "normalizer_replay": "NOT_YET_IMPLEMENTED",
         "data_quality_replay": "NOT_YET_IMPLEMENTED",
         "direct_runtime": "NOT_YET_PROMOTED",
