@@ -1,7 +1,7 @@
 {
   "version": "0.1",
   "provider": "Kiwoom",
-  "registry_status": "COLLECTOR_MAPPING_V0.1_DOCUMENTED_PENDING_DIRECT_RUNTIME",
+  "registry_status": "REST_KA90005_KA10063_SPEC_VERIFIED_PENDING_DIRECT_RUNTIME",
   "selection_policy": "VALIDATION_FIRST",
   "usage_classes": [
     "UNASSESSED",
@@ -101,8 +101,8 @@
         "kospi200",
         "basis"
       ],
-      "native_field_mapping_status": "DOCUMENTED_V0.1_PENDING_DIRECT_RUNTIME",
-      "verification_status": "VERIFIED",
+      "native_field_mapping_status": "SPEC_VERIFIED_PENDING_DIRECT_RUNTIME",
+      "verification_status": "SPEC_VERIFIED",
       "usage_class": "UNASSESSED",
       "consumer_candidates": [
         "AI_MARKET_MASTER",
@@ -134,8 +134,8 @@
         "buy_quantity",
         "sell_quantity"
       ],
-      "native_field_mapping_status": "DOCUMENTED_V0.1_PENDING_DIRECT_RUNTIME",
-      "verification_status": "VERIFIED",
+      "native_field_mapping_status": "SPEC_VERIFIED_PENDING_DIRECT_RUNTIME",
+      "verification_status": "SPEC_VERIFIED",
       "usage_class": "UNASSESSED",
       "consumer_candidates": [
         "AI_MARKET_MASTER",
@@ -144,7 +144,12 @@
       "notes": [
         "Stock/intraday investor flow only; do not treat automatically as market-wide futures participant flow."
       ],
-      "field_mapping_doc": "01_Docs/NATIVE_FIELD_MAPPING_v0.1.md"
+      "field_mapping_doc": "01_Docs/NATIVE_FIELD_MAPPING_v0.1.md",
+      "response_root": "opmr_invsr_trde",
+      "native_field_aliases": {
+        "prev_pot_netprps_qty": "previous_net_buy_quantity",
+        "netprps_irds": "net_buy_quantity_change"
+      }
     },
     {
       "id": "openapi_plus.futures.orderbook",

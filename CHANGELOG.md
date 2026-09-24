@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-09-24 — ka10063 local spec verification
+- Compared local `kiwoomcli spec show ka10063` output against the Gateway registry.
+- Confirmed POST `/api/dostk/mrkcond`.
+- Confirmed required request fields: `mrkt_tp`, `amt_qty_tp`, `invsr`, `frgn_all`, `smtm_netprps_tp`, `stex_tp`.
+- Confirmed response root `opmr_invsr_trde` and the documented response field family.
+- Explicitly mapped native `prev_pot_netprps_qty` to canonical previous-net-buy quantity semantics.
+- Promoted ka10063 endpoint metadata from `SPEC_MIRROR_VERIFIED` to `SPEC_VERIFIED`.
+- Endpoint remains `enabled=false`; no live Kiwoom call is enabled yet.
+- DIRECT_RUNTIME still requires actual Gateway Raw capture and replay validation.
+
 ## 2026-09-24 — ka90005 local spec verification
 - Compared local `kiwoomcli spec show ka90005` output against the Gateway registry.
 - Confirmed POST `/api/dostk/mrkcond`.

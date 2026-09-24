@@ -105,6 +105,38 @@ PROGRAM_FLOW
 
 ## 4. ka10063 — Intraday Investor Trading
 
+Verification:
+
+```text
+LOCAL KIWOO MCLI SPEC SHOW: PASS
+Spec state: SPEC_VERIFIED
+Runtime sample state: PENDING_DIRECT_RUNTIME
+```
+
+Direct local spec comparison confirmed:
+
+```text
+POST /api/dostk/mrkcond
+
+Required request body:
+mrkt_tp
+amt_qty_tp
+invsr
+frgn_all
+smtm_netprps_tp
+stex_tp
+
+Response root:
+opmr_invsr_trde
+```
+
+Native-to-canonical identity notes:
+
+```text
+prev_pot_netprps_qty -> flow.previous_net_buy_quantity
+netprps_irds         -> flow.net_buy_quantity_change
+```
+
 Canonical capabilities:
 
 ```text
@@ -280,7 +312,7 @@ verification date/source
 
 ```text
 ka90005: local spec comparison PASS / SPEC_VERIFIED; direct runtime Raw sample comparison pending
-ka10063: mapping documented; direct runtime sample comparison pending
+ka10063: local spec comparison PASS / SPEC_VERIFIED; direct runtime Raw sample comparison pending
 0B: FID mapping documented; direct runtime sample comparison pending
 0D: FID mapping documented; direct runtime sample comparison pending
 ```

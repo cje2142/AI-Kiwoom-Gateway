@@ -21,7 +21,14 @@ def test_unknown_endpoint_is_denied() -> None:
         get_endpoint("order-api")
 
 
-def test_mirror_verified_endpoint_cannot_be_called() -> None:
+def test_ka10063_has_direct_local_spec_verified_path_but_remains_disabled() -> None:
+    spec = get_endpoint("ka10063")
+
+    assert spec.read_only is True
+    assert spec.enabled is False
+    assert spec.http_path == "/api/dostk/mrkcond"
+    assert spec.verification == "SPEC_VERIFIED"
+
     with pytest.raises(EndpointNotAllowedError):
         require_endpoint_allowed(
             "ka10063",
