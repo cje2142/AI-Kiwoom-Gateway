@@ -428,3 +428,24 @@ unverified_units   = none
 ```
 
 PARTIAL/DEGRADED now reflects only the source verification state (PENDING_DIRECT_RUNTIME), not unit uncertainty. The remaining promotion gate is actual market-data freshness/continuity validation.
+
+
+## v0.2.0 frozen regression result
+
+```text
+status                    = EXPECTED_OUTPUT_REGRESSION_PASS
+freeze_version            = ka90005-demo-2026-09-24-v0.2.0
+capture_id                = PASS
+payload_sha256            = PASS
+payload_size_bytes        = PASS
+raw_semantic_sha256       = PASS
+row_count                 = PASS
+normalizer_semantic_hash  = PASS
+candidate_count           = PASS
+candidate_ids_unique      = PASS
+quality_semantic_hash     = PASS
+failed_checks             = none
+unverified_unit_fields    = none
+```
+
+Canonical ka90005 semantics are now frozen at Normalizer v0.2.0. The remaining DIRECT_RUNTIME gate is freshness/continuity validation against actual market-time behavior, not field mapping or unit semantics.

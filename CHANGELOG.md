@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-09-24 — ka90005 v0.2.0 frozen regression pass
+- Confirmed Data Quality replay with no unverified unit fields.
+- Replayed `ka90005-demo-2026-09-24-v0.2.0` and passed all frozen checks.
+- Failed checks: none.
+- Canonical amount, quantity, KOSPI200 semantics are now frozen and deterministic.
+- Remaining DIRECT_RUNTIME gate is actual market freshness/continuity validation only.
+
 ## 2026-09-24 — ka90005 Normalizer v0.2.0 replay and freeze candidate
 - Full project regression passed locally: 41 tests.
 - Normalizer v0.2.0 replay passed for 100 candidates with semantic hash `79e51a44ffed785489d33234929013522c2ca6dcf08ff674a700cf4e46c8ac74`.
