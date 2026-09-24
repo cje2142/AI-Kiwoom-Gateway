@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-09-24 — v0.1 REST collector code batch 3 spec binding
+- Implemented KiwoomTokenIssuer from the current official OAuth token contract.
+- Added ka90005 and ka10063 typed request builders.
+- Bound both source endpoints to /api/dostk/mrkcond from recent independent spec mirrors.
+- Promoted endpoint metadata only to SPEC_MIRROR_VERIFIED; both endpoints remain disabled.
+- Added endpoint-specific market/investor/request validation.
+- Updated endpoint guard tests to verify known path plus disabled safety state.
+- Full offline regression result: 27 passed.
+- No live Kiwoom request was executed and no endpoint was promoted to DIRECT_RUNTIME.
+- Execution/order capability remains disabled.
+
 ## 2026-09-24 — v0.1 REST collector code batch 2
 - Implemented concurrency-safe Token Manager and TokenIssuer abstraction.
 - Implemented real async httpx transport while retaining Fake Transport compatibility.

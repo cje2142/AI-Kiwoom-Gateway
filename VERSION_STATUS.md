@@ -22,46 +22,43 @@ SQLite Storage Schema: ADDED v0.1
 Python Implementation Skeleton: ADDED v0.1
 REST Collector Code Batch 1: IMPLEMENTED / OFFLINE TESTED
 REST Collector Code Batch 2: IMPLEMENTED / OFFLINE REGRESSION 20 PASS
-REST Collector Code Batch 3: NEXT — DIRECT SPEC + MOCK RUNTIME
+OAuth Token Spec: OFFICIAL VERIFIED
+REST Collector Code Batch 3 Spec Binding: IMPLEMENTED / OFFLINE REGRESSION 27 PASS
+ka90005 Spec: SPEC_MIRROR_VERIFIED / DISABLED
+ka10063 Spec: SPEC_MIRROR_VERIFIED / DISABLED
+MOCK Runtime Raw Capture: NEXT VALIDATION GATE
 REST Collector Runtime: NOT YET VALIDATED
 Realtime 0B/0D Collector: NOT IMPLEMENTED
 OpenAPI+ Windows Adapter: NOT IMPLEMENTED
 Paper/Shadow Runtime: NOT STARTED
 Execution/Orders: DISABLED / NOT AUTHORIZED
 
-## Batch 2 Implemented
+## Batch 3 Implemented
 
-- Token Manager with single-flight refresh
-- TokenIssuer abstraction
-- Real httpx transport
-- Raw Capture Builder
-- SQLiteStore
-- Central StorageWriter
-- StorageAck failure visibility
-- BaseRestCollector
-- Raw-first integration tests
-- Malformed-body persistence test
+- Official Kiwoom OAuth token issuer
+- ka90005 request adapter
+- ka10063 request adapter
+- mirror-verified /api/dostk/mrkcond binding
+- endpoint-specific request validation
+- endpoint registry safety state preserved as disabled
+- full offline regression: 27 passed
 
 ## Current Safety Boundary
 
-ka90005 and ka10063 remain disabled with PENDING_DIRECT_SPEC and null HTTP paths. No live Kiwoom request is possible through the default endpoint registry.
+ka90005 and ka10063 remain disabled. The known path/body is recorded for validation, but no live request can pass the default Endpoint Guard.
 
-Provider-specific OAuth request fields are not guessed; a concrete Kiwoom TokenIssuer is deferred until direct spec verification.
+## Next Validation Gate
 
-## Next Code Batch
-
-- Direct token spec verification
-- Direct ka90005 spec verification
-- Direct ka10063 spec verification
-- Kiwoom TokenIssuer
-- ka90005 adapter
-- ka10063 adapter
+- Local/direct spec comparison
+- One endpoint enablement at a time
 - Kiwoom MOCK Raw capture
-- Replay / DIRECT_RUNTIME validation
+- Raw field comparison
+- Replay validation
+- DIRECT_RUNTIME promotion review
 
 ## Validation Boundary
 
-20 PASS is an offline isolated regression result, not Kiwoom runtime validation. Source verification caps remain in force.
+27 PASS is an offline regression result, not Kiwoom runtime validation.
 
 ## Contract Freeze
 

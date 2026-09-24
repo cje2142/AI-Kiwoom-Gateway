@@ -10,11 +10,11 @@ ENDPOINTS: dict[str, EndpointSpec] = {
     "ka90005": EndpointSpec(
         source_endpoint="ka90005",
         api_id="ka90005",
-        http_path=None,
+        http_path="/api/dostk/mrkcond",
         http_method="POST",
         enabled=False,
         read_only=True,
-        verification="PENDING_DIRECT_SPEC",
+        verification="SPEC_MIRROR_VERIFIED",
         request_context_allowlist=(
             "date",
             "amt_qty_tp",
@@ -28,11 +28,11 @@ ENDPOINTS: dict[str, EndpointSpec] = {
     "ka10063": EndpointSpec(
         source_endpoint="ka10063",
         api_id="ka10063",
-        http_path=None,
+        http_path="/api/dostk/mrkcond",
         http_method="POST",
         enabled=False,
         read_only=True,
-        verification="PENDING_DIRECT_SPEC",
+        verification="SPEC_MIRROR_VERIFIED",
         request_context_allowlist=(
             "mrkt_tp",
             "amt_qty_tp",
@@ -80,4 +80,5 @@ def require_endpoint_allowed(
         raise EndpointNotAllowedError(
             f"endpoint path is not directly verified: {source_endpoint}"
         )
+
     return spec
