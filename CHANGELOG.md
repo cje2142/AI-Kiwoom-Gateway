@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-09-24 — Paper / Shadow Runtime Batch 1 regression and smoke pass
+- Shadow Runtime focused unit/integration tests passed: 7/7.
+- Full Python repository regression passed: 161/161.
+- Bundle capture and audit CLI import/help paths passed.
+- Local synthetic smoke run recorded one BUNDLE_LOCK and one MASTER_DECISION and passed hash-chain audit.
+- Smoke audit confirmed execution_enabled=false and execution_attempt_count=0.
+- Runtime artifacts remained under Git-ignored runtime_data/.
+- No broker order endpoint, account API or execution capability was introduced.
+
 ## 2026-09-24 — Paper / Shadow Runtime Batch 1
 - Added immutable Consumer Bundle snapshot locking with deterministic SHA-256.
 - Added append-only Shadow run NDJSON with chained per-record SHA-256 integrity.
