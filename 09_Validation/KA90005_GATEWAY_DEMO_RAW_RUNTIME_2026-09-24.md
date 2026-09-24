@@ -110,3 +110,39 @@ Revised rule:
 - no value is repaired, recomputed, or overwritten
 - a non-zero residual alone does not classify the Raw capture as corrupt
 - DIRECT_RUNTIME still requires Normalizer/Data Quality semantics and regression validation
+
+
+## Full Raw replay result
+
+Offline replay completed successfully:
+
+```text
+status                         = RAW_REPLAY_PASS
+payload_sha256                 = d7dacee507cb3bf294bcd41647da7e1960879406ffeb3b6fc9a5854c5df5d277
+payload_size_bytes             = 48589
+semantic_sha256                = cc5169e68a38898e89e370283557b3fa649966c125973a8cb6fa5f20577441b5
+row_count                      = 100
+amount checks                  = 300
+amount exact                   = 255
+amount mismatch                = 45
+amount max abs residual        = 1
+amount residual histogram      = {-1: 19, +1: 26}
+quantity checks                = 200
+quantity exact                 = 181
+quantity mismatch              = 19
+quantity max abs residual      = 1
+quantity residual histogram    = {-1: 13, +1: 6}
+```
+
+Request context was recovered without credentials or authorization fields.
+
+Conclusion:
+
+- Raw byte integrity PASS
+- offline semantic JSON determinism PASS
+- request-context secret-safety PASS
+- validated double-sign field set PASS
+- arithmetic reconciliation retained as diagnostic only
+- no source repair/recomputation authorized
+
+The next gate is deterministic ka90005 Normalizer replay, followed by Data Quality replay.

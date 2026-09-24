@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-09-24 — ka90005 Raw replay pass and Normalizer v0.1
+- Confirmed full offline Raw replay PASS for the stored 100-row ka90005 demo capture.
+- Raw SHA-256, byte size, request context and canonical JSON semantic hash were reproducible.
+- Characterized amount residuals: 45/300 non-zero, all absolute residual 1.
+- Characterized quantity residuals: 19/200 non-zero, all absolute residual 1.
+- Implemented ka90005 Normalizer v0.1 with field-specific double-sign parsing only for directly observed fields.
+- Provider net values are preserved and never recomputed from buy/sell fields.
+- Native amount/quantity/KOSPI200 scales remain unconverted until directly verified.
+- Added deterministic candidate IDs and offline Normalizer replay tool.
+- DIRECT_RUNTIME remains withheld until Normalizer replay and Data Quality replay pass.
+
 ## 2026-09-24 — ka90005 quantity residual policy correction
 - Second offline replay exposed a provider quantity reconciliation residual: row 11 non-arbitrage quantity returned `--14059` while buy quantity minus sell quantity was `-14058`.
 - Removed the incorrect assumption that quantity aggregates must reconcile exactly.

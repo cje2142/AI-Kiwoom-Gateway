@@ -101,17 +101,19 @@
         "kospi200",
         "basis"
       ],
-      "native_field_mapping_status": "SPEC_VERIFIED_PENDING_DIRECT_RUNTIME",
-      "verification_status": "SPEC_VERIFIED",
+      "native_field_mapping_status": "GATEWAY_RAW_REPLAY_VERIFIED_NORMALIZER_IMPLEMENTED",
+      "verification_status": "GATEWAY_RAW_REPLAY_VERIFIED",
       "usage_class": "UNASSESSED",
       "consumer_candidates": [
         "AI_MARKET_MASTER",
         "AI_TRADING_MASTER"
       ],
       "notes": [
-        "Negative net fields in the 2026-09-24 demo CLI sample used a double-sign form such as --753473.",
-        "Observed fields: ndiffpro_trde_netprps, ndiffpro_trde_netprps_qty, all_netprps.",
-        "Do not enable a global double-minus repair; confirm through Gateway Raw capture first.",
+        "Gateway-owned demo Raw capture and offline Raw replay passed on 2026-09-24.",
+        "Validated double-sign fields: ndiffpro_trde_netprps, ndiffpro_trde_netprps_qty, all_netprps.",
+        "Amount and quantity buy-minus-sell residuals of +/-1 were observed; reconciliation is diagnostic only.",
+        "Provider net values are never recomputed or overwritten.",
+        "Native amount, quantity and KOSPI200 scale is preserved without conversion until directly verified.",
         "Demo cntr_tm must not be used as wall-clock freshness evidence."
       ],
       "field_mapping_doc": "01_Docs/NATIVE_FIELD_MAPPING_v0.1.md",
@@ -123,8 +125,19 @@
           "ndiffpro_trde_netprps_qty",
           "all_netprps"
         ],
-        "gateway_raw_capture": "PENDING",
-        "freshness_use": "NOT_VALIDATED_FROM_DEMO_TIME"
+        "gateway_raw_capture": "VERIFIED_2026-09-24",
+        "freshness_use": "NOT_VALIDATED_FROM_DEMO_TIME",
+        "raw_replay": "PASS"
+      },
+      "normalizer": {
+        "version": "ka90005-0.1.0",
+        "validated_double_sign_fields": [
+          "ndiffpro_trde_netprps",
+          "ndiffpro_trde_netprps_qty",
+          "all_netprps"
+        ],
+        "provider_net_recomputation": false,
+        "native_scale_policy": "PRESERVE_UNVERIFIED_NO_CONVERSION"
       }
     },
     {

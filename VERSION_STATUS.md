@@ -8,7 +8,7 @@ Data Contract: HARMONIZED v0.1
 Collector Contract: DESIGNED v0.1
 Collection Schedule/Event Policy: DESIGNED v0.1
 Native Field Mapping: DOCUMENTED v0.1 / PENDING DIRECT RUNTIME
-Normalizer Contract: DESIGNED v0.1
+Normalizer Contract: DESIGNED v0.1 / ka90005 IMPLEMENTED
 Data Quality Policy: DESIGNED v0.1
 Schema Harmonization: DESIGNED v0.1
 Normalized Candidate Schema: HARMONIZED v0.1 / store_sequence lineage
@@ -26,7 +26,7 @@ OAuth Token Spec: OFFICIAL VERIFIED
 REST Collector Code Batch 3 Spec Binding: IMPLEMENTED / OFFLINE REGRESSION 27 PASS
 ka90005 Spec: SPEC_VERIFIED / CLI DEMO RUNTIME PAYLOAD PASS / DISABLED
 ka10063 Spec: SPEC_VERIFIED (LOCAL KIWOO MCLI) / DISABLED
-ka90005 Gateway Demo Raw Capture: VERIFIED / SQLite PERSISTED / RAW HASH PATH REACHED
+ka90005 Gateway Demo Raw Capture: VERIFIED / RAW REPLAY PASS
 REST Collector Runtime: ka90005 DEMO RAW CAPTURE VERIFIED / ka10063 PENDING
 Realtime 0B/0D Collector: NOT IMPLEMENTED
 OpenAPI+ Windows Adapter: NOT IMPLEMENTED
