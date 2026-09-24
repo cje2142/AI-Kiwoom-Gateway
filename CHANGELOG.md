@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-09-24 — Paper / Shadow Runtime Batch 2 Master Process Adapter
+- Added strict Gateway Master Process Request/Response contracts for AI Market Master and AI Trading Master.
+- Added safe local subprocess invocation using shell=false, explicit argv, timeout and bounded stdout/stderr.
+- Child environment is allowlisted; Kiwoom/API secrets are not inherited.
+- Successful Master adapter responses are bound to the locked Consumer Bundle hash and appended as MASTER_DECISION.
+- Adapter failures do not create a fake Master decision.
+- Current operation is SHADOW_CONTEXT_GATE only; it proves data/process integration and does not claim full Master engine execution.
+- Added one-shot validation CLI and focused process/security tests.
+- Execution/order capability remains disabled.
+
 ## 2026-09-24 — Paper / Shadow Runtime Batch 1 regression and smoke pass
 - Shadow Runtime focused unit/integration tests passed: 7/7.
 - Full Python repository regression passed: 161/161.

@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Gateway Master Process Request v0.1",
+  "type": "object",
+  "required": [
+    "master_request_schema_version",
+    "request_id",
+    "master",
+    "requested_operation",
+    "shadow_mode",
+    "execution_enabled",
+    "bundle_sha256",
+    "consumer_bundle"
+  ],
+  "properties": {
+    "master_request_schema_version": {"const":"0.1"},
+    "request_id": {"type":"string"},
+    "master": {"enum":["AI_MARKET_MASTER","AI_TRADING_MASTER"]},
+    "requested_operation": {"const":"SHADOW_CONTEXT_GATE"},
+    "shadow_mode": {"const":true},
+    "execution_enabled": {"const":false},
+    "bundle_sha256": {"type":"string"},
+    "consumer_bundle": {"type":"object"}
+  },
+  "additionalProperties": false
+}
