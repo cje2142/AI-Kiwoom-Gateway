@@ -494,7 +494,7 @@
       "adapter": {
         "version": "0.1.0",
         "batch": "OPENAPI_WINDOWS_BATCH_2",
-        "status": "IMPLEMENTED_BUILD_PENDING",
+        "status": "PASS_SELF_CONTAINED_X86_SELF_TEST",
         "platform": "WINDOWS_X86_SELF_CONTAINED",
         "subscription": "SetRealReg",
         "receive_event": "OnReceiveRealData",
@@ -554,7 +554,7 @@
       "adapter": {
         "version": "0.1.0",
         "batch": "OPENAPI_WINDOWS_BATCH_2",
-        "status": "IMPLEMENTED_BUILD_PENDING",
+        "status": "PASS_SELF_CONTAINED_X86_SELF_TEST",
         "platform": "WINDOWS_X86_SELF_CONTAINED",
         "subscription": "SetRealReg",
         "receive_event": "OnReceiveRealData",

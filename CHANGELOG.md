@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-09-24 — OpenAPI+ Windows Adapter Batch 2 regression pass
+- Self-contained win-x86 publish passed.
+- Adapter structural self-test passed.
+- Futures FID registry and native realtime extractor self-tests passed.
+- Execution remained disabled and localhost-only boundary remained enforced.
+- Python full regression remained 96/96 PASS.
+- Actual market-time OCX realtime validation remains pending.
+
 ## 2026-09-24 — OpenAPI+ Windows Adapter Batch 2 futures realtime
 - Added verified KOSPI200 futures trade/orderbook FID registries.
 - Added SetRealReg registration after explicit login and front-contract discovery.

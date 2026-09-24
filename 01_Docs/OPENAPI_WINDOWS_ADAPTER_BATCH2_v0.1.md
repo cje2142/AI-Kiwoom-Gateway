@@ -1,7 +1,7 @@
 # OpenAPI+ Windows Adapter Batch 2 v0.1
 
 Date: 2026-09-24  
-Status: IMPLEMENTED / BUILD + SELF-TEST PENDING
+Status: PASS / SELF-CONTAINED X86 BUILD + SELF-TEST VERIFIED
 
 ## Scope
 
@@ -47,3 +47,17 @@ at this layer.
 
 The Windows Adapter performs extraction only. Canonical unit/sign conversion and
 Data Quality remain Core responsibilities. Participant identity remains HOLD/MISSING.
+
+
+## Validation result
+
+2026-09-24:
+
+- self-contained win-x86 publish: PASS
+- structural Adapter self-test: PASS
+- futures FID registry self-test: PASS
+- native realtime extractor self-test: PASS
+- execution_enabled=false: PASS
+- localhost_only=true: PASS
+- OCX/login were intentionally not invoked during structural self-test
+- Python full repository regression: 96 PASS
