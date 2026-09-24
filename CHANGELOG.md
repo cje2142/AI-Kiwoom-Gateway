@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## 2026-09-24 — v0.1 local storage / replay checkpoint
+- Added `LOCAL_RAW_STORE_REPLAY_CONTRACT_v0.1.md`.
+- Added `REPLAY_VALIDATION_PROTOCOL_v0.1.md`.
+- Added `storage_policy_v0.1.json`.
+- Added `raw_capture_v0.1.json`.
+- Added `replay_manifest_v0.1.json`.
+- Added `04_Core/storage/schema_v0.1.sql`.
+- Added gateway-global `store_sequence` to Normalized Candidate and Final Event lineage.
+- Defined reserved-range sequence allocation; gaps are allowed and numbers are never reused.
+- Defined hybrid storage: SQLite for metadata/REST/system Raw and NDJSON segments for high-frequency realtime Raw.
+- Defined virtual-clock replay and strict replay isolation from live network/execution.
+- Defined endpoint-by-endpoint DIRECT_RUNTIME validation protocol.
+- Retention remains disabled until runtime load measurements exist.
+- Execution/order capability remains disabled.
+
 ## 2026-09-24 — v0.1 normalizer / quality / schema checkpoint
 - Added `NORMALIZER_CONTRACT_v0.1.md`.
 - Added `DATA_QUALITY_POLICY_v0.1.md`.

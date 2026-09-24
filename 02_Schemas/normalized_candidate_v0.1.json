@@ -109,6 +109,7 @@
         "capture_id",
         "collector_id",
         "collector_sequence",
+        "store_sequence",
         "field_map_version",
         "collector_contract_version"
       ],
@@ -151,6 +152,11 @@
         "collector_contract_version": {
           "type": "string",
           "minLength": 1
+        },
+        "store_sequence": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Gateway-global Raw ingest order. Monotonic and unique; gaps are allowed and values are never reused."
         }
       },
       "additionalProperties": false
