@@ -468,3 +468,22 @@ current freshness sample        = NOT ELIGIBLE
 DIRECT_RUNTIME                  = NOT PROMOTED
 next evidence                   = new valid market-time capture series
 ```
+
+
+## Freshness audit execution result
+
+```text
+status                  = FRESHNESS_AUDIT_FAIL_FUTURE_SOURCE_TIME
+capture_count           = 2
+received_span_sec       = 92.044
+future_tolerance_sec    = 60
+capture 1 future lead   = 13345.438 sec
+capture 2 future lead   = 13253.393 sec
+payloads_all_identical  = true
+progression_observed    = false
+source_time_regression  = false
+direct_runtime_eligible = false
+full regression tests   = 41 PASS
+```
+
+This is an expected safety failure, not a test-framework failure. The audit correctly blocks DIRECT_RUNTIME promotion for the current sample.

@@ -257,7 +257,20 @@
         "observed_source_time_range_kst": "2026-09-24T18:26:00+09:00..2026-09-24T20:05:00+09:00",
         "payloads_byte_identical": true,
         "direct_runtime_eligible": false,
-        "next_gate": "NEW_VALID_MARKET_TIME_CAPTURE_SERIES"
+        "next_gate": "NEW_VALID_MARKET_TIME_CAPTURE_SERIES",
+        "audit": {
+          "status": "FRESHNESS_AUDIT_FAIL_FUTURE_SOURCE_TIME",
+          "audit_date": "2026-09-24",
+          "capture_count": 2,
+          "received_span_sec": 92.044,
+          "future_tolerance_sec": 60,
+          "first_future_lead_sec": 13345.438,
+          "second_future_lead_sec": 13253.393,
+          "progression_observed": false,
+          "source_time_regression": false,
+          "direct_runtime_eligible": false,
+          "full_regression_tests": "41_PASS"
+        }
       }
     },
     {

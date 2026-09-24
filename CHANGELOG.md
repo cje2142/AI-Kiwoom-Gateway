@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-09-24 — ka90005 freshness audit executed
+- Ran the new offline production freshness audit against both stored production captures.
+- Audit result: `FRESHNESS_AUDIT_FAIL_FUTURE_SOURCE_TIME`.
+- Future-source lead was approximately 13,345 seconds and 13,253 seconds for the two captures.
+- No payload/source-time progression was observed across the 92.044-second receive span.
+- `direct_runtime_eligible=false` was confirmed.
+- Full regression remained green at 41 tests.
+- This is an expected safety-gate failure; current production samples are rejected for DIRECT_RUNTIME evidence.
+
 ## 2026-09-24 — ka90005 production freshness sample rejected
 - Added offline production freshness/continuity audit tooling.
 - Existing production captures were received around 16:22-16:24 KST but contained same-date `cntr_tm` values from 18:26 through 20:05 KST.

@@ -32,6 +32,7 @@ Realtime 0B/0D Collector: NOT IMPLEMENTED
 OpenAPI+ Windows Adapter: NOT IMPLEMENTED
 Paper/Shadow Runtime: NOT STARTED
 Execution/Orders: DISABLED / NOT AUTHORIZED
+Freshness Audit: FAIL_CURRENT_SAMPLE / FUTURE_SOURCE_TIME / DIRECT_RUNTIME NOT ELIGIBLE
 
 ## Batch 3 Implemented
 
