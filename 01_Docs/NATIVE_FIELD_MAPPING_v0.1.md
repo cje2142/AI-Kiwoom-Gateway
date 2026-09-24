@@ -1,0 +1,264 @@
+# AI-Kiwoom-Gateway
+## Kiwoom Native Field Mapping v0.1
+
+Status: DOCUMENTED / PENDING_DIRECT_RUNTIME  
+Date: 2026-09-24
+
+## 1. Purpose
+
+Defines semantic mapping from Kiwoom native fields/FIDs into Gateway canonical identities.
+
+```text
+Raw Payload
+-> Native Field Mapping
+-> Normalizer
+-> Canonical Event
+```
+
+Mapping defines identity only. Parsing, sign handling, type conversion, unit conversion, timestamp assembly and invalid-value handling belong to Normalizer.
+
+## 2. Verification States
+
+```text
+DIRECT_RUNTIME
+SPEC_VERIFIED
+SPEC_MIRROR_VERIFIED
+INFERRED
+UNVERIFIED
+HOLD
+```
+
+Current mapping is documented from existing project validation plus current spec references, but the four REST/Realtime sources below still require direct local `kiwoomcli spec show` + sample payload comparison before DIRECT_RUNTIME promotion.
+
+## 3. ka90005 — Program Trading Trend
+
+Response family:
+
+```text
+program trading trend / time-series rows
+```
+
+Canonical capabilities:
+
+```text
+arbitrage.sell_amount
+arbitrage.buy_amount
+arbitrage.net_buy_amount
+non_arbitrage.sell_amount
+non_arbitrage.buy_amount
+non_arbitrage.net_buy_amount
+arbitrage.sell_quantity
+arbitrage.buy_quantity
+arbitrage.net_buy_quantity
+non_arbitrage.sell_quantity
+non_arbitrage.buy_quantity
+non_arbitrage.net_buy_quantity
+total.sell_amount
+total.buy_amount
+total.net_buy_amount
+context.kospi200
+context.basis
+source_time_raw
+```
+
+Request context must be retained together with response because market/type/unit selectors affect replay semantics.
+
+Do not interpret program flow strength at mapping layer.
+
+Canonical event candidate:
+
+```text
+PROGRAM_FLOW
+```
+
+## 4. ka10063 — Intraday Investor Trading
+
+Canonical capabilities:
+
+```text
+symbol
+symbol_name
+quote.current_price
+quote.previous_sign
+quote.previous_difference
+quote.change_pct
+market.cumulative_volume
+flow.net_buy_amount
+flow.previous_net_buy_amount
+flow.buy_amount
+flow.sell_amount
+flow.net_buy_amount_change
+flow.buy_amount_change
+flow.sell_amount_change
+flow.net_buy_quantity
+flow.previous_net_buy_quantity
+flow.buy_quantity
+flow.sell_quantity
+flow.net_buy_quantity_change
+flow.buy_quantity_change
+flow.sell_quantity_change
+```
+
+### Participant identity rule
+
+Participant identity is part of request context, not something to reconstruct from response values.
+
+Required replay context includes the original investor selector and market/type selectors.
+
+Canonical participant structure:
+
+```json
+{
+  "participant": {
+    "source_code": "<native request code>",
+    "canonical_type": "<mapped participant class>"
+  }
+}
+```
+
+Never reinterpret stock investor flow as KOSPI200 futures participant flow.
+
+## 5. 0B — Stock Trade Realtime
+
+Core FID mapping intent:
+
+| FID | Canonical identity |
+|---:|---|
+| 20 | source_time_raw |
+| 10 | trade.price |
+| 11 | market.previous_difference |
+| 12 | market.change_pct |
+| 15 | trade.signed_volume |
+| 13 | market.cumulative_volume |
+| 14 | market.cumulative_turnover |
+| 16 | market.open |
+| 17 | market.high |
+| 18 | market.low |
+| 25 | market.previous_sign |
+| 27 | quote.best_ask |
+| 28 | quote.best_bid |
+| 228 | trade.execution_strength |
+| 290 | session.source_code |
+| 1030 | execution.sell_volume |
+| 1031 | execution.buy_volume |
+| 1314 | execution.net_buy_volume |
+| 1315 | execution.single_sell_volume |
+| 1316 | execution.single_buy_volume |
+| 9081 | exchange.source_code |
+
+Raw value strings are preserved first. Numeric/sign normalization occurs later.
+
+Critical semantic rule:
+
+```text
+signed trade / execution flow
+!= foreign participant flow
+!= institutional participant flow
+```
+
+Canonical event candidate:
+
+```text
+TRADE_PRINT
+```
+
+## 6. 0D — Stock Orderbook Realtime
+
+10-level depth mapping intent:
+
+```text
+Ask price:        FID 41-50
+Bid price:        FID 51-60
+Ask quantity:     FID 61-70
+Bid quantity:     FID 71-80
+Ask qty delta:    FID 81-90
+Bid qty delta:    FID 91-100
+```
+
+Aggregate mapping intent:
+
+| FID | Canonical identity |
+|---:|---|
+| 21 | source_time_raw |
+| 121 | depth.total_ask_quantity |
+| 122 | depth.total_ask_quantity_change |
+| 125 | depth.total_bid_quantity |
+| 126 | depth.total_bid_quantity_change |
+| 23 | auction.expected_price |
+| 24 | auction.expected_quantity |
+| 128 | depth.net_bid_quantity |
+| 129 | depth.bid_ratio |
+| 138 | depth.net_ask_quantity |
+| 139 | depth.ask_ratio |
+
+Normalized depth becomes structured levels:
+
+```json
+{
+  "asks": [{"level": 1, "price": null, "quantity": null, "quantity_change": null}],
+  "bids": [{"level": 1, "price": null, "quantity": null, "quantity_change": null}]
+}
+```
+
+Raw FIDs remain preserved separately.
+
+## 7. OFI Policy
+
+Primary OFI must use sequential absolute orderbook snapshots:
+
+```text
+previous absolute snapshot
+vs
+current absolute snapshot
+```
+
+Broker-provided previous-delta fields are secondary diagnostics only.
+
+## 8. KRX/NXT Separated Fields
+
+Fields that returned zero or inactive values in demo validation remain:
+
+```text
+RAW_CAPTURE
++
+RESEARCH/HOLD
+```
+
+Do not interpret zero as verified economic zero until availability is directly validated.
+
+## 9. Registry Requirements
+
+Each mapping record should eventually carry:
+
+```text
+native id/key
+native type
+native unit
+canonical identity
+timestamp semantics
+sign semantics
+request context
+verification state
+normalizer rule id
+usage class
+verification date/source
+```
+
+## 10. Current State
+
+```text
+ka90005: mapping documented; direct runtime sample comparison pending
+ka10063: mapping documented; direct runtime sample comparison pending
+0B: FID mapping documented; direct runtime sample comparison pending
+0D: FID mapping documented; direct runtime sample comparison pending
+```
+
+Promotion target:
+
+```text
+DOCUMENTED
+-> local spec comparison
+-> raw sample capture
+-> deterministic normalization test
+-> DIRECT_RUNTIME
+```

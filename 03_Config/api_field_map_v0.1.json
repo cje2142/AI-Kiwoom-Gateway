@@ -1,7 +1,7 @@
 {
   "version": "0.1",
   "provider": "Kiwoom",
-  "registry_status": "INITIAL_VERIFIED_SUBSET",
+  "registry_status": "COLLECTOR_MAPPING_V0.1_DOCUMENTED_PENDING_DIRECT_RUNTIME",
   "selection_policy": "VALIDATION_FIRST",
   "usage_classes": [
     "UNASSESSED",
@@ -38,7 +38,7 @@
         "expected_execution_quantity",
         "integrated_orderbook"
       ],
-      "native_field_mapping_status": "TO_BE_EXPORTED_FROM_CURRENT_REST_SPEC",
+      "native_field_mapping_status": "DOCUMENTED_V0.1_PENDING_DIRECT_RUNTIME",
       "verification_status": "VERIFIED_DEMO_API_LEVEL",
       "usage_class": "UNASSESSED",
       "consumer_candidates": [
@@ -48,7 +48,8 @@
         "Primary OFI must use previous-vs-current absolute snapshots.",
         "Broker previous-delta fields are secondary cross-checks only.",
         "KRX/NXT separated depth remained zero in demo and is not activated."
-      ]
+      ],
+      "field_mapping_doc": "01_Docs/NATIVE_FIELD_MAPPING_v0.1.md"
     },
     {
       "id": "rest.stock.trades.0B",
@@ -72,12 +73,13 @@
         "single_trade_buy_execution",
         "net_buy_execution"
       ],
-      "native_field_mapping_status": "TO_BE_EXPORTED_FROM_CURRENT_REST_SPEC",
+      "native_field_mapping_status": "DOCUMENTED_V0.1_PENDING_DIRECT_RUNTIME",
       "verification_status": "VERIFIED_DEMO_API_LEVEL",
       "usage_class": "UNASSESSED",
       "consumer_candidates": [
         "AI_TRADING_MASTER"
-      ]
+      ],
+      "field_mapping_doc": "01_Docs/NATIVE_FIELD_MAPPING_v0.1.md"
     },
     {
       "id": "rest.program_flow.ka90005",
@@ -99,7 +101,7 @@
         "kospi200",
         "basis"
       ],
-      "native_field_mapping_status": "VERIFIED_RESPONSE_FAMILY_EXACT_EXPORT_PENDING",
+      "native_field_mapping_status": "DOCUMENTED_V0.1_PENDING_DIRECT_RUNTIME",
       "verification_status": "VERIFIED",
       "usage_class": "UNASSESSED",
       "consumer_candidates": [
@@ -108,7 +110,8 @@
       ],
       "notes": [
         "Negative numeric strings may require normalization when double-sign forms are returned."
-      ]
+      ],
+      "field_mapping_doc": "01_Docs/NATIVE_FIELD_MAPPING_v0.1.md"
     },
     {
       "id": "rest.investor_intraday.ka10063",
@@ -131,7 +134,7 @@
         "buy_quantity",
         "sell_quantity"
       ],
-      "native_field_mapping_status": "VERIFIED_RESPONSE_FAMILY_EXACT_EXPORT_PENDING",
+      "native_field_mapping_status": "DOCUMENTED_V0.1_PENDING_DIRECT_RUNTIME",
       "verification_status": "VERIFIED",
       "usage_class": "UNASSESSED",
       "consumer_candidates": [
@@ -140,7 +143,8 @@
       ],
       "notes": [
         "Stock/intraday investor flow only; do not treat automatically as market-wide futures participant flow."
-      ]
+      ],
+      "field_mapping_doc": "01_Docs/NATIVE_FIELD_MAPPING_v0.1.md"
     },
     {
       "id": "openapi_plus.futures.orderbook",
@@ -152,14 +156,62 @@
         "quote_time": 21,
         "best_ask": 27,
         "best_bid": 28,
-        "ask_price_l1_l5": [41, 42, 43, 44, 45],
-        "bid_price_l1_l5": [51, 52, 53, 54, 55],
-        "ask_size_l1_l5": [61, 62, 63, 64, 65],
-        "bid_size_l1_l5": [71, 72, 73, 74, 75],
-        "ask_size_delta_l1_l5": [81, 82, 83, 84, 85],
-        "bid_size_delta_l1_l5": [91, 92, 93, 94, 95],
-        "ask_order_count_l1_l5": [101, 102, 103, 104, 105],
-        "bid_order_count_l1_l5": [111, 112, 113, 114, 115],
+        "ask_price_l1_l5": [
+          41,
+          42,
+          43,
+          44,
+          45
+        ],
+        "bid_price_l1_l5": [
+          51,
+          52,
+          53,
+          54,
+          55
+        ],
+        "ask_size_l1_l5": [
+          61,
+          62,
+          63,
+          64,
+          65
+        ],
+        "bid_size_l1_l5": [
+          71,
+          72,
+          73,
+          74,
+          75
+        ],
+        "ask_size_delta_l1_l5": [
+          81,
+          82,
+          83,
+          84,
+          85
+        ],
+        "bid_size_delta_l1_l5": [
+          91,
+          92,
+          93,
+          94,
+          95
+        ],
+        "ask_order_count_l1_l5": [
+          101,
+          102,
+          103,
+          104,
+          105
+        ],
+        "bid_order_count_l1_l5": [
+          111,
+          112,
+          113,
+          114,
+          115
+        ],
         "total_ask_size": 121,
         "total_ask_size_delta": 122,
         "total_bid_size": 125,
@@ -273,5 +325,6 @@
         "Do not reconstruct participant identity from aggregate microstructure."
       ]
     }
-  ]
+  ],
+  "mapping_document": "01_Docs/NATIVE_FIELD_MAPPING_v0.1.md"
 }
