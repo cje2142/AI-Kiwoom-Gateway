@@ -150,6 +150,8 @@ class SQLiteStore:
         *,
         segment_id: str,
         session_id: str,
+        source: str,
+        source_channel: str,
         source_endpoint: str,
         symbol: str,
         file_path: str,
@@ -164,13 +166,15 @@ class SQLiteStore:
                     source_endpoint, market, symbol, file_path, format,
                     first_store_sequence, first_received_at,
                     event_count, status, created_at
-                ) VALUES (?, ?, 'KIWOOM', 'KIWOOM_REST',
+                ) VALUES (?, ?, ?, ?,
                     ?, ?, ?, ?, 'NDJSON',
                     ?, ?, 0, 'OPEN', ?
                 )""",
                 (
                     segment_id,
                     session_id,
+                    source,
+                    source_channel,
                     source_endpoint,
                     market,
                     symbol,

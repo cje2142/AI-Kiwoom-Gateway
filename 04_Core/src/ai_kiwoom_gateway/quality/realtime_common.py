@@ -44,6 +44,7 @@ def evaluate_realtime_candidate(
     source_verification: str,
     continuity_status: str,
     future_tolerance_sec: float = 5.0,
+    expected_transport: str = "WEBSOCKET",
 ) -> QualityEvaluation:
     if source_verification not in _VERIFICATION_CAP:
         raise ValueError(f"unsupported source verification: {source_verification}")
@@ -63,7 +64,7 @@ def evaluate_realtime_candidate(
         invalid.append("source_endpoint")
     if candidate.get("event_type") != expected_event_type:
         invalid.append("event_type")
-    if candidate.get("transport") != "WEBSOCKET":
+    if candidate.get("transport") != expected_transport:
         invalid.append("transport")
     if candidate.get("source_time_quality") != "DERIVED_DATE":
         invalid.append("source_time_quality")

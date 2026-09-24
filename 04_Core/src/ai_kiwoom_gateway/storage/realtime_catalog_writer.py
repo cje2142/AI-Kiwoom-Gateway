@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 from ai_kiwoom_gateway.capture.models import PendingRawCapture
 from ai_kiwoom_gateway.storage.models import StorageAck
 from ai_kiwoom_gateway.storage.realtime_segment import (
+    REALTIME_SEGMENT_ENDPOINTS,
     RealtimeNdjsonSegmentWriter,
 )
 from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
@@ -45,7 +46,7 @@ class RealtimeSegmentStorageWriter:
         self._open: dict[tuple[str, str, str], _OpenSegment] = {}
 
     async def submit(self, capture: PendingRawCapture) -> StorageAck:
-        if capture.source_endpoint not in {"0B", "0D"}:
+        if capture.source_endpoint not in REALTIME_SEGMENT_ENDPOINTS:
             return StorageAck(
                 status="COLLECTED_NOT_PERSISTED",
                 capture_id=capture.capture_id,
@@ -126,6 +127,8 @@ class RealtimeSegmentStorageWriter:
         self._store.create_raw_segment(
             segment_id=segment_id,
             session_id=capture.session_id,
+            source=capture.source,
+            source_channel=capture.source_channel,
             source_endpoint=capture.source_endpoint,
             market=capture.market,
             symbol=capture.symbol,

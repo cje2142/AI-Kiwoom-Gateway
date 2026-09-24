@@ -14,6 +14,14 @@ from ai_kiwoom_gateway.capture.models import PendingRawCapture
 from ai_kiwoom_gateway.errors import StorageError
 
 
+REALTIME_SEGMENT_ENDPOINTS = {
+    "0B",
+    "0D",
+    "openapi_plus.futures.trades",
+    "openapi_plus.futures.orderbook",
+}
+
+
 @dataclass(frozen=True)
 class SegmentAppendResult:
     file_path: str
@@ -33,8 +41,8 @@ class RealtimeNdjsonSegmentWriter:
         symbol: str,
         segment_id: str | None = None,
     ) -> None:
-        if source_endpoint not in {"0B", "0D"}:
-            raise ValueError("source_endpoint must be 0B or 0D")
+        if source_endpoint not in REALTIME_SEGMENT_ENDPOINTS:
+            raise ValueError("unsupported realtime source_endpoint")
         if len(trading_date) != 8 or not trading_date.isdigit():
             raise ValueError("trading_date must be YYYYMMDD")
         if not symbol:
@@ -68,8 +76,8 @@ class RealtimeNdjsonSegmentWriter:
         *,
         store_sequence: int,
     ) -> SegmentAppendResult:
-        if capture.source_endpoint not in {"0B", "0D"}:
-            raise StorageError("realtime segment accepts only 0B/0D captures")
+        if capture.source_endpoint not in REALTIME_SEGMENT_ENDPOINTS:
+            raise StorageError("unsupported realtime segment endpoint")
         if capture.capture_type != "RAW_REALTIME_EVENT":
             raise StorageError("capture is not RAW_REALTIME_EVENT")
         if capture.symbol is None:

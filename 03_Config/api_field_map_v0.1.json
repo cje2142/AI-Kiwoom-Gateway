@@ -510,7 +510,29 @@
         "adapter_buffer_capacity": 4096,
         "continuity": "ADAPTER_SEQUENCE_WITH_OVERFLOW_RESET_REQUIRED",
         "raw_capture": "IMPLEMENTED",
-        "normalization": "NOT_IN_ADAPTER"
+        "normalization": "IMPLEMENTED_CORE"
+      },
+      "normalizer": {
+        "version": "openapi-futures-orderbook-0.1.0",
+        "status": "IMPLEMENTED_PENDING_RUNTIME_REPLAY",
+        "event_type": "FUTURES_ORDERBOOK_SNAPSHOT",
+        "source_time": "FID21_HHMMSS_PLUS_RECEIVED_AT_SEOUL_DATE",
+        "depth_levels": 5,
+        "level_policy": "NATIVE_FID_ORDER_NO_RESORT",
+        "quantity_unit": "CONTRACT",
+        "price_sign_policy": "PENDING_DIRECT_RUNTIME_NO_GLOBAL_ABS",
+        "participant_identity": "HOLD_NO_INFERENCE"
+      },
+      "data_quality": {
+        "policy_version": "0.1",
+        "freshness_profile": "FUTURES_LIVE_ORDERBOOK",
+        "stale_after_sec": 3,
+        "block_after_sec": 10,
+        "source_verification_cap": "PENDING_DIRECT_RUNTIME",
+        "continuity_required_for_verified": "CONTIGUOUS",
+        "unverified_fields": [
+          "payload.price_sign_semantics"
+        ]
       }
     },
     {
@@ -580,7 +602,28 @@
         "adapter_buffer_capacity": 4096,
         "continuity": "ADAPTER_SEQUENCE_WITH_OVERFLOW_RESET_REQUIRED",
         "raw_capture": "IMPLEMENTED",
-        "normalization": "NOT_IN_ADAPTER"
+        "normalization": "IMPLEMENTED_CORE"
+      },
+      "normalizer": {
+        "version": "openapi-futures-trade-0.1.0",
+        "status": "IMPLEMENTED_PENDING_RUNTIME_REPLAY",
+        "event_type": "FUTURES_TRADE_PRINT",
+        "source_time": "FID20_HHMMSS_PLUS_RECEIVED_AT_SEOUL_DATE",
+        "trade_side": "FID15_POSITIVE_BUY_NEGATIVE_SELL_VERIFIED",
+        "quantity_unit": "CONTRACT",
+        "price_sign_policy": "PENDING_DIRECT_RUNTIME_NO_GLOBAL_ABS",
+        "participant_identity": "HOLD_NO_INFERENCE"
+      },
+      "data_quality": {
+        "policy_version": "0.1",
+        "freshness_profile": "FUTURES_LIVE_TRADE",
+        "stale_after_sec": 15,
+        "block_after_sec": 60,
+        "source_verification_cap": "PENDING_DIRECT_RUNTIME",
+        "continuity_required_for_verified": "CONTIGUOUS",
+        "unverified_fields": [
+          "payload.price_sign_semantics"
+        ]
       }
     },
     {

@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-09-24 — OpenAPI+ futures Raw segment + Normalizer + DQ v0.1
+- Generalized realtime NDJSON segment persistence to support OpenAPI+ futures trade/orderbook endpoints in addition to 0B/0D.
+- raw_segment catalog now preserves the actual source/source_channel instead of hard-coding KIWOOM_REST.
+- Added FUTURES_TRADE_PRINT Normalizer with FID15 field-specific BUY/SELL mapping, OI context, basis context and native price-sign preservation.
+- Added five-level FUTURES_ORDERBOOK_SNAPSHOT Normalizer preserving native level order, quantities, deltas and order counts.
+- Added OCX_REALTIME-aware Data Quality evaluators with futures live freshness profiles.
+- Participant identity remains HOLD and is never reconstructed from microstructure.
+- Added deterministic offline segment replay and focused tests.
+
 ## 2026-09-24 — OpenAPI+ Windows Adapter Batch 3 regression pass
 - Self-contained x86 Adapter publish and structural self-test passed.
 - Futures realtime bounded event-buffer self-test passed.
