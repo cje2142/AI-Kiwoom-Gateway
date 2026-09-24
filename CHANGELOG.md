@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-09-24 — add ka90005 production read-only unit validation tool
+- Added a production-only ka90005 capture tool for the final amount/quantity unit verification gate.
+- The tool permits only ka90005, requires read-only endpoint metadata, permanently disables execution, and requires an explicit acknowledgement flag.
+- Production credentials are read from `KIWOOM_APP_KEY` / `KIWOOM_APP_SECRET`; no secret or token is printed or stored in request context.
+- Demo and production validation tools remain physically separate.
+
 ## 2026-09-24 — ka90005 v0.1.1 frozen regression pass
 - Replayed frozen reference `ka90005-demo-2026-09-24-v0.1.1`.
 - All regression checks passed: capture ID, Raw SHA-256, payload size, Raw semantic hash, row count, Normalizer semantic hash, candidate count, candidate-ID uniqueness, and Data Quality semantic hash.
