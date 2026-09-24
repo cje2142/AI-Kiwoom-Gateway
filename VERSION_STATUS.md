@@ -9,7 +9,7 @@ Collector Contract: DESIGNED v0.1
 Collection Schedule/Event Policy: DESIGNED v0.1
 Native Field Mapping: DOCUMENTED v0.1 / PENDING DIRECT RUNTIME
 Normalizer Contract: DESIGNED v0.1 / ka90005 IMPLEMENTED
-Data Quality Policy: DESIGNED v0.1
+Data Quality Policy: DESIGNED v0.1 / ka90005 IMPLEMENTED
 Schema Harmonization: DESIGNED v0.1
 Normalized Candidate Schema: HARMONIZED v0.1 / store_sequence lineage
 Quality Report Schema: ADDED v0.1
@@ -26,7 +26,7 @@ OAuth Token Spec: OFFICIAL VERIFIED
 REST Collector Code Batch 3 Spec Binding: IMPLEMENTED / OFFLINE REGRESSION 27 PASS
 ka90005 Spec: SPEC_VERIFIED / CLI DEMO RUNTIME PAYLOAD PASS / DISABLED
 ka10063 Spec: SPEC_VERIFIED (LOCAL KIWOO MCLI) / DISABLED
-ka90005 Gateway Demo Raw Capture: VERIFIED / RAW REPLAY PASS
+ka90005 Gateway Demo Raw Capture: VERIFIED / RAW + NORMALIZER REPLAY PASS
 REST Collector Runtime: ka90005 DEMO RAW CAPTURE VERIFIED / ka10063 PENDING
 Realtime 0B/0D Collector: NOT IMPLEMENTED
 OpenAPI+ Windows Adapter: NOT IMPLEMENTED
@@ -49,11 +49,9 @@ ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison and are S
 
 ## Next Validation Gate
 
-- ka90005 stored Raw integrity/read-back verification
-- offline Raw replay determinism
-- request-context secret-safety check
-- amount/quantity arithmetic residual characterization as diagnostics
-- ka90005 Normalizer + Data Quality replay
+- ka90005 Data Quality replay
+- expected semantic-output freeze/regression
+- native unit scale direct verification
 - DIRECT_RUNTIME promotion review
 
 ## Validation Boundary

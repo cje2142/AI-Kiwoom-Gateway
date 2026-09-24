@@ -137,7 +137,21 @@
           "all_netprps"
         ],
         "provider_net_recomputation": false,
-        "native_scale_policy": "PRESERVE_UNVERIFIED_NO_CONVERSION"
+        "native_scale_policy": "PRESERVE_UNVERIFIED_NO_CONVERSION",
+        "replay_status": "PASS_2026-09-24",
+        "semantic_hash": "1789d7cb88250d1ce6b46ba33f9407aaa484535062e732b3b7076565de5560c9"
+      },
+      "data_quality": {
+        "policy_version": "0.1",
+        "replay_status": "PENDING_LOCAL_RUN",
+        "replay_source_verification": "PENDING_DIRECT_RUNTIME",
+        "demo_freshness_policy": "EXCLUDE_WALL_CLOCK",
+        "unverified_unit_fields": [
+          "amount_scale",
+          "quantity_scale",
+          "kospi200_scale"
+        ],
+        "residual_anomaly_policy": "WARNING_DIAGNOSTIC_NO_REPAIR"
       }
     },
     {

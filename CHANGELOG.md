@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-09-24 — ka90005 Normalizer replay pass and Data Quality v0.1
+- Confirmed ka90005 Normalizer replay PASS with 100 deterministic PROGRAM_FLOW candidates.
+- Frozen Normalizer semantic hash `1789d7cb88250d1ce6b46ba33f9407aaa484535062e732b3b7076565de5560c9` as the current replay reference.
+- Implemented ka90005 Data Quality evaluator.
+- PENDING_DIRECT_RUNTIME and unverified native unit scales conservatively produce PARTIAL / DEGRADED.
+- Demo source_time is excluded from wall-clock freshness evaluation.
+- Buy/sell/net residuals are emitted as WARNING anomalies only and never repaired.
+- Added deterministic offline Data Quality replay tool.
+- DIRECT_RUNTIME remains withheld pending DQ replay, expected-output freeze, and direct native-unit verification.
+
 ## 2026-09-24 — ka90005 Raw replay pass and Normalizer v0.1
 - Confirmed full offline Raw replay PASS for the stored 100-row ka90005 demo capture.
 - Raw SHA-256, byte size, request context and canonical JSON semantic hash were reproducible.

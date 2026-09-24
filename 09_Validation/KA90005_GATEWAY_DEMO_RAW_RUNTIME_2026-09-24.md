@@ -146,3 +146,19 @@ Conclusion:
 - no source repair/recomputation authorized
 
 The next gate is deterministic ka90005 Normalizer replay, followed by Data Quality replay.
+
+
+## Normalizer replay result
+
+```text
+status                         = NORMALIZER_REPLAY_PASS
+candidate_count                = 100
+semantic_hash                  = 1789d7cb88250d1ce6b46ba33f9407aaa484535062e732b3b7076565de5560c9
+candidate_ids_unique           = true
+double_sign_transformed_rows   = 100
+normalizer_version             = ka90005-0.1.0
+unit_conversion                = NONE_UNVERIFIED_NATIVE_SCALE_PRESERVED
+provider_net_recomputation     = false
+```
+
+The 100 Raw rows therefore produce deterministic PROGRAM_FLOW candidates. The next gate is Data Quality replay. Until native unit scale is directly verified, Data Quality is intentionally capped at PARTIAL/DEGRADED even if the source later receives DIRECT_RUNTIME status.
