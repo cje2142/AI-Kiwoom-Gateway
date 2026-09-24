@@ -1,7 +1,7 @@
 # OpenAPI+ Futures Normalizer + DQ v0.1
 
 Date: 2026-09-24  
-Status: IMPLEMENTED / REGRESSION PENDING
+Status: PASS / SHARED RAW SEGMENT + NORMALIZER + DQ REGRESSION VERIFIED
 
 ## Pipeline
 
@@ -59,3 +59,15 @@ Gateway defaults:
 - price-sign semantics must be verified before VERIFIED/ACCEPT
 
 Participant identity remains HOLD/MISSING. It is never inferred from trade/orderbook pressure.
+
+
+## Validation result
+
+2026-09-24:
+
+- OpenAPI+ futures segment/Normalizer/DQ focused tests: 8 PASS
+- full Python repository regression: 109 PASS
+- replay CLI import/help path: PASS
+- self-contained win-x86 Adapter publish: PASS
+- Adapter structural/FID/extractor/buffer self-test: PASS
+- actual current market-time OCX runtime sample: pending

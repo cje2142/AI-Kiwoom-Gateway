@@ -514,7 +514,7 @@
       },
       "normalizer": {
         "version": "openapi-futures-orderbook-0.1.0",
-        "status": "IMPLEMENTED_PENDING_RUNTIME_REPLAY",
+        "status": "PASS_OFFLINE_REGRESSION",
         "event_type": "FUTURES_ORDERBOOK_SNAPSHOT",
         "source_time": "FID21_HHMMSS_PLUS_RECEIVED_AT_SEOUL_DATE",
         "depth_levels": 5,
@@ -532,8 +532,10 @@
         "continuity_required_for_verified": "CONTIGUOUS",
         "unverified_fields": [
           "payload.price_sign_semantics"
-        ]
-      }
+        ],
+        "status": "PASS_OFFLINE_REGRESSION"
+      },
+      "validation_state": "NORMALIZER_DQ_OFFLINE_PASS_MARKET_TIME_RUNTIME_PENDING"
     },
     {
       "id": "openapi_plus.futures.trades",
@@ -606,7 +608,7 @@
       },
       "normalizer": {
         "version": "openapi-futures-trade-0.1.0",
-        "status": "IMPLEMENTED_PENDING_RUNTIME_REPLAY",
+        "status": "PASS_OFFLINE_REGRESSION",
         "event_type": "FUTURES_TRADE_PRINT",
         "source_time": "FID20_HHMMSS_PLUS_RECEIVED_AT_SEOUL_DATE",
         "trade_side": "FID15_POSITIVE_BUY_NEGATIVE_SELL_VERIFIED",
@@ -623,8 +625,10 @@
         "continuity_required_for_verified": "CONTIGUOUS",
         "unverified_fields": [
           "payload.price_sign_semantics"
-        ]
-      }
+        ],
+        "status": "PASS_OFFLINE_REGRESSION"
+      },
+      "validation_state": "NORMALIZER_DQ_OFFLINE_PASS_MARKET_TIME_RUNTIME_PENDING"
     },
     {
       "id": "openapi_plus.futures.front_contract_discovery",

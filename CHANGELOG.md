@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-09-24 — OpenAPI+ futures Normalizer/DQ regression pass
+- OpenAPI+ futures shared segment / Normalizer / Data Quality focused tests passed: 8/8.
+- Full Python repository regression passed: 109/109.
+- Offline replay CLI import/help path passed.
+- Self-contained win-x86 Adapter publish and structural self-test remained PASS.
+- Actual market-time OCX realtime validation remains pending; DIRECT_RUNTIME is not promoted.
+
 ## 2026-09-24 — OpenAPI+ futures Raw segment + Normalizer + DQ v0.1
 - Generalized realtime NDJSON segment persistence to support OpenAPI+ futures trade/orderbook endpoints in addition to 0B/0D.
 - raw_segment catalog now preserves the actual source/source_channel instead of hard-coding KIWOOM_REST.
