@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-09-24 — OpenAPI+ Windows Adapter Batch 3 regression pass
+- Self-contained x86 Adapter publish and structural self-test passed.
+- Futures realtime bounded event-buffer self-test passed.
+- Python localhost client, OpenAPI Raw builder, ordered collector and overflow continuity tests passed: 5/5.
+- Full repository regression passed: 101/101.
+- Batch 1-3 now form a stable offline checkpoint before actual market-time OCX realtime validation.
+
 ## 2026-09-24 — OpenAPI+ Windows Adapter Batch 3 Core bridge
 - Added bounded 4096-event C# realtime buffer with ordered after_sequence retrieval.
 - Added overflow detection so Core can force RESET_REQUIRED when it falls behind.

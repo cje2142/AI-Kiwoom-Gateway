@@ -501,6 +501,16 @@
         "field_read": "GetCommRealData",
         "raw_policy": "NATIVE_STRING_NO_NORMALIZATION",
         "execution_enabled": false
+      },
+      "core_bridge": {
+        "version": "0.1.0",
+        "batch": "OPENAPI_WINDOWS_BATCH_3",
+        "status": "PASS_OFFLINE_REGRESSION",
+        "transport": "LOCALHOST_HTTP_EVENT_BUFFER",
+        "adapter_buffer_capacity": 4096,
+        "continuity": "ADAPTER_SEQUENCE_WITH_OVERFLOW_RESET_REQUIRED",
+        "raw_capture": "IMPLEMENTED",
+        "normalization": "NOT_IN_ADAPTER"
       }
     },
     {
@@ -561,6 +571,16 @@
         "field_read": "GetCommRealData",
         "raw_policy": "NATIVE_STRING_NO_NORMALIZATION",
         "execution_enabled": false
+      },
+      "core_bridge": {
+        "version": "0.1.0",
+        "batch": "OPENAPI_WINDOWS_BATCH_3",
+        "status": "PASS_OFFLINE_REGRESSION",
+        "transport": "LOCALHOST_HTTP_EVENT_BUFFER",
+        "adapter_buffer_capacity": 4096,
+        "continuity": "ADAPTER_SEQUENCE_WITH_OVERFLOW_RESET_REQUIRED",
+        "raw_capture": "IMPLEMENTED",
+        "normalization": "NOT_IN_ADAPTER"
       }
     },
     {

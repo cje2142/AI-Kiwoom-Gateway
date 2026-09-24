@@ -1,7 +1,7 @@
 # OpenAPI+ Windows Adapter Batch 3 v0.1
 
 Date: 2026-09-24  
-Status: IMPLEMENTED / REGRESSION PENDING
+Status: PASS / C# SELF-TEST + PYTHON BRIDGE REGRESSION VERIFIED
 
 ## Goal
 
@@ -42,3 +42,14 @@ continuity `RESET_REQUIRED`.
 ## Safety
 
 No order method exists in this bridge. The client rejects non-local adapter URLs.
+
+
+## Validation result
+
+2026-09-24:
+
+- self-contained win-x86 Adapter publish: PASS
+- Adapter structural/FID/extractor/buffer self-test: PASS
+- Python localhost client/Raw bridge focused tests: 5 PASS
+- full repository regression: 101 PASS
+- actual market-time OCX realtime validation: pending
