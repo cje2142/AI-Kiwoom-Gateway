@@ -20,7 +20,11 @@ _FUTURES_EVENTS = {
     "FUTURES_TRADE_PRINT",
     "FUTURES_ORDERBOOK_SNAPSHOT",
 }
-_MARKET_EVENTS = {"PROGRAM_FLOW"}
+_MARKET_EVENTS = {
+    "PROGRAM_FLOW",
+    "MARKET_INDEX_BREADTH",
+    "MARKET_INVESTOR_FLOW",
+}
 
 
 def normalize_consumer_symbol(value: str) -> str:
@@ -46,7 +50,7 @@ class ConsumerRuntime:
         self._stock: dict[str, dict[str, Any]] = {}
         self._futures: dict[str, dict[str, Any]] = {}
         self._market: dict[str, dict[str, Any]] = {}
-        self._market_event: dict[str, dict[str, Any]] = {}
+        self._market_event: dict[tuple[str, str], dict[str, Any]] = {}
         self._quality: dict[tuple[str, str], dict[str, Any]] = {}
         self._generation: dict[tuple[str, str], int] = {}
         self._snapshot_generation: dict[tuple[str, str], int] = {}
@@ -104,11 +108,19 @@ class ConsumerRuntime:
             return False
 
         if event_type in _MARKET_EVENTS:
-            previous = self._market_event.get(symbol)
+            market_key = (event_type, symbol)
+            previous = self._market_event.get(market_key)
             if previous is not None and not _is_newer_market_event(event, previous):
                 return False
-            self._market_event[symbol] = dict(event)
-            snapshot = build_market_snapshot(event)
+            self._market_event[market_key] = dict(event)
+            snapshot = build_market_snapshot(
+                market=symbol,
+                program_event=self._market_event.get(("PROGRAM_FLOW", symbol)),
+                index_breadth_event=self._market_event.get(("MARKET_INDEX_BREADTH", symbol)),
+                investor_event=self._market_event.get(("MARKET_INVESTOR_FLOW", symbol)),
+            )
+            if snapshot is None:
+                return False
             self._market[symbol] = snapshot
             self._snapshot_generation[key] = self._snapshot_generation.get(key, 0) + 1
             await self.hub.publish(
@@ -208,7 +220,11 @@ class ConsumerRuntime:
                 "FUTURES_ORDERBOOK_SNAPSHOT",
             )
             if asset == "futures"
-            else ("PROGRAM_FLOW",)
+            else (
+                "PROGRAM_FLOW",
+                "MARKET_INDEX_BREADTH",
+                "MARKET_INVESTOR_FLOW",
+            )
             if asset == "market"
             else None
         )
@@ -290,9 +306,9 @@ class ConsumerRuntime:
             "market_snapshot_components": {
                 "program_flow": "AVAILABLE",
                 "reference_index": "PARTIAL_KOSPI200_CONTEXT_ONLY",
-                "primary_market_index": "PENDING",
-                "breadth": "PENDING",
-                "aggregate_investor_flow": "PENDING",
+                "primary_market_index": "AVAILABLE_SPEC_VERIFIED",
+                "breadth": "AVAILABLE_SPEC_VERIFIED",
+                "aggregate_investor_flow": "AVAILABLE_SPEC_VERIFIED",
             },
             "feature_policy": {
                 "default_usage_class": "RESEARCH",
@@ -308,9 +324,7 @@ class ConsumerRuntime:
                         "consumer_bundle",
                     ],
                     "pending": [
-                        "market_primary_index",
-                        "market_breadth",
-                        "aggregate_investor_flow",
+                        "market_runtime_direct_validation",
                         "sector_snapshot",
                     ],
                 },

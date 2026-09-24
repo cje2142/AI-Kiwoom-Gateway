@@ -1,4 +1,4 @@
-"""Market-level snapshot builder using only verified market-wide inputs."""
+"""Composite market snapshot builder from verified market-level events."""
 
 from __future__ import annotations
 
@@ -13,114 +13,109 @@ def _num(value: Any) -> float | None:
 
 
 def build_market_snapshot(
-    program_event: Mapping[str, Any],
-) -> dict[str, Any]:
-    if program_event.get("event_type") != "PROGRAM_FLOW":
-        raise ValueError("program_event must be PROGRAM_FLOW")
+    *,
+    market: str,
+    program_event: Mapping[str, Any] | None = None,
+    index_breadth_event: Mapping[str, Any] | None = None,
+    investor_event: Mapping[str, Any] | None = None,
+) -> dict[str, Any] | None:
+    if not any((program_event, index_breadth_event, investor_event)):
+        return None
+    market = market.upper()
 
-    market = str(program_event.get("market", "")).upper()
-    if market not in {"KOSPI", "KOSDAQ"}:
-        raise ValueError("market must be KOSPI or KOSDAQ")
+    program = program_event.get("payload", {}) if program_event else {}
+    idx = index_breadth_event.get("payload", {}) if index_breadth_event else {}
+    investor = investor_event.get("payload", {}) if investor_event else {}
 
-    payload = program_event.get("payload")
-    if not isinstance(payload, Mapping):
-        raise ValueError("PROGRAM_FLOW payload is required")
+    index = idx.get("index", {}) if isinstance(idx, Mapping) else {}
+    breadth = idx.get("breadth", {}) if isinstance(idx, Mapping) else {}
+    flow = investor.get("flow", {}) if isinstance(investor, Mapping) else {}
 
-    arbitrage = payload.get("arbitrage")
-    non_arbitrage = payload.get("non_arbitrage")
-    total = payload.get("total")
-    context = payload.get("context")
-    if not all(
-        isinstance(value, Mapping)
-        for value in (arbitrage, non_arbitrage, total, context)
-    ):
-        raise ValueError("PROGRAM_FLOW canonical components are required")
+    arbitrage = program.get("arbitrage", {}) if isinstance(program, Mapping) else {}
+    non_arbitrage = program.get("non_arbitrage", {}) if isinstance(program, Mapping) else {}
+    total = program.get("total", {}) if isinstance(program, Mapping) else {}
+    program_context = program.get("context", {}) if isinstance(program, Mapping) else {}
 
-    reference_name = "KOSPI200" if market == "KOSPI" else None
-    reference_value = (
-        _num(context.get("kospi200_index_point"))
-        if reference_name == "KOSPI200"
-        else None
+    events = [x for x in (program_event, index_breadth_event, investor_event) if x]
+    snapshot_time = max(
+        str(x.get("source_time") or x.get("received_at") or "")
+        for x in events
     )
-
-    data_quality = str(program_event.get("data_quality", "INVALID"))
-    gate_action = "BLOCK"
-    report = program_event.get("quality_report")
-    if isinstance(report, Mapping):
-        gate_action = str(report.get("gate_action", "BLOCK"))
 
     return {
         "market": market,
-        "snapshot_time": (
-            program_event.get("source_time")
-            or program_event.get("received_at")
-        ),
+        "snapshot_time": snapshot_time,
         "index": {
-            "name": reference_name,
-            "value": reference_value,
-            "change_pct": None,
-            "volume": None,
-            "turnover": None,
-            "role": (
-                "REFERENCE_INDEX_FROM_PROGRAM_FLOW_CONTEXT"
-                if reference_name
-                else "MISSING_PRIMARY_MARKET_INDEX"
+            "name": index.get("name"),
+            "value": _num(index.get("value")),
+            "change": _num(index.get("change")),
+            "change_pct": _num(index.get("change_pct")),
+            "volume_native": index.get("volume_native"),
+            "turnover_native": index.get("turnover_native"),
+        },
+        "reference_index": {
+            "name": "KOSPI200" if market == "KOSPI" and program_event else None,
+            "value": (
+                _num(program_context.get("kospi200_index_point"))
+                if market == "KOSPI" and program_event
+                else None
+            ),
+            "basis": (
+                _num(program_context.get("basis"))
+                if market == "KOSPI" and program_event
+                else None
             ),
         },
         "breadth": {
-            "advancers": None,
-            "decliners": None,
-            "unchanged": None,
+            "advancers": breadth.get("advancers"),
+            "decliners": breadth.get("decliners"),
+            "unchanged": breadth.get("unchanged"),
+            "upper_limit": breadth.get("upper_limit"),
+            "lower_limit": breadth.get("lower_limit"),
+            "formed_stocks": breadth.get("formed_stocks"),
         },
         "investor_flow": {
-            "foreign_net_buy": None,
-            "institution_net_buy": None,
-            "individual_net_buy": None,
-            "unit": None,
+            "foreign_net_buy": flow.get("foreign"),
+            "institution_net_buy": flow.get("institution"),
+            "individual_net_buy": flow.get("individual"),
+            "unit": investor.get("unit") if isinstance(investor, Mapping) else None,
         },
         "program_flow": {
             "arbitrage_net_buy": arbitrage.get("net_buy_amount"),
             "non_arbitrage_net_buy": non_arbitrage.get("net_buy_amount"),
             "total_net_buy": total.get("net_buy_amount"),
-            "unit": "KRW",
+            "unit": "KRW" if program_event else None,
         },
         "component_status": {
-            "program_flow": {
-                "status": data_quality,
-                "gate_action": gate_action,
-                "source_endpoint": "ka90005",
-            },
-            "reference_index": {
-                "status": "PARTIAL" if reference_name else "MISSING",
-                "source": reference_name,
-                "note": (
-                    "KOSPI200 reference from ka90005 context; "
-                    "not the KOSPI primary index."
-                    if reference_name
-                    else "No verified primary market index source connected."
-                ),
-            },
-            "breadth": {
-                "status": "MISSING",
-                "reason": "NO_VERIFIED_MARKET_BREADTH_SOURCE",
-            },
-            "investor_flow": {
-                "status": "MISSING",
-                "reason": "NO_VERIFIED_MARKET_AGGREGATE_INVESTOR_SOURCE",
-            },
-            "primary_market_index": {
-                "status": "MISSING",
-                "reason": "NO_VERIFIED_PRIMARY_INDEX_SOURCE",
-            },
+            "program_flow": _component(program_event, "ka90005"),
+            "primary_market_index": _component(index_breadth_event, "ka20001"),
+            "breadth": _component(index_breadth_event, "ka20001"),
+            "investor_flow": _component(investor_event, "ka10051"),
         },
         "feature_refs": [],
         "data_quality": {
-            "program_flow": data_quality,
-            "continuity": (
-                report.get("continuity_status", "NOT_APPLICABLE")
-                if isinstance(report, Mapping)
-                else "UNKNOWN"
+            "program_flow": _quality(program_event),
+            "index_breadth": _quality(index_breadth_event),
+            "investor_flow": _quality(investor_event),
+            "market_snapshot_completeness": (
+                "COMPLETE" if all((program_event, index_breadth_event, investor_event))
+                else "PARTIAL"
             ),
-            "market_snapshot_completeness": "PARTIAL",
         },
+    }
+
+
+def _quality(event: Mapping[str, Any] | None) -> str:
+    return str(event.get("data_quality", "MISSING")) if event else "MISSING"
+
+
+def _component(event: Mapping[str, Any] | None, endpoint: str) -> dict[str, Any]:
+    if event is None:
+        return {"status": "MISSING", "source_endpoint": endpoint}
+    report = event.get("quality_report")
+    gate = report.get("gate_action") if isinstance(report, Mapping) else "BLOCK"
+    return {
+        "status": str(event.get("data_quality", "INVALID")),
+        "gate_action": gate,
+        "source_endpoint": endpoint,
     }

@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-09-24 — Market Snapshot Batch 2
+- Verified ka20001 official request/response contract and demo payloads for KOSPI/KOSDAQ primary index and breadth.
+- Verified ka10051 aggregate rows 001 종합(KOSPI) / 101 종합(KOSDAQ) and sector investor-flow contract.
+- Added read-only disabled-by-default collector request builders and endpoint registry entries for ka20001/ka10051.
+- Added ka20001 MARKET_INDEX_BREADTH Normalizer and DQ.
+- Added ka10051 MARKET_INVESTOR_FLOW / SECTOR_INVESTOR_FLOW Normalizer and market DQ.
+- Amount mode converts official CLI-spec 억원 to KRW x100,000,000; quantity mode converts 1000주 to SHARE x1000.
+- Refactored Market Snapshot into a three-component composite: program flow + index/breadth + aggregate investor flow.
+- Direct runtime promotion remains pending.
+
 ## 2026-09-24 — Market Snapshot Batch 1 regression pass
 - Market Snapshot builder/runtime/API focused tests passed: 7/7.
 - Full Python repository regression passed: 140/140.

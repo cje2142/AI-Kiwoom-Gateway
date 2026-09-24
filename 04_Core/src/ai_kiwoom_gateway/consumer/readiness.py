@@ -13,7 +13,11 @@ _REQUIRED_EVENTS = {
         "FUTURES_TRADE_PRINT",
         "FUTURES_ORDERBOOK_SNAPSHOT",
     ),
-    "market": ("PROGRAM_FLOW",),
+    "market": (
+        "PROGRAM_FLOW",
+        "MARKET_INDEX_BREADTH",
+        "MARKET_INVESTOR_FLOW",
+    ),
 }
 
 
@@ -79,6 +83,7 @@ def evaluate_readiness(
                     "breadth",
                     "investor_flow",
                     "primary_market_index",
+                    "program_flow",
                 ):
                     component = component_status.get(name)
                     if (
