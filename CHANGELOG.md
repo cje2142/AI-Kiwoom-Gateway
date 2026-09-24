@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-09-24 — Consumer API Batch 1 regression and smoke pass
+- Consumer Hub / Runtime / API focused tests passed: 6/6.
+- Full Python repository regression passed: 124/124.
+- Consumer API runner import/help path passed.
+- Localhost Uvicorn smoke test passed on 127.0.0.1:18766.
+- GET /health returned READY_NO_DATA with read_only=true, execution_enabled=false and raw_market_stream_exposed=false.
+- Self-contained win-x86 OpenAPI+ Adapter publish and self-test remained PASS.
+- One external Starlette TestClient deprecation warning was observed; no Gateway test failed.
+
 ## 2026-09-24 — Consumer API Batch 1
 - Added localhost-oriented read-only FastAPI Consumer API for stock snapshots, futures context, research features and data-quality state.
 - Added compact snapshot WebSocket channels; Raw ticks/orderbooks and Kiwoom-native TR/FIDs are not exposed.

@@ -1,7 +1,7 @@
 # Consumer API Batch 1 v0.1
 
 Date: 2026-09-24  
-Status: IMPLEMENTED / REGRESSION PENDING
+Status: PASS / READ-ONLY REST + COMPACT WEBSOCKET REGRESSION VERIFIED
 
 ## Purpose
 
@@ -51,3 +51,17 @@ ACCEPT and DEGRADED events may advance state according to the DQ policy.
 - execution_enabled=false
 - no broker credentials/account identifiers
 - Feature Engine remains RESEARCH
+
+
+## Validation result
+
+2026-09-24:
+
+- Consumer Hub / Runtime / API focused tests: 6 PASS
+- full Python repository regression: 124 PASS
+- localhost API runner import/help: PASS
+- live localhost smoke test: PASS
+- GET /health returned READY_NO_DATA, read_only=true, execution_enabled=false
+- Raw market stream exposure remained disabled
+- self-contained win-x86 OpenAPI+ Adapter publish/self-test remained PASS
+- one external Starlette TestClient deprecation warning observed; no Gateway test failure
