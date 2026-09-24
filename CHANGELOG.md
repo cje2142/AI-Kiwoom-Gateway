@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-09-24 — ka90005 Gateway demo capture tool
+- Added a one-shot ka90005 demo validation tool that runs through the actual Gateway TokenManager, httpx transport, BaseRestCollector, RawCaptureBuilder, StorageWriter, and SQLite path.
+- Default endpoint registry remains disabled; the validation resolver permits only ka90005 in read-only demo validation.
+- Reused local mock credential names `APP_KEY_MOCK` / `APP_SECRET_MOCK` without persisting or printing secrets.
+- Added runtime_data and local environment files to .gitignore.
+- The tool prints only a sanitized persistence/field summary and stores the full Raw response locally.
+
 ## 2026-09-24 — ka90005 CLI demo runtime payload validation
 - Received a successful ka90005 demo REST response through `kiwoomcli` with `return_code=0`.
 - Confirmed runtime response root `prm_trde_trnsn` and the documented row field family.

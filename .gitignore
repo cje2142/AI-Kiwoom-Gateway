@@ -1,0 +1,13 @@
+# Local runtime data
+runtime_data/
+
+# Local secrets / environment files
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
