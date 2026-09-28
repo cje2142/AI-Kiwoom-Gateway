@@ -64,12 +64,18 @@ def test_trade_normalizer_preserves_price_sign_and_maps_trade_side() -> None:
     assert c["event_type"] == "FUTURES_TRADE_PRINT"
     assert c["source_time"] == "2026-09-24T10:00:00+09:00"
     assert c["payload"]["trade"]["current_price_native_signed"] == "-1128.50"
+    assert c["payload"]["trade"]["current_price"] == "1128.50"
+    assert c["payload"]["trade"]["best_ask"] == "1128.55"
+    assert c["payload"]["trade"]["best_bid"] == "1128.50"
     assert c["payload"]["trade"]["trade_side"] == "BUY"
     assert c["payload"]["trade"]["trade_quantity_contract"] == 3
     assert c["payload"]["position"]["open_interest_contract"] == 54321
     assert c["payload"]["position"]["open_interest_change_contract"] == 15
     assert c["payload"]["basis"]["market_basis_native"] == "-0.10"
-    assert c["payload"]["price_sign_semantics"] == "PENDING_DIRECT_RUNTIME"
+    assert c["payload"]["market"]["open"] == "1126.20"
+    assert c["payload"]["market"]["high"] == "1130.10"
+    assert c["payload"]["market"]["low"] == "1124.80"
+    assert c["payload"]["price_sign_semantics"] == "VERIFIED_DIRECTION_PREFIX"
 
 
 def test_trade_normalizer_is_semantically_deterministic() -> None:

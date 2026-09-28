@@ -21,9 +21,15 @@ from ai_kiwoom_gateway.normalizer.realtime_common import (
 )
 
 
-NORMALIZER_VERSION = "openapi-futures-trade-0.1.0"
+NORMALIZER_VERSION = "openapi-futures-trade-0.1.1"
 ENDPOINT = "openapi_plus.futures.trades"
 _EVENT_TYPE = "FUTURES_TRADE_RAW"
+
+
+def _absolute_decimal(value: str | None) -> str | None:
+    if value is None:
+        return None
+    return value.lstrip("+-")
 
 
 def normalize_openapi_futures_trade(
@@ -93,6 +99,7 @@ def normalize_openapi_futures_trade(
     payload = {
         "trade": {
             "current_price_native_signed": current_price,
+            "current_price": _absolute_decimal(current_price),
             "signed_trade_quantity_contract": signed_trade_quantity,
             "trade_quantity_contract": abs(signed_trade_quantity),
             "trade_side": trade_side,
@@ -100,14 +107,19 @@ def normalize_openapi_futures_trade(
             "previous_difference_native_signed": decimal_values["11"],
             "return_pct": decimal_values["12"],
             "best_ask_native_signed": decimal_values["27"],
+            "best_ask": _absolute_decimal(decimal_values["27"]),
             "best_bid_native_signed": decimal_values["28"],
+            "best_bid": _absolute_decimal(decimal_values["28"]),
         },
         "market": {
             "cumulative_volume_contract": cumulative_volume,
             "cumulative_turnover_native": decimal_values["14"],
             "open_native_signed": decimal_values["16"],
+            "open": _absolute_decimal(decimal_values["16"]),
             "high_native_signed": decimal_values["17"],
+            "high": _absolute_decimal(decimal_values["17"]),
             "low_native_signed": decimal_values["18"],
+            "low": _absolute_decimal(decimal_values["18"]),
         },
         "position": {
             "open_interest_contract": open_interest,
@@ -124,12 +136,12 @@ def normalize_openapi_futures_trade(
             "divergence_native": decimal_values["186"],
             "kospi200_native": decimal_values["197"],
         },
-        "price_sign_semantics": "PENDING_DIRECT_RUNTIME",
+        "price_sign_semantics": "VERIFIED_DIRECTION_PREFIX",
         "native_unit_semantics": {
             "trade_quantity": "CONTRACT",
             "cumulative_volume": "CONTRACT",
             "open_interest": "CONTRACT",
-            "price": "NATIVE_DECIMAL_SIGN_SEMANTICS_PENDING",
+            "price": "VERIFIED_INDEX_POINT_DIRECTION_PREFIX_TO_ABSOLUTE_PRICE",
             "cumulative_turnover": "NATIVE_UNIT_PENDING_DIRECT_RUNTIME",
             "basis": "NATIVE_DECIMAL_PRESERVED",
         },
@@ -173,10 +185,11 @@ def normalize_openapi_futures_trade(
             "missing_fields": sorted(set(missing_fields)),
             "invalid_fields": [],
             "transformations": [
-                "FID15:verified_sign_to_trade_side_and_absolute_contract_quantity"
+                "FID15:verified_sign_to_trade_side_and_absolute_contract_quantity",
+                "price:production_runtime_20260928_direction_prefix_to_absolute_price",
             ],
             "notes": [
-                "Native price signs are preserved pending direct current runtime validation.",
+                "Production runtime 2026-09-28 verified futures traded/quoted/OHLC price signs as direction prefixes; canonical prices use absolute values while native signed values remain preserved.",
                 "Participant identity remains HOLD and is never inferred from microstructure.",
                 "FID20 supplies HHMMSS; date is derived from received_at in Asia/Seoul.",
             ],

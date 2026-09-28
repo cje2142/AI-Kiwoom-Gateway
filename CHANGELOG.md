@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 2026-09-28 — OpenAPI+ Futures Production DIRECT_RUNTIME promotion
+- Completed real Production OpenAPI+ login after joint-certificate setup; Adapter reached READY with `ServerType=PRODUCTION`, front contract `A016C000 / F 202612`, realtime registered and execution disabled.
+- Captured a bounded 10-second Production sample: 68 events (42 orderbook / 26 trade), strictly increasing unique AdapterSequence, no overflow and both required endpoints present.
+- Production freshness audit found zero future/stale violations; trade latency was 0.074..0.876 sec and orderbook latency -0.026..0.980 sec within tolerance.
+- Verified futures traded/quoted/OHLC price signs as direction prefixes: current-vs-difference direction 26/26, change-percent reconstruction 26/26, OHLC structure 26/26.
+- Verified five-level orderbook absolute ask/bid structure 42/42; signed-native spread relation without direction-prefix conversion was 0/42.
+- Promoted trade/orderbook Normalizers to v0.1.1, preserving native signed prices while adding canonical absolute futures prices for validated fields.
+- Extended OpenAPI+ futures replay tool with explicit source-verification and continuity inputs; Production replay passed VERIFIED 68 / ACCEPT 68 with no unverified fields, semantic hash `c7aac88ee5d27eac7a2d0a157155780cab51f7c608c16228efabeab749dba49d`.
+- Participant identity remains HOLD; theoretical/basis/index context remains native; no order/execution capability was enabled and auto-promotion remains disabled.
+- Added `09_Validation/OPENAPI_FUTURES_PRODUCTION_DIRECT_RUNTIME_2026-09-28.md`.
+
+
 ## 2026-09-28 — Realtime 0B/0D Production DIRECT_RUNTIME promotion
 - Reviewed the existing bounded Production realtime capture for `005930`: 23 0B trade events and 10 0D orderbook events, execution disabled throughout.
 - Runtime audit had zero invalid/future/stale violations, both endpoints present, source-time/payload progression observed and no source-time regression.

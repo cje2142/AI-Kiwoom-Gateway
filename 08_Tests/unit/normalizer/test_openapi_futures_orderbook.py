@@ -59,12 +59,15 @@ def test_orderbook_normalizes_five_levels_without_resorting() -> None:
     levels = c["payload"]["levels"]
     assert [x["level"] for x in levels] == [1, 2, 3, 4, 5]
     assert levels[0]["ask"]["price_native_signed"] == "1128.55"
+    assert levels[0]["ask"]["price"] == "1128.55"
     assert levels[0]["bid"]["price_native_signed"] == "-1128.45"
+    assert levels[0]["bid"]["price"] == "1128.45"
     assert levels[0]["ask"]["quantity_contract"] == 10
     assert levels[0]["bid"]["quantity_change_contract"] == -1
     assert levels[0]["ask"]["order_count"] == 2
     assert c["normalization"]["status"] == "OK"
     assert c["payload"]["level_order_policy"] == "NATIVE_FID_ORDER_NO_RESORT"
+    assert c["payload"]["price_sign_semantics"] == "VERIFIED_DIRECTION_PREFIX"
 
 
 def test_orderbook_preserves_aggregate_contract_quantities() -> None:

@@ -21,9 +21,15 @@ from ai_kiwoom_gateway.normalizer.realtime_common import (
 )
 
 
-NORMALIZER_VERSION = "openapi-futures-orderbook-0.1.0"
+NORMALIZER_VERSION = "openapi-futures-orderbook-0.1.1"
 ENDPOINT = "openapi_plus.futures.orderbook"
 _EVENT_TYPE = "FUTURES_ORDERBOOK_RAW"
+
+
+def _absolute_decimal(value: str | None) -> str | None:
+    if value is None:
+        return None
+    return value.lstrip("+-")
 
 
 def _level_fids(level: int) -> tuple[str, str, str, str, str, str, str, str]:
@@ -98,6 +104,7 @@ def normalize_openapi_futures_orderbook(
                 )
             ask = {
                 "price_native_signed": parse_decimal(ask_p, ask_price_raw),
+                "price": _absolute_decimal(parse_decimal(ask_p, ask_price_raw)),
                 "quantity_contract": ask_qty,
                 "quantity_change_contract": optional_int(ask_d, fields),
                 "order_count": ask_count,
@@ -119,6 +126,7 @@ def normalize_openapi_futures_orderbook(
                 )
             bid = {
                 "price_native_signed": parse_decimal(bid_p, bid_price_raw),
+                "price": _absolute_decimal(parse_decimal(bid_p, bid_price_raw)),
                 "quantity_contract": bid_qty,
                 "quantity_change_contract": optional_int(bid_d, fields),
                 "order_count": bid_count,
@@ -170,7 +178,9 @@ def normalize_openapi_futures_orderbook(
             )
 
     summary["best_ask_native_signed"] = optional_decimal("27", fields)
+    summary["best_ask"] = _absolute_decimal(summary["best_ask_native_signed"])
     summary["best_bid_native_signed"] = optional_decimal("28", fields)
+    summary["best_bid"] = _absolute_decimal(summary["best_bid_native_signed"])
     summary["expected_execution_price_native_signed"] = optional_decimal("23", fields)
     for fid, name in (
         ("27", "best_ask_native_signed"),
@@ -190,9 +200,9 @@ def normalize_openapi_futures_orderbook(
     payload = {
         "levels": levels,
         "summary": summary,
-        "price_sign_semantics": "PENDING_DIRECT_RUNTIME",
+        "price_sign_semantics": "VERIFIED_DIRECTION_PREFIX",
         "native_unit_semantics": {
-            "price": "NATIVE_DECIMAL_SIGN_SEMANTICS_PENDING",
+            "price": "VERIFIED_INDEX_POINT_DIRECTION_PREFIX_TO_ABSOLUTE_PRICE",
             "quantity": "CONTRACT",
             "quantity_delta": "SIGNED_CONTRACT_AS_REPORTED",
             "order_count": "COUNT",
@@ -235,10 +245,12 @@ def normalize_openapi_futures_orderbook(
             "parsed_fields": parsed_fields,
             "missing_fields": sorted(set(missing_fields)),
             "invalid_fields": [],
-            "transformations": [],
+            "transformations": [
+                "price:production_runtime_20260928_direction_prefix_to_absolute_price"
+            ],
             "notes": [
                 "Five-level depth preserves native FID order and is never resorted.",
-                "Native price signs are preserved pending direct current runtime validation.",
+                "Production runtime 2026-09-28 verified five-level futures quote price signs as direction prefixes; canonical prices use absolute values while native signed values remain preserved.",
                 "Participant identity remains HOLD and is never inferred from orderbook pressure.",
                 "FID21 supplies HHMMSS; date is derived from received_at in Asia/Seoul.",
             ],

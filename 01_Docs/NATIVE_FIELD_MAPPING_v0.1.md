@@ -320,7 +320,41 @@ Continuity remains transport/reconnect scoped because 0B/0D expose no provider s
 
 Evidence: `09_Validation/REALTIME_0B0D_PRODUCTION_DIRECT_RUNTIME_2026-09-28.md`.
 
-## 7. OFI Policy
+## 7. OpenAPI+ KOSPI200 Futures Realtime
+
+Production 2026-09-28 directly validated the front contract `A016C000 / F 202612` through the Windows OCX Adapter.
+
+Validated price rules are endpoint-specific:
+
+```text
+native futures traded/quoted/OHLC price sign = direction prefix
+canonical futures price = abs(native signed price)
+native signed value remains preserved
+price_sign_semantics = VERIFIED_DIRECTION_PREFIX
+```
+
+Production evidence:
+
+```text
+trade events: 26
+orderbook events: 42
+current price vs previous-difference direction: 26/26
+change-percent reconstruction: 26/26 within 0.02 percentage point
+absolute OHLC structure: 26/26
+five-level absolute ask ascending: 42/42
+five-level absolute bid descending: 42/42
+absolute best ask >= bid: 42/42
+signed-native best ask >= bid without conversion: 0/42
+future/stale violations: 0
+AdapterSequence: strictly increasing, unique, no overflow
+DQ replay: VERIFIED 68 / ACCEPT 68
+```
+
+Theoretical price, basis/divergence and KOSPI200 context remain native context values. Participant identity remains HOLD and is never reconstructed from microstructure.
+
+Evidence: `09_Validation/OPENAPI_FUTURES_PRODUCTION_DIRECT_RUNTIME_2026-09-28.md`.
+
+## 8. OFI Policy
 
 Primary OFI must use sequential absolute orderbook snapshots:
 
@@ -332,7 +366,7 @@ current absolute snapshot
 
 Broker-provided previous-delta fields are secondary diagnostics only.
 
-## 8. KRX/NXT Separated Fields
+## 9. KRX/NXT Separated Fields
 
 Fields that returned zero or inactive values in demo validation remain:
 
@@ -344,7 +378,7 @@ RESEARCH/HOLD
 
 Do not interpret zero as verified economic zero until availability is directly validated.
 
-## 9. Registry Requirements
+## 10. Registry Requirements
 
 Each mapping record should eventually carry:
 
@@ -362,13 +396,15 @@ usage class
 verification date/source
 ```
 
-## 10. Current State
+## 11. Current State
 
 ```text
 ka90005: Production series 6 captures / 161-row replay PASS / DIRECT_RUNTIME 2026-09-28
 ka10063: local spec PASS / Production Raw 800-row replay PASS / DIRECT_RUNTIME 2026-09-28
 0B: Production Raw 23-event replay PASS / DIRECT_RUNTIME 2026-09-28
 0D: Production Raw 10-event replay PASS / DIRECT_RUNTIME 2026-09-28
+OpenAPI+ Futures trade: Production Raw 26-event replay PASS / DIRECT_RUNTIME 2026-09-28
+OpenAPI+ Futures orderbook: Production Raw 42-event replay PASS / DIRECT_RUNTIME 2026-09-28
 ```
 
 Promotion target:

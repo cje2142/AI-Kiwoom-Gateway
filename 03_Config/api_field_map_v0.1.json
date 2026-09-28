@@ -577,7 +577,7 @@
         "expected_execution_price": 23,
         "expected_execution_volume": 292
       },
-      "verification_status": "VERIFIED_DIRECT",
+      "verification_status": "DIRECT_RUNTIME",
       "usage_class": "UNASSESSED",
       "consumer_candidates": [
         "AI_MARKET_MASTER",
@@ -591,7 +591,9 @@
         "QUEUE_PRESSURE"
       ],
       "notes": [
-        "Primary OFI uses direct sequential snapshots; broker delta FIDs are secondary diagnostics."
+        "Primary OFI uses direct sequential snapshots; broker delta FIDs are secondary diagnostics.",
+        "Production 2026-09-28 verified five-level quote prices as direction-prefixed native values; canonical price uses absolute value and native signed value remains preserved.",
+        "CONTIGUOUS is backed by AdapterSequence ordering and no-overflow within the bounded capture; reconnect/overflow still requires reset."
       ],
       "adapter": {
         "version": "0.1.0",
@@ -615,14 +617,14 @@
         "normalization": "IMPLEMENTED_CORE"
       },
       "normalizer": {
-        "version": "openapi-futures-orderbook-0.1.0",
-        "status": "PASS_OFFLINE_REGRESSION",
+        "version": "openapi-futures-orderbook-0.1.1",
+        "status": "DIRECT_RUNTIME_REPLAY_PASS_20260928",
         "event_type": "FUTURES_ORDERBOOK_SNAPSHOT",
         "source_time": "FID21_HHMMSS_PLUS_RECEIVED_AT_SEOUL_DATE",
         "depth_levels": 5,
         "level_policy": "NATIVE_FID_ORDER_NO_RESORT",
         "quantity_unit": "CONTRACT",
-        "price_sign_policy": "PENDING_DIRECT_RUNTIME_NO_GLOBAL_ABS",
+        "price_sign_policy": "VERIFIED_DIRECTION_PREFIX_ABSOLUTE_PRICE",
         "participant_identity": "HOLD_NO_INFERENCE"
       },
       "data_quality": {
@@ -630,14 +632,27 @@
         "freshness_profile": "FUTURES_LIVE_ORDERBOOK",
         "stale_after_sec": 3,
         "block_after_sec": 10,
-        "source_verification_cap": "PENDING_DIRECT_RUNTIME",
+        "source_verification_cap": "DIRECT_RUNTIME",
         "continuity_required_for_verified": "CONTIGUOUS",
-        "unverified_fields": [
-          "payload.price_sign_semantics"
-        ],
-        "status": "PASS_OFFLINE_REGRESSION"
+        "unverified_fields": [],
+        "status": "DIRECT_RUNTIME_REPLAY_PASS_20260928"
       },
-      "validation_state": "NORMALIZER_DQ_OFFLINE_PASS_MARKET_TIME_RUNTIME_PENDING"
+      "validation_state": "DIRECT_RUNTIME_PROMOTED_20260928",
+      "runtime_validation": {
+        "date": "2026-09-28",
+        "environment": "PRODUCTION",
+        "symbol": "A016C000",
+        "event_count": 42,
+        "segment_sha256": "c813ff9348358bc0773682ed6fbc9febe3cc819cc46632344284ceec9e7de86c",
+        "freshness": "NO_FUTURE_OR_STALE_VIOLATIONS",
+        "abs_ask_ascending": "42/42",
+        "abs_bid_descending": "42/42",
+        "abs_best_ask_ge_bid": "42/42",
+        "signed_native_best_ask_ge_bid": "0/42",
+        "adapter_sequence": "STRICTLY_INCREASING_UNIQUE_NO_OVERFLOW",
+        "direct_runtime_auto_promotion": false,
+        "promotion_review": "PASS_20260928"
+      }
     },
     {
       "id": "openapi_plus.futures.trades",
@@ -673,7 +688,7 @@
       "sign_convention": {
         "signed_trade_volume": "positive=buy_execution, negative=sell_execution"
       },
-      "verification_status": "VERIFIED_DIRECT",
+      "verification_status": "DIRECT_RUNTIME",
       "usage_class": "UNASSESSED",
       "consumer_candidates": [
         "AI_MARKET_MASTER",
@@ -709,13 +724,13 @@
         "normalization": "IMPLEMENTED_CORE"
       },
       "normalizer": {
-        "version": "openapi-futures-trade-0.1.0",
-        "status": "PASS_OFFLINE_REGRESSION",
+        "version": "openapi-futures-trade-0.1.1",
+        "status": "DIRECT_RUNTIME_REPLAY_PASS_20260928",
         "event_type": "FUTURES_TRADE_PRINT",
         "source_time": "FID20_HHMMSS_PLUS_RECEIVED_AT_SEOUL_DATE",
         "trade_side": "FID15_POSITIVE_BUY_NEGATIVE_SELL_VERIFIED",
         "quantity_unit": "CONTRACT",
-        "price_sign_policy": "PENDING_DIRECT_RUNTIME_NO_GLOBAL_ABS",
+        "price_sign_policy": "VERIFIED_DIRECTION_PREFIX_ABSOLUTE_PRICE",
         "participant_identity": "HOLD_NO_INFERENCE"
       },
       "data_quality": {
@@ -723,14 +738,32 @@
         "freshness_profile": "FUTURES_LIVE_TRADE",
         "stale_after_sec": 15,
         "block_after_sec": 60,
-        "source_verification_cap": "PENDING_DIRECT_RUNTIME",
+        "source_verification_cap": "DIRECT_RUNTIME",
         "continuity_required_for_verified": "CONTIGUOUS",
-        "unverified_fields": [
-          "payload.price_sign_semantics"
-        ],
-        "status": "PASS_OFFLINE_REGRESSION"
+        "unverified_fields": [],
+        "status": "DIRECT_RUNTIME_REPLAY_PASS_20260928"
       },
-      "validation_state": "NORMALIZER_DQ_OFFLINE_PASS_MARKET_TIME_RUNTIME_PENDING"
+      "validation_state": "DIRECT_RUNTIME_PROMOTED_20260928",
+      "notes": [
+        "Production 2026-09-28 verified current/quoted/OHLC futures prices as direction-prefixed native values; canonical price uses absolute value and native signed value remains preserved.",
+        "FID15 positive/negative execution sign remains authoritative for BUY/SELL.",
+        "Theoretical price, basis, divergence and KOSPI200 context remain native context values; participant identity remains HOLD."
+      ],
+      "runtime_validation": {
+        "date": "2026-09-28",
+        "environment": "PRODUCTION",
+        "symbol": "A016C000",
+        "event_count": 26,
+        "segment_sha256": "5984cd962f9e7466e72fbe6078241ececb5de1abea0c5945d3b4f91404e4d137",
+        "freshness": "NO_FUTURE_OR_STALE_VIOLATIONS",
+        "current_vs_previous_difference_sign": "26/26",
+        "change_pct_reconstruction": "26/26_WITHIN_0.02PCT_POINT",
+        "abs_ohl_structure": "26/26",
+        "abs_best_ask_ge_bid": "26/26",
+        "adapter_sequence": "STRICTLY_INCREASING_UNIQUE_NO_OVERFLOW",
+        "direct_runtime_auto_promotion": false,
+        "promotion_review": "PASS_20260928"
+      }
     },
     {
       "id": "openapi_plus.futures.front_contract_discovery",

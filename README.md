@@ -32,7 +32,7 @@ OpenAPI+  ───┘                                      |
 - Field registry: VERIFIED SUBSET / DIRECT RUNTIME VALIDATION CONTINUES
 - REST collector: IMPLEMENTED / READ-ONLY / ka90005 DIRECT_RUNTIME promoted from 6-capture/161-row Production series; ka10063 DIRECT_RUNTIME promoted from 800-row Production replay
 - Realtime 0B/0D: DIRECT_RUNTIME PROMOTED / Production bounded audit + price-sign cross-validation + DQ VERIFIED 33 / ACCEPT 33
-- OpenAPI+ futures adapter: BATCH 1-3 PASS / STA ENTRYPOINT FIX VERIFIED / DEMO MARKET-TIME RUNTIME CAPTURE + NORMALIZER/DQ REPLAY PASS / PRODUCTION OCX RUNTIME PENDING
+- OpenAPI+ futures adapter: PRODUCTION DIRECT_RUNTIME PROMOTED / STA ENTRYPOINT FIX VERIFIED / 68-event Production capture / Normalizer+DQ VERIFIED 68 + ACCEPT 68
 - Snapshot / Feature Engine: IMPLEMENTED / RESEARCH FEATURES UNPROMOTED
 - Consumer API: BATCH 1-2 PASS / LOCALHOST SMOKE PASS
 - Market Snapshot: BATCH 1-2 PASS / DIRECT RUNTIME PENDING
@@ -48,10 +48,10 @@ The read-only integration path is implemented through Consumer Bundle and the ac
 AI Market Master / AI Trading Master shadow process adapters.
 
 Phase 7 core source validation now has explicit Production DIRECT_RUNTIME promotion
-for ka90005, ka10063 and realtime 0B/0D. ka90005 promotion is bound to a verified
-Production freshness/progression series and cannot be obtained from a flag alone.
-OpenAPI+ futures still needs a Production OCX login/runtime capture; its completed
-DEMO capture is validation evidence only and is not eligible for Production promotion.
+for ka90005, ka10063, realtime 0B/0D and OpenAPI+ futures trade/orderbook. ka90005
+promotion remains bound to a verified Production freshness/progression series, and
+OpenAPI+ futures promotion is bound to Production OCX login/runtime evidence with
+AdapterSequence/no-overflow continuity. Participant identity remains HOLD.
 
 The v0.1 contract remains pre-freeze until the remaining required Production evidence
 and component-level validation gates are completed. Auto-promotion remains disabled.

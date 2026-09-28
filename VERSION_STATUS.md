@@ -2,15 +2,15 @@
 
 Version: v0.1
 Date: 2026-09-28
-Current Phase: PHASE 7 VALIDATION / ka90005 + ka10063 + 0B/0D DIRECT_RUNTIME PROMOTED / OPENAPI+ PRODUCTION PENDING
+Current Phase: PHASE 7 VALIDATION / CORE SOURCE PATHS DIRECT_RUNTIME PROMOTED / MARKET+SECTOR SNAPSHOT COMPONENT RUNTIME PENDING
 
 Architecture: IMPLEMENTED v0.1 / PRE-FREEZE
 Data Contract: HARMONIZED v0.1
 Collector Contract: DESIGNED v0.1
 Collection Schedule/Event Policy: DESIGNED v0.1
-Native Field Mapping: DOCUMENTED v0.1 / ka90005 + ka10063 + 0B/0D DIRECT_RUNTIME / OPENAPI+ KEEPS OWN GATE
-Normalizer Contract: DESIGNED v0.1 / ka90005 v0.2.1 + ka10063 v0.1.1 + realtime 0B/0D v0.1.1 DIRECT_RUNTIME REPLAY PASS
-Data Quality Policy: DESIGNED v0.1 / ka90005 VERIFIED 161 + ACCEPT 161 / ka10063 VERIFIED 800 + ACCEPT 800 / realtime 0B/0D VERIFIED 33 + ACCEPT 33
+Native Field Mapping: DOCUMENTED v0.1 / ka90005 + ka10063 + 0B/0D + OpenAPI+ FUTURES DIRECT_RUNTIME
+Normalizer Contract: DESIGNED v0.1 / ka90005 v0.2.1 + ka10063 v0.1.1 + realtime 0B/0D v0.1.1 + OpenAPI+ futures trade/orderbook v0.1.1 DIRECT_RUNTIME REPLAY PASS
+Data Quality Policy: DESIGNED v0.1 / ka90005 VERIFIED 161 + ACCEPT 161 / ka10063 VERIFIED 800 + ACCEPT 800 / realtime 0B/0D VERIFIED 33 + ACCEPT 33 / OpenAPI+ futures VERIFIED 68 + ACCEPT 68
 Schema Harmonization: DESIGNED v0.1
 Normalized Candidate Schema: HARMONIZED v0.1 / store_sequence lineage
 Quality Report Schema: ADDED v0.1
@@ -30,7 +30,7 @@ ka10063: DIRECT_RUNTIME PROMOTED 2026-09-28 / Normalizer v0.1.1 / Production Raw
 ka90005 Gateway Validation: DEMO + PRODUCTION COMPLETE / NORMALIZER v0.2.1 / FROZEN REGRESSION PASS / PREOPEN BASIS OPTIONAL RULE VERIFIED
 REST Collector Runtime: ka90005 PRODUCTION SERIES FRESHNESS+PROGRESSION OBSERVED / ka10063 DIRECT_RUNTIME 800-ROW PRODUCTION REPLAY PASS
 Realtime 0B/0D: DIRECT_RUNTIME PROMOTED 2026-09-28 / Normalizer v0.1.1 / Production 23+10 EVENTS / DQ VERIFIED 33 + ACCEPT 33 / CONTINUITY TRANSPORT-SCOPED
-OpenAPI+ Futures: ADAPTER BATCH 1-3 PASS / STA ENTRYPOINT FIX VERIFIED / DEMO MARKET-TIME RUNTIME CAPTURE PASS (76 EVENTS: ORDERBOOK 47, TRADE 29) / NORMALIZER+DQ REPLAY PASS / PRODUCTION OCX RUNTIME PENDING
+OpenAPI+ Futures: DIRECT_RUNTIME PROMOTED 2026-09-28 / PRODUCTION READY + A016C000 F 202612 / 68 EVENTS (ORDERBOOK 42, TRADE 26) / Normalizer v0.1.1 / DQ VERIFIED 68 + ACCEPT 68 / ADAPTER SEQUENCE CONTIGUOUS NO OVERFLOW
 Snapshot / Feature Engine: BATCH 1 PASS / FINAL EVENT + LATEST STATE + RESEARCH MICROSTRUCTURE + STOCK/FUTURES SNAPSHOT / FULL REGRESSION 118 PASS
 Consumer API: BATCH 1-2 PASS / BUNDLE + READY-DEGRADED-HOLD + MASTER CONTRACT / FULL REGRESSION 133 PASS / LOCALHOST SMOKE PASS
 Market Snapshot: BATCH 1-2 PASS / ka90005 PROGRAM + ka20001 PRIMARY INDEX+BREADTH + ka10051 AGGREGATE INVESTOR / FULL REGRESSION 147 PASS / DIRECT RUNTIME PENDING
@@ -41,7 +41,7 @@ Freshness Audit: ka90005 PRODUCTION SERIES PASS EVIDENCE / 0B+0D PRODUCTION AUDI
 Production Capture Series Runner: IMPLEMENTED v0.1 / VALID ka90005 MARKET-TIME SERIES CAPTURED
 Production Capture Series Runner Tests: 9 PASS / Full Regression: 50 PASS
 Phase 7 DIRECT_RUNTIME Preflight: IMPLEMENTED / 3 PASS / OPENAPI SELF-TEST INTEGRATED / FULL REGRESSION 175 PASS
-Phase 7 Runtime Evidence: ka10063 + 0B/0D DIRECT_RUNTIME PROMOTED / ka90005 PRODUCTION SERIES PASS EVIDENCE / OPENAPI+ DEMO RUNTIME PASS / NO AUTO-PROMOTION
+Phase 7 Runtime Evidence: ka90005 + ka10063 + 0B/0D + OpenAPI+ FUTURES DIRECT_RUNTIME PROMOTED / NO AUTO-PROMOTION
 
 ## Batch 3 Implemented
 
@@ -55,7 +55,7 @@ Phase 7 Runtime Evidence: ka10063 + 0B/0D DIRECT_RUNTIME PROMOTED / ka90005 PROD
 
 ## Current Safety Boundary
 
-ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison. ka90005 has a valid production market-time series with freshness and progression observed. ka10063 completed an explicit DIRECT_RUNTIME promotion review from a read-only 800-row Production Raw capture. Realtime 0B/0D also completed explicit DIRECT_RUNTIME promotion review: bounded Production freshness/progression passed, price-direction semantics were cross-validated between 0B and 0D, and replay produced VERIFIED 33 / ACCEPT 33 with no unverified fields. 0B/0D CONTIGUOUS remains transport/reconnect scoped because provider sequence is unavailable. OpenAPI+ futures completed DEMO market-time capture and replay; Production OpenAPI+ runtime still requires a production login. The default endpoint registry remains disabled and DIRECT_RUNTIME is never auto-promoted.
+ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison. ka90005 has a valid production market-time series with freshness and progression observed. ka10063 completed an explicit DIRECT_RUNTIME promotion review from a read-only 800-row Production Raw capture. Realtime 0B/0D completed explicit DIRECT_RUNTIME promotion review with transport/reconnect-scoped continuity. OpenAPI+ futures also completed Production login, front-contract discovery, bounded trade/orderbook capture, price-sign/freshness validation and DIRECT_RUNTIME replay with VERIFIED 68 / ACCEPT 68. OpenAPI+ continuity is AdapterSequence/no-overflow scoped; participant identity remains HOLD. The default endpoint registry remains disabled and DIRECT_RUNTIME is never auto-promoted.
 
 ## Next Validation Gate
 
@@ -74,8 +74,8 @@ ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison. ka90005 
 - ka10063 Production DIRECT_RUNTIME: COMPLETE / 800-row replay / Normalizer v0.1.1 / DQ VERIFIED 800 + ACCEPT 800
 - realtime 0B/0D Production DIRECT_RUNTIME: COMPLETE / 23+10 events / Normalizer v0.1.1 / DQ VERIFIED 33 + ACCEPT 33
 - ka90005 Production DIRECT_RUNTIME: COMPLETE / 6 captures + 161 rows / Normalizer v0.2.1 / DQ VERIFIED 161 + ACCEPT 161
-- OpenAPI+ futures: Production OCX market-time runtime pending; DEMO runtime capture + replay COMPLETE
-- remaining core-source DIRECT_RUNTIME review: OpenAPI+ Production when credentials permit
+- OpenAPI+ futures Production DIRECT_RUNTIME: COMPLETE / 68-event replay / trade+orderbook Normalizer v0.1.1 / DQ VERIFIED 68 + ACCEPT 68
+- remaining Phase 7 component runtime gates: Market Snapshot + Sector Snapshot
 
 ## Validation Boundary
 

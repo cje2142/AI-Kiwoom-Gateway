@@ -1,7 +1,7 @@
 # OpenAPI+ Futures Normalizer + DQ v0.1
 
-Date: 2026-09-24  
-Status: PASS / SHARED RAW SEGMENT + NORMALIZER + DQ REGRESSION VERIFIED
+Date: 2026-09-28
+Status: PASS / PRODUCTION DIRECT_RUNTIME PROMOTED AFTER EXPLICIT REVIEW
 
 ## Pipeline
 
@@ -31,8 +31,7 @@ Core FIDs:
 - 182/183/184/186/197 theoretical/basis/index context
 - 246/247/248 OI context
 
-FID15 sign is field-specifically mapped to BUY/SELL. Price signs are preserved
-and remain PENDING_DIRECT_RUNTIME.
+FID15 sign is field-specifically mapped to BUY/SELL. Production runtime on 2026-09-28 verified traded/quoted/OHLC futures price signs as direction prefixes. Native signed prices remain preserved and canonical prices use absolute values under the endpoint-specific `VERIFIED_DIRECTION_PREFIX` rule.
 
 ## Orderbook normalization
 
@@ -54,20 +53,34 @@ Gateway defaults:
 - futures trade stale/block: 15s / 60s
 - futures orderbook stale/block: 3s / 10s
 - transport must be OCX_REALTIME
-- source verification remains PENDING_DIRECT_RUNTIME until a current market-time Gateway sample passes
+- source verification is DIRECT_RUNTIME for the validated Production trade/orderbook paths
 - reconnect/buffer overflow RESET_REQUIRED prevents sequential-feature continuity
-- price-sign semantics must be verified before VERIFIED/ACCEPT
+- price-sign semantics are `VERIFIED_DIRECTION_PREFIX` for validated traded/quoted/OHLC and five-level quote prices
+- participant identity remains HOLD and is not inferred
 
 Participant identity remains HOLD/MISSING. It is never inferred from trade/orderbook pressure.
 
 
 ## Validation result
 
-2026-09-24:
+2026-09-24 offline baseline:
 
 - OpenAPI+ futures segment/Normalizer/DQ focused tests: 8 PASS
 - full Python repository regression: 109 PASS
 - replay CLI import/help path: PASS
 - self-contained win-x86 Adapter publish: PASS
 - Adapter structural/FID/extractor/buffer self-test: PASS
-- actual current market-time OCX runtime sample: pending
+
+2026-09-28 Production runtime:
+
+- Production login: READY / `ServerType=PRODUCTION`
+- front contract: `A016C000 / F 202612`
+- bounded Raw capture: 68 events (42 orderbook / 26 trade)
+- AdapterSequence: strictly increasing / unique / no overflow
+- freshness: no future or stale violations
+- price-sign semantic audit: PASS
+- Normalizer versions: trade/orderbook `0.1.1`
+- DIRECT_RUNTIME replay: VERIFIED 68 / ACCEPT 68 / no unverified fields
+- semantic hash: `c7aac88ee5d27eac7a2d0a157155780cab51f7c608c16228efabeab749dba49d`
+- auto promotion: false
+- evidence: `09_Validation/OPENAPI_FUTURES_PRODUCTION_DIRECT_RUNTIME_2026-09-28.md`

@@ -75,3 +75,11 @@ def test_orderbook_stale_and_reset_rules() -> None:
     )
     assert r2.data_quality == "PARTIAL"
     assert r2.quality_report["gate_action"] == "DEGRADED"
+
+    r3 = evaluate_openapi_futures_orderbook(
+        c,
+        source_verification="DIRECT_RUNTIME",
+        continuity_status="CONTIGUOUS",
+    )
+    assert r3.data_quality == "VERIFIED"
+    assert r3.quality_report["gate_action"] == "ACCEPT"
