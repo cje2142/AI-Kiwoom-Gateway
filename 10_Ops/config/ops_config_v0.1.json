@@ -1,0 +1,34 @@
+{
+  "version": "0.1",
+  "mode": "READ_ONLY",
+  "auto_start": false,
+  "openapi_login": "MANUAL_INTERACTIVE",
+  "safety": {
+    "execution_enabled": false,
+    "orders_authorized": false
+  },
+  "adapter": {
+    "enabled": true,
+    "bind_host": "127.0.0.1",
+    "port": 18765,
+    "request_login_on_start": true,
+    "exe_relative_path": "05_Adapters/kiwoom_openapi_windows/bin/Release/net6.0-windows/win-x86/AI.Kiwoom.OpenApi.WindowsAdapter.exe"
+  },
+  "consumer": {
+    "enabled": true,
+    "bind_host": "127.0.0.1",
+    "port": 18766,
+    "runner_relative_path": "09_Validation/tools/run_consumer_api.py"
+  },
+  "rest": {
+    "mode": "ON_DEMAND_READ_ONLY",
+    "app_key_env": "KIWOOM_APP_KEY",
+    "app_secret_env": "KIWOOM_APP_SECRET"
+  },
+  "runtime": {
+    "data_root": "runtime_data",
+    "ops_root": "runtime_data/ops",
+    "retention_days": 7,
+    "retention_apply_enabled": false
+  }
+}

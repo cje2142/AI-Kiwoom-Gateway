@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-09-28 — Ops Foundation v0.1 Batch 1
+- Added isolated 10_Ops/ manual operations layer without modifying frozen Normalizer, Data Quality, Snapshot or Adapter contracts.
+- Added manual start/stop/status PowerShell scripts with managed PID identity records and localhost-only health checks.
+- Status surfaces OpenAPI+ Connected, ServerType, front futures contract, realtime registration, Consumer health and on-demand REST credential presence without printing secret values.
+- ExecutionEnabled=false and Orders unauthorized are mandatory pre-action safety invariants; PC auto-start and automatic OpenAPI+ login remain disabled.
+- Added 7-day runtime_data retention policy skeleton; Batch 1 deletion is intentionally disabled and dry-run/list only.
+- Structural/no-login smoke passed: STOPPED -> WAITING_FOR_OPENAPI_LOGIN -> STOPPED; start/stop PID lifecycle and Consumer READY_NO_DATA health verified.
+- Added five Ops contract tests; full Gateway regression now 190 PASS.
+- Production interactive login READY-path verification remains the next Ops validation step.
+
 ## 2026-09-28 — v0.1 Contract Freeze
 - Froze the read-only v0.1 Gateway data contract after all required Phase 7 Production runtime gates completed explicit review.
 - Harmonized the Quality Report contract with current runtime outputs, including `age_ms` and current `age_basis` modes.

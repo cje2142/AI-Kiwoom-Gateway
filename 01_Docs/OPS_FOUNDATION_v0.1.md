@@ -1,7 +1,7 @@
 # AI-Kiwoom-Gateway Ops Foundation v0.1
 
 Date: 2026-09-28
-Status: PLANNED / NEXT IMPLEMENTATION STAGE
+Status: BATCH 1 IMPLEMENTED / STRUCTURAL + NO-LOGIN SMOKE PASS
 Base Contract: AI-Kiwoom-Gateway read-only v0.1 FROZEN
 
 ## 1. Fixed Operating Decisions
@@ -48,6 +48,19 @@ Batch 1 exit condition:
 - status shows all critical processes and safety state
 - no order capability is enabled
 - a short shadow run can be started and inspected safely
+
+Batch 1 implementation result (2026-09-28):
+
+- isolated 10_Ops/ layer added; frozen Normalizer / DQ / Snapshot code unchanged
+- manual start / stop / status scripts implemented
+- PID identity records and localhost health checks implemented
+- OpenAPI+ Connected / ServerType / front future / realtime visibility implemented
+- Consumer health and REST credential-presence status implemented without exposing secret values
+- ExecutionEnabled=false is rechecked before Ops actions
+- runtime_data retention fixed at 7 days; deletion remains disabled and dry-run only in Batch 1
+- structural/no-login smoke: STOPPED -> WAITING_FOR_OPENAPI_LOGIN -> STOPPED PASS
+- full regression: 190 PASS
+- Production login READY path remains a separate interactive validation step
 
 ### Batch 2 — Health Monitor / Watchdog / Metrics
 
