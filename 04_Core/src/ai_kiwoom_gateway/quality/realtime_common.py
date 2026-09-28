@@ -155,7 +155,7 @@ def evaluate_realtime_candidate(
         "policy_version": POLICY_VERSION,
         "gate_action": gate,
         "freshness_profile": freshness_profile,
-        "event_age_ms": None,
+        "age_ms": None,
         "age_basis": "SOURCE_TIME_VS_RECEIVED_AT",
         "delivery_latency_ms": (
             round(delivery_latency_ms, 3)

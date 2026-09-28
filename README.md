@@ -27,8 +27,8 @@ OpenAPI+  ───┘                                      |
 
 ## v0.1 status
 
-- Architecture / shared contract: IMPLEMENTED v0.1 / PRE-FREEZE
-- Data contract: HARMONIZED v0.1
+- Architecture / shared contract: FROZEN v0.1
+- Data contract: FROZEN v0.1
 - Field registry: VERIFIED SUBSET / REQUIRED PHASE 7 RUNTIME PATHS COMPLETE
 - REST collector: IMPLEMENTED / READ-ONLY / ka90005, ka10063, ka20001 market+representative-sector and ka10051 market+representative-sector paths explicitly Production DIRECT_RUNTIME promoted
 - Realtime 0B/0D: DIRECT_RUNTIME PROMOTED / Production bounded audit + price-sign cross-validation + DQ VERIFIED 33 / ACCEPT 33
@@ -39,7 +39,7 @@ OpenAPI+  ───┘                                      |
 - Sector Snapshot: PRODUCTION DIRECT_RUNTIME PROMOTED / 6 representative sector paths COMPLETE / bundle READY
 - Paper / Shadow Runtime: BATCH 1-2 PASS / ACTUAL MARKET+TRADING MASTER PROCESS ADAPTER VERIFIED
 - Phase 7 DIRECT_RUNTIME preflight: IMPLEMENTED / SAFE LOCAL CHECKS PASS
-- Full Gateway regression at current checkpoint: 181 PASS
+- Full Gateway regression at current checkpoint: 185 PASS
 - Execution/order path: DISABLED / NOT AUTHORIZED
 
 ## Current validation gate
@@ -54,5 +54,4 @@ Production replay is COMPLETE/READY for both markets. Sector Snapshot representa
 paths are also Production DIRECT_RUNTIME promoted and READY; relative strength remains
 RESEARCH-only and participant identity remains HOLD.
 
-All required Phase 7 Production runtime gates are complete. The v0.1 contract remains
-PRE-FREEZE only for final contract-consistency review. Auto-promotion remains disabled.
+All required Phase 7 Production runtime gates and final contract-consistency checks are complete. The read-only v0.1 data contract is FROZEN as of 2026-09-28. Auto-promotion remains disabled; RESEARCH features remain RESEARCH-only and Execution/Orders remain outside the frozen contract.

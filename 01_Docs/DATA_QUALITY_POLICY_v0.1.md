@@ -1,8 +1,8 @@
 # AI-Kiwoom-Gateway
 ## Data Quality Policy v0.1
 
-Status: DESIGNED  
-Date: 2026-09-24
+Status: FROZEN
+Date: 2026-09-28
 
 ## 1. Responsibility
 
@@ -90,7 +90,7 @@ Age basis priority:
 
 Track separately:
 
-- event_age_ms
+- age_ms
 - delivery_latency_ms
 
 ## 7. Initial Freshness Profiles
@@ -187,7 +187,7 @@ UNVERIFIED              -> max PARTIAL
 HOLD                    -> MISSING/HOLD semantics
 ```
 
-ka90005, ka10063 and realtime 0B/0D completed production DIRECT_RUNTIME validation on 2026-09-28 and may reach VERIFIED when their candidates are otherwise valid. ka90005 additionally requires linked valid Production-series freshness/progression evidence; a DIRECT_RUNTIME flag alone is insufficient. For 0B/0D, CONTIGUOUS is transport/reconnect continuity only because no provider sequence is available. OpenAPI+ futures retains the remaining Production promotion gate.
+ka90005, ka10063, realtime 0B/0D, OpenAPI+ futures, Market Snapshot aggregate paths and six representative Sector Snapshot paths completed Production DIRECT_RUNTIME validation on 2026-09-28 and may reach VERIFIED when their candidates are otherwise valid. ka90005 additionally requires linked valid Production-series freshness/progression evidence; a DIRECT_RUNTIME flag alone is insufficient. For 0B/0D, CONTIGUOUS is transport/reconnect continuity only because no provider sequence is available. OpenAPI+ futures continuity is AdapterSequence/no-overflow scoped. Sector DIRECT_RUNTIME promotion is limited to the representative paths explicitly recorded in the registry and validation evidence.
 
 ## 12. Structural / Semantic Validation
 

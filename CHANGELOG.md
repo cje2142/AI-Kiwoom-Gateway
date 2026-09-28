@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 2026-09-28 — v0.1 Contract Freeze
+- Froze the read-only v0.1 Gateway data contract after all required Phase 7 Production runtime gates completed explicit review.
+- Harmonized the Quality Report contract with current runtime outputs, including `age_ms` and current `age_basis` modes.
+- Expanded Market/Sector snapshot schemas to match actual runtime payloads and added contract-consistency tests.
+- Actual Production snapshot validation passed against the frozen schemas: Market 2/2 and representative Sector 6/6.
+- Freeze-target JSON schema parse check: 14 PASS; contract consistency tests: 4 PASS; full Gateway regression: 185 PASS.
+- Execution/Orders remain DISABLED / NOT AUTHORIZED; automatic DIRECT_RUNTIME promotion remains disabled.
+- RESEARCH features remain RESEARCH-only; contract freeze does not promote them to trading signals.
+- Added `09_Validation/V0.1_CONTRACT_FREEZE_2026-09-28.md`.
+- Post-freeze work moves to operational hardening, longer shadow runtime, latency/error statistics and additional provider-code validation as needed.
+
+
 ## 2026-09-28 — Sector Snapshot Production DIRECT_RUNTIME promotion
 - Completed the final Phase 7 component runtime gate with 12 Production read-only captures and six representative Sector Snapshot paths across KOSPI/KOSDAQ.
 - Representative sectors: KOSPI 008/013/021 and KOSDAQ 119/124/111, covering chemical, electrical/electronics and financial groups.

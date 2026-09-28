@@ -1,5 +1,7 @@
 # Data Contract v0.1
 
+Status: FROZEN / 2026-09-28
+
 ## Objective
 
 Provide a stable contract between AI-Kiwoom-Gateway and AI Market Master / AI Trading Master regardless of source adapter.
@@ -89,34 +91,31 @@ INVALID
 
 Final events also include a structured `quality_report` with gate action, freshness, source verification, continuity and field/component diagnostics.
 
-## 7. Initial Event Types
+## 7. v0.1 Runtime Event Types
 
 Market:
-- MARKET_INDEX
-- MARKET_BREADTH
-- INVESTOR_FLOW
 - PROGRAM_FLOW
+- MARKET_INDEX_BREADTH
+- MARKET_INVESTOR_FLOW
 
-Sector/stock:
-- SECTOR_SNAPSHOT
-- STOCK_QUOTE
-- STOCK_OHLCV
+Sector:
+- SECTOR_INDEX
+- SECTOR_INVESTOR_FLOW
+
+Equity realtime:
+- TRADE_PRINT
+- ORDERBOOK_SNAPSHOT
+
+Equity investor context:
 - STOCK_INVESTOR_FLOW
 
-Microstructure:
-- ORDERBOOK_SNAPSHOT
-- TRADE_PRINT
-- MICROSTRUCTURE_FEATURE
+Futures realtime:
+- FUTURES_TRADE_PRINT
+- FUTURES_ORDERBOOK_SNAPSHOT
 
-Derivatives:
-- FUTURES_QUOTE
-- FUTURES_TRADE
-- FUTURES_CONTEXT
+Snapshots/features are consumer payloads built from Final Common Events; they are not broker event types.
 
-System:
-- HEARTBEAT
-- CONNECTION_STATE
-- DATA_GAP
+System/transport state remains an internal runtime concern unless separately versioned into the public event contract.
 
 ## 8. Payload Schemas
 
@@ -128,8 +127,13 @@ Raw fields may be retained locally, but consumers should prefer compact versione
 
 ## 10. Compatibility
 
-Until first validated runtime sample, v0.1 remains pre-freeze draft. After v0.1 Contract Freeze:
+The required v0.1 read-only runtime paths have Production validation evidence and the contract is frozen at v0.1.
+
+After the v0.1 Contract Freeze commit:
 
 - breaking schema change -> major version
 - additive optional change -> minor version
+- clarifying documentation or non-semantic bug fix -> patch/revision only when contract shape is unchanged
 - unsupported major versions must be rejected, not guessed
+
+Execution/order capability is outside this read-only v0.1 contract and remains disabled/not authorized.

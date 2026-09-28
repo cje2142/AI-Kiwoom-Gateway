@@ -1,7 +1,7 @@
 # OpenAPI+ Windows Adapter Batch 3 v0.1
 
-Date: 2026-09-24  
-Status: PASS / C# SELF-TEST + PYTHON BRIDGE REGRESSION VERIFIED
+Date: 2026-09-28
+Status: PASS / PRODUCTION OCX RUNTIME + C# SELF-TEST + PYTHON BRIDGE VERIFIED
 
 ## Goal
 
@@ -46,10 +46,19 @@ No order method exists in this bridge. The client rejects non-local adapter URLs
 
 ## Validation result
 
-2026-09-24:
+2026-09-24 offline baseline:
 
 - self-contained win-x86 Adapter publish: PASS
 - Adapter structural/FID/extractor/buffer self-test: PASS
 - Python localhost client/Raw bridge focused tests: 5 PASS
-- full repository regression: 101 PASS
-- actual market-time OCX realtime validation: pending
+- full repository regression at that checkpoint: 101 PASS
+
+2026-09-28 Production:
+
+- real OCX login: READY / ServerType=PRODUCTION
+- front contract discovery: A016C000 / F 202612
+- bounded realtime capture: 68 events (42 orderbook / 26 trade)
+- AdapterSequence strictly increasing / unique / no overflow
+- Normalizer+DQ DIRECT_RUNTIME replay: VERIFIED 68 / ACCEPT 68
+- execution_enabled=false throughout
+- Production validation: COMPLETE

@@ -6,27 +6,50 @@
     "market",
     "snapshot_time",
     "index",
+    "reference_index",
     "breadth",
     "investor_flow",
     "program_flow",
     "component_status",
+    "feature_refs",
     "data_quality"
   ],
   "properties": {
     "market": {
-      "type": "string"
+      "type": "string",
+      "enum": [
+        "KOSPI",
+        "KOSDAQ"
+      ]
     },
     "snapshot_time": {
-      "type": "string"
+      "type": "string",
+      "format": "date-time"
     },
     "index": {
       "type": "object",
       "required": [
+        "name",
         "value",
-        "change_pct"
+        "change",
+        "change_pct",
+        "volume_native",
+        "turnover_native"
       ],
       "properties": {
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "value": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "change": {
           "type": [
             "number",
             "null"
@@ -38,26 +61,46 @@
             "null"
           ]
         },
-        "volume": {
+        "volume_native": {
           "type": [
             "number",
             "null"
           ]
         },
-        "turnover": {
+        "turnover_native": {
           "type": [
             "number",
             "null"
           ]
-        },
+        }
+      },
+      "additionalProperties": false
+    },
+    "reference_index": {
+      "type": "object",
+      "required": [
+        "name",
+        "value",
+        "basis"
+      ],
+      "properties": {
         "name": {
           "type": [
             "string",
             "null"
           ]
         },
-        "role": {
-          "type": "string"
+        "value": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "basis": {
+          "type": [
+            "number",
+            "null"
+          ]
         }
       },
       "additionalProperties": false
@@ -67,7 +110,10 @@
       "required": [
         "advancers",
         "decliners",
-        "unchanged"
+        "unchanged",
+        "upper_limit",
+        "lower_limit",
+        "formed_stocks"
       ],
       "properties": {
         "advancers": {
@@ -87,12 +133,36 @@
             "integer",
             "null"
           ]
+        },
+        "upper_limit": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "lower_limit": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "formed_stocks": {
+          "type": [
+            "integer",
+            "null"
+          ]
         }
       },
       "additionalProperties": false
     },
     "investor_flow": {
       "type": "object",
+      "required": [
+        "foreign_net_buy",
+        "institution_net_buy",
+        "individual_net_buy",
+        "unit"
+      ],
       "properties": {
         "foreign_net_buy": {
           "type": [
@@ -123,6 +193,12 @@
     },
     "program_flow": {
       "type": "object",
+      "required": [
+        "arbitrage_net_buy",
+        "non_arbitrage_net_buy",
+        "total_net_buy",
+        "unit"
+      ],
       "properties": {
         "arbitrage_net_buy": {
           "type": [
@@ -151,27 +227,149 @@
       },
       "additionalProperties": false
     },
+    "component_status": {
+      "type": "object",
+      "required": [
+        "program_flow",
+        "primary_market_index",
+        "breadth",
+        "investor_flow"
+      ],
+      "properties": {
+        "program_flow": {
+          "type": "object",
+          "required": [
+            "status",
+            "source_endpoint"
+          ],
+          "properties": {
+            "status": {
+              "type": "string"
+            },
+            "gate_action": {
+              "type": "string"
+            },
+            "source_endpoint": {
+              "type": "string",
+              "const": "ka90005"
+            }
+          },
+          "additionalProperties": false
+        },
+        "primary_market_index": {
+          "type": "object",
+          "required": [
+            "status",
+            "source_endpoint"
+          ],
+          "properties": {
+            "status": {
+              "type": "string"
+            },
+            "gate_action": {
+              "type": "string"
+            },
+            "source_endpoint": {
+              "type": "string",
+              "const": "ka20001"
+            }
+          },
+          "additionalProperties": false
+        },
+        "breadth": {
+          "type": "object",
+          "required": [
+            "status",
+            "source_endpoint"
+          ],
+          "properties": {
+            "status": {
+              "type": "string"
+            },
+            "gate_action": {
+              "type": "string"
+            },
+            "source_endpoint": {
+              "type": "string",
+              "const": "ka20001"
+            }
+          },
+          "additionalProperties": false
+        },
+        "investor_flow": {
+          "type": "object",
+          "required": [
+            "status",
+            "source_endpoint"
+          ],
+          "properties": {
+            "status": {
+              "type": "string"
+            },
+            "gate_action": {
+              "type": "string"
+            },
+            "source_endpoint": {
+              "type": "string",
+              "const": "ka10051"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
     "feature_refs": {
       "type": "array",
       "items": {
         "type": "string"
-      },
-      "default": []
-    },
-    "component_status": {
-      "type": "object"
+      }
     },
     "data_quality": {
       "type": "object",
+      "required": [
+        "program_flow",
+        "index_breadth",
+        "investor_flow",
+        "market_snapshot_completeness"
+      ],
       "properties": {
         "program_flow": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "VERIFIED",
+            "PARTIAL",
+            "STALE",
+            "MISSING",
+            "INVALID"
+          ]
         },
-        "continuity": {
-          "type": "string"
+        "index_breadth": {
+          "type": "string",
+          "enum": [
+            "VERIFIED",
+            "PARTIAL",
+            "STALE",
+            "MISSING",
+            "INVALID"
+          ]
+        },
+        "investor_flow": {
+          "type": "string",
+          "enum": [
+            "VERIFIED",
+            "PARTIAL",
+            "STALE",
+            "MISSING",
+            "INVALID"
+          ]
         },
         "market_snapshot_completeness": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "COMPLETE",
+            "PARTIAL"
+          ]
         }
       },
       "additionalProperties": false

@@ -41,7 +41,7 @@
     },
     "age_ms": {
       "type": [
-        "integer",
+        "number",
         "null"
       ],
       "minimum": 0
@@ -49,17 +49,18 @@
     "age_basis": {
       "type": "string",
       "enum": [
-        "SOURCE_TIME",
-        "RECEIVED_AT",
+        "SOURCE_TIME_VS_RECEIVED_AT",
+        "RECEIVED_AT_ONLY_NO_SOURCE_TIMESTAMP",
+        "SEPARATE_PRODUCTION_SERIES_AUDIT",
+        "EXTERNAL_EVIDENCE_REQUIRED",
         "UNKNOWN"
       ]
     },
     "delivery_latency_ms": {
       "type": [
-        "integer",
+        "number",
         "null"
-      ],
-      "minimum": 0
+      ]
     },
     "source_verification": {
       "type": "string",

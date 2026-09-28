@@ -73,5 +73,6 @@ This is a deterministic descriptive feature, not a trading signal:
 - full Python repository regression: 118 PASS
 - self-contained win-x86 Adapter publish: PASS
 - Adapter structural/FID/extractor/buffer self-test: PASS
-- actual market-time runtime feature validation: pending
-- all feature usage remains RESEARCH; no CORE promotion
+- Production source/snapshot runtime paths required by the v0.1 read-only contract: COMPLETE
+- longer prospective feature-performance validation: POST-FREEZE / NON-BLOCKING
+- all feature usage remains RESEARCH; no CORE or trading-signal promotion

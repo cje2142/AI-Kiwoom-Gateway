@@ -3,30 +3,314 @@
   "title": "AI Kiwoom Gateway Sector Snapshot Payload v0.1",
   "type": "object",
   "required": [
-    "market","sector_code","sector_name","snapshot_time","index","breadth",
-    "investor_flow","relative_strength","component_status","data_quality"
+    "market",
+    "sector_code",
+    "sector_name",
+    "snapshot_time",
+    "index",
+    "breadth",
+    "investor_flow",
+    "relative_strength",
+    "component_status",
+    "feature_refs",
+    "data_quality"
   ],
   "properties": {
-    "market": {"type":"string"},
-    "sector_code": {"type":"string"},
-    "sector_name": {"type":["string","null"]},
-    "snapshot_time": {"type":"string"},
-    "index": {"type":"object"},
-    "breadth": {"type":"object"},
-    "investor_flow": {"type":"object"},
-    "relative_strength": {
-      "type":"object",
-      "properties":{
-        "value_pct_point":{"type":["number","null"]},
-        "formula":{"const":"SECTOR_CHANGE_PCT_MINUS_MARKET_CHANGE_PCT"},
-        "usage_class":{"const":"RESEARCH"},
-        "market_change_pct":{"type":["number","null"]}
-      },
-      "additionalProperties":false
+    "market": {
+      "type": "string",
+      "enum": [
+        "KOSPI",
+        "KOSDAQ"
+      ]
     },
-    "feature_refs":{"type":"array","items":{"type":"string"}},
-    "component_status":{"type":"object"},
-    "data_quality":{"type":"object"}
+    "sector_code": {
+      "type": "string"
+    },
+    "sector_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "snapshot_time": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "index": {
+      "type": "object",
+      "required": [
+        "value",
+        "change",
+        "change_pct",
+        "volume_native",
+        "turnover_native"
+      ],
+      "properties": {
+        "value": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "change": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "change_pct": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "volume_native": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "turnover_native": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "breadth": {
+      "type": "object",
+      "required": [
+        "advancers",
+        "decliners",
+        "unchanged",
+        "upper_limit",
+        "lower_limit",
+        "formed_stocks"
+      ],
+      "properties": {
+        "advancers": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "decliners": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "unchanged": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "upper_limit": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "lower_limit": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "formed_stocks": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "investor_flow": {
+      "type": "object",
+      "required": [
+        "foreign_net_buy",
+        "institution_net_buy",
+        "individual_net_buy",
+        "unit"
+      ],
+      "properties": {
+        "foreign_net_buy": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "institution_net_buy": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "individual_net_buy": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "unit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "relative_strength": {
+      "type": "object",
+      "required": [
+        "value_pct_point",
+        "formula",
+        "usage_class",
+        "market_change_pct"
+      ],
+      "properties": {
+        "value_pct_point": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "formula": {
+          "const": "SECTOR_CHANGE_PCT_MINUS_MARKET_CHANGE_PCT"
+        },
+        "usage_class": {
+          "const": "RESEARCH"
+        },
+        "market_change_pct": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "component_status": {
+      "type": "object",
+      "required": [
+        "sector_index",
+        "investor_flow",
+        "market_reference"
+      ],
+      "properties": {
+        "sector_index": {
+          "type": "object",
+          "required": [
+            "status",
+            "source_endpoint"
+          ],
+          "properties": {
+            "status": {
+              "type": "string"
+            },
+            "gate_action": {
+              "type": "string"
+            },
+            "source_endpoint": {
+              "type": "string",
+              "const": "ka20001"
+            }
+          },
+          "additionalProperties": false
+        },
+        "investor_flow": {
+          "type": "object",
+          "required": [
+            "status",
+            "source_endpoint"
+          ],
+          "properties": {
+            "status": {
+              "type": "string"
+            },
+            "gate_action": {
+              "type": "string"
+            },
+            "source_endpoint": {
+              "type": "string",
+              "const": "ka10051"
+            }
+          },
+          "additionalProperties": false
+        },
+        "market_reference": {
+          "type": "object",
+          "required": [
+            "status",
+            "source"
+          ],
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "AVAILABLE",
+                "MISSING"
+              ]
+            },
+            "source": {
+              "type": "string",
+              "const": "MARKET_SNAPSHOT"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "feature_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "data_quality": {
+      "type": "object",
+      "required": [
+        "sector_index",
+        "investor_flow",
+        "completeness"
+      ],
+      "properties": {
+        "sector_index": {
+          "type": "string",
+          "enum": [
+            "VERIFIED",
+            "PARTIAL",
+            "STALE",
+            "MISSING",
+            "INVALID"
+          ]
+        },
+        "investor_flow": {
+          "type": "string",
+          "enum": [
+            "VERIFIED",
+            "PARTIAL",
+            "STALE",
+            "MISSING",
+            "INVALID"
+          ]
+        },
+        "completeness": {
+          "type": "string",
+          "enum": [
+            "COMPLETE",
+            "PARTIAL"
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
   },
-  "additionalProperties":false
+  "additionalProperties": false
 }

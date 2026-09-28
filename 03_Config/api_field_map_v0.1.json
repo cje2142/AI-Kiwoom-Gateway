@@ -1,7 +1,7 @@
 {
   "version": "0.1",
   "provider": "Kiwoom",
-  "registry_status": "KA90005_KA10063_0B_0D_DIRECT_RUNTIME_OPENAPI_PENDING",
+  "registry_status": "V0_1_FROZEN_REQUIRED_RUNTIME_PATHS_COMPLETE",
   "selection_policy": "VALIDATION_FIRST",
   "usage_classes": [
     "UNASSESSED",

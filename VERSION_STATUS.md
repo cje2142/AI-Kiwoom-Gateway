@@ -2,19 +2,19 @@
 
 Version: v0.1
 Date: 2026-09-28
-Current Phase: PHASE 7 RUNTIME VALIDATION COMPLETE / READY FOR v0.1 CONTRACT FREEZE REVIEW
+Current Phase: v0.1 CONTRACT FROZEN / POST-FREEZE HARDENING
 
-Architecture: IMPLEMENTED v0.1 / PRE-FREEZE
-Data Contract: HARMONIZED v0.1
+Architecture: FROZEN v0.1
+Data Contract: FROZEN v0.1
 Collector Contract: DESIGNED v0.1
 Collection Schedule/Event Policy: DESIGNED v0.1
 Native Field Mapping: DOCUMENTED v0.1 / ka90005 + ka10063 + ka20001 MARKET+REPRESENTATIVE SECTOR + ka10051 MARKET+REPRESENTATIVE SECTOR + 0B/0D + OpenAPI+ FUTURES DIRECT_RUNTIME
 Normalizer Contract: DESIGNED v0.1 / ka90005 v0.2.2 + ka10063 v0.1.1 + ka20001 v0.2.1 + ka10051 v0.1.0 + realtime 0B/0D v0.1.1 + OpenAPI+ futures trade/orderbook v0.1.1 DIRECT_RUNTIME REPLAY PASS
-Data Quality Policy: DESIGNED v0.1 / ka90005 VERIFIED 161 + ACCEPT 161 / ka10063 VERIFIED 800 + ACCEPT 800 / realtime 0B/0D VERIFIED 33 + ACCEPT 33 / OpenAPI+ futures VERIFIED 68 + ACCEPT 68 / Market Snapshot source events VERIFIED 6 + ACCEPT 6 / Sector Snapshot source events VERIFIED 12 + ACCEPT 12 / Market 2 READY + Sector 6 READY
-Schema Harmonization: DESIGNED v0.1
-Normalized Candidate Schema: HARMONIZED v0.1 / store_sequence lineage
-Quality Report Schema: ADDED v0.1
-Common Event Envelope: HARMONIZED v0.1 / store_sequence lineage
+Data Quality Policy: FROZEN v0.1 / ka90005 VERIFIED 161 + ACCEPT 161 / ka10063 VERIFIED 800 + ACCEPT 800 / realtime 0B/0D VERIFIED 33 + ACCEPT 33 / OpenAPI+ futures VERIFIED 68 + ACCEPT 68 / Market Snapshot source events VERIFIED 6 + ACCEPT 6 / Sector Snapshot source events VERIFIED 12 + ACCEPT 12 / Market 2 READY + Sector 6 READY
+Schema Harmonization: FROZEN v0.1
+Normalized Candidate Schema: FROZEN v0.1 / store_sequence lineage
+Quality Report Schema: FROZEN v0.1
+Common Event Envelope: FROZEN v0.1 / store_sequence lineage
 Local Raw Store / Replay Contract: DESIGNED v0.1
 Storage Policy: ADDED v0.1
 Raw Capture Schema: ADDED v0.1
@@ -40,7 +40,7 @@ Execution/Orders: DISABLED / NOT AUTHORIZED
 Freshness Audit: ka90005 PRODUCTION SERIES PASS EVIDENCE / 0B+0D PRODUCTION AUDIT PROMOTED AFTER EXPLICIT REVIEW
 Production Capture Series Runner: IMPLEMENTED v0.1 / VALID ka90005 MARKET-TIME SERIES CAPTURED
 Production Capture Series Runner Tests: 9 PASS / Full Regression: 50 PASS
-Phase 7 DIRECT_RUNTIME Preflight: IMPLEMENTED / 3 PASS / OPENAPI SELF-TEST INTEGRATED / FULL REGRESSION 181 PASS
+Phase 7 DIRECT_RUNTIME Preflight: IMPLEMENTED / 3 PASS / OPENAPI SELF-TEST INTEGRATED / FULL REGRESSION 185 PASS
 Phase 7 Runtime Evidence: ka90005 + ka10063 + 0B/0D + OpenAPI+ FUTURES + MARKET SNAPSHOT + SECTOR SNAPSHOT DIRECT_RUNTIME PROMOTED / NO AUTO-PROMOTION
 
 ## Batch 3 Implemented
@@ -55,7 +55,7 @@ Phase 7 Runtime Evidence: ka90005 + ka10063 + 0B/0D + OpenAPI+ FUTURES + MARKET 
 
 ## Current Safety Boundary
 
-ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison. ka90005 has a valid production market-time series with freshness and progression observed, and v0.2.2 adds only two newly Production-validated field-specific double-sign forms. ka10063 completed an explicit DIRECT_RUNTIME promotion review from a read-only 800-row Production Raw capture. Realtime 0B/0D completed explicit DIRECT_RUNTIME promotion review with transport/reconnect-scoped continuity. OpenAPI+ futures completed Production login, front-contract discovery, bounded trade/orderbook capture, price-sign/freshness validation and DIRECT_RUNTIME replay with VERIFIED 68 / ACCEPT 68. Market Snapshot aggregate paths ka20001/ka10051 completed KOSPI/KOSDAQ Production capture and replay with all six source events VERIFIED/ACCEPT and both bundles READY. Sector rows remain separately gated. The default endpoint registry remains disabled and DIRECT_RUNTIME is never auto-promoted.
+ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison. ka90005 has a valid production market-time series with freshness and progression observed, and v0.2.2 adds only two newly Production-validated field-specific double-sign forms. ka10063 completed an explicit DIRECT_RUNTIME promotion review from a read-only 800-row Production Raw capture. Realtime 0B/0D completed explicit DIRECT_RUNTIME promotion review with transport/reconnect-scoped continuity. OpenAPI+ futures completed Production login, front-contract discovery, bounded trade/orderbook capture, price-sign/freshness validation and DIRECT_RUNTIME replay with VERIFIED 68 / ACCEPT 68. Market Snapshot aggregate paths ka20001/ka10051 completed KOSPI/KOSDAQ Production capture and replay with all six source events VERIFIED/ACCEPT and both bundles READY. Six representative Sector Snapshot paths also completed Production DIRECT_RUNTIME replay with 12 source events VERIFIED/ACCEPT and all six bundles READY; promotion remains explicitly limited to the recorded representative sector paths. The default endpoint registry remains disabled and DIRECT_RUNTIME is never auto-promoted.
 
 ## Next Validation Gate
 
@@ -78,7 +78,7 @@ ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison. ka90005 
 - Market Snapshot Production DIRECT_RUNTIME: COMPLETE / KOSPI+KOSDAQ READY / 6 source captures / semantic hash 50f8dbd58d07e3d4b4d1d713a1855a59fa1a890cbafd3c79c41dbe57c28c07b3
 - Sector Snapshot Production DIRECT_RUNTIME: COMPLETE / 6 representative sector paths READY / semantic hash 06132646272779f0a1854a5abbd7abc7388162939825025452955fe1e0088293
 - remaining Phase 7 runtime gates: NONE
-- next milestone: v0.1 Contract Freeze review
+- next milestone: post-freeze operational hardening / longer shadow runtime / latency-error statistics
 
 ## Validation Boundary
 
@@ -86,4 +86,6 @@ ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison. ka90005 
 
 ## Contract Freeze
 
-All required Phase 7 Production runtime gates have passed explicit review. v0.1 remains PRE-FREEZE pending final contract-freeze consistency review only.
+Status: COMPLETE / FROZEN 2026-09-28
+
+All required Phase 7 Production runtime gates passed explicit review. Contract consistency tests passed 4/4, actual Production Market/Sector snapshots passed schema validation 8/8, all 14 JSON schemas parsed successfully, final full regression passed 185 tests, and the execution boundary remains DISABLED / NOT AUTHORIZED. Post-freeze compatibility rules are defined in `01_Docs/DATA_CONTRACT_v0.1.md`.
