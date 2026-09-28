@@ -423,6 +423,9 @@ ka10063: local spec PASS / Production Raw 800-row replay PASS / DIRECT_RUNTIME 2
 ka20001 market aggregate 001/101: Production replay PASS / DIRECT_RUNTIME 2026-09-28
 ka10051 market aggregate 001/101: Production replay PASS / DIRECT_RUNTIME 2026-09-28
 Market Snapshot KOSPI/KOSDAQ: COMPLETE + READY / DIRECT_RUNTIME 2026-09-28
+ka20001 representative sector paths 008/013/021/119/124/111: Production replay PASS / DIRECT_RUNTIME 2026-09-28
+ka10051 matching representative sector rows: Production replay PASS / DIRECT_RUNTIME 2026-09-28
+Sector Snapshot representative 6 paths: COMPLETE + READY / relative strength RESEARCH / DIRECT_RUNTIME 2026-09-28
 0B: Production Raw 23-event replay PASS / DIRECT_RUNTIME 2026-09-28
 0D: Production Raw 10-event replay PASS / DIRECT_RUNTIME 2026-09-28
 OpenAPI+ Futures trade: Production Raw 26-event replay PASS / DIRECT_RUNTIME 2026-09-28

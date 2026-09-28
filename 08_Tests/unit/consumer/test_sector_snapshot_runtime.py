@@ -68,3 +68,33 @@ async def test_market_update_refreshes_sector_relative_strength() -> None:
                    "upper_limit":0,"lower_limit":0,"formed_stocks":2},
     }))
     assert r.sector_snapshot("KOSPI","013")["relative_strength"]["value_pct_point"]==0.5
+
+
+@pytest.mark.asyncio
+async def test_sector_snapshot_uses_timezone_aware_latest_event_and_decimal_relative_strength() -> None:
+    r=ConsumerRuntime()
+    await r.ingest_event(_event("MARKET_INDEX_BREADTH",None,1,{
+        "index":{"name":"KOSPI","value":"7000","change":"0","change_pct":"-2.70",
+                 "volume_native":1,"turnover_native":2},
+        "breadth":{"advancers":1,"decliners":1,"unchanged":0,
+                   "upper_limit":0,"lower_limit":0,"formed_stocks":2},
+    }))
+    sector_index=_event("SECTOR_INDEX","013",2,{
+        "scope":{"sector_code":"013","is_market_aggregate":False},
+        "index":{"name":"013","value":"100","change":"0","change_pct":"-4.46",
+                 "volume_native":1,"turnover_native":2},
+        "breadth":{"advancers":1,"decliners":0,"unchanged":0,
+                   "upper_limit":0,"lower_limit":0,"formed_stocks":1},
+    })
+    sector_index["received_at"]="2026-09-28T15:32:51+09:00"
+    sector_flow=_event("SECTOR_INVESTOR_FLOW","013",3,{
+        "scope":{"sector_code":"013","sector_name":"전기/전자","is_market_aggregate":False},
+        "flow":{"foreign":1,"institution":2,"individual":-3},
+        "unit":"KRW",
+    })
+    sector_flow["received_at"]="2026-09-28T06:33:02+00:00"
+    await r.ingest_event(sector_index)
+    await r.ingest_event(sector_flow)
+    s=r.sector_snapshot("KOSPI","013")
+    assert s["relative_strength"]["value_pct_point"] == -1.76
+    assert s["snapshot_time"] == "2026-09-28T06:33:02+00:00"

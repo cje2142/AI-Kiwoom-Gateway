@@ -588,6 +588,384 @@
       "validation_state": "DIRECT_RUNTIME_PROMOTED_20260928"
     },
     {
+      "id": "rest.sector_index_breadth.ka20001",
+      "source_channel": "KIWOOM_REST",
+      "api_or_tr": "ka20001",
+      "name_ko": "업종현재가요청 - 섹터 지수/등락종목수",
+      "asset_class": "KOREAN_SECTOR",
+      "transport": "REST",
+      "verified_capabilities": [
+        "sector_index",
+        "sector_index_change",
+        "sector_index_change_pct",
+        "sector_advancers",
+        "sector_decliners",
+        "sector_unchanged",
+        "sector_upper_limit",
+        "sector_lower_limit",
+        "sector_formed_stocks"
+      ],
+      "native_field_mapping_status": "DIRECT_RUNTIME_REPRESENTATIVE_PATH_VALIDATED_20260928",
+      "verification_status": "DIRECT_RUNTIME",
+      "verification_scope": "REPRESENTATIVE_SECTOR_PATHS",
+      "validated_codes": [
+        "KOSPI:008",
+        "KOSPI:013",
+        "KOSPI:021",
+        "KOSDAQ:119",
+        "KOSDAQ:124",
+        "KOSDAQ:111"
+      ],
+      "usage_class": "UNASSESSED",
+      "consumer_candidates": [
+        "AI_MARKET_MASTER"
+      ],
+      "notes": [
+        "Production 2026-09-28 validated six representative non-aggregate sector paths across KOSPI and KOSDAQ: chemical, electrical/electronics and financial groups.",
+        "This is path-level representative validation, not an assertion that every future/new provider sector code was individually sampled.",
+        "Sector cur_prc sign follows the same verified direction-prefix semantics as aggregate ka20001; canonical sector index uses absolute value.",
+        "For all six representative sectors, rising + stdns + fall exactly matched trde_frmatn_stk_num and reconstructed change percent matched within 0.004 percentage point.",
+        "Response has no source timestamp; Production runtime evidence is anchored to received_at.",
+        "Sector volume/turnover remain native as-reported context and are not canonicalized."
+      ],
+      "field_mapping_doc": "01_Docs/SECTOR_SNAPSHOT_BATCH1_v0.1.md",
+      "normalizer": {
+        "version": "ka20001-0.2.1",
+        "status": "DIRECT_RUNTIME_REPLAY_PASS_20260928",
+        "price_sign_policy": "VERIFIED_DIRECTION_PREFIX_ABSOLUTE_INDEX",
+        "volume_turnover_policy": "NATIVE_AS_REPORTED_SCALE_NOT_CANONICALIZED"
+      },
+      "data_quality": {
+        "policy_version": "0.1",
+        "status": "DIRECT_RUNTIME_REPLAY_PASS_20260928",
+        "source_verification_cap": "DIRECT_RUNTIME",
+        "quality_counts": {
+          "VERIFIED": 6
+        },
+        "gate_counts": {
+          "ACCEPT": 6
+        },
+        "unverified_fields": []
+      },
+      "runtime_validation": {
+        "date": "2026-09-28",
+        "environment": "PRODUCTION",
+        "read_only": true,
+        "execution_enabled": false,
+        "representative_sample_count": 6,
+        "samples": [
+          {
+            "market": "KOSPI",
+            "sector_code": "008",
+            "sector_name": "화학",
+            "ka20001_capture_id": "a8ed1417-c07a-49b7-a468-47d0db115c37",
+            "ka20001_payload_sha256": "fae3e92a243d696143d2c9e812ff9c847654c3f41053c73f3e5b7d4d24f65464",
+            "ka10051_capture_id": "df30516b-74b2-4f91-8581-ff40f07822ac",
+            "ka10051_payload_sha256": "3d9bbbae94740422f34faa3ae6fd50a3230533ccc5775bb263424662f42fe88e",
+            "canonical_index": "4870.58",
+            "change": "151.07",
+            "change_pct": "3.20",
+            "change_pct_reconstruction_abs_error": "0.000967897091011566878764957",
+            "breadth_identity": "121=121",
+            "flow_native": {
+              "foreign": "+1059",
+              "institution": "+806",
+              "individual": "-1870"
+            }
+          },
+          {
+            "market": "KOSPI",
+            "sector_code": "013",
+            "sector_name": "전기/전자",
+            "ka20001_capture_id": "17f71172-b266-46e4-9647-dd495b62341b",
+            "ka20001_payload_sha256": "d3810592554b17943215bec2b4598039321c56bf9ae6b5e7a8f8ebb395722e54",
+            "ka10051_capture_id": "df30516b-74b2-4f91-8581-ff40f07822ac",
+            "ka10051_payload_sha256": "3d9bbbae94740422f34faa3ae6fd50a3230533ccc5775bb263424662f42fe88e",
+            "canonical_index": "112932.38",
+            "change": "-5275.47",
+            "change_pct": "-4.46",
+            "change_pct_reconstruction_abs_error": "0.002876196462417682074413840",
+            "breadth_identity": "80=80",
+            "flow_native": {
+              "foreign": "-36007",
+              "institution": "-10785",
+              "individual": "+30332"
+            }
+          },
+          {
+            "market": "KOSPI",
+            "sector_code": "021",
+            "sector_name": "금융",
+            "ka20001_capture_id": "078eab06-3c6b-426d-a306-781e56e0e04d",
+            "ka20001_payload_sha256": "b23673b10a8b5520280e3dc4a7055645d4407e23cc40b40364306d9604a0add3",
+            "ka10051_capture_id": "df30516b-74b2-4f91-8581-ff40f07822ac",
+            "ka10051_payload_sha256": "3d9bbbae94740422f34faa3ae6fd50a3230533ccc5775bb263424662f42fe88e",
+            "canonical_index": "1125.78",
+            "change": "-9.08",
+            "change_pct": "-0.80",
+            "change_pct_reconstruction_abs_error": "0.0000986905873852281338667325",
+            "breadth_identity": "141=141",
+            "flow_native": {
+              "foreign": "-260",
+              "institution": "-277",
+              "individual": "+537"
+            }
+          },
+          {
+            "market": "KOSDAQ",
+            "sector_code": "119",
+            "sector_name": "화학",
+            "ka20001_capture_id": "c7a98543-0f64-47ed-b341-598ec9dbe3f2",
+            "ka20001_payload_sha256": "c05762872265ce23bf5af504779f70dd008a19fa22d48e3c5fd0b7511f6b0999",
+            "ka10051_capture_id": "b5237034-34d6-4778-ae73-82bb8bcaf843",
+            "ka10051_payload_sha256": "8fdfda56db5cee829e91c155c743033427484bbe7810ff3ba03b386c9f83769e",
+            "canonical_index": "2174.32",
+            "change": "6.67",
+            "change_pct": "0.31",
+            "change_pct_reconstruction_abs_error": "0.0022934975664890549673609669",
+            "breadth_identity": "119=119",
+            "flow_native": {
+              "foreign": "-68",
+              "institution": "+110",
+              "individual": "-50"
+            }
+          },
+          {
+            "market": "KOSDAQ",
+            "sector_code": "124",
+            "sector_name": "전기/전자",
+            "ka20001_capture_id": "451e5b5b-0c33-4212-a1bd-18f7ddb49ce9",
+            "ka20001_payload_sha256": "9351bd32b7b3902c9ce4adf599de46adfc3104f395705e6bb76885ab72e80797",
+            "ka10051_capture_id": "b5237034-34d6-4778-ae73-82bb8bcaf843",
+            "ka10051_payload_sha256": "8fdfda56db5cee829e91c155c743033427484bbe7810ff3ba03b386c9f83769e",
+            "canonical_index": "1750.73",
+            "change": "2.38",
+            "change_pct": "0.14",
+            "change_pct_reconstruction_abs_error": "0.0038716504132467755312151457",
+            "breadth_identity": "300=300",
+            "flow_native": {
+              "foreign": "+262",
+              "institution": "-178",
+              "individual": "-34"
+            }
+          },
+          {
+            "market": "KOSDAQ",
+            "sector_code": "111",
+            "sector_name": "금융",
+            "ka20001_capture_id": "f0325511-f16a-4415-a340-4ba1bfca94ea",
+            "ka20001_payload_sha256": "cc3c4dad4987af1a65ea2aa249e6cc6890948f982be5cc168c1a26f3844f1a80",
+            "ka10051_capture_id": "b5237034-34d6-4778-ae73-82bb8bcaf843",
+            "ka10051_payload_sha256": "8fdfda56db5cee829e91c155c743033427484bbe7810ff3ba03b386c9f83769e",
+            "canonical_index": "1401.92",
+            "change": "16.37",
+            "change_pct": "1.18",
+            "change_pct_reconstruction_abs_error": "0.001480278589729710223376998",
+            "breadth_identity": "97=97",
+            "flow_native": {
+              "foreign": "+144",
+              "institution": "+43",
+              "individual": "-185"
+            }
+          }
+        ],
+        "direct_runtime_auto_promotion": false,
+        "promotion_review": "PASS_20260928"
+      },
+      "validation_tools": {
+        "production_capture": "09_Validation/tools/capture_sector_snapshot_production_readonly.py",
+        "production_replay": "09_Validation/tools/replay_sector_snapshot_production.py"
+      },
+      "validation_state": "DIRECT_RUNTIME_PROMOTED_20260928"
+    },
+    {
+      "id": "rest.sector_investor_flow.ka10051",
+      "source_channel": "KIWOOM_REST",
+      "api_or_tr": "ka10051",
+      "name_ko": "업종별투자자순매수요청 - 섹터 투자자 흐름",
+      "asset_class": "KOREAN_SECTOR",
+      "transport": "REST",
+      "verified_capabilities": [
+        "sector_foreign_net_buy",
+        "sector_institution_net_buy",
+        "sector_individual_net_buy",
+        "official_amount_unit_conversion",
+        "provider_sector_name"
+      ],
+      "native_field_mapping_status": "DIRECT_RUNTIME_REPRESENTATIVE_PATH_VALIDATED_20260928",
+      "verification_status": "DIRECT_RUNTIME",
+      "verification_scope": "REPRESENTATIVE_SECTOR_PATHS",
+      "validated_codes": [
+        "KOSPI:008",
+        "KOSPI:013",
+        "KOSPI:021",
+        "KOSDAQ:119",
+        "KOSDAQ:124",
+        "KOSDAQ:111"
+      ],
+      "usage_class": "UNASSESSED",
+      "consumer_candidates": [
+        "AI_MARKET_MASTER"
+      ],
+      "notes": [
+        "The same Production ka10051 market-scoped responses contained unique provider rows for all six representative sector codes.",
+        "Sector flow rows are selected by their own provider sector code and are never summed to reconstruct market totals.",
+        "Amount-mode unit remains the official 100 million KRW contract and canonical sector flows use x100,000,000 KRW.",
+        "Provider sector name from ka10051 is preserved as Sector Snapshot sector_name.",
+        "Representative path validation does not convert the descriptive sector-relative-strength RESEARCH feature into a trading signal.",
+        "Response has no source timestamp; Production runtime evidence is anchored to received_at."
+      ],
+      "field_mapping_doc": "01_Docs/SECTOR_SNAPSHOT_BATCH1_v0.1.md",
+      "normalizer": {
+        "version": "ka10051-0.1.0",
+        "status": "DIRECT_RUNTIME_REPLAY_PASS_20260928",
+        "sector_row_policy": "PROVIDER_CODE_ROW_DIRECT_NO_RECONSTRUCTION",
+        "amount_conversion": "100M_KRW_X100000000_TO_KRW"
+      },
+      "data_quality": {
+        "policy_version": "0.1",
+        "status": "DIRECT_RUNTIME_REPLAY_PASS_20260928",
+        "source_verification_cap": "DIRECT_RUNTIME",
+        "quality_counts": {
+          "VERIFIED": 6
+        },
+        "gate_counts": {
+          "ACCEPT": 6
+        },
+        "unverified_fields": []
+      },
+      "runtime_validation": {
+        "date": "2026-09-28",
+        "environment": "PRODUCTION",
+        "read_only": true,
+        "execution_enabled": false,
+        "representative_sample_count": 6,
+        "samples": [
+          {
+            "market": "KOSPI",
+            "sector_code": "008",
+            "sector_name": "화학",
+            "ka20001_capture_id": "a8ed1417-c07a-49b7-a468-47d0db115c37",
+            "ka20001_payload_sha256": "fae3e92a243d696143d2c9e812ff9c847654c3f41053c73f3e5b7d4d24f65464",
+            "ka10051_capture_id": "df30516b-74b2-4f91-8581-ff40f07822ac",
+            "ka10051_payload_sha256": "3d9bbbae94740422f34faa3ae6fd50a3230533ccc5775bb263424662f42fe88e",
+            "canonical_index": "4870.58",
+            "change": "151.07",
+            "change_pct": "3.20",
+            "change_pct_reconstruction_abs_error": "0.000967897091011566878764957",
+            "breadth_identity": "121=121",
+            "flow_native": {
+              "foreign": "+1059",
+              "institution": "+806",
+              "individual": "-1870"
+            }
+          },
+          {
+            "market": "KOSPI",
+            "sector_code": "013",
+            "sector_name": "전기/전자",
+            "ka20001_capture_id": "17f71172-b266-46e4-9647-dd495b62341b",
+            "ka20001_payload_sha256": "d3810592554b17943215bec2b4598039321c56bf9ae6b5e7a8f8ebb395722e54",
+            "ka10051_capture_id": "df30516b-74b2-4f91-8581-ff40f07822ac",
+            "ka10051_payload_sha256": "3d9bbbae94740422f34faa3ae6fd50a3230533ccc5775bb263424662f42fe88e",
+            "canonical_index": "112932.38",
+            "change": "-5275.47",
+            "change_pct": "-4.46",
+            "change_pct_reconstruction_abs_error": "0.002876196462417682074413840",
+            "breadth_identity": "80=80",
+            "flow_native": {
+              "foreign": "-36007",
+              "institution": "-10785",
+              "individual": "+30332"
+            }
+          },
+          {
+            "market": "KOSPI",
+            "sector_code": "021",
+            "sector_name": "금융",
+            "ka20001_capture_id": "078eab06-3c6b-426d-a306-781e56e0e04d",
+            "ka20001_payload_sha256": "b23673b10a8b5520280e3dc4a7055645d4407e23cc40b40364306d9604a0add3",
+            "ka10051_capture_id": "df30516b-74b2-4f91-8581-ff40f07822ac",
+            "ka10051_payload_sha256": "3d9bbbae94740422f34faa3ae6fd50a3230533ccc5775bb263424662f42fe88e",
+            "canonical_index": "1125.78",
+            "change": "-9.08",
+            "change_pct": "-0.80",
+            "change_pct_reconstruction_abs_error": "0.0000986905873852281338667325",
+            "breadth_identity": "141=141",
+            "flow_native": {
+              "foreign": "-260",
+              "institution": "-277",
+              "individual": "+537"
+            }
+          },
+          {
+            "market": "KOSDAQ",
+            "sector_code": "119",
+            "sector_name": "화학",
+            "ka20001_capture_id": "c7a98543-0f64-47ed-b341-598ec9dbe3f2",
+            "ka20001_payload_sha256": "c05762872265ce23bf5af504779f70dd008a19fa22d48e3c5fd0b7511f6b0999",
+            "ka10051_capture_id": "b5237034-34d6-4778-ae73-82bb8bcaf843",
+            "ka10051_payload_sha256": "8fdfda56db5cee829e91c155c743033427484bbe7810ff3ba03b386c9f83769e",
+            "canonical_index": "2174.32",
+            "change": "6.67",
+            "change_pct": "0.31",
+            "change_pct_reconstruction_abs_error": "0.0022934975664890549673609669",
+            "breadth_identity": "119=119",
+            "flow_native": {
+              "foreign": "-68",
+              "institution": "+110",
+              "individual": "-50"
+            }
+          },
+          {
+            "market": "KOSDAQ",
+            "sector_code": "124",
+            "sector_name": "전기/전자",
+            "ka20001_capture_id": "451e5b5b-0c33-4212-a1bd-18f7ddb49ce9",
+            "ka20001_payload_sha256": "9351bd32b7b3902c9ce4adf599de46adfc3104f395705e6bb76885ab72e80797",
+            "ka10051_capture_id": "b5237034-34d6-4778-ae73-82bb8bcaf843",
+            "ka10051_payload_sha256": "8fdfda56db5cee829e91c155c743033427484bbe7810ff3ba03b386c9f83769e",
+            "canonical_index": "1750.73",
+            "change": "2.38",
+            "change_pct": "0.14",
+            "change_pct_reconstruction_abs_error": "0.0038716504132467755312151457",
+            "breadth_identity": "300=300",
+            "flow_native": {
+              "foreign": "+262",
+              "institution": "-178",
+              "individual": "-34"
+            }
+          },
+          {
+            "market": "KOSDAQ",
+            "sector_code": "111",
+            "sector_name": "금융",
+            "ka20001_capture_id": "f0325511-f16a-4415-a340-4ba1bfca94ea",
+            "ka20001_payload_sha256": "cc3c4dad4987af1a65ea2aa249e6cc6890948f982be5cc168c1a26f3844f1a80",
+            "ka10051_capture_id": "b5237034-34d6-4778-ae73-82bb8bcaf843",
+            "ka10051_payload_sha256": "8fdfda56db5cee829e91c155c743033427484bbe7810ff3ba03b386c9f83769e",
+            "canonical_index": "1401.92",
+            "change": "16.37",
+            "change_pct": "1.18",
+            "change_pct_reconstruction_abs_error": "0.001480278589729710223376998",
+            "breadth_identity": "97=97",
+            "flow_native": {
+              "foreign": "+144",
+              "institution": "+43",
+              "individual": "-185"
+            }
+          }
+        ],
+        "direct_runtime_auto_promotion": false,
+        "promotion_review": "PASS_20260928"
+      },
+      "validation_tools": {
+        "production_capture": "09_Validation/tools/capture_sector_snapshot_production_readonly.py",
+        "production_replay": "09_Validation/tools/replay_sector_snapshot_production.py"
+      },
+      "validation_state": "DIRECT_RUNTIME_PROMOTED_20260928"
+    },
+    {
       "id": "rest.investor_intraday.ka10063",
       "source_channel": "KIWOOM_REST",
       "api_or_tr": "ka10063",

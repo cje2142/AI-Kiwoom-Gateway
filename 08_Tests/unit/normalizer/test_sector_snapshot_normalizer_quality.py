@@ -41,3 +41,26 @@ def test_sector_flow_quality_contract() -> None:
     }
     q=evaluate_ka10051_sector_candidate(candidate)
     assert q.data_quality=="PARTIAL"
+
+
+def test_sector_quality_accepts_explicit_direct_runtime() -> None:
+    index_candidate={
+        "source_endpoint":"ka20001","event_type":"SECTOR_INDEX",
+        "source_time":None,"source_time_quality":"MISSING",
+        "payload":{},"normalization":{"status":"OK"},
+    }
+    flow_candidate={
+        "source_endpoint":"ka10051","event_type":"SECTOR_INVESTOR_FLOW",
+        "source_time":None,"source_time_quality":"MISSING",
+        "payload":{},"normalization":{"status":"OK"},
+    }
+    a=evaluate_ka20001_sector_candidate(
+        index_candidate,source_verification="DIRECT_RUNTIME"
+    )
+    b=evaluate_ka10051_sector_candidate(
+        flow_candidate,source_verification="DIRECT_RUNTIME"
+    )
+    assert a.data_quality=="VERIFIED"
+    assert a.quality_report["gate_action"]=="ACCEPT"
+    assert b.data_quality=="VERIFIED"
+    assert b.quality_report["gate_action"]=="ACCEPT"

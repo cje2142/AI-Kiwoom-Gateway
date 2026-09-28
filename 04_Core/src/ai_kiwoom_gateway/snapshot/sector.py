@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from decimal import Decimal
 from typing import Any, Mapping
 
@@ -10,6 +11,16 @@ def _num(value: Any) -> float | None:
     if value is None:
         return None
     return float(Decimal(str(value)))
+
+
+def _event_clock(event: Mapping[str, Any]) -> tuple[datetime, str]:
+    raw = str(event.get("source_time") or event.get("received_at") or "")
+    if not raw:
+        raise ValueError("sector event timestamp is required")
+    clock = datetime.fromisoformat(raw)
+    if clock.tzinfo is None:
+        raise ValueError("sector event timestamp must be timezone-aware")
+    return clock, raw
 
 
 def build_sector_snapshot(
@@ -38,16 +49,13 @@ def build_sector_snapshot(
             market_change_pct = _num(market_index.get("change_pct"))
 
     relative_strength = (
-        sector_change_pct - market_change_pct
+        float(Decimal(str(sector_change_pct)) - Decimal(str(market_change_pct)))
         if sector_change_pct is not None and market_change_pct is not None
         else None
     )
 
     events = [x for x in (index_event, investor_event) if x is not None]
-    snapshot_time = max(
-        str(x.get("source_time") or x.get("received_at") or "")
-        for x in events
-    )
+    _, snapshot_time = max((_event_clock(x) for x in events), key=lambda item: item[0])
 
     return {
         "market": market.upper(),

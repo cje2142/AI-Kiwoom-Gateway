@@ -359,7 +359,7 @@ class ConsumerRuntime:
                 "consumer_bundle": "AVAILABLE",
                 "compact_websocket": "AVAILABLE",
                 "market_snapshot": "AVAILABLE",
-                "sector_snapshot": "AVAILABLE_DEGRADED",
+                "sector_snapshot": "AVAILABLE",
             },
             "market_snapshot_components": {
                 "program_flow": "AVAILABLE_DIRECT_RUNTIME",
@@ -367,6 +367,13 @@ class ConsumerRuntime:
                 "primary_market_index": "AVAILABLE_DIRECT_RUNTIME",
                 "breadth": "AVAILABLE_DIRECT_RUNTIME",
                 "aggregate_investor_flow": "AVAILABLE_DIRECT_RUNTIME",
+            },
+            "sector_snapshot_components": {
+                "sector_index_breadth": "AVAILABLE_DIRECT_RUNTIME",
+                "sector_investor_flow": "AVAILABLE_DIRECT_RUNTIME",
+                "market_reference": "AVAILABLE_DIRECT_RUNTIME",
+                "relative_strength": "RESEARCH",
+                "validation_scope": "REPRESENTATIVE_SECTOR_PATHS",
             },
             "feature_policy": {
                 "default_usage_class": "RESEARCH",
@@ -381,10 +388,9 @@ class ConsumerRuntime:
                         "quality_state",
                         "consumer_bundle",
                         "market_snapshot",
+                        "sector_snapshot",
                     ],
-                    "pending": [
-                        "sector_runtime_direct_validation",
-                    ],
+                    "pending": [],
                 },
                 "AI_TRADING_MASTER": {
                     "available_now": [

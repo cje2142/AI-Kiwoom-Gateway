@@ -29,17 +29,17 @@ OpenAPI+  ───┘                                      |
 
 - Architecture / shared contract: IMPLEMENTED v0.1 / PRE-FREEZE
 - Data contract: HARMONIZED v0.1
-- Field registry: VERIFIED SUBSET / DIRECT RUNTIME VALIDATION CONTINUES
-- REST collector: IMPLEMENTED / READ-ONLY / ka90005, ka10063, ka20001 aggregate-market and ka10051 aggregate-market paths explicitly Production DIRECT_RUNTIME promoted
+- Field registry: VERIFIED SUBSET / REQUIRED PHASE 7 RUNTIME PATHS COMPLETE
+- REST collector: IMPLEMENTED / READ-ONLY / ka90005, ka10063, ka20001 market+representative-sector and ka10051 market+representative-sector paths explicitly Production DIRECT_RUNTIME promoted
 - Realtime 0B/0D: DIRECT_RUNTIME PROMOTED / Production bounded audit + price-sign cross-validation + DQ VERIFIED 33 / ACCEPT 33
 - OpenAPI+ futures adapter: PRODUCTION DIRECT_RUNTIME PROMOTED / STA ENTRYPOINT FIX VERIFIED / 68-event Production capture / Normalizer+DQ VERIFIED 68 + ACCEPT 68
 - Snapshot / Feature Engine: IMPLEMENTED / RESEARCH FEATURES UNPROMOTED
 - Consumer API: BATCH 1-2 PASS / LOCALHOST SMOKE PASS
 - Market Snapshot: PRODUCTION DIRECT_RUNTIME PROMOTED / KOSPI+KOSDAQ three-source replay COMPLETE / bundle READY
-- Sector Snapshot: BATCH 1 PASS / DIRECT RUNTIME PENDING
+- Sector Snapshot: PRODUCTION DIRECT_RUNTIME PROMOTED / 6 representative sector paths COMPLETE / bundle READY
 - Paper / Shadow Runtime: BATCH 1-2 PASS / ACTUAL MARKET+TRADING MASTER PROCESS ADAPTER VERIFIED
 - Phase 7 DIRECT_RUNTIME preflight: IMPLEMENTED / SAFE LOCAL CHECKS PASS
-- Full Gateway regression at current checkpoint: 179 PASS
+- Full Gateway regression at current checkpoint: 181 PASS
 - Execution/order path: DISABLED / NOT AUTHORIZED
 
 ## Current validation gate
@@ -50,8 +50,9 @@ AI Market Master / AI Trading Master shadow process adapters.
 Phase 7 core source validation now has explicit Production DIRECT_RUNTIME promotion
 for ka90005, ka10063, realtime 0B/0D, OpenAPI+ futures trade/orderbook and the
 aggregate KOSPI/KOSDAQ Market Snapshot sources ka20001/ka10051. Market Snapshot
-Production replay is COMPLETE/READY for both markets. Sector source paths remain
-separately gated; participant identity remains HOLD.
+Production replay is COMPLETE/READY for both markets. Sector Snapshot representative
+paths are also Production DIRECT_RUNTIME promoted and READY; relative strength remains
+RESEARCH-only and participant identity remains HOLD.
 
-The v0.1 contract remains pre-freeze until the remaining required Production evidence
-and component-level validation gates are completed. Auto-promotion remains disabled.
+All required Phase 7 Production runtime gates are complete. The v0.1 contract remains
+PRE-FREEZE only for final contract-consistency review. Auto-promotion remains disabled.

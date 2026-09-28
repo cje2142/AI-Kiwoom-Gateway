@@ -36,4 +36,9 @@ def test_sector_rest_capability_and_bundle() -> None:
         assert bundle.status_code==200
         assert bundle.json()["readiness"]["state"]=="DEGRADED"
         caps=c.get("/v1/capabilities").json()
-        assert caps["data_products"]["sector_snapshot"]=="AVAILABLE_DEGRADED"
+        assert caps["data_products"]["sector_snapshot"]=="AVAILABLE"
+        assert caps["sector_snapshot_components"]["sector_index_breadth"]=="AVAILABLE_DIRECT_RUNTIME"
+        assert caps["sector_snapshot_components"]["sector_investor_flow"]=="AVAILABLE_DIRECT_RUNTIME"
+        assert caps["sector_snapshot_components"]["relative_strength"]=="RESEARCH"
+        assert "sector_snapshot" in caps["consumer_profiles"]["AI_MARKET_MASTER"]["available_now"]
+        assert caps["consumer_profiles"]["AI_MARKET_MASTER"]["pending"]==[]

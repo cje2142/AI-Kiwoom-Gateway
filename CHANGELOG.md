@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 2026-09-28 — Sector Snapshot Production DIRECT_RUNTIME promotion
+- Completed the final Phase 7 component runtime gate with 12 Production read-only captures and six representative Sector Snapshot paths across KOSPI/KOSDAQ.
+- Representative sectors: KOSPI 008/013/021 and KOSDAQ 119/124/111, covering chemical, electrical/electronics and financial groups.
+- All six ka20001 sector index/breadth samples passed direction-prefix, change-percent reconstruction and breadth-identity checks; all six matching ka10051 provider sector rows were unique and unit-valid.
+- Production replay produced 12 sector source events as VERIFIED/ACCEPT and six Sector Snapshots as COMPLETE/READY with current parent Market Snapshot references.
+- Sector relative strength remains descriptive RESEARCH data and is not promoted to a trading signal or ranking.
+- Hardened Sector Snapshot timestamp ordering to use timezone-aware instants and relative-strength arithmetic to use Decimal semantics before final float conversion.
+- Added guarded Production capture/replay tools and representative sector-path registry records; automatic promotion remains disabled.
+- Combined Sector Snapshot semantic hash: `06132646272779f0a1854a5abbd7abc7388162939825025452955fe1e0088293`.
+- Phase 7 required Production runtime gates are now complete; next milestone is v0.1 Contract Freeze consistency review.
+- Final Gateway regression at this checkpoint: 181 PASS; Adapter self-test, config parse, diff check and final Sector Production replay PASS.
+
+
 ## 2026-09-28 — Market Snapshot Production DIRECT_RUNTIME promotion
 - Captured six Production read-only responses for KOSPI/KOSDAQ x ka90005/ka20001/ka10051; all persisted with return_code=0 and execution disabled.
 - Promoted ka20001 aggregate-market 001/101 semantics to DIRECT_RUNTIME: direction-prefix index values verified, change-percent reconstruction matched within 0.005 percentage point, and breadth identities matched formed-stock counts for both markets.
