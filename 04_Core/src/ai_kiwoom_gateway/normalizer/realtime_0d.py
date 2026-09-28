@@ -19,7 +19,7 @@ from ai_kiwoom_gateway.normalizer.realtime_common import (
 )
 
 
-NORMALIZER_VERSION = "realtime-0D-0.1.0"
+NORMALIZER_VERSION = "realtime-0D-0.1.1"
 
 
 def _level_fids(level: int) -> tuple[str, str, str, str, str, str]:
@@ -85,8 +85,10 @@ def normalize_0d_record(
                 raise RealtimeNormalizationError(
                     f"0D level {level} ask quantity must be non-negative"
                 )
+            ask_price = parse_int(ask_p, ask_price_raw)
             ask = {
-                "price_native_signed_krw": parse_int(ask_p, ask_price_raw),
+                "price_native_signed_krw": ask_price,
+                "price_krw": abs(ask_price),
                 "quantity_share": ask_qty,
                 "quantity_change_share": optional_int(ask_d, values),
             }
@@ -100,8 +102,10 @@ def normalize_0d_record(
                 raise RealtimeNormalizationError(
                     f"0D level {level} bid quantity must be non-negative"
                 )
+            bid_price = parse_int(bid_p, bid_price_raw)
             bid = {
-                "price_native_signed_krw": parse_int(bid_p, bid_price_raw),
+                "price_native_signed_krw": bid_price,
+                "price_krw": abs(bid_price),
                 "quantity_share": bid_qty,
                 "quantity_change_share": optional_int(bid_d, values),
             }
@@ -146,6 +150,13 @@ def normalize_0d_record(
         if summary[name] is not None and summary[name] < 0:
             raise RealtimeNormalizationError(f"0D {name} must be non-negative")
 
+    if summary["expected_execution_price_native_signed_krw"] is not None:
+        summary["expected_execution_price_krw"] = abs(
+            summary["expected_execution_price_native_signed_krw"]
+        )
+    else:
+        summary["expected_execution_price_krw"] = None
+
     summary["buy_ratio_pct"] = optional_decimal("129", values)
     summary["sell_ratio_pct"] = optional_decimal("139", values)
     if summary["buy_ratio_pct"] is None:
@@ -157,7 +168,9 @@ def normalize_0d_record(
     else:
         parsed_fields += 1
 
-    transformations = []
+    transformations = [
+        "price:production_runtime_20260928_direction_prefix_to_absolute_price"
+    ]
     if symbol_transform:
         transformations.append(symbol_transform)
 
@@ -171,9 +184,9 @@ def normalize_0d_record(
         "raw_symbol": raw_symbol,
         "levels": levels,
         "summary": summary,
-        "price_sign_semantics": "PENDING_DIRECT_RUNTIME",
+        "price_sign_semantics": "VERIFIED_DIRECTION_PREFIX",
         "native_unit_semantics": {
-            "price": "VERIFIED_ONE_KRW_NATIVE_SIGN_SEMANTICS_PENDING",
+            "price": "VERIFIED_ONE_KRW_DIRECTION_PREFIX_TO_ABSOLUTE_PRICE",
             "quantity": "VERIFIED_ONE_SHARE",
             "quantity_delta": "SIGNED_SHARE_AS_REPORTED",
             "percentage": "PERCENT",
@@ -214,7 +227,7 @@ def normalize_0d_record(
             "transformations": transformations,
             "notes": [
                 "0D levels preserve native FID ordering and are never resorted.",
-                "Price sign prefixes are preserved as native signed KRW pending direct runtime validation.",
+                "Production runtime 2026-09-28 verified orderbook price signs as direction prefixes; canonical KRW prices use absolute values while native signed values remain preserved.",
                 "Source date is derived from received_at in Asia/Seoul; FID21 supplies HHMMSS.",
                 "Missing deep levels lower normalization status to PARTIAL but do not synthesize zeros.",
             ],

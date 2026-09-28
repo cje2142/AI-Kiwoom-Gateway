@@ -2,15 +2,15 @@
 
 Version: v0.1
 Date: 2026-09-28
-Current Phase: PHASE 7 VALIDATION / ka90005 + 0B/0D PRODUCTION EVIDENCE CAPTURED / OPENAPI+ DEMO RUNTIME PASS / ka10063 ROW-LEVEL + OPENAPI+ PRODUCTION + PROMOTION REVIEW PENDING
+Current Phase: PHASE 7 VALIDATION / ka90005 + ka10063 + 0B/0D DIRECT_RUNTIME PROMOTED / OPENAPI+ PRODUCTION PENDING
 
 Architecture: IMPLEMENTED v0.1 / PRE-FREEZE
 Data Contract: HARMONIZED v0.1
 Collector Contract: DESIGNED v0.1
 Collection Schedule/Event Policy: DESIGNED v0.1
-Native Field Mapping: DOCUMENTED v0.1 / PENDING DIRECT RUNTIME
-Normalizer Contract: DESIGNED v0.1 / ka90005 v0.2.0 CANONICAL UNIT CONVERSION + REPLAY PASS
-Data Quality Policy: DESIGNED v0.1 / ka90005 UNIT FIELDS VERIFIED + v0.2.0 REPLAY PASS
+Native Field Mapping: DOCUMENTED v0.1 / ka90005 + ka10063 + 0B/0D DIRECT_RUNTIME / OPENAPI+ KEEPS OWN GATE
+Normalizer Contract: DESIGNED v0.1 / ka90005 v0.2.1 + ka10063 v0.1.1 + realtime 0B/0D v0.1.1 DIRECT_RUNTIME REPLAY PASS
+Data Quality Policy: DESIGNED v0.1 / ka90005 VERIFIED 161 + ACCEPT 161 / ka10063 VERIFIED 800 + ACCEPT 800 / realtime 0B/0D VERIFIED 33 + ACCEPT 33
 Schema Harmonization: DESIGNED v0.1
 Normalized Candidate Schema: HARMONIZED v0.1 / store_sequence lineage
 Quality Report Schema: ADDED v0.1
@@ -25,11 +25,11 @@ REST Collector Code Batch 1: IMPLEMENTED / OFFLINE TESTED
 REST Collector Code Batch 2: IMPLEMENTED / OFFLINE REGRESSION 20 PASS
 OAuth Token Spec: OFFICIAL VERIFIED
 REST Collector Code Batch 3 Spec Binding: IMPLEMENTED / OFFLINE REGRESSION 27 PASS
-ka90005 Spec: SPEC_VERIFIED / CLI DEMO RUNTIME PAYLOAD PASS / DISABLED
-ka10063 Spec: SPEC_VERIFIED / Normalizer v0.1.0 + DQ + Capture/Replay Tools IMPLEMENTED / PRODUCTION READ-ONLY RESPONSE CAPTURED / ROW_COUNT 0 / ROW-LEVEL RUNTIME SEMANTICS INCONCLUSIVE / DISABLED
-ka90005 Gateway Validation: DEMO COMPLETE / NORMALIZER v0.2.0 + DQ + FROZEN REGRESSION PASS
-REST Collector Runtime: ka90005 PRODUCTION SERIES FRESHNESS+PROGRESSION OBSERVED / ka10063 PRODUCTION RESPONSE SUCCESS WITH ZERO ROWS
-Realtime 0B/0D: COLLECTOR+NORMALIZER+DQ PASS / PRODUCTION BOUNDED RUNTIME AUDIT PASS CANDIDATE / NO FUTURE, STALE, GAP OR PROGRESSION VIOLATION OBSERVED
+ka90005: DIRECT_RUNTIME PROMOTED 2026-09-28 / Normalizer v0.2.1 / Production 6 CAPTURES + 161 ROWS / DQ VERIFIED 161 + ACCEPT 161 / DEFAULT ENDPOINT REGISTRY STILL DISABLED
+ka10063: DIRECT_RUNTIME PROMOTED 2026-09-28 / Normalizer v0.1.1 / Production Raw 800 ROWS / DQ VERIFIED 800 + ACCEPT 800 / DEFAULT ENDPOINT REGISTRY STILL DISABLED
+ka90005 Gateway Validation: DEMO + PRODUCTION COMPLETE / NORMALIZER v0.2.1 / FROZEN REGRESSION PASS / PREOPEN BASIS OPTIONAL RULE VERIFIED
+REST Collector Runtime: ka90005 PRODUCTION SERIES FRESHNESS+PROGRESSION OBSERVED / ka10063 DIRECT_RUNTIME 800-ROW PRODUCTION REPLAY PASS
+Realtime 0B/0D: DIRECT_RUNTIME PROMOTED 2026-09-28 / Normalizer v0.1.1 / Production 23+10 EVENTS / DQ VERIFIED 33 + ACCEPT 33 / CONTINUITY TRANSPORT-SCOPED
 OpenAPI+ Futures: ADAPTER BATCH 1-3 PASS / STA ENTRYPOINT FIX VERIFIED / DEMO MARKET-TIME RUNTIME CAPTURE PASS (76 EVENTS: ORDERBOOK 47, TRADE 29) / NORMALIZER+DQ REPLAY PASS / PRODUCTION OCX RUNTIME PENDING
 Snapshot / Feature Engine: BATCH 1 PASS / FINAL EVENT + LATEST STATE + RESEARCH MICROSTRUCTURE + STOCK/FUTURES SNAPSHOT / FULL REGRESSION 118 PASS
 Consumer API: BATCH 1-2 PASS / BUNDLE + READY-DEGRADED-HOLD + MASTER CONTRACT / FULL REGRESSION 133 PASS / LOCALHOST SMOKE PASS
@@ -37,11 +37,11 @@ Market Snapshot: BATCH 1-2 PASS / ka90005 PROGRAM + ka20001 PRIMARY INDEX+BREADT
 Sector Snapshot: BATCH 1 PASS / ka20001 SECTOR INDEX+BREADTH + ka10051 SECTOR INVESTOR + MARKET RELATIVE STRENGTH / FULL REGRESSION 154 PASS / DIRECT RUNTIME PENDING
 Paper/Shadow Runtime: BATCH 1-2 PASS / ACTUAL MARKET+TRADING MASTER PROCESS ADAPTER VERIFIED / FULL REGRESSION 165 PASS / SHADOW AUDIT PASS / EXECUTION DISABLED
 Execution/Orders: DISABLED / NOT AUTHORIZED
-Freshness Audit: ka90005 PRODUCTION SERIES PASS EVIDENCE / 0B+0D PRODUCTION AUDIT PASS CANDIDATE / EXPLICIT PROMOTION REVIEW REQUIRED
+Freshness Audit: ka90005 PRODUCTION SERIES PASS EVIDENCE / 0B+0D PRODUCTION AUDIT PROMOTED AFTER EXPLICIT REVIEW
 Production Capture Series Runner: IMPLEMENTED v0.1 / VALID ka90005 MARKET-TIME SERIES CAPTURED
 Production Capture Series Runner Tests: 9 PASS / Full Regression: 50 PASS
-Phase 7 DIRECT_RUNTIME Preflight: IMPLEMENTED / 3 PASS / OPENAPI SELF-TEST INTEGRATED / FULL REGRESSION 170 PASS
-Phase 7 Runtime Evidence: ka90005 PRODUCTION SERIES PASS EVIDENCE / ka10063 ZERO-ROW RESPONSE CAPTURED / 0B+0D PRODUCTION PASS CANDIDATE / OPENAPI+ DEMO RUNTIME PASS / NO AUTO-PROMOTION
+Phase 7 DIRECT_RUNTIME Preflight: IMPLEMENTED / 3 PASS / OPENAPI SELF-TEST INTEGRATED / FULL REGRESSION 175 PASS
+Phase 7 Runtime Evidence: ka10063 + 0B/0D DIRECT_RUNTIME PROMOTED / ka90005 PRODUCTION SERIES PASS EVIDENCE / OPENAPI+ DEMO RUNTIME PASS / NO AUTO-PROMOTION
 
 ## Batch 3 Implemented
 
@@ -55,7 +55,7 @@ Phase 7 Runtime Evidence: ka90005 PRODUCTION SERIES PASS EVIDENCE / ka10063 ZERO
 
 ## Current Safety Boundary
 
-ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison and are SPEC_VERIFIED. ka90005 now has a valid production market-time series with freshness and progression observed. ka10063 returned a successful production response but zero rows, so row-level runtime semantics remain inconclusive. Realtime 0B/0D has a bounded production audit pass candidate. OpenAPI+ futures completed DEMO market-time capture, ordered persistence and Normalizer/DQ replay after fixing the Windows Adapter entrypoint to preserve STA semantics; Production OpenAPI+ runtime still requires a production login. The default registry remains disabled and DIRECT_RUNTIME is never auto-promoted.
+ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison. ka90005 has a valid production market-time series with freshness and progression observed. ka10063 completed an explicit DIRECT_RUNTIME promotion review from a read-only 800-row Production Raw capture. Realtime 0B/0D also completed explicit DIRECT_RUNTIME promotion review: bounded Production freshness/progression passed, price-direction semantics were cross-validated between 0B and 0D, and replay produced VERIFIED 33 / ACCEPT 33 with no unverified fields. 0B/0D CONTIGUOUS remains transport/reconnect scoped because provider sequence is unavailable. OpenAPI+ futures completed DEMO market-time capture and replay; Production OpenAPI+ runtime still requires a production login. The default endpoint registry remains disabled and DIRECT_RUNTIME is never auto-promoted.
 
 ## Next Validation Gate
 
@@ -71,10 +71,11 @@ ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison and are S
 - DQ replay COMPLETE / unverified unit fields = none
 - v0.2.0 frozen regression COMPLETE
 - ka90005 freshness / continuity production series: PASS EVIDENCE CAPTURED
-- realtime 0B/0D production bounded audit: PASS CANDIDATE
-- ka10063: rerun during active flow until non-zero rows are captured, or document zero-row semantics if officially expected
+- ka10063 Production DIRECT_RUNTIME: COMPLETE / 800-row replay / Normalizer v0.1.1 / DQ VERIFIED 800 + ACCEPT 800
+- realtime 0B/0D Production DIRECT_RUNTIME: COMPLETE / 23+10 events / Normalizer v0.1.1 / DQ VERIFIED 33 + ACCEPT 33
+- ka90005 Production DIRECT_RUNTIME: COMPLETE / 6 captures + 161 rows / Normalizer v0.2.1 / DQ VERIFIED 161 + ACCEPT 161
 - OpenAPI+ futures: Production OCX market-time runtime pending; DEMO runtime capture + replay COMPLETE
-- DIRECT_RUNTIME promotion review after remaining required production evidence
+- remaining core-source DIRECT_RUNTIME review: OpenAPI+ Production when credentials permit
 
 ## Validation Boundary
 

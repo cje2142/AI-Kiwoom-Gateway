@@ -1,5 +1,32 @@
 # CHANGELOG
 
+## 2026-09-28 — Realtime 0B/0D Production DIRECT_RUNTIME promotion
+- Reviewed the existing bounded Production realtime capture for `005930`: 23 0B trade events and 10 0D orderbook events, execution disabled throughout.
+- Runtime audit had zero invalid/future/stale violations, both endpoints present, source-time/payload progression observed and no source-time regression.
+- Verified 0B price direction semantics: FID10 direction matched FID11 23/23, reconstructed change percentage using absolute current price matched 23/23 within 0.01 percentage point, and absolute best ask/bid relation was valid 23/23.
+- Verified 0D price direction semantics: absolute 10-level ask/bid ordering and level-1 spread were valid 10/10; signed-native ordering without conversion was valid 0/10.
+- Cross-feed check matched 0B absolute best ask/bid to same-second 0D level-1 ask/bid exactly 23/23.
+- Bumped Normalizers to `realtime-0B-0.1.1` and `realtime-0D-0.1.1`; native signed prices remain preserved and canonical prices use endpoint-specific `VERIFIED_DIRECTION_PREFIX` semantics.
+- DIRECT_RUNTIME + CONTIGUOUS transport-scope replay PASS: VERIFIED 33 / ACCEPT 33 / no unverified fields; semantic hash `597c9fae0d6c4f889047b995574b666b45c3a53ea6e4bdfaf47c4217aa7b6f3d`.
+- Explicit promotion review PASS for 0B/0D. `CONTIGUOUS` is restricted to transport/reconnect continuity; no provider sequence exists and provider-record completeness is not claimed.
+- Focused 0B/0D Normalizer + DQ tests: 11 PASS. Full Gateway regression: 173 PASS.
+- Execution/Orders remain DISABLED / NOT AUTHORIZED.
+
+
+## 2026-09-28 — ka10063 Production DIRECT_RUNTIME promotion
+- Re-ran ka10063 Production read-only validation with a broader ALL-market / FOREIGN / KRX / foreign_all profile and captured 800 rows; the earlier narrow KOSPI/FOREIGN profile had returned zero rows.
+- Raw capture remained execution-disabled and persisted locally under ignored runtime_data; capture ID `1eeff620-7ac1-42a0-8040-47110196018c`, payload SHA-256 `3629a2a4afdcd34e6aa4781b5c695971eae4287a5c31257f623eae7af37e2d58`.
+- Production data exposed additional field-specific `--N` forms. No global repair was added.
+- Validated quantity identities 800/800 exactly and amount identities 800/800 within +/-1 native million-KRW unit, consistent with amount rounding.
+- Verified ka10063 `cur_prc` as a directional sign prefix: sign matched `pred_pre` 800/800 and change-percent reconstruction using `abs(cur_prc)` matched all 800 rows within 0.01 percentage point.
+- Bumped ka10063 Normalizer to v0.1.1; preserved native signed price and added canonical `current_price_krw=abs(cur_prc)` with endpoint-specific verified semantics.
+- Normalizer deterministic replay PASS for 800 candidates; semantic hash `114e4863bef40664e174076016e6d8bd514a2833dbd358f80e7edb4cc008f20c`.
+- DQ replay with `source_verification=DIRECT_RUNTIME` PASS: VERIFIED 800 / ACCEPT 800 / no unverified fields; semantic hash `f45cd9d18489e42f373f84d6760f57e2e120f02589b2b740c47bc75cdef78e09`.
+- Explicit promotion review PASS: ka10063 semantic verification promoted to DIRECT_RUNTIME. This does not guarantee non-zero rows for every selector combination and does not enable the default endpoint registry.
+- Focused ka10063 tests: 12 PASS. Full Gateway regression after semantic update: 173 PASS.
+- Execution/Orders remain DISABLED / NOT AUTHORIZED.
+
+
 ## 2026-09-28 — Phase 7 market-time evidence + OpenAPI+ STA runtime fix
 - Captured a valid ka90005 production market-time series with freshness/progression observed; promotion remains explicit-review only.
 - Captured a successful ka10063 production read-only response with row_count=0; row-level runtime semantics remain inconclusive.

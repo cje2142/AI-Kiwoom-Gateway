@@ -41,7 +41,7 @@ def _record(*, symbol="005930", trade_qty="+82"):
     }
 
 
-def test_0b_normalizes_verified_trade_side_and_units_without_abs_price() -> None:
+def test_0b_normalizes_verified_trade_side_units_and_direction_prefix_price() -> None:
     candidate = normalize_0b_record(
         _record(),
         normalized_at=datetime(2026, 9, 24, 8, tzinfo=timezone.utc),
@@ -50,9 +50,16 @@ def test_0b_normalizes_verified_trade_side_and_units_without_abs_price() -> None
     assert candidate["source_time"] == "2026-09-24T16:52:08+09:00"
     assert candidate["payload"]["trade"]["trade_side"] == "BUY"
     assert candidate["payload"]["trade"]["trade_quantity_share"] == 82
+    assert candidate["normalizer_version"] == "realtime-0B-0.1.1"
     assert candidate["payload"]["trade"]["current_price_native_signed_krw"] == -20800
+    assert candidate["payload"]["trade"]["current_price_krw"] == 20800
+    assert candidate["payload"]["trade"]["best_ask_krw"] == 20800
+    assert candidate["payload"]["trade"]["best_bid_krw"] == 20700
+    assert candidate["payload"]["market"]["high_price_native_signed_krw"] == 21150
+    assert candidate["payload"]["market"]["high_price_krw"] == 21150
     assert candidate["payload"]["market"]["cumulative_turnover_krw"] == 632_640_000_000
-    assert candidate["payload"]["price_sign_semantics"] == "PENDING_DIRECT_RUNTIME"
+    assert candidate["payload"]["price_sign_semantics"] == "VERIFIED_DIRECTION_PREFIX"
+    assert "price:production_runtime_20260928_direction_prefix_to_absolute_price" in candidate["normalization"]["transformations"]
 
 
 def test_0b_negative_trade_quantity_is_sell_with_absolute_size() -> None:

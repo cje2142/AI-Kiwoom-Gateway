@@ -39,7 +39,7 @@ def test_pending_runtime_is_partial_degraded() -> None:
     )
     assert result.data_quality == "PARTIAL"
     assert result.quality_report["gate_action"] == "DEGRADED"
-    assert result.quality_report["age_basis"] == "RECEIVED_AT_PENDING_RUNTIME"
+    assert result.quality_report["age_basis"] == "RECEIVED_AT_ONLY_NO_SOURCE_TIMESTAMP"
     assert result.quality_report["unverified_fields"] == [
         "payload.quote.price_sign_semantics"
     ]

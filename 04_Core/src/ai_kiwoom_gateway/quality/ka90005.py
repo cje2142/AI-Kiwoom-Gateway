@@ -69,6 +69,7 @@ def evaluate_ka90005_candidate(
     *,
     source_verification: str = "PENDING_DIRECT_RUNTIME",
     replay_demo_mode: bool = False,
+    runtime_freshness_verified: bool = False,
 ) -> QualityEvaluation:
     """Evaluate one normalized ka90005 candidate without modifying payload."""
 
@@ -150,7 +151,11 @@ def evaluate_ka90005_candidate(
         gate_action = "BLOCK"
     else:
         cap = _VERIFICATION_CAP[source_verification]
-        if cap == "VERIFIED" and not unverified_fields:
+        direct_freshness_ok = (
+            source_verification != "DIRECT_RUNTIME"
+            or runtime_freshness_verified
+        )
+        if cap == "VERIFIED" and not unverified_fields and direct_freshness_ok:
             data_quality = "VERIFIED"
             gate_action = "ACCEPT"
         else:
@@ -166,15 +171,27 @@ def evaluate_ka90005_candidate(
         age_ms = None
         age_basis = "UNKNOWN"
         delivery_latency_ms = None
+    elif runtime_freshness_verified:
+        notes.append(
+            "Production freshness/progression was verified by the bounded ka90005 series audit; per-candidate DQ references that external evidence."
+        )
+        freshness_profile = "PROGRAM_FLOW_PRODUCTION_SERIES"
+        age_ms = None
+        age_basis = "SEPARATE_PRODUCTION_SERIES_AUDIT"
+        delivery_latency_ms = None
     else:
         notes.append(
-            "Freshness evaluation is not implemented in ka90005 DQ v0.1 runtime path yet."
+            "Production freshness/progression evidence is not linked; DIRECT_RUNTIME cannot reach VERIFIED."
         )
-        freshness_profile = None
+        freshness_profile = "PROGRAM_FLOW_PRODUCTION_SERIES"
         age_ms = None
-        age_basis = "UNKNOWN"
+        age_basis = "EXTERNAL_EVIDENCE_REQUIRED"
         delivery_latency_ms = None
 
+    if source_verification == "DIRECT_RUNTIME" and not runtime_freshness_verified:
+        notes.append(
+            "DIRECT_RUNTIME source verification requires a verified Production series freshness/progression audit."
+        )
     if unverified_fields:
         notes.append(
             "Native unit scale is not directly verified; no unit conversion is authorized."
@@ -193,7 +210,14 @@ def evaluate_ka90005_candidate(
         "delivery_latency_ms": delivery_latency_ms,
         "source_verification": source_verification,
         "continuity_status": "NOT_APPLICABLE",
-        "field_quality": field_quality,
+        "field_quality": {
+            **field_quality,
+            "runtime_freshness": (
+                "OK" if runtime_freshness_verified
+                else "NOT_APPLICABLE" if replay_demo_mode
+                else "UNVERIFIED"
+            ),
+        },
         "component_quality": {
             "program_flow": data_quality,
         },

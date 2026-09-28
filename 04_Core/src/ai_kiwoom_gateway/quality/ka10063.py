@@ -120,15 +120,22 @@ def evaluate_ka10063_candidate(
 
     notes = [
         "ka10063 has no source timestamp in the response contract; runtime freshness must use received_at.",
-        "Current-price sign semantics remain unverified until direct runtime comparison.",
     ]
+    if unverified_fields:
+        notes.append(
+            "Current-price sign semantics remain unverified until direct runtime comparison."
+        )
+    else:
+        notes.append(
+            "Current-price directional-prefix semantics were verified by production runtime evidence; canonical price is absolute while native signed value is preserved."
+        )
 
     report = {
         "policy_version": POLICY_VERSION,
         "gate_action": gate_action,
         "freshness_profile": "INVESTOR_FLOW",
         "age_ms": None,
-        "age_basis": "RECEIVED_AT_PENDING_RUNTIME",
+        "age_basis": "RECEIVED_AT_ONLY_NO_SOURCE_TIMESTAMP",
         "delivery_latency_ms": None,
         "source_verification": source_verification,
         "continuity_status": "NOT_APPLICABLE",

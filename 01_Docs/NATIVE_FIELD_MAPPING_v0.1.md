@@ -28,7 +28,7 @@ UNVERIFIED
 HOLD
 ```
 
-Current mapping is documented from existing project validation plus current spec references, but the four REST/Realtime sources below still require direct local `kiwoomcli spec show` + sample payload comparison before DIRECT_RUNTIME promotion.
+Current mapping is documented from existing project validation plus current spec references. ka90005, ka10063 and realtime 0B/0D completed DIRECT_RUNTIME production validation on 2026-09-28; OpenAPI+ futures keeps its separate Production validation gate.
 
 ## 3. ka90005 — Program Trading Trend
 
@@ -37,7 +37,7 @@ Verification:
 ```text
 LOCAL KIWOO MCLI SPEC SHOW: PASS
 Spec state: SPEC_VERIFIED
-Runtime sample state: PENDING_DIRECT_RUNTIME
+Runtime sample state: DIRECT_RUNTIME VALIDATED 2026-09-28
 ```
 
 Direct local spec comparison confirmed:
@@ -128,7 +128,7 @@ Verification:
 ```text
 LOCAL KIWOO MCLI SPEC SHOW: PASS
 Spec state: SPEC_VERIFIED
-Runtime sample state: PENDING_DIRECT_RUNTIME
+Runtime sample state: DIRECT_RUNTIME VALIDATED 2026-09-28
 ```
 
 Direct local spec comparison confirmed:
@@ -200,6 +200,34 @@ Canonical participant structure:
 
 Never reinterpret stock investor flow as KOSPI200 futures participant flow.
 
+### 2026-09-28 production runtime validation
+
+A read-only Production capture using ALL market / FOREIGN / KRX / foreign_all=1 returned 800 rows and passed deterministic Normalizer and DQ replay.
+
+Validated sign rules are narrow and endpoint-specific:
+
+```text
+--N -> -N only for the documented/production-validated ka10063 fields
+cur_prc native sign = direction prefix
+canonical current_price_krw = abs(cur_prc)
+native signed cur_prc remains preserved
+```
+
+Cross-field checks:
+
+```text
+quantity level identity: 800/800 exact
+quantity change identity: 800/800 exact
+current - previous quantity = change: 800/800 exact
+amount identities: 800/800 within +/-1 native million-KRW unit
+cur_prc direction vs pred_pre: 800/800 consistent
+change_pct reconstructed from abs(cur_prc): 800/800 within 0.01 percentage point
+```
+
+No global double-minus repair or global price abs() rule is authorized.
+
+Evidence: `09_Validation/KA10063_PRODUCTION_DIRECT_RUNTIME_2026-09-28.md`.
+
 ## 5. 0B — Stock Trade Realtime
 
 Core FID mapping intent:
@@ -229,6 +257,8 @@ Core FID mapping intent:
 | 9081 | exchange.source_code |
 
 Raw value strings are preserved first. Numeric/sign normalization occurs later.
+
+Production 2026-09-28 directly verified 0B stock-price signs as direction prefixes. Native signed values remain preserved, while canonical stock prices use `abs(native)` under the endpoint-specific `VERIFIED_DIRECTION_PREFIX` rule. FID10 direction matched FID11 direction 23/23, reconstructed change percentage matched 23/23 within 0.01 percentage point, and absolute FID27/FID28 best ask/bid matched 0D level-1 prices 23/23.
 
 Critical semantic rule:
 
@@ -284,6 +314,12 @@ Normalized depth becomes structured levels:
 
 Raw FIDs remain preserved separately.
 
+Production 2026-09-28 directly verified 0D price signs as direction prefixes. Across 10 full-depth Production snapshots, absolute prices produced valid ask ascending / bid descending ordering and a valid level-1 spread 10/10; signed-native prices without conversion produced valid full-depth ordering 0/10. Native signed prices remain preserved and canonical level prices use `abs(native)` only under the 0D `VERIFIED_DIRECTION_PREFIX` rule.
+
+Continuity remains transport/reconnect scoped because 0B/0D expose no provider sequence; do not infer provider-record completeness.
+
+Evidence: `09_Validation/REALTIME_0B0D_PRODUCTION_DIRECT_RUNTIME_2026-09-28.md`.
+
 ## 7. OFI Policy
 
 Primary OFI must use sequential absolute orderbook snapshots:
@@ -329,10 +365,10 @@ verification date/source
 ## 10. Current State
 
 ```text
-ka90005: local spec PASS / CLI demo runtime payload PASS / Gateway Raw sample pending
-ka10063: local spec comparison PASS / SPEC_VERIFIED; direct runtime Raw sample comparison pending
-0B: FID mapping documented; direct runtime sample comparison pending
-0D: FID mapping documented; direct runtime sample comparison pending
+ka90005: Production series 6 captures / 161-row replay PASS / DIRECT_RUNTIME 2026-09-28
+ka10063: local spec PASS / Production Raw 800-row replay PASS / DIRECT_RUNTIME 2026-09-28
+0B: Production Raw 23-event replay PASS / DIRECT_RUNTIME 2026-09-28
+0D: Production Raw 10-event replay PASS / DIRECT_RUNTIME 2026-09-28
 ```
 
 Promotion target:

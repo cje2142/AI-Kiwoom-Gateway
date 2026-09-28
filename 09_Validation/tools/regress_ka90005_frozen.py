@@ -62,7 +62,7 @@ def main() -> int:
     parser.add_argument("--capture-id", required=True)
     parser.add_argument(
         "--freeze",
-        default="09_Validation/frozen/ka90005_demo_2026-09-24_v0.2.0.json",
+        default="09_Validation/frozen/ka90005_demo_2026-09-24_v0.2.1.json",
     )
     args = parser.parse_args()
 

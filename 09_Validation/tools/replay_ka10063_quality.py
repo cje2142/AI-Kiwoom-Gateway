@@ -38,6 +38,11 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--db", required=True)
     parser.add_argument("--capture-id", required=True)
+    parser.add_argument(
+        "--source-verification",
+        choices=("PENDING_DIRECT_RUNTIME", "DIRECT_RUNTIME"),
+        default="PENDING_DIRECT_RUNTIME",
+    )
     args = parser.parse_args()
 
     conn = sqlite3.connect(str(Path(args.db)))
@@ -68,7 +73,7 @@ def main() -> int:
                 candidate,
                 evaluate_ka10063_candidate(
                     candidate,
-                    source_verification="PENDING_DIRECT_RUNTIME",
+                    source_verification=args.source_verification,
                 ),
             )
             for candidate in candidates
@@ -97,13 +102,22 @@ def main() -> int:
         "capture_id": args.capture_id,
         "candidate_count": len(first),
         "semantic_hash": hash_a,
-        "source_verification": "PENDING_DIRECT_RUNTIME",
+        "source_verification": args.source_verification,
         "quality_counts": quality_counts,
         "gate_counts": gate_counts,
-        "freshness_basis": "RECEIVED_AT_PENDING_RUNTIME",
+        "freshness_basis": "RECEIVED_AT_ONLY_NO_SOURCE_TIMESTAMP",
         "unverified_fields": sorted(unverified),
-        "expected_output_freeze": "NEXT_AFTER_RUNTIME_SAMPLE",
-        "direct_runtime": "NOT_YET_PROMOTED",
+        "expected_output_freeze": (
+            "READY_FOR_FREEZE_REVIEW"
+            if args.source_verification == "DIRECT_RUNTIME"
+            else "NEXT_AFTER_RUNTIME_SAMPLE"
+        ),
+        "direct_runtime": (
+            "ELIGIBLE_FOR_EXPLICIT_REVIEW"
+            if args.source_verification == "DIRECT_RUNTIME"
+            else "NOT_YET_PROMOTED"
+        ),
+        "direct_runtime_auto_promotion": False,
     }
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0

@@ -73,9 +73,10 @@ def main() -> int:
         "source_time_policy": "NULL_MISSING",
         "amount_conversion": "MILLION_KRW_X1000000_TO_KRW",
         "quantity_conversion": "ONE_SHARE_TO_SHARE",
-        "price_sign_semantics": "PENDING_DIRECT_RUNTIME",
+        "price_sign_semantics": "VERIFIED_DIRECTIONAL_PREFIX_ABSOLUTE_PRICE_20260928",
         "data_quality_replay": "NEXT",
-        "direct_runtime": "NOT_YET_PROMOTED",
+        "direct_runtime": "ELIGIBLE_FOR_EXPLICIT_REVIEW",
+        "direct_runtime_auto_promotion": False,
     }
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0

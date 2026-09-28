@@ -1,7 +1,7 @@
 {
   "version": "0.1",
   "provider": "Kiwoom",
-  "registry_status": "REST_KA90005_KA10063_SPEC_VERIFIED_PENDING_DIRECT_RUNTIME",
+  "registry_status": "KA90005_KA10063_0B_0D_DIRECT_RUNTIME_OPENAPI_PENDING",
   "selection_policy": "VALIDATION_FIRST",
   "usage_classes": [
     "UNASSESSED",
@@ -38,8 +38,8 @@
         "expected_execution_quantity",
         "integrated_orderbook"
       ],
-      "native_field_mapping_status": "OFFICIAL_SPEC_VERIFIED_COLLECTOR_CORE_IMPLEMENTED_PENDING_DIRECT_RUNTIME",
-      "verification_status": "SPEC_VERIFIED",
+      "native_field_mapping_status": "DIRECT_RUNTIME_VALIDATED_20260928",
+      "verification_status": "DIRECT_RUNTIME",
       "usage_class": "UNASSESSED",
       "consumer_candidates": [
         "AI_TRADING_MASTER"
@@ -47,12 +47,14 @@
       "notes": [
         "Primary OFI must use previous-vs-current absolute snapshots.",
         "Broker previous-delta fields are secondary cross-checks only.",
-        "KRX/NXT separated depth remained zero in demo and is not activated."
+        "KRX/NXT separated depth remained zero in demo and is not activated.",
+        "Production 2026-09-28 verified native price signs as direction prefixes; canonical orderbook prices use absolute values while native signed values remain preserved.",
+        "CONTIGUOUS means transport/reconnect continuity only because 0D provides no provider source sequence."
       ],
       "field_mapping_doc": "01_Docs/NATIVE_FIELD_MAPPING_v0.1.md",
       "collector_core": {
-        "batch": "REALTIME_BATCH_1",
-        "status": "IMPLEMENTED_OFFLINE_TEST_PENDING",
+        "batch": "REALTIME_BATCH_3",
+        "status": "PRODUCTION_BOUNDED_RUNTIME_PASS_20260928",
         "websocket_path": "/api/dostk/websocket",
         "raw_fidelity": "STRUCTURED_NATIVE_ENTRY",
         "full_frame_hash": "PRESERVED_WHEN_RAW_BYTES_AVAILABLE",
@@ -60,26 +62,52 @@
         "source_sequence": "UNAVAILABLE_DO_NOT_INVENT_GAP"
       },
       "normalizer": {
-        "version": "realtime-0D-0.1.0",
-        "status": "IMPLEMENTED_PENDING_RUNTIME_REPLAY",
+        "version": "realtime-0D-0.1.1",
+        "status": "DIRECT_RUNTIME_REPLAY_PASS_20260928",
         "event_type": "ORDERBOOK_SNAPSHOT",
         "source_time": "FID21_HHMMSS_PLUS_RECEIVED_AT_SEOUL_DATE",
         "depth_levels": 10,
         "level_policy": "NATIVE_FID_ORDER_NO_RESORT",
         "quantity_unit": "ONE_SHARE",
-        "price_sign_policy": "PENDING_DIRECT_RUNTIME_NO_GLOBAL_ABS"
+        "price_sign_policy": "VERIFIED_DIRECTION_PREFIX_TO_ABSOLUTE_PRICE"
       },
       "data_quality": {
         "policy_version": "0.1",
+        "status": "DIRECT_RUNTIME_REPLAY_PASS_20260928",
         "freshness_profile": "LIVE_ORDERBOOK",
         "stale_after_sec": 3,
         "block_after_sec": 10,
-        "source_verification_cap": "PENDING_DIRECT_RUNTIME",
+        "source_verification_cap": "DIRECT_RUNTIME",
         "continuity_required_for_verified": "CONTIGUOUS",
-        "unverified_fields": [
-          "payload.price_sign_semantics"
-        ]
-      }
+        "continuity_scope": "TRANSPORT_RECONNECT_ONLY_NO_PROVIDER_SEQUENCE",
+        "unverified_fields": [],
+        "quality_counts": {
+          "VERIFIED": 10
+        },
+        "gate_counts": {
+          "ACCEPT": 10
+        }
+      },
+      "runtime_validation": {
+        "date": "2026-09-28",
+        "environment": "PRODUCTION",
+        "read_only": true,
+        "execution_enabled": false,
+        "symbol": "005930",
+        "event_count": 10,
+        "segment_sha256": "aa4507769501d459d1a9edfa754e9c84e5b043ff558e13fa7b433331a524b4fe",
+        "source_time_progression": true,
+        "future_violations": 0,
+        "stale_violations": 0,
+        "max_delivery_age_sec": 1.288,
+        "absolute_price_full_depth_ordering": "10/10",
+        "absolute_price_level1_spread": "10/10",
+        "signed_price_full_depth_ordering": "0/10",
+        "combined_replay_semantic_hash": "597c9fae0d6c4f889047b995574b666b45c3a53ea6e4bdfaf47c4217aa7b6f3d",
+        "direct_runtime_auto_promotion": false,
+        "promotion_review": "PASS_20260928"
+      },
+      "validation_state": "DIRECT_RUNTIME_PROMOTED_20260928"
     },
     {
       "id": "rest.stock.trades.0B",
@@ -103,16 +131,20 @@
         "single_trade_buy_execution",
         "net_buy_execution"
       ],
-      "native_field_mapping_status": "OFFICIAL_SPEC_VERIFIED_COLLECTOR_CORE_IMPLEMENTED_PENDING_DIRECT_RUNTIME",
-      "verification_status": "SPEC_VERIFIED",
+      "native_field_mapping_status": "DIRECT_RUNTIME_VALIDATED_20260928",
+      "verification_status": "DIRECT_RUNTIME",
       "usage_class": "UNASSESSED",
       "consumer_candidates": [
         "AI_TRADING_MASTER"
       ],
+      "notes": [
+        "Production 2026-09-28 verified FID10/27/28 and related stock price signs as direction prefixes; canonical prices use absolute values while native signed values remain preserved.",
+        "CONTIGUOUS means transport/reconnect continuity only because 0B provides no provider source sequence."
+      ],
       "field_mapping_doc": "01_Docs/NATIVE_FIELD_MAPPING_v0.1.md",
       "collector_core": {
-        "batch": "REALTIME_BATCH_1",
-        "status": "IMPLEMENTED_OFFLINE_TEST_PENDING",
+        "batch": "REALTIME_BATCH_3",
+        "status": "PRODUCTION_BOUNDED_RUNTIME_PASS_20260928",
         "websocket_path": "/api/dostk/websocket",
         "raw_fidelity": "STRUCTURED_NATIVE_ENTRY",
         "full_frame_hash": "PRESERVED_WHEN_RAW_BYTES_AVAILABLE",
@@ -120,26 +152,53 @@
         "source_sequence": "UNAVAILABLE_DO_NOT_INVENT_GAP"
       },
       "normalizer": {
-        "version": "realtime-0B-0.1.0",
-        "status": "IMPLEMENTED_PENDING_RUNTIME_REPLAY",
+        "version": "realtime-0B-0.1.1",
+        "status": "DIRECT_RUNTIME_REPLAY_PASS_20260928",
         "event_type": "TRADE_PRINT",
         "source_time": "FID20_HHMMSS_PLUS_RECEIVED_AT_SEOUL_DATE",
         "trade_side": "FID15_POSITIVE_BUY_NEGATIVE_SELL_VERIFIED",
         "quantity_unit": "ONE_SHARE",
         "cumulative_turnover": "MILLION_KRW_X1000000_TO_KRW",
-        "price_sign_policy": "PENDING_DIRECT_RUNTIME_NO_GLOBAL_ABS"
+        "price_sign_policy": "VERIFIED_DIRECTION_PREFIX_TO_ABSOLUTE_PRICE"
       },
       "data_quality": {
         "policy_version": "0.1",
+        "status": "DIRECT_RUNTIME_REPLAY_PASS_20260928",
         "freshness_profile": "LIVE_TRADE",
         "stale_after_sec": 15,
         "block_after_sec": 60,
-        "source_verification_cap": "PENDING_DIRECT_RUNTIME",
+        "source_verification_cap": "DIRECT_RUNTIME",
         "continuity_required_for_verified": "CONTIGUOUS",
-        "unverified_fields": [
-          "payload.price_sign_semantics"
-        ]
-      }
+        "continuity_scope": "TRANSPORT_RECONNECT_ONLY_NO_PROVIDER_SEQUENCE",
+        "unverified_fields": [],
+        "quality_counts": {
+          "VERIFIED": 23
+        },
+        "gate_counts": {
+          "ACCEPT": 23
+        }
+      },
+      "runtime_validation": {
+        "date": "2026-09-28",
+        "environment": "PRODUCTION",
+        "read_only": true,
+        "execution_enabled": false,
+        "symbol": "005930",
+        "event_count": 23,
+        "segment_sha256": "12f1ae82335bc10db9b61cf74621aa9b32881c4aac78dd2674194c4900b58da0",
+        "source_time_progression": true,
+        "future_violations": 0,
+        "stale_violations": 0,
+        "max_delivery_age_sec": 1.425,
+        "current_price_direction_match": "23/23",
+        "change_pct_within_0_01_percentage_point": "23/23",
+        "absolute_best_ask_bid_valid": "23/23",
+        "cross_feed_0d_level1_exact_match": "23/23",
+        "combined_replay_semantic_hash": "597c9fae0d6c4f889047b995574b666b45c3a53ea6e4bdfaf47c4217aa7b6f3d",
+        "direct_runtime_auto_promotion": false,
+        "promotion_review": "PASS_20260928"
+      },
+      "validation_state": "DIRECT_RUNTIME_PROMOTED_20260928"
     },
     {
       "id": "rest.program_flow.ka90005",
@@ -161,8 +220,8 @@
         "kospi200",
         "basis"
       ],
-      "native_field_mapping_status": "GATEWAY_RAW_REPLAY_VERIFIED_NORMALIZER_IMPLEMENTED",
-      "verification_status": "UNIT_VERIFIED_PENDING_DIRECT_RUNTIME_FRESHNESS_CONTINUITY",
+      "native_field_mapping_status": "DIRECT_RUNTIME_VALIDATED_20260928",
+      "verification_status": "DIRECT_RUNTIME",
       "usage_class": "UNASSESSED",
       "consumer_candidates": [
         "AI_MARKET_MASTER",
@@ -176,7 +235,9 @@
         "Demo cntr_tm must not be used as wall-clock freshness evidence.",
         "KOSPI200 native scale verified by independent ka20001 demo cross-API comparison: +112612 -> +1126.12, canonical rule native / 100 = INDEX_POINT.",
         "Official Kiwoom ka90005 response specification defines amount fields in million KRW and *_qty fields in 1000 shares.",
-        "Normalizer canonical conversion policy: million KRW x 1,000,000 -> KRW; 1000 shares x 1,000 -> SHARE."
+        "Normalizer canonical conversion policy: million KRW x 1,000,000 -> KRW; 1000 shares x 1,000 -> SHARE.",
+        "Production 2026-09-28 verified that basis may be empty before the regular session; empty basis is preserved as null/MISSING and never synthesized.",
+        "Production series freshness/progression evidence must be explicitly linked before ka90005 DIRECT_RUNTIME DQ can reach VERIFIED."
       ],
       "field_mapping_doc": "01_Docs/NATIVE_FIELD_MAPPING_v0.1.md",
       "cli_demo_runtime_sample": {
@@ -192,7 +253,8 @@
         "raw_replay": "PASS"
       },
       "normalizer": {
-        "version": "ka90005-0.2.0",
+        "version": "ka90005-0.2.1",
+        "status": "DIRECT_RUNTIME_REPLAY_PASS_20260928",
         "validated_double_sign_fields": [
           "ndiffpro_trde_netprps",
           "ndiffpro_trde_netprps_qty",
@@ -200,26 +262,31 @@
         ],
         "provider_net_recomputation": false,
         "native_scale_policy": "AMOUNT_MILLION_KRW_TO_KRW; QUANTITY_1000_SHARE_TO_SHARE; KOSPI200_DIVIDE_100",
-        "replay_status": "PASS_2026-09-24_V0.2.0",
-        "semantic_hash": "79e51a44ffed785489d33234929013522c2ca6dcf08ff674a700cf4e46c8ac74"
+        "preopen_basis_policy": "EMPTY_AS_NULL_MISSING_NO_SYNTHESIS",
+        "demo_freeze_semantic_hash": "aa8d6fe3eea2894bdf07d3562f3b0b02c7d91221bc2350c864cf31b2f01cfcea",
+        "production_representative_semantic_hash": "46d15c3c7bf5a41783180d8c4c9cfd9b0f44584f6e489271c0bac09c9325fc55"
       },
       "data_quality": {
         "policy_version": "0.1",
-        "replay_status": "PASS_2026-09-24_NORMALIZER_0.2.0",
-        "replay_source_verification": "PENDING_DIRECT_RUNTIME",
+        "status": "DIRECT_RUNTIME_REPLAY_PASS_20260928",
+        "replay_source_verification": "DIRECT_RUNTIME",
         "demo_freshness_policy": "EXCLUDE_WALL_CLOCK",
+        "production_freshness_policy": "REQUIRE_LINKED_PRODUCTION_SERIES_AUDIT",
+        "production_freshness_status": "FRESHNESS_TIMESTAMP_AND_PROGRESSION_OBSERVED",
         "unverified_unit_fields": [],
         "residual_anomaly_policy": "WARNING_DIAGNOSTIC_NO_REPAIR",
-        "semantic_hash": "07ff16a353c387f591eaaa21b0848d431b2c7a010f4d10267f701ddffcb44f46",
-        "quality_counts": {
-          "PARTIAL": 100
+        "demo_freeze_semantic_hash": "bb6304e934f89960cb204e7fc30383bfd3c003d579d70df82e1e70a7b74da1d0",
+        "production_representative_semantic_hash": "d915f7665f2a831190d6cbd9cac63a27e168484f85f941dfdb3c9504a489bb4b",
+        "production_series_quality_counts": {
+          "VERIFIED": 161
         },
-        "gate_counts": {
-          "DEGRADED": 100
+        "production_series_gate_counts": {
+          "ACCEPT": 161
         },
-        "anomaly_counts": {
-          "SOURCE_NET_RECONCILIATION_RESIDUAL": 64
-        }
+        "production_series_anomaly_counts": {
+          "SOURCE_NET_RECONCILIATION_RESIDUAL": 112
+        },
+        "production_series_max_residual_native_step": 1
       },
       "unit_contract": {
         "official_request_selector": {
@@ -237,8 +304,8 @@
         "notes": [
           "Official selector contract says amt_qty_tp=1 amount(million KRW), 2 quantity(thousand shares).",
           "Demo/mock responses for selector modes 1 and 2 were byte-identical.",
-          "Treat selector semantics as SPEC_VERIFIED only until non-demo runtime verification is available.",
-          "Production amt_qty_tp=1 and amt_qty_tp=2 responses were byte-identical; selector cannot be used as runtime unit discriminator for this endpoint."
+          "Production amt_qty_tp=1 and amt_qty_tp=2 responses were byte-identical; selector cannot be used as runtime unit discriminator for this endpoint.",
+          "Field-level response units remain anchored to the official Kiwoom specification and were retained through Production DIRECT_RUNTIME replay."
         ],
         "common_time_count": 100,
         "all_compared_fields_equal": "100/100",
@@ -263,16 +330,17 @@
         }
       },
       "expected_output_freeze": {
-        "version": "ka90005-demo-2026-09-24-v0.2.0",
+        "version": "ka90005-demo-2026-09-24-v0.2.1",
         "historical_versions": [
           "ka90005-demo-2026-09-24-v0.1",
-          "ka90005-demo-2026-09-24-v0.1.1"
+          "ka90005-demo-2026-09-24-v0.1.1",
+          "ka90005-demo-2026-09-24-v0.2.0"
         ],
-        "regression_status": "PASS_2026-09-24",
-        "normalizer_version": "ka90005-0.2.0",
-        "normalizer_semantic_hash": "79e51a44ffed785489d33234929013522c2ca6dcf08ff674a700cf4e46c8ac74",
-        "data_quality_semantic_hash": "07ff16a353c387f591eaaa21b0848d431b2c7a010f4d10267f701ddffcb44f46",
-        "next_gate": "FRESHNESS_CONTINUITY_RUNTIME_VALIDATION",
+        "regression_status": "PASS_2026-09-28",
+        "normalizer_version": "ka90005-0.2.1",
+        "normalizer_semantic_hash": "aa8d6fe3eea2894bdf07d3562f3b0b02c7d91221bc2350c864cf31b2f01cfcea",
+        "data_quality_semantic_hash": "bb6304e934f89960cb204e7fc30383bfd3c003d579d70df82e1e70a7b74da1d0",
+        "next_gate": "PRODUCTION_DIRECT_RUNTIME_PROMOTION_COMPLETE",
         "failed_checks": []
       },
       "demo_validation_status": "COMPLETE_2026-09-24",
@@ -307,29 +375,33 @@
         "matches_production_amount_payload": true,
         "matches_demo_payload": true
       },
-      "validation_state": "CANONICAL_SEMANTICS_FROZEN_FRESHNESS_SAMPLE_REJECTED",
+      "validation_state": "DIRECT_RUNTIME_PROMOTED_20260928",
       "freshness_runtime_validation": {
-        "status": "CURRENT_PRODUCTION_SAMPLE_NOT_ELIGIBLE",
-        "reason": "FUTURE_SOURCE_TIME_RELATIVE_TO_RECEIVED_AT",
-        "amount_capture_id": "c3d3d422-0d97-4b70-b6fc-38575aafed8c",
-        "quantity_capture_id": "38f315b6-9ce2-49fc-b376-5bffb96a04af",
-        "received_window_kst": "2026-09-24T16:22:34+09:00..2026-09-24T16:24:06+09:00",
-        "observed_source_time_range_kst": "2026-09-24T18:26:00+09:00..2026-09-24T20:05:00+09:00",
-        "payloads_byte_identical": true,
-        "direct_runtime_eligible": false,
-        "next_gate": "NEW_VALID_MARKET_TIME_CAPTURE_SERIES",
-        "audit": {
+        "status": "DIRECT_RUNTIME_VALIDATED_20260928",
+        "series_manifest": "runtime_data/validation/ka90005_production_series_20260928T001656Z.json",
+        "capture_count": 6,
+        "candidate_count": 161,
+        "verified_count": 161,
+        "accept_count": 161,
+        "basis_missing_rows": 78,
+        "freshness_status": "FRESHNESS_TIMESTAMP_AND_PROGRESSION_OBSERVED",
+        "progression_observed": true,
+        "source_time_regression": false,
+        "payloads_all_identical": false,
+        "execution_used": false,
+        "direct_runtime_auto_promotion": false,
+        "promotion_review": "PASS_20260928",
+        "historical_rejected_sample": {
           "status": "FRESHNESS_AUDIT_FAIL_FUTURE_SOURCE_TIME",
           "audit_date": "2026-09-24",
-          "capture_count": 2,
-          "received_span_sec": 92.044,
-          "future_tolerance_sec": 60,
-          "first_future_lead_sec": 13345.438,
-          "second_future_lead_sec": 13253.393,
+          "amount_capture_id": "c3d3d422-0d97-4b70-b6fc-38575aafed8c",
+          "quantity_capture_id": "38f315b6-9ce2-49fc-b376-5bffb96a04af",
+          "received_window_kst": "2026-09-24T16:22:34+09:00..2026-09-24T16:24:06+09:00",
+          "observed_source_time_range_kst": "2026-09-24T18:26:00+09:00..2026-09-24T20:05:00+09:00",
+          "payloads_byte_identical": true,
           "progression_observed": false,
           "source_time_regression": false,
-          "direct_runtime_eligible": false,
-          "full_regression_tests": "41_PASS"
+          "direct_runtime_eligible": false
         }
       }
     },
@@ -354,8 +426,8 @@
         "buy_quantity",
         "sell_quantity"
       ],
-      "native_field_mapping_status": "SPEC_VERIFIED_PENDING_DIRECT_RUNTIME",
-      "verification_status": "SPEC_VERIFIED",
+      "native_field_mapping_status": "DIRECT_RUNTIME_VALIDATED_20260928",
+      "verification_status": "DIRECT_RUNTIME",
       "usage_class": "UNASSESSED",
       "consumer_candidates": [
         "AI_MARKET_MASTER",
@@ -365,7 +437,8 @@
         "Stock/intraday investor flow only; do not treat automatically as market-wide futures participant flow.",
         "Official response spec verifies amount fields as million KRW and quantity fields as one share.",
         "Response contract has no source timestamp; Normalizer keeps source_time=null/MISSING and runtime freshness must use received_at.",
-        "Current-price sign semantics remain pending direct runtime validation; no global abs() conversion is authorized."
+        "Production 2026-09-28 verified cur_prc as a directional prefix: canonical current_price_krw=abs(cur_prc), while native signed value is preserved.",
+        "Double-minus parsing remains field-specific: official-example quantity fields plus only the additional fields validated by the 2026-09-28 production 800-row sample."
       ],
       "field_mapping_doc": "01_Docs/NATIVE_FIELD_MAPPING_v0.1.md",
       "response_root": "opmr_invsr_trde",
@@ -374,30 +447,59 @@
         "netprps_irds": "net_buy_quantity_change"
       },
       "normalizer": {
-        "version": "ka10063-0.1.0",
-        "status": "IMPLEMENTED_PENDING_RUNTIME_REPLAY",
+        "version": "ka10063-0.1.1",
+        "status": "DIRECT_RUNTIME_REPLAY_PASS_20260928",
         "participant_identity": "REQUEST_CONTEXT_ONLY",
         "amount_conversion": "MILLION_KRW_X1000000_TO_KRW",
         "quantity_conversion": "ONE_SHARE_TO_SHARE",
         "source_time_policy": "NULL_MISSING",
-        "price_sign_policy": "PENDING_DIRECT_RUNTIME_NO_ABS"
+        "price_sign_policy": "VERIFIED_DIRECTIONAL_PREFIX_ABSOLUTE_PRICE",
+        "validated_runtime_double_sign_fields": [
+          "netprps_amt",
+          "prev_netprps_amt",
+          "sell_amt",
+          "netprps_amt_irds",
+          "netprps_irds"
+        ],
+        "normalizer_semantic_hash": "114e4863bef40664e174076016e6d8bd514a2833dbd358f80e7edb4cc008f20c"
       },
       "data_quality": {
         "policy_version": "0.1",
-        "status": "IMPLEMENTED_PENDING_RUNTIME_REPLAY",
-        "source_verification_cap": "PENDING_DIRECT_RUNTIME",
-        "freshness_basis": "RECEIVED_AT_PENDING_RUNTIME",
-        "unverified_fields": [
-          "quote.price_sign_semantics"
-        ]
+        "status": "DIRECT_RUNTIME_REPLAY_PASS_20260928",
+        "source_verification_cap": "DIRECT_RUNTIME",
+        "freshness_basis": "RECEIVED_AT_ONLY_NO_SOURCE_TIMESTAMP",
+        "unverified_fields": [],
+        "quality_counts": {
+          "VERIFIED": 800
+        },
+        "gate_counts": {
+          "ACCEPT": 800
+        },
+        "semantic_hash": "f45cd9d18489e42f373f84d6760f57e2e120f02589b2b740c47bc75cdef78e09"
       },
       "validation_tools": {
         "demo_capture": "09_Validation/tools/capture_ka10063_demo.py",
         "production_readonly_capture": "09_Validation/tools/capture_ka10063_production_readonly.py",
         "normalizer_replay": "09_Validation/tools/replay_ka10063_normalizer.py",
         "data_quality_replay": "09_Validation/tools/replay_ka10063_quality.py",
-        "status": "IMPLEMENTED_RUNTIME_SAMPLE_PENDING"
-      }
+        "status": "DIRECT_RUNTIME_SAMPLE_REPLAY_PASS_20260928"
+      },
+      "runtime_validation": {
+        "date": "2026-09-28",
+        "environment": "PRODUCTION",
+        "read_only": true,
+        "execution_enabled": false,
+        "request_profile": "ALL_MARKET_FOREIGN_KRX_FOREIGN_ALL",
+        "row_count": 800,
+        "capture_id": "1eeff620-7ac1-42a0-8040-47110196018c",
+        "payload_sha256": "3629a2a4afdcd34e6aa4781b5c695971eae4287a5c31257f623eae7af37e2d58",
+        "price_sign_crosscheck": "800/800_DIRECTION_MATCH; 800/800_CHANGE_PCT_WITHIN_0.01PCT_POINT",
+        "quantity_identity": "800/800_EXACT",
+        "amount_identity": "800/800_WITHIN_PLUS_MINUS_1_MILLION_KRW",
+        "direct_runtime_auto_promotion": false,
+        "promotion_review": "PASS_20260928"
+      },
+      "validation_state": "DIRECT_RUNTIME_PROMOTED_20260928"
     },
     {
       "id": "openapi_plus.futures.orderbook",

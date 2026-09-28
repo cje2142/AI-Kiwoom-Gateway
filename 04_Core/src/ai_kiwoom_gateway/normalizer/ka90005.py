@@ -15,7 +15,7 @@ from typing import Any, Mapping
 from zoneinfo import ZoneInfo
 
 
-NORMALIZER_VERSION = "ka90005-0.2.0"
+NORMALIZER_VERSION = "ka90005-0.2.1"
 FIELD_MAP_VERSION = "0.1"
 COLLECTOR_CONTRACT_VERSION = "0.1"
 
@@ -119,6 +119,13 @@ def _parse_decimal(field: str, value: Any) -> str:
     if not decimal_value.is_finite():
         raise NormalizationError(f"{field}: non-finite decimal")
     return format(decimal_value, "f")
+
+
+def _parse_optional_decimal(field: str, value: Any) -> str | None:
+    text = str(value).strip().replace(",", "")
+    if not text:
+        return None
+    return _parse_decimal(field, text)
 
 
 def _derive_source_time(
@@ -236,7 +243,8 @@ def normalize_ka90005_capture(
             if transformation:
                 transformations.append(transformation)
 
-        basis = _parse_decimal("basis", raw_row["basis"])
+        basis = _parse_optional_decimal("basis", raw_row["basis"])
+        basis_missing = basis is None
         source_time = _derive_source_time(
             request_date=request_date,
             raw_time=raw_row["cntr_tm"],
@@ -278,7 +286,7 @@ def normalize_ka90005_capture(
                 "quantity_scale": "VERIFIED_1000_SHARE_TO_SHARE_X1000",
                 "kospi200_scale": "VERIFIED_DIVIDE_100_INDEX_POINT",
                 "kospi200_scale_evidence": "KA90005_NATIVE_112612_MATCHES_KA20001_1126.12",
-                "basis_scale": "AS_REPORTED_DECIMAL",
+                "basis_scale": "AS_REPORTED_DECIMAL_OPTIONAL_PREOPEN",
                 "canonical_units": {
                     "money": "KRW",
                     "quantity": "SHARE",
@@ -324,8 +332,8 @@ def normalize_ka90005_capture(
             },
             "normalization": {
                 "status": "OK",
-                "parsed_fields": len(_INTEGER_FIELDS) + 2,
-                "missing_fields": [],
+                "parsed_fields": len(_INTEGER_FIELDS) + 1 + (0 if basis_missing else 1),
+                "missing_fields": ["basis"] if basis_missing else [],
                 "invalid_fields": [],
                 "transformations": sorted(transformations),
                 "notes": [
@@ -333,6 +341,7 @@ def normalize_ka90005_capture(
                     "Official Kiwoom ka90005 response spec verifies amount fields as million KRW and quantity fields as 1000 shares.",
                     "Canonical conversion applied: million KRW -> KRW and 1000 shares -> SHARE.",
                     "KOSPI200 scale verified by independent ka20001 cross-API comparison: native / 100 = INDEX_POINT.",
+                    "Production runtime 2026-09-28 verified that basis can be empty before the regular session; empty basis is preserved canonically as null/MISSING and is never synthesized.",
                     "Demo source_time is structurally derived but not wall-clock freshness evidence.",
                 ],
             },

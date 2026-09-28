@@ -19,7 +19,7 @@ from ai_kiwoom_gateway.normalizer.realtime_common import (
 )
 
 
-NORMALIZER_VERSION = "realtime-0B-0.1.0"
+NORMALIZER_VERSION = "realtime-0B-0.1.1"
 _REQUIRED = ("20", "10", "15", "13")
 _OPTIONAL_PRICE = ("11", "27", "28", "16", "17", "18")
 _OPTIONAL_FIELDS = (
@@ -87,6 +87,7 @@ def normalize_0b_record(
     transformations = [
         "15:verified_sign_to_trade_side_and_absolute_quantity",
         "14:million_KRW_to_KRW_x1000000" if cumulative_turnover_native is not None else "14:missing",
+        "price:production_runtime_20260928_direction_prefix_to_absolute_price",
     ]
     if symbol_transform:
         transformations.append(symbol_transform)
@@ -95,6 +96,7 @@ def normalize_0b_record(
         "raw_symbol": raw_symbol,
         "trade": {
             "current_price_native_signed_krw": current_price,
+            "current_price_krw": abs(current_price),
             "signed_trade_quantity_share": signed_trade_quantity,
             "trade_quantity_share": abs(signed_trade_quantity),
             "trade_side": trade_side,
@@ -102,14 +104,29 @@ def normalize_0b_record(
             "previous_difference_native_signed_krw": parsed_optional["11"],
             "change_pct": change_pct,
             "best_ask_native_signed_krw": parsed_optional["27"],
+            "best_ask_krw": (
+                abs(parsed_optional["27"]) if parsed_optional["27"] is not None else None
+            ),
             "best_bid_native_signed_krw": parsed_optional["28"],
+            "best_bid_krw": (
+                abs(parsed_optional["28"]) if parsed_optional["28"] is not None else None
+            ),
         },
         "market": {
             "cumulative_volume_share": cumulative_volume,
             "cumulative_turnover_krw": cumulative_turnover_krw,
             "open_price_native_signed_krw": parsed_optional["16"],
+            "open_price_krw": (
+                abs(parsed_optional["16"]) if parsed_optional["16"] is not None else None
+            ),
             "high_price_native_signed_krw": parsed_optional["17"],
+            "high_price_krw": (
+                abs(parsed_optional["17"]) if parsed_optional["17"] is not None else None
+            ),
             "low_price_native_signed_krw": parsed_optional["18"],
+            "low_price_krw": (
+                abs(parsed_optional["18"]) if parsed_optional["18"] is not None else None
+            ),
             "previous_sign_code": (
                 str(values["25"]).strip()
                 if values.get("25") not in (None, "")
@@ -126,9 +143,9 @@ def normalize_0b_record(
                 else None
             ),
         },
-        "price_sign_semantics": "PENDING_DIRECT_RUNTIME",
+        "price_sign_semantics": "VERIFIED_DIRECTION_PREFIX",
         "native_unit_semantics": {
-            "price": "VERIFIED_ONE_KRW_NATIVE_SIGN_SEMANTICS_PENDING",
+            "price": "VERIFIED_ONE_KRW_DIRECTION_PREFIX_TO_ABSOLUTE_PRICE",
             "trade_quantity": "VERIFIED_ONE_SHARE_TRUE_SIGNED_VALUE",
             "cumulative_volume": "VERIFIED_ONE_SHARE",
             "cumulative_turnover": "VERIFIED_MILLION_KRW_TO_KRW_X1000000",
@@ -171,7 +188,7 @@ def normalize_0b_record(
             "transformations": transformations,
             "notes": [
                 "0B trade sign FID15 is authoritative for BUY/SELL execution side.",
-                "Price sign prefixes are preserved as native signed KRW pending direct runtime validation.",
+                "Production runtime 2026-09-28 verified stock price signs as direction prefixes; canonical KRW prices use absolute values while native signed values remain preserved.",
                 "Source date is derived from received_at in Asia/Seoul; FID20 supplies HHMMSS.",
             ],
         },

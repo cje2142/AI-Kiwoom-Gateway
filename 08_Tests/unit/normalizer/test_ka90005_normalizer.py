@@ -85,6 +85,22 @@ def test_normalizes_validated_double_sign_fields_only() -> None:
     assert candidate["payload"]["native_unit_semantics"]["kospi200_scale"] == "VERIFIED_DIVIDE_100_INDEX_POINT"
 
 
+def test_preopen_empty_basis_is_preserved_as_missing_not_synthesized() -> None:
+    row = _row()
+    row["cntr_tm"] = "085900"
+    row["kospi200"] = "0"
+    row["basis"] = ""
+
+    candidate = normalize_ka90005_capture(_record(row))[0]
+
+    assert candidate["normalizer_version"] == "ka90005-0.2.1"
+    assert candidate["payload"]["context"]["basis"] is None
+    assert candidate["payload"]["context"]["kospi200_index_point"] == "0.00"
+    assert candidate["normalization"]["status"] == "OK"
+    assert candidate["normalization"]["missing_fields"] == ["basis"]
+    assert candidate["payload"]["native_unit_semantics"]["basis_scale"] == "AS_REPORTED_DECIMAL_OPTIONAL_PREOPEN"
+
+
 def test_does_not_recompute_provider_net_field_from_buy_sell() -> None:
     row = _row()
     row["ndiffpro_trde_sel"] = "6986025"

@@ -55,8 +55,11 @@ def test_0d_normalizes_ten_levels_in_native_order_without_resorting() -> None:
     assert candidate["source_time"] == "2026-09-24T16:52:07+09:00"
     levels = candidate["payload"]["levels"]
     assert [x["level"] for x in levels] == list(range(1, 11))
+    assert candidate["normalizer_version"] == "realtime-0D-0.1.1"
     assert levels[0]["ask"]["price_native_signed_krw"] == 20900
+    assert levels[0]["ask"]["price_krw"] == 20900
     assert levels[0]["bid"]["price_native_signed_krw"] == -20700
+    assert levels[0]["bid"]["price_krw"] == 20700
     assert levels[0]["ask"]["quantity_share"] == 100
     assert levels[0]["bid"]["quantity_change_share"] == -1
     assert candidate["normalization"]["status"] == "OK"
@@ -70,4 +73,6 @@ def test_0d_preserves_verified_share_units_and_signed_totals() -> None:
     assert summary["total_ask_quantity_change_share"] == -1_036_021
     assert summary["total_bid_quantity_share"] == 14_453_430
     assert summary["net_buy_balance_share"] == 1_830_903
-    assert candidate["payload"]["price_sign_semantics"] == "PENDING_DIRECT_RUNTIME"
+    assert summary["expected_execution_price_krw"] == 20_850
+    assert candidate["payload"]["price_sign_semantics"] == "VERIFIED_DIRECTION_PREFIX"
+    assert "price:production_runtime_20260928_direction_prefix_to_absolute_price" in candidate["normalization"]["transformations"]

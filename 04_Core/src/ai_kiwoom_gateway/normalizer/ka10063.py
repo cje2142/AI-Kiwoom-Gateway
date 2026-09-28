@@ -14,19 +14,36 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, Mapping
 
 
-NORMALIZER_VERSION = "ka10063-0.1.0"
+NORMALIZER_VERSION = "ka10063-0.1.1"
 FIELD_MAP_VERSION = "0.1"
 COLLECTOR_CONTRACT_VERSION = "0.1"
 
 _AMOUNT_NATIVE_TO_KRW = 1_000_000
 
 # Official ka10063 response example directly shows double-minus lexical forms
-# for these quantity fields. Do not generalize this rule to all fields.
-_DOUBLE_SIGN_FIELDS = {
+# for these quantity fields.
+_OFFICIAL_EXAMPLE_DOUBLE_SIGN_FIELDS = {
     "netprps_qty",
     "prev_pot_netprps_qty",
     "sell_qty",
 }
+
+# Production read-only runtime evidence on 2026-09-28 observed these additional
+# fields using the same lexical form. The interpretation --N -> -N was validated
+# against 800 rows: all quantity identities were exact and all amount identities
+# reconciled within +/-1 native million-KRW unit (rounding boundary).
+_PRODUCTION_VALIDATED_DOUBLE_SIGN_FIELDS = {
+    "netprps_amt",
+    "prev_netprps_amt",
+    "sell_amt",
+    "netprps_amt_irds",
+    "netprps_irds",
+}
+
+_DOUBLE_SIGN_FIELDS = (
+    _OFFICIAL_EXAMPLE_DOUBLE_SIGN_FIELDS
+    | _PRODUCTION_VALIDATED_DOUBLE_SIGN_FIELDS
+)
 
 _INTEGER_FIELDS = {
     "cur_prc",
@@ -125,7 +142,11 @@ def _parse_integer(field: str, value: Any) -> tuple[int, str | None]:
         digits = text[2:]
         if not digits.isdigit():
             raise NormalizationError(f"{field}: invalid double-sign numeric form")
-        transformation = f"{field}:official_example_double_minus_to_negative"
+        if field in _OFFICIAL_EXAMPLE_DOUBLE_SIGN_FIELDS:
+            evidence = "official_example"
+        else:
+            evidence = "production_runtime_20260928"
+        transformation = f"{field}:{evidence}_double_minus_to_negative"
         return -int(digits), transformation
 
     if text[0] in "+-":
@@ -299,10 +320,11 @@ def normalize_ka10063_capture(
             },
             "quote": {
                 "current_price_native_signed_krw": parsed["cur_prc"],
+                "current_price_krw": abs(parsed["cur_prc"]),
                 "previous_sign_code": str(raw_row["pre_sig"]).strip(),
                 "previous_difference_krw": parsed["pred_pre"],
                 "change_pct": change_pct,
-                "price_sign_semantics": "PENDING_DIRECT_RUNTIME",
+                "price_sign_semantics": "VERIFIED_DIRECTIONAL_PREFIX_ABSOLUTE_PRICE_20260928",
             },
             "market": {
                 "cumulative_volume_share": parsed["acc_trde_qty"],
@@ -315,7 +337,7 @@ def normalize_ka10063_capture(
                     else "NOT_PRESENT_IN_SOURCE_ROW"
                 ),
                 "quantity_scale": "VERIFIED_ONE_SHARE_TO_SHARE",
-                "price_scale": "VERIFIED_ONE_KRW_NATIVE_SIGN_SEMANTICS_PENDING",
+                "price_scale": "VERIFIED_ONE_KRW_DIRECTIONAL_PREFIX_TO_ABSOLUTE_PRICE",
                 "percentage_scale": "AS_REPORTED_PERCENT",
                 "canonical_units": {
                     "money": "KRW",
@@ -329,12 +351,16 @@ def normalize_ka10063_capture(
             "Participant identity comes from request context and is never inferred from response values.",
             "ka10063 response has no source timestamp; source_time remains null/MISSING.",
             "Official spec verifies amount fields as million KRW and quantity fields as one share.",
-            "Current-price sign semantics remain pending direct runtime validation; no abs() conversion is applied.",
+            "Production runtime 2026-09-28 verified cur_prc sign as a direction prefix; current_price_krw uses abs(cur_prc) while the native signed value is preserved.",
         ]
         if not amount_present:
             notes.append(
                 "Amount field family is absent from this row; quantity flow remains normalized without synthesizing missing amounts."
             )
+
+        transformations.append(
+            "cur_prc:production_runtime_20260928_direction_prefix_to_absolute_price"
+        )
 
         candidate = {
             "candidate_schema_version": "0.1",

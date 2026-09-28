@@ -82,7 +82,24 @@ def test_normalizes_spec_verified_units_and_participant_context() -> None:
     assert candidate["payload"]["flow"]["net_buy_amount"] == 120_000_000
     assert candidate["payload"]["flow"]["sell_quantity"] == -30_000
     assert candidate["payload"]["quote"]["current_price_native_signed_krw"] == 64_000
-    assert candidate["payload"]["quote"]["price_sign_semantics"] == "PENDING_DIRECT_RUNTIME"
+    assert candidate["payload"]["quote"]["current_price_krw"] == 64_000
+    assert candidate["payload"]["quote"]["price_sign_semantics"] == "VERIFIED_DIRECTIONAL_PREFIX_ABSOLUTE_PRICE_20260928"
+
+
+def test_canonical_price_uses_verified_directional_prefix_semantics() -> None:
+    row = _row()
+    row["cur_prc"] = "-64000"
+    row["pre_sig"] = "5"
+    row["pred_pre"] = "-500"
+    row["flu_rt"] = "-0.78"
+    candidate = normalize_ka10063_capture(_record(row))[0]
+
+    assert candidate["payload"]["quote"]["current_price_native_signed_krw"] == -64_000
+    assert candidate["payload"]["quote"]["current_price_krw"] == 64_000
+    assert (
+        "cur_prc:production_runtime_20260928_direction_prefix_to_absolute_price"
+        in candidate["normalization"]["transformations"]
+    )
 
 
 def test_preserves_missing_optional_amount_family_as_null() -> None:
@@ -102,6 +119,26 @@ def test_preserves_missing_optional_amount_family_as_null() -> None:
     assert candidate["payload"]["flow"]["net_buy_amount"] is None
     assert candidate["payload"]["flow"]["buy_amount"] is None
     assert candidate["payload"]["native_unit_semantics"]["amount_scale"] == "NOT_PRESENT_IN_SOURCE_ROW"
+
+
+def test_accepts_production_validated_double_sign_amount_field() -> None:
+    row = _row()
+    row["sell_amt"] = "--380"
+    candidate = normalize_ka10063_capture(_record(row))[0]
+
+    assert candidate["payload"]["flow"]["sell_amount"] == -380_000_000
+    assert (
+        "sell_amt:production_runtime_20260928_double_minus_to_negative"
+        in candidate["normalization"]["transformations"]
+    )
+
+
+def test_accepts_production_validated_double_sign_net_change() -> None:
+    row = _row()
+    row["netprps_irds"] = "--10"
+    candidate = normalize_ka10063_capture(_record(row))[0]
+
+    assert candidate["payload"]["flow"]["net_buy_quantity_change"] == -10
 
 
 def test_rejects_unvalidated_double_sign_field() -> None:

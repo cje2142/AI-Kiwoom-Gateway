@@ -71,14 +71,29 @@ def test_residual_is_warning_not_invalid() -> None:
     assert result.quality_report["anomalies"][0]["code"] == "SOURCE_NET_RECONCILIATION_RESIDUAL"
 
 
-def test_direct_runtime_is_verified_when_units_are_verified() -> None:
+def test_direct_runtime_without_freshness_evidence_stays_partial() -> None:
     result = evaluate_ka90005_candidate(
         _candidate(),
         source_verification="DIRECT_RUNTIME",
-        replay_demo_mode=True,
+        replay_demo_mode=False,
+        runtime_freshness_verified=False,
+    )
+    assert result.data_quality == "PARTIAL"
+    assert result.quality_report["gate_action"] == "DEGRADED"
+    assert result.quality_report["field_quality"]["runtime_freshness"] == "UNVERIFIED"
+
+
+def test_direct_runtime_is_verified_only_with_production_freshness_evidence() -> None:
+    result = evaluate_ka90005_candidate(
+        _candidate(),
+        source_verification="DIRECT_RUNTIME",
+        replay_demo_mode=False,
+        runtime_freshness_verified=True,
     )
     assert result.data_quality == "VERIFIED"
     assert result.quality_report["gate_action"] == "ACCEPT"
+    assert result.quality_report["age_basis"] == "SEPARATE_PRODUCTION_SERIES_AUDIT"
+    assert result.quality_report["field_quality"]["runtime_freshness"] == "OK"
 
 
 def test_invalid_normalization_blocks() -> None:

@@ -187,7 +187,7 @@ UNVERIFIED              -> max PARTIAL
 HOLD                    -> MISSING/HOLD semantics
 ```
 
-Therefore ka90005, ka10063, 0B and 0D stay capped at PARTIAL until direct runtime sample validation is completed.
+ka90005, ka10063 and realtime 0B/0D completed production DIRECT_RUNTIME validation on 2026-09-28 and may reach VERIFIED when their candidates are otherwise valid. ka90005 additionally requires linked valid Production-series freshness/progression evidence; a DIRECT_RUNTIME flag alone is insufficient. For 0B/0D, CONTIGUOUS is transport/reconnect continuity only because no provider sequence is available. OpenAPI+ futures retains the remaining Production promotion gate.
 
 ## 12. Structural / Semantic Validation
 
