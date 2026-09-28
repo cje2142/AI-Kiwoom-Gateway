@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 2026-09-28 - Ops Foundation v0.1 Batch 2 core observability
+- Added observation-only Health Monitor, foreground Watchdog and daily Ops summary under isolated 10_Ops/.
+- Added local NDJSON metrics/state for process identity, endpoint reachability, OpenAPI connection transitions, realtime event age, CPU/RAM, runtime_data size and disk usage.
+- Optimized stopped-state status checks to skip localhost timeout calls when managed processes are not running; stopped monitor sample reduced to about 1.25 seconds in validation.
+- Controlled detector simulations passed: stale managed PID -> process_down_detected=true; verified running dummy process without health listener -> endpoint_failure_detected=true.
+- No-login running Watchdog smoke passed without false process-down/endpoint/disconnect signals and collected process memory plus CPU delta metrics.
+- Realtime stale alerts remain disabled; 60/180 second values are provisional candidates only pending Shadow Runtime evidence.
+- REST consecutive-error/retry/backoff and SQLite write-failure counters are not exposed by the current runtime, so Batch 2 records them as null / NOT_EXPOSED instead of fabricating values.
+- Automatic recovery remains disabled; no broker login or restart behavior was automated.
+- Ops unit tests: 12 PASS; full Gateway regression: 197 PASS.
+- Added 09_Validation/OPS_FOUNDATION_BATCH2_CORE_2026-09-28.md.
+
 ## 2026-09-28 - Ops Foundation Batch 1 Production READY validation
 - Completed the manual Kiwoom OpenAPI+ Production login path through the new Ops launcher.
 - Repeated status checks returned overall READY with Connected=true, ServerType=PRODUCTION, front future A016C000 / F 202612 and RealtimeRegistered=true.

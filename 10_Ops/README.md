@@ -64,3 +64,50 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\cleanup
 Batch 1 is deliberately dry-run only. `retention_apply_enabled=false`, so
 `-Apply` is rejected. Actual deletion is deferred until closed-segment/session
 boundaries are hardened and validated.
+
+## Batch 2 — Health Monitor / Watchdog / Metrics
+
+One-shot observation:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\monitor_gateway.ps1
+```
+
+Continuous foreground watchdog:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\watch_gateway.ps1
+```
+
+The watchdog is observation-only. It does not restart processes, log in to OpenAPI+,
+or perform any recovery action automatically.
+
+Metrics are written locally under:
+
+- `runtime_data/ops/metrics/metrics_YYYYMMDD.ndjson`
+- `runtime_data/ops/state/monitor_state.json`
+- `runtime_data/ops/reports/`
+
+Collected signals include process identity/down state, localhost endpoint reachability,
+OpenAPI+ connection state, realtime event age, Adapter/Consumer CPU and RAM,
+runtime_data size, SQLite/NDJSON file sizes, disk free space and observed
+disconnect/reconnect transition counters.
+
+Daily summary:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\summarize_ops_day.ps1
+```
+
+### Batch 2 conservative boundaries
+
+Realtime age is collected, but automatic stale alerts remain disabled until Shadow Runtime
+establishes an evidence-based threshold. The configured 60/180 second values are provisional
+only and are not currently used to trigger an alert.
+
+The current runtime does not expose centralized REST consecutive-error/retry/backoff counters
+or SQLite write-failure counters. These fields are emitted as null with
+`NOT_EXPOSED_BY_CURRENT_RUNTIME` rather than fabricated.
+
+Automatic recovery remains disabled. Batch 2 first records observable failure states;
+recovery policy will be enabled only after the Shadow Runtime validates those states.

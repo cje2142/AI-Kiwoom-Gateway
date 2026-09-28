@@ -30,5 +30,16 @@
     "ops_root": "runtime_data/ops",
     "retention_days": 7,
     "retention_apply_enabled": false
+  },
+  "monitor": {
+    "enabled": true,
+    "sample_interval_sec": 15,
+    "metrics_format": "NDJSON",
+    "daily_summary_enabled": true,
+    "auto_recovery_enabled": false,
+    "realtime_age_alerts_enabled": false,
+    "realtime_warn_age_sec": 60,
+    "realtime_critical_age_sec": 180,
+    "threshold_status": "PROVISIONAL_UNTIL_SHADOW_RUNTIME"
   }
 }

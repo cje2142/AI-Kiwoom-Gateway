@@ -1,7 +1,7 @@
 # AI-Kiwoom-Gateway Ops Foundation v0.1
 
 Date: 2026-09-28
-Status: BATCH 1 COMPLETE / PRODUCTION READY PASS
+Status: BATCH 2 CORE IMPLEMENTED / OBSERVATION PASS
 Base Contract: AI-Kiwoom-Gateway read-only v0.1 FROZEN
 
 ## 1. Fixed Operating Decisions
@@ -95,6 +95,21 @@ Recovery policy must distinguish:
    - any condition that could affect execution safety
 
 No automatic broker order path may be introduced.
+
+Batch 2 core implementation result (2026-09-28):
+
+- one-shot monitor + foreground Watchdog + daily summary implemented
+- process-down and localhost endpoint failure detectors validated with controlled simulations
+- OpenAPI disconnect/reconnect transition counters implemented
+- last realtime event age collection implemented
+- Adapter/Consumer CPU and RAM metrics implemented
+- runtime_data / SQLite / NDJSON / Ops size and disk free-space metrics implemented
+- observation metrics persisted as local gitignored NDJSON/state/report files
+- automatic recovery remains disabled
+- realtime stale alerts remain disabled; 60/180 second thresholds are provisional only
+- REST error/retry/backoff and SQLite write-failure counters remain NOT_EXPOSED rather than fabricated
+- Ops tests: 12 PASS / full regression: 197 PASS
+- validation: 09_Validation/OPS_FOUNDATION_BATCH2_CORE_2026-09-28.md
 
 ### Batch 3 — Shadow Runtime Harness
 
@@ -225,14 +240,16 @@ Completed:
 - representative Sector Snapshot READY
 - v0.1 Contract Freeze
 - Ops Foundation v0.1 Batch 1 Production READY validation PASS
-- full regression baseline: 185 PASS
+- Ops Foundation v0.1 Batch 2 core observability PASS
+- full regression current: 197 PASS
 
 Current next stage:
 
 ```text
 v0.1 FROZEN
 -> Ops Foundation v0.1 Batch 1 COMPLETE
--> Ops Foundation Batch 2 NEXT
+-> Ops Foundation Batch 2 CORE IMPLEMENTED
+-> Batch 2 observability-hook gaps / Shadow validation NEXT
 -> 30m Shadow Runtime
 -> 1h Shadow Runtime
 -> 3-6h Shadow Runtime
@@ -245,8 +262,8 @@ v0.1 FROZEN
 
 ## 9. Next Task
 
-Start Ops Foundation v0.1 Batch 2.
+Close the remaining Batch 2 observability-hook gaps without changing frozen market-data semantics.
 
-Implement Health Monitor / Watchdog / Metrics in the isolated Ops layer while preserving the frozen v0.1 data contract and execution-disabled boundary.
+Prioritize authoritative exposure of REST failure/retry/backoff counts and SQLite write-failure signals only where contract-preserving. Do not infer or fabricate counters from absence of logs.
 
-The first Batch 2 work should cover process-down detection, localhost endpoint failure, OpenAPI+ disconnect detection, last realtime event age and basic resource/runtime growth metrics before any automatic recovery is enabled.
+Then begin the staged Shadow Runtime sequence with a 30-minute observation run before enabling any automatic recovery.

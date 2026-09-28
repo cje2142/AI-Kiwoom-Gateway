@@ -10,10 +10,20 @@ $adapterProcess = Get-ManagedProcessState $paths "adapter"
 $consumerProcess = Get-ManagedProcessState $paths "consumer"
 $adapterBase = "http://$($config.adapter.bind_host):$($config.adapter.port)"
 $consumerBase = "http://$($config.consumer.bind_host):$($config.consumer.port)"
-$adapterHealth = Invoke-LocalJson ($adapterBase + "/health")
-$adapterStatus = Invoke-LocalJson ($adapterBase + "/status")
-$consumerHealth = Invoke-LocalJson ($consumerBase + "/health")
+$notRunning = [pscustomobject]@{ Ok=$false; Body=$null; Error="PROCESS_NOT_RUNNING" }
 
+if ($adapterProcess.State -eq "RUNNING") {
+    $adapterHealth = Invoke-LocalJson ($adapterBase + "/health")
+    $adapterStatus = Invoke-LocalJson ($adapterBase + "/status")
+} else {
+    $adapterHealth = $notRunning
+    $adapterStatus = $notRunning
+}
+if ($consumerProcess.State -eq "RUNNING") {
+    $consumerHealth = Invoke-LocalJson ($consumerBase + "/health")
+} else {
+    $consumerHealth = $notRunning
+}
 $keyPresent = -not [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable([string]$config.rest.app_key_env))
 $secretPresent = -not [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable([string]$config.rest.app_secret_env))
 $restCredentials = $keyPresent -and $secretPresent
@@ -22,6 +32,7 @@ $executionSafe = $true
 if ($adapterStatus.Ok -and $adapterStatus.Body.ExecutionEnabled -ne $false) { $executionSafe = $false }
 if ($consumerHealth.Ok -and $consumerHealth.Body.execution_enabled -ne $false) { $executionSafe = $false }
 if ($consumerHealth.Ok -and $consumerHealth.Body.read_only -ne $true) { $executionSafe = $false }
+
 $connected = $adapterStatus.Ok -and ($adapterStatus.Body.Connected -eq $true)
 $production = $adapterStatus.Ok -and ([string]$adapterStatus.Body.ServerType -eq "PRODUCTION")
 $realtime = $adapterStatus.Ok -and ($adapterStatus.Body.RealtimeRegistered -eq $true)
@@ -40,7 +51,6 @@ if (-not $executionSafe) {
 } else {
     $overall = "DEGRADED"
 }
-
 $report = [ordered]@{
     ops_version = [string]$config.version
     overall = $overall
@@ -55,6 +65,7 @@ $report = [ordered]@{
         process_state = $adapterProcess.State
         pid = $adapterProcess.Pid
         health_reachable = $adapterHealth.Ok
+        health_error = $adapterHealth.Error
         state = if ($adapterStatus.Ok) { $adapterStatus.Body.State } else { $null }
         connected = if ($adapterStatus.Ok) { $adapterStatus.Body.Connected } else { $false }
         server_type = if ($adapterStatus.Ok) { $adapterStatus.Body.ServerType } else { $null }
@@ -68,6 +79,7 @@ $report = [ordered]@{
         process_state = $consumerProcess.State
         pid = $consumerProcess.Pid
         health_reachable = $consumerHealth.Ok
+        health_error = $consumerHealth.Error
         health_status = if ($consumerHealth.Ok) { $consumerHealth.Body.status } else { $null }
         read_only = if ($consumerHealth.Ok) { $consumerHealth.Body.read_only } else { $null }
         execution_enabled = if ($consumerHealth.Ok) { $consumerHealth.Body.execution_enabled } else { $null }

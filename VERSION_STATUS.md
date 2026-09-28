@@ -2,7 +2,7 @@
 
 Version: v0.1
 Date: 2026-09-28
-Current Phase: v0.1 CONTRACT FROZEN / OPS FOUNDATION BATCH 1 COMPLETE / BATCH 2 NEXT / POST-FREEZE HARDENING
+Current Phase: v0.1 CONTRACT FROZEN / OPS FOUNDATION BATCH 2 CORE IMPLEMENTED / OBSERVABILITY GAPS + SHADOW VALIDATION NEXT / POST-FREEZE HARDENING
 
 Architecture: FROZEN v0.1
 Data Contract: FROZEN v0.1
@@ -42,7 +42,7 @@ Production Capture Series Runner: IMPLEMENTED v0.1 / VALID ka90005 MARKET-TIME S
 Production Capture Series Runner Tests: 9 PASS / Full Regression: 50 PASS
 Phase 7 DIRECT_RUNTIME Preflight: IMPLEMENTED / 3 PASS / OPENAPI SELF-TEST INTEGRATED / FULL REGRESSION 185 PASS
 Phase 7 Runtime Evidence: ka90005 + ka10063 + 0B/0D + OpenAPI+ FUTURES + MARKET SNAPSHOT + SECTOR SNAPSHOT DIRECT_RUNTIME PROMOTED / NO AUTO-PROMOTION
-Ops Foundation: BATCH 1 COMPLETE / PRODUCTION READY PASS / MANUAL START-STOP-STATUS + PID + LOCAL HEALTH + SAFETY CHECK + 7-DAY DRY-RUN RETENTION / FULL REGRESSION 190 PASS / REALTIME EVENT RECEIPT REMAINS SHADOW-HARDENING SCOPE
+Ops Foundation: BATCH 1 COMPLETE / PRODUCTION READY PASS / BATCH 2 CORE PASS / WATCHDOG + NDJSON METRICS + CPU-RAM + RUNTIME-DISK + FAILURE DETECTORS / AUTO RECOVERY OFF / UNEXPOSED REST-RETRY-SQLITE-WRITE COUNTERS REMAIN NULL / FULL REGRESSION 197 PASS
 
 ## Batch 3 Implemented
 
@@ -79,7 +79,7 @@ ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison. ka90005 
 - Market Snapshot Production DIRECT_RUNTIME: COMPLETE / KOSPI+KOSDAQ READY / 6 source captures / semantic hash 50f8dbd58d07e3d4b4d1d713a1855a59fa1a890cbafd3c79c41dbe57c28c07b3
 - Sector Snapshot Production DIRECT_RUNTIME: COMPLETE / 6 representative sector paths READY / semantic hash 06132646272779f0a1854a5abbd7abc7388162939825025452955fe1e0088293
 - remaining Phase 7 runtime gates: NONE
-- next milestone: Ops Foundation Batch 2 Health Monitor / Watchdog / Metrics, then staged Shadow Runtime hardening
+- next milestone: close contract-preserving observability-hook gaps, then 30-minute Shadow Runtime
 
 ## Validation Boundary
 
