@@ -15,7 +15,7 @@ from typing import Any, Mapping
 from zoneinfo import ZoneInfo
 
 
-NORMALIZER_VERSION = "ka90005-0.2.1"
+NORMALIZER_VERSION = "ka90005-0.2.2"
 FIELD_MAP_VERSION = "0.1"
 COLLECTOR_CONTRACT_VERSION = "0.1"
 
@@ -23,6 +23,8 @@ _AMOUNT_NATIVE_TO_KRW = 1_000_000
 _QUANTITY_NATIVE_TO_SHARE = 1_000
 
 _DOUBLE_SIGN_FIELDS = {
+    "dfrt_trde_netprps",
+    "dfrt_trde_netprps_qty",
     "ndiffpro_trde_netprps",
     "ndiffpro_trde_netprps_qty",
     "all_netprps",

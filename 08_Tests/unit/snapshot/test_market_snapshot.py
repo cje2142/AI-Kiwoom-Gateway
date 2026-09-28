@@ -52,3 +52,35 @@ def test_kosdaq_program_only_does_not_mislabel_kospi200() -> None:
     assert snapshot["reference_index"]["name"] is None
     assert snapshot["reference_index"]["value"] is None
     assert snapshot["component_status"]["primary_market_index"]["status"] == "MISSING"
+
+
+def test_snapshot_time_compares_timezone_aware_instants_not_iso_text() -> None:
+    program = _event()
+    program["source_time"] = "2026-09-28T12:22:00+09:00"
+
+    index_event = {
+        "event_type": "MARKET_INDEX_BREADTH",
+        "market": "KOSPI",
+        "source_time": None,
+        "received_at": "2026-09-28T03:23:02.575046+00:00",
+        "data_quality": "VERIFIED",
+        "quality_report": {"gate_action": "ACCEPT"},
+        "payload": {"index": {}, "breadth": {}},
+    }
+    investor_event = {
+        "event_type": "MARKET_INVESTOR_FLOW",
+        "market": "KOSPI",
+        "source_time": None,
+        "received_at": "2026-09-28T03:23:02.687540+00:00",
+        "data_quality": "VERIFIED",
+        "quality_report": {"gate_action": "ACCEPT"},
+        "payload": {"flow": {}, "unit": "KRW"},
+    }
+
+    snapshot = build_market_snapshot(
+        market="KOSPI",
+        program_event=program,
+        index_breadth_event=index_event,
+        investor_event=investor_event,
+    )
+    assert snapshot["snapshot_time"] == "2026-09-28T03:23:02.687540+00:00"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from decimal import Decimal
 from typing import Any, Mapping
 
@@ -10,6 +11,16 @@ def _num(value: Any) -> float | None:
     if value is None:
         return None
     return float(Decimal(str(value)))
+
+
+def _event_clock(event: Mapping[str, Any]) -> tuple[datetime, str]:
+    raw = str(event.get("source_time") or event.get("received_at") or "")
+    if not raw:
+        raise ValueError("market event timestamp is required")
+    clock = datetime.fromisoformat(raw)
+    if clock.tzinfo is None:
+        raise ValueError("market event timestamp must be timezone-aware")
+    return clock, raw
 
 
 def build_market_snapshot(
@@ -37,10 +48,7 @@ def build_market_snapshot(
     program_context = program.get("context", {}) if isinstance(program, Mapping) else {}
 
     events = [x for x in (program_event, index_breadth_event, investor_event) if x]
-    snapshot_time = max(
-        str(x.get("source_time") or x.get("received_at") or "")
-        for x in events
-    )
+    _, snapshot_time = max((_event_clock(x) for x in events), key=lambda item: item[0])
 
     return {
         "market": market,

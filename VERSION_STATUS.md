@@ -2,15 +2,15 @@
 
 Version: v0.1
 Date: 2026-09-28
-Current Phase: PHASE 7 VALIDATION / CORE SOURCE PATHS DIRECT_RUNTIME PROMOTED / MARKET+SECTOR SNAPSHOT COMPONENT RUNTIME PENDING
+Current Phase: PHASE 7 VALIDATION / CORE SOURCE PATHS + MARKET SNAPSHOT DIRECT_RUNTIME PROMOTED / SECTOR SNAPSHOT COMPONENT RUNTIME PENDING
 
 Architecture: IMPLEMENTED v0.1 / PRE-FREEZE
 Data Contract: HARMONIZED v0.1
 Collector Contract: DESIGNED v0.1
 Collection Schedule/Event Policy: DESIGNED v0.1
-Native Field Mapping: DOCUMENTED v0.1 / ka90005 + ka10063 + 0B/0D + OpenAPI+ FUTURES DIRECT_RUNTIME
-Normalizer Contract: DESIGNED v0.1 / ka90005 v0.2.1 + ka10063 v0.1.1 + realtime 0B/0D v0.1.1 + OpenAPI+ futures trade/orderbook v0.1.1 DIRECT_RUNTIME REPLAY PASS
-Data Quality Policy: DESIGNED v0.1 / ka90005 VERIFIED 161 + ACCEPT 161 / ka10063 VERIFIED 800 + ACCEPT 800 / realtime 0B/0D VERIFIED 33 + ACCEPT 33 / OpenAPI+ futures VERIFIED 68 + ACCEPT 68
+Native Field Mapping: DOCUMENTED v0.1 / ka90005 + ka10063 + ka20001 MARKET AGGREGATE + ka10051 MARKET AGGREGATE + 0B/0D + OpenAPI+ FUTURES DIRECT_RUNTIME
+Normalizer Contract: DESIGNED v0.1 / ka90005 v0.2.2 + ka10063 v0.1.1 + ka20001 v0.2.1 + ka10051 v0.1.0 + realtime 0B/0D v0.1.1 + OpenAPI+ futures trade/orderbook v0.1.1 DIRECT_RUNTIME REPLAY PASS
+Data Quality Policy: DESIGNED v0.1 / ka90005 VERIFIED 161 + ACCEPT 161 / ka10063 VERIFIED 800 + ACCEPT 800 / realtime 0B/0D VERIFIED 33 + ACCEPT 33 / OpenAPI+ futures VERIFIED 68 + ACCEPT 68 / Market Snapshot source events VERIFIED 6 + ACCEPT 6 / KOSPI+KOSDAQ READY
 Schema Harmonization: DESIGNED v0.1
 Normalized Candidate Schema: HARMONIZED v0.1 / store_sequence lineage
 Quality Report Schema: ADDED v0.1
@@ -25,23 +25,23 @@ REST Collector Code Batch 1: IMPLEMENTED / OFFLINE TESTED
 REST Collector Code Batch 2: IMPLEMENTED / OFFLINE REGRESSION 20 PASS
 OAuth Token Spec: OFFICIAL VERIFIED
 REST Collector Code Batch 3 Spec Binding: IMPLEMENTED / OFFLINE REGRESSION 27 PASS
-ka90005: DIRECT_RUNTIME PROMOTED 2026-09-28 / Normalizer v0.2.1 / Production 6 CAPTURES + 161 ROWS / DQ VERIFIED 161 + ACCEPT 161 / DEFAULT ENDPOINT REGISTRY STILL DISABLED
+ka90005: DIRECT_RUNTIME PROMOTED 2026-09-28 / Normalizer v0.2.2 / original 6-capture freshness series + new KOSPI/KOSDAQ Market Snapshot captures / field-specific double-sign extension validated / DEFAULT ENDPOINT REGISTRY STILL DISABLED
 ka10063: DIRECT_RUNTIME PROMOTED 2026-09-28 / Normalizer v0.1.1 / Production Raw 800 ROWS / DQ VERIFIED 800 + ACCEPT 800 / DEFAULT ENDPOINT REGISTRY STILL DISABLED
-ka90005 Gateway Validation: DEMO + PRODUCTION COMPLETE / NORMALIZER v0.2.1 / FROZEN REGRESSION PASS / PREOPEN BASIS OPTIONAL RULE VERIFIED
+ka90005 Gateway Validation: DEMO + PRODUCTION COMPLETE / NORMALIZER v0.2.2 / historical v0.2.1 frozen evidence preserved / PREOPEN BASIS OPTIONAL RULE VERIFIED
 REST Collector Runtime: ka90005 PRODUCTION SERIES FRESHNESS+PROGRESSION OBSERVED / ka10063 DIRECT_RUNTIME 800-ROW PRODUCTION REPLAY PASS
 Realtime 0B/0D: DIRECT_RUNTIME PROMOTED 2026-09-28 / Normalizer v0.1.1 / Production 23+10 EVENTS / DQ VERIFIED 33 + ACCEPT 33 / CONTINUITY TRANSPORT-SCOPED
 OpenAPI+ Futures: DIRECT_RUNTIME PROMOTED 2026-09-28 / PRODUCTION READY + A016C000 F 202612 / 68 EVENTS (ORDERBOOK 42, TRADE 26) / Normalizer v0.1.1 / DQ VERIFIED 68 + ACCEPT 68 / ADAPTER SEQUENCE CONTIGUOUS NO OVERFLOW
 Snapshot / Feature Engine: BATCH 1 PASS / FINAL EVENT + LATEST STATE + RESEARCH MICROSTRUCTURE + STOCK/FUTURES SNAPSHOT / FULL REGRESSION 118 PASS
 Consumer API: BATCH 1-2 PASS / BUNDLE + READY-DEGRADED-HOLD + MASTER CONTRACT / FULL REGRESSION 133 PASS / LOCALHOST SMOKE PASS
-Market Snapshot: BATCH 1-2 PASS / ka90005 PROGRAM + ka20001 PRIMARY INDEX+BREADTH + ka10051 AGGREGATE INVESTOR / FULL REGRESSION 147 PASS / DIRECT RUNTIME PENDING
+Market Snapshot: DIRECT_RUNTIME PROMOTED 2026-09-28 / KOSPI+KOSDAQ x ka90005+ka20001+ka10051 Production capture PASS / all components VERIFIED+ACCEPT / COMPLETE / READY / semantic hash 50f8dbd58d07e3d4b4d1d713a1855a59fa1a890cbafd3c79c41dbe57c28c07b3
 Sector Snapshot: BATCH 1 PASS / ka20001 SECTOR INDEX+BREADTH + ka10051 SECTOR INVESTOR + MARKET RELATIVE STRENGTH / FULL REGRESSION 154 PASS / DIRECT RUNTIME PENDING
 Paper/Shadow Runtime: BATCH 1-2 PASS / ACTUAL MARKET+TRADING MASTER PROCESS ADAPTER VERIFIED / FULL REGRESSION 165 PASS / SHADOW AUDIT PASS / EXECUTION DISABLED
 Execution/Orders: DISABLED / NOT AUTHORIZED
 Freshness Audit: ka90005 PRODUCTION SERIES PASS EVIDENCE / 0B+0D PRODUCTION AUDIT PROMOTED AFTER EXPLICIT REVIEW
 Production Capture Series Runner: IMPLEMENTED v0.1 / VALID ka90005 MARKET-TIME SERIES CAPTURED
 Production Capture Series Runner Tests: 9 PASS / Full Regression: 50 PASS
-Phase 7 DIRECT_RUNTIME Preflight: IMPLEMENTED / 3 PASS / OPENAPI SELF-TEST INTEGRATED / FULL REGRESSION 175 PASS
-Phase 7 Runtime Evidence: ka90005 + ka10063 + 0B/0D + OpenAPI+ FUTURES DIRECT_RUNTIME PROMOTED / NO AUTO-PROMOTION
+Phase 7 DIRECT_RUNTIME Preflight: IMPLEMENTED / 3 PASS / OPENAPI SELF-TEST INTEGRATED / FULL REGRESSION 179 PASS
+Phase 7 Runtime Evidence: ka90005 + ka10063 + 0B/0D + OpenAPI+ FUTURES + MARKET SNAPSHOT DIRECT_RUNTIME PROMOTED / NO AUTO-PROMOTION
 
 ## Batch 3 Implemented
 
@@ -55,7 +55,7 @@ Phase 7 Runtime Evidence: ka90005 + ka10063 + 0B/0D + OpenAPI+ FUTURES DIRECT_RU
 
 ## Current Safety Boundary
 
-ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison. ka90005 has a valid production market-time series with freshness and progression observed. ka10063 completed an explicit DIRECT_RUNTIME promotion review from a read-only 800-row Production Raw capture. Realtime 0B/0D completed explicit DIRECT_RUNTIME promotion review with transport/reconnect-scoped continuity. OpenAPI+ futures also completed Production login, front-contract discovery, bounded trade/orderbook capture, price-sign/freshness validation and DIRECT_RUNTIME replay with VERIFIED 68 / ACCEPT 68. OpenAPI+ continuity is AdapterSequence/no-overflow scoped; participant identity remains HOLD. The default endpoint registry remains disabled and DIRECT_RUNTIME is never auto-promoted.
+ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison. ka90005 has a valid production market-time series with freshness and progression observed, and v0.2.2 adds only two newly Production-validated field-specific double-sign forms. ka10063 completed an explicit DIRECT_RUNTIME promotion review from a read-only 800-row Production Raw capture. Realtime 0B/0D completed explicit DIRECT_RUNTIME promotion review with transport/reconnect-scoped continuity. OpenAPI+ futures completed Production login, front-contract discovery, bounded trade/orderbook capture, price-sign/freshness validation and DIRECT_RUNTIME replay with VERIFIED 68 / ACCEPT 68. Market Snapshot aggregate paths ka20001/ka10051 completed KOSPI/KOSDAQ Production capture and replay with all six source events VERIFIED/ACCEPT and both bundles READY. Sector rows remain separately gated. The default endpoint registry remains disabled and DIRECT_RUNTIME is never auto-promoted.
 
 ## Next Validation Gate
 
@@ -73,9 +73,10 @@ ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison. ka90005 
 - ka90005 freshness / continuity production series: PASS EVIDENCE CAPTURED
 - ka10063 Production DIRECT_RUNTIME: COMPLETE / 800-row replay / Normalizer v0.1.1 / DQ VERIFIED 800 + ACCEPT 800
 - realtime 0B/0D Production DIRECT_RUNTIME: COMPLETE / 23+10 events / Normalizer v0.1.1 / DQ VERIFIED 33 + ACCEPT 33
-- ka90005 Production DIRECT_RUNTIME: COMPLETE / 6 captures + 161 rows / Normalizer v0.2.1 / DQ VERIFIED 161 + ACCEPT 161
+- ka90005 Production DIRECT_RUNTIME: COMPLETE / Normalizer v0.2.2 current; original 6-capture/161-row freshness evidence retained and Market Snapshot KOSPI/KOSDAQ compatibility replay PASS
 - OpenAPI+ futures Production DIRECT_RUNTIME: COMPLETE / 68-event replay / trade+orderbook Normalizer v0.1.1 / DQ VERIFIED 68 + ACCEPT 68
-- remaining Phase 7 component runtime gates: Market Snapshot + Sector Snapshot
+- Market Snapshot Production DIRECT_RUNTIME: COMPLETE / KOSPI+KOSDAQ READY / 6 source captures / semantic hash 50f8dbd58d07e3d4b4d1d713a1855a59fa1a890cbafd3c79c41dbe57c28c07b3
+- remaining Phase 7 component runtime gate: Sector Snapshot
 
 ## Validation Boundary
 
@@ -83,4 +84,4 @@ ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison. ka90005 
 
 ## Contract Freeze
 
-v0.1 remains pre-freeze until valid market-time runtime evidence passes promotion review for the required read-only paths.
+v0.1 remains pre-freeze until the remaining Sector Snapshot Production runtime gate passes explicit promotion review.

@@ -93,7 +93,7 @@ def test_preopen_empty_basis_is_preserved_as_missing_not_synthesized() -> None:
 
     candidate = normalize_ka90005_capture(_record(row))[0]
 
-    assert candidate["normalizer_version"] == "ka90005-0.2.1"
+    assert candidate["normalizer_version"] == "ka90005-0.2.2"
     assert candidate["payload"]["context"]["basis"] is None
     assert candidate["payload"]["context"]["kospi200_index_point"] == "0.00"
     assert candidate["normalization"]["status"] == "OK"
@@ -112,9 +112,22 @@ def test_does_not_recompute_provider_net_field_from_buy_sell() -> None:
     assert candidate["payload"]["source_consistency"]["provider_net_fields_are_not_recomputed"] is True
 
 
-def test_rejects_unvalidated_double_sign_field() -> None:
+def test_normalizes_production_validated_arbitrage_double_sign_fields() -> None:
     row = _row()
     row["dfrt_trde_netprps"] = "--80046"
+    row["dfrt_trde_netprps_qty"] = "--456"
+
+    candidate = normalize_ka90005_capture(_record(row))[0]
+    assert candidate["payload"]["arbitrage"]["net_buy_amount"] == -80_046_000_000
+    assert candidate["payload"]["arbitrage"]["net_buy_quantity"] == -456_000
+    transformations = candidate["normalization"]["transformations"]
+    assert "dfrt_trde_netprps:validated_double_minus_to_negative" in transformations
+    assert "dfrt_trde_netprps_qty:validated_double_minus_to_negative" in transformations
+
+
+def test_rejects_unvalidated_double_sign_field() -> None:
+    row = _row()
+    row["dfrt_trde_sel"] = "--399596"
 
     with pytest.raises(NormalizationError, match="unvalidated double-sign"):
         normalize_ka90005_capture(_record(row))

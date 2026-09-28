@@ -47,9 +47,9 @@ def _evaluate(
     return QualityEvaluation(quality, {
         "policy_version": "0.1",
         "gate_action": gate,
-        "freshness_profile": "MARKET_SNAPSHOT_COMPONENT",
+        "freshness_profile": "MARKET_SNAPSHOT_COMPONENT_RECEIVED_AT",
         "age_ms": None,
-        "age_basis": "RECEIVED_AT_PENDING_RUNTIME",
+        "age_basis": "RECEIVED_AT_ONLY_NO_SOURCE_TIMESTAMP",
         "delivery_latency_ms": None,
         "source_verification": source_verification,
         "continuity_status": "NOT_APPLICABLE",
@@ -61,8 +61,8 @@ def _evaluate(
         "unverified_fields": [],
         "anomalies": [],
         "notes": [
-            "Runtime freshness uses received_at because this response has no source timestamp.",
-            "DIRECT_RUNTIME is not auto-promoted by offline/demo validation.",
+            "This response has no source timestamp; current Production validation is anchored to received_at capture evidence.",
+            "DIRECT_RUNTIME is supplied only after explicit Production review and is never auto-promoted by offline/demo validation.",
         ],
     })
 

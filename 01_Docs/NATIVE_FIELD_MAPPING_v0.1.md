@@ -101,6 +101,25 @@ ndiffpro_trde_netprps_qty
 all_netprps
 ```
 
+2026-09-28 Production Market Snapshot captures added direct evidence for two more field-specific double-sign forms:
+
+```text
+dfrt_trde_netprps
+dfrt_trde_netprps_qty
+```
+
+Across KOSPI and KOSDAQ 100-row captures, both newly observed fields used `--N` consistently and matched buy-minus-sell with absolute residual at most one native step. The current validated field-specific whitelist is therefore:
+
+```text
+dfrt_trde_netprps
+dfrt_trde_netprps_qty
+ndiffpro_trde_netprps
+ndiffpro_trde_netprps_qty
+all_netprps
+```
+
+A global `--N` repair remains prohibited.
+
 First-row arithmetic cross-check:
 
 ```text
@@ -401,6 +420,9 @@ verification date/source
 ```text
 ka90005: Production series 6 captures / 161-row replay PASS / DIRECT_RUNTIME 2026-09-28
 ka10063: local spec PASS / Production Raw 800-row replay PASS / DIRECT_RUNTIME 2026-09-28
+ka20001 market aggregate 001/101: Production replay PASS / DIRECT_RUNTIME 2026-09-28
+ka10051 market aggregate 001/101: Production replay PASS / DIRECT_RUNTIME 2026-09-28
+Market Snapshot KOSPI/KOSDAQ: COMPLETE + READY / DIRECT_RUNTIME 2026-09-28
 0B: Production Raw 23-event replay PASS / DIRECT_RUNTIME 2026-09-28
 0D: Production Raw 10-event replay PASS / DIRECT_RUNTIME 2026-09-28
 OpenAPI+ Futures trade: Production Raw 26-event replay PASS / DIRECT_RUNTIME 2026-09-28

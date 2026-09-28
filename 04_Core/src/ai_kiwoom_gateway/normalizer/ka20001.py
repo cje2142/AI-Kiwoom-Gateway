@@ -15,7 +15,7 @@ from ai_kiwoom_gateway.normalizer.market_rest_common import (
 )
 
 
-NORMALIZER_VERSION = "ka20001-0.2.0"
+NORMALIZER_VERSION = "ka20001-0.2.1"
 _MARKET = {"0": ("KOSPI", "001"), "1": ("KOSDAQ", "101")}
 
 
@@ -106,10 +106,10 @@ def normalize_ka20001_capture(
                 "cur_prc:direction_prefix_removed_by_absolute_decimal"
             ],
             "notes": [
-                "ka20001 demo structurally confirms signed index display values use direction prefixes.",
-                "Non-aggregate inds_cd is emitted as SECTOR_INDEX; code validity remains provider/spec scoped.",
-                "No response source timestamp exists in the summary; freshness uses received_at.",
-                "Volume/turnover remain native because canonical scale is not frozen yet.",
+                "Production runtime 2026-09-28 directly verified aggregate market index signs as direction prefixes.",
+                "Non-aggregate inds_cd is emitted as SECTOR_INDEX; sector DIRECT_RUNTIME remains separately gated.",
+                "No response source timestamp exists in the summary; runtime freshness uses received_at.",
+                "Volume/turnover remain native as-reported context and are not canonicalized.",
             ],
         },
         "payload": {
@@ -133,11 +133,11 @@ def normalize_ka20001_capture(
                 "lower_limit": lower,
                 "formed_stocks": formed,
             },
-            "price_sign_semantics": "DEMO_STRUCTURAL_DIRECTION_PREFIX",
+            "price_sign_semantics": "VERIFIED_DIRECTION_PREFIX",
             "native_unit_semantics": {
                 "index": "INDEX_POINT",
-                "volume": "NATIVE_SCALE_PENDING_DIRECT_RUNTIME",
-                "turnover": "NATIVE_SCALE_PENDING_DIRECT_RUNTIME",
+                "volume": "NATIVE_AS_REPORTED_SCALE_NOT_CANONICALIZED",
+                "turnover": "NATIVE_AS_REPORTED_SCALE_NOT_CANONICALIZED",
             },
         },
     }]

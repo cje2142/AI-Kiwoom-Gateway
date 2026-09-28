@@ -44,8 +44,8 @@ def test_market_snapshot_and_bundle_are_exposed_as_degraded() -> None:
         assert bundle.json()["readiness"]["state"] == "DEGRADED"
 
         caps = client.get("/v1/capabilities").json()
-        assert caps["data_products"]["market_snapshot"] == "AVAILABLE_DEGRADED"
-        assert caps["market_snapshot_components"]["breadth"] == "AVAILABLE_SPEC_VERIFIED"
+        assert caps["data_products"]["market_snapshot"] == "AVAILABLE"
+        assert caps["market_snapshot_components"]["breadth"] == "AVAILABLE_DIRECT_RUNTIME"
 
 
 def test_market_bundle_websocket_sends_compact_degraded_state() -> None:

@@ -229,7 +229,7 @@
       ],
       "notes": [
         "Gateway-owned demo Raw capture and offline Raw replay passed on 2026-09-24.",
-        "Validated double-sign fields: ndiffpro_trde_netprps, ndiffpro_trde_netprps_qty, all_netprps.",
+        "Validated double-sign fields: dfrt_trde_netprps, dfrt_trde_netprps_qty, ndiffpro_trde_netprps, ndiffpro_trde_netprps_qty, all_netprps.",
         "Amount and quantity buy-minus-sell residuals of +/-1 were observed; reconciliation is diagnostic only.",
         "Provider net values are never recomputed or overwritten.",
         "Demo cntr_tm must not be used as wall-clock freshness evidence.",
@@ -253,9 +253,11 @@
         "raw_replay": "PASS"
       },
       "normalizer": {
-        "version": "ka90005-0.2.1",
+        "version": "ka90005-0.2.2",
         "status": "DIRECT_RUNTIME_REPLAY_PASS_20260928",
         "validated_double_sign_fields": [
+          "dfrt_trde_netprps",
+          "dfrt_trde_netprps_qty",
           "ndiffpro_trde_netprps",
           "ndiffpro_trde_netprps_qty",
           "all_netprps"
@@ -264,7 +266,11 @@
         "native_scale_policy": "AMOUNT_MILLION_KRW_TO_KRW; QUANTITY_1000_SHARE_TO_SHARE; KOSPI200_DIVIDE_100",
         "preopen_basis_policy": "EMPTY_AS_NULL_MISSING_NO_SYNTHESIS",
         "demo_freeze_semantic_hash": "aa8d6fe3eea2894bdf07d3562f3b0b02c7d91221bc2350c864cf31b2f01cfcea",
-        "production_representative_semantic_hash": "46d15c3c7bf5a41783180d8c4c9cfd9b0f44584f6e489271c0bac09c9325fc55"
+        "production_representative_semantic_hash": "46d15c3c7bf5a41783180d8c4c9cfd9b0f44584f6e489271c0bac09c9325fc55",
+        "production_market_snapshot_semantic_hashes": {
+          "KOSPI": "a3920306959fcbf36762adfb38e7b993a8dda734dd01bae79dc5f2a3dcc7d02a",
+          "KOSDAQ": "da7c0df20e9f118cd5d3484bd456eed26c6795564852c0302052273e1347d043"
+        }
       },
       "data_quality": {
         "policy_version": "0.1",
@@ -403,7 +409,183 @@
           "source_time_regression": false,
           "direct_runtime_eligible": false
         }
+      },
+      "production_market_snapshot_validation": {
+        "date": "2026-09-28",
+        "scope": "KOSPI_AND_KOSDAQ_AGGREGATE_MARKET_SNAPSHOT",
+        "KOSPI_capture_id": "2634b563-06cd-4d5c-8a21-6d0656bb4148",
+        "KOSDAQ_capture_id": "ee34f0f3-2d45-40de-8cf0-31b23bbdfb35",
+        "newly_validated_double_sign_fields": [
+          "dfrt_trde_netprps",
+          "dfrt_trde_netprps_qty"
+        ],
+        "double_sign_evidence": "200/200_ROWS_PER_NEW_FIELD_PATTERN_ACROSS_KOSPI_KOSDAQ; BUY_MINUS_SELL_RESIDUAL_ABS_MAX_1_NATIVE_STEP",
+        "direct_runtime_auto_promotion": false
       }
+    },
+    {
+      "id": "rest.market_index_breadth.ka20001",
+      "source_channel": "KIWOOM_REST",
+      "api_or_tr": "ka20001",
+      "name_ko": "업종현재가요청 - 시장 종합 지수/등락종목수",
+      "asset_class": "KOREAN_MARKET",
+      "transport": "REST",
+      "verified_capabilities": [
+        "primary_market_index",
+        "index_change",
+        "index_change_pct",
+        "advancers",
+        "decliners",
+        "unchanged",
+        "upper_limit",
+        "lower_limit",
+        "formed_stocks"
+      ],
+      "native_field_mapping_status": "DIRECT_RUNTIME_VALIDATED_20260928",
+      "verification_status": "DIRECT_RUNTIME",
+      "verification_scope": "MARKET_AGGREGATE_001_101_ONLY",
+      "usage_class": "UNASSESSED",
+      "consumer_candidates": [
+        "AI_MARKET_MASTER"
+      ],
+      "notes": [
+        "Production validation covers aggregate KOSPI 001 and KOSDAQ 101 only; sector codes remain separately gated.",
+        "Production 2026-09-28 verified cur_prc sign as a direction prefix; canonical index value uses absolute value while native sign semantics remain documented.",
+        "Breadth identity rising + stdns + fall = trde_frmatn_stk_num held for both KOSPI and KOSDAQ captures.",
+        "Response has no summary source timestamp; runtime validation uses current Production received_at evidence.",
+        "trde_qty/trde_prica remain native as-reported context and are not canonicalized by Market Snapshot v0.1."
+      ],
+      "field_mapping_doc": "01_Docs/MARKET_SNAPSHOT_BATCH2_v0.1.md",
+      "normalizer": {
+        "version": "ka20001-0.2.1",
+        "status": "DIRECT_RUNTIME_REPLAY_PASS_20260928",
+        "price_sign_policy": "VERIFIED_DIRECTION_PREFIX_ABSOLUTE_INDEX",
+        "volume_turnover_policy": "NATIVE_AS_REPORTED_SCALE_NOT_CANONICALIZED"
+      },
+      "data_quality": {
+        "policy_version": "0.1",
+        "status": "DIRECT_RUNTIME_REPLAY_PASS_20260928",
+        "source_verification_cap": "DIRECT_RUNTIME",
+        "quality_counts": {
+          "VERIFIED": 2
+        },
+        "gate_counts": {
+          "ACCEPT": 2
+        },
+        "unverified_fields": []
+      },
+      "runtime_validation": {
+        "date": "2026-09-28",
+        "environment": "PRODUCTION",
+        "read_only": true,
+        "execution_enabled": false,
+        "KOSPI": {
+          "capture_id": "bbd4989a-f442-46ed-bd61-3e9321fb3216",
+          "payload_sha256": "3d8a7d7e6bda149e955662ccd2cf099242a07e5a3f9e53862d0e158292dd7005",
+          "canonical_index": "6914.34",
+          "change": "-166.58",
+          "change_pct": "-2.35",
+          "change_pct_reconstruction_abs_error": "0.00252_pct_point",
+          "breadth_identity": "580+52+280=912"
+        },
+        "KOSDAQ": {
+          "capture_id": "1dc3d936-b42c-4ea9-b409-a37842214e09",
+          "payload_sha256": "fdacf719706940bcebd11c820dd03741a2ed09c518670c88497526858f95021a",
+          "canonical_index": "849.68",
+          "change": "+5.20",
+          "change_pct": "+0.62",
+          "change_pct_reconstruction_abs_error": "0.00424_pct_point",
+          "breadth_identity": "934+83+719=1736"
+        },
+        "direct_runtime_auto_promotion": false,
+        "promotion_review": "PASS_20260928"
+      },
+      "validation_tools": {
+        "production_capture": "09_Validation/tools/capture_market_snapshot_production_readonly.py",
+        "production_replay": "09_Validation/tools/replay_market_snapshot_production.py"
+      },
+      "validation_state": "DIRECT_RUNTIME_PROMOTED_20260928"
+    },
+    {
+      "id": "rest.market_investor_flow.ka10051",
+      "source_channel": "KIWOOM_REST",
+      "api_or_tr": "ka10051",
+      "name_ko": "업종별투자자순매수요청 - 시장 종합 투자자 흐름",
+      "asset_class": "KOREAN_MARKET",
+      "transport": "REST",
+      "verified_capabilities": [
+        "market_aggregate_foreign_net_buy",
+        "market_aggregate_institution_net_buy",
+        "market_aggregate_individual_net_buy",
+        "official_amount_unit_conversion"
+      ],
+      "native_field_mapping_status": "DIRECT_RUNTIME_VALIDATED_20260928",
+      "verification_status": "DIRECT_RUNTIME",
+      "verification_scope": "MARKET_AGGREGATE_001_101_ONLY",
+      "usage_class": "UNASSESSED",
+      "consumer_candidates": [
+        "AI_MARKET_MASTER"
+      ],
+      "notes": [
+        "Production validation promotes only the official aggregate rows 001/종합(KOSPI) and 101/종합(KOSDAQ); sector rows remain separately gated.",
+        "Market totals are taken directly from the official aggregate row and are never reconstructed by summing sector rows.",
+        "Official CLI spec defines amount mode in 100 million KRW and quantity mode in 1000 shares; Market Snapshot uses amount mode and canonical KRW x100,000,000.",
+        "KOSPI institution aggregate differed from the displayed sum of selected institution subcomponents by 1 native 100-million-KRW unit; provider aggregate is preserved and no recomputation is performed.",
+        "Response has no source timestamp; runtime validation uses current Production received_at evidence."
+      ],
+      "field_mapping_doc": "01_Docs/MARKET_SNAPSHOT_BATCH2_v0.1.md",
+      "normalizer": {
+        "version": "ka10051-0.1.0",
+        "status": "DIRECT_RUNTIME_REPLAY_PASS_20260928",
+        "market_aggregate_policy": "OFFICIAL_CODE_001_101_ONLY_NO_SECTOR_SUM",
+        "amount_conversion": "100M_KRW_X100000000_TO_KRW",
+        "quantity_conversion": "1000_SHARE_X1000_TO_SHARE"
+      },
+      "data_quality": {
+        "policy_version": "0.1",
+        "status": "DIRECT_RUNTIME_REPLAY_PASS_20260928",
+        "source_verification_cap": "DIRECT_RUNTIME",
+        "quality_counts": {
+          "VERIFIED": 2
+        },
+        "gate_counts": {
+          "ACCEPT": 2
+        },
+        "unverified_fields": []
+      },
+      "runtime_validation": {
+        "date": "2026-09-28",
+        "environment": "PRODUCTION",
+        "read_only": true,
+        "execution_enabled": false,
+        "KOSPI": {
+          "capture_id": "265e8dae-26de-4cef-a8c4-2212981a6e64",
+          "payload_sha256": "559b7f5d96b0a2f43ca6e0ffa42b85eb48f566b2cec8b198c4a92039c8a1c6b1",
+          "row_count": 28,
+          "aggregate_code": "001",
+          "aggregate_name": "종합(KOSPI)",
+          "foreign_native": "-18786",
+          "institution_native": "-7415",
+          "individual_native": "+16937"
+        },
+        "KOSDAQ": {
+          "capture_id": "73586893-614d-476a-b5f5-000e1d44aa76",
+          "payload_sha256": "bc3900c75da7e887211db6b938c57978258f9bc9f6d7e9ffa69410ebd474ac8f",
+          "row_count": 32,
+          "aggregate_code": "101",
+          "aggregate_name": "종합(KOSDAQ)",
+          "foreign_native": "+415",
+          "institution_native": "-21",
+          "individual_native": "-369"
+        },
+        "direct_runtime_auto_promotion": false,
+        "promotion_review": "PASS_20260928"
+      },
+      "validation_tools": {
+        "production_capture": "09_Validation/tools/capture_market_snapshot_production_readonly.py",
+        "production_replay": "09_Validation/tools/replay_market_snapshot_production.py"
+      },
+      "validation_state": "DIRECT_RUNTIME_PROMOTED_20260928"
     },
     {
       "id": "rest.investor_intraday.ka10063",

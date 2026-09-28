@@ -33,6 +33,8 @@ def test_ka20001_index_and_breadth() -> None:
     assert c["payload"]["index"]["value"] == "7080.92"
     assert c["payload"]["breadth"]["advancers"] == 311
     assert c["payload"]["breadth"]["decliners"] == 548
+    assert c["normalizer_version"] == "ka20001-0.2.1"
+    assert c["payload"]["price_sign_semantics"] == "VERIFIED_DIRECTION_PREFIX"
 
 
 def test_ka10051_aggregate_and_sector_rows() -> None:
@@ -58,3 +60,18 @@ def test_ka10051_aggregate_and_sector_rows() -> None:
     assert out[0]["payload"]["flow"]["foreign"] == -900_000_000
     assert out[0]["payload"]["flow"]["institution"] == 1_100_000_000
     assert out[0]["payload"]["unit"] == "KRW"
+
+
+def test_ka20001_negative_direction_prefix_becomes_absolute_index() -> None:
+    payload = {
+        "cur_prc":"-6914.34","pred_pre":"-166.58","flu_rt":"-2.35",
+        "trde_qty":"100","trde_prica":"200",
+        "trde_frmatn_stk_num":"912","upl":"1","rising":"580",
+        "stdns":"52","fall":"280","lst":"0","return_code":0,
+    }
+    c = normalize_ka20001_capture(_record(
+        "ka20001", {"mrkt_tp":"0","inds_cd":"001"}, payload
+    ))[0]
+    assert c["payload"]["index"]["value"] == "6914.34"
+    assert c["payload"]["index"]["change"] == "-166.58"
+    assert c["payload"]["price_sign_semantics"] == "VERIFIED_DIRECTION_PREFIX"

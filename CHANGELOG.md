@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 2026-09-28 — Market Snapshot Production DIRECT_RUNTIME promotion
+- Captured six Production read-only responses for KOSPI/KOSDAQ x ka90005/ka20001/ka10051; all persisted with return_code=0 and execution disabled.
+- Promoted ka20001 aggregate-market 001/101 semantics to DIRECT_RUNTIME: direction-prefix index values verified, change-percent reconstruction matched within 0.005 percentage point, and breadth identities matched formed-stock counts for both markets.
+- Promoted ka10051 aggregate market rows 001/101 to DIRECT_RUNTIME using the official amount-unit contract; provider aggregate investor values remain authoritative and sector rows are not summed or auto-promoted.
+- Market Snapshot Production replay passed for both KOSPI and KOSDAQ with PROGRAM_FLOW, MARKET_INDEX_BREADTH and MARKET_INVESTOR_FLOW all VERIFIED/ACCEPT; snapshots are COMPLETE and Consumer Bundle readiness is READY.
+- Production captures exposed two additional ka90005 double-sign fields, `dfrt_trde_netprps` and `dfrt_trde_netprps_qty`; 200-row cross-market arithmetic validation supported field-specific handling with max residual one native step. ka90005 Normalizer is now v0.2.2; no global double-minus repair was added.
+- Fixed Market Snapshot `snapshot_time` ordering to compare timezone-aware instants instead of lexicographic mixed-offset ISO strings.
+- Added guarded Production capture/replay tools for Market Snapshot validation; runtime Raw remains ignored and auto-promotion remains disabled.
+- Combined Production Market Snapshot semantic hash: `50f8dbd58d07e3d4b4d1d713a1855a59fa1a890cbafd3c79c41dbe57c28c07b3`.
+- Sector Snapshot DIRECT_RUNTIME remains the next separate component gate.
+- Final Gateway regression at this checkpoint: 179 PASS; Adapter self-test and config/diff checks PASS.
+
+
 ## 2026-09-28 — OpenAPI+ Futures Production DIRECT_RUNTIME promotion
 - Completed real Production OpenAPI+ login after joint-certificate setup; Adapter reached READY with `ServerType=PRODUCTION`, front contract `A016C000 / F 202612`, realtime registered and execution disabled.
 - Captured a bounded 10-second Production sample: 68 events (42 orderbook / 26 trade), strictly increasing unique AdapterSequence, no overflow and both required endpoints present.
