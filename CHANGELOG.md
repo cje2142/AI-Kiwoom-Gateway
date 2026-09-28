@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 2026-09-28 — Phase 7 market-time evidence + OpenAPI+ STA runtime fix
+- Captured a valid ka90005 production market-time series with freshness/progression observed; promotion remains explicit-review only.
+- Captured a successful ka10063 production read-only response with row_count=0; row-level runtime semantics remain inconclusive.
+- Captured bounded production realtime 0B/0D evidence with both endpoints present, progression observed, no future/stale/source-time-regression violations and no automatic promotion.
+- Reinstalled and updated official Kiwoom OpenAPI+ components after resolving the missing dependency / OCX update-lock sequence; 32-bit COM creation passed after update.
+- Root-caused Gateway OpenAPI+ login failure to the async entrypoint breaking the STA ActiveX login path; changed the Windows Adapter entrypoint to synchronous `[STAThread] Main` while preserving the localhost read-only bridge.
+- Added Adapter self-test coverage for `entrypoint_sta=true`; execution remains disabled and localhost-only.
+- OpenAPI+ DEMO login reached READY, discovered `A016C000 / F 202612`, registered realtime successfully and captured 76 bounded events (47 orderbook, 29 trade) with strictly increasing unique AdapterSequence and no overflow.
+- Persisted OpenAPI+ DEMO Raw NDJSON segments under ignored `runtime_data/validation` and replayed them through the existing Normalizer/DQ tool: 76 records PASS with PARTIAL quality as expected before Production DIRECT_RUNTIME semantics are promoted.
+- win-x86 publish PASS, Adapter self-test PASS, full Python regression 170 PASS.
+- Production OpenAPI+ OCX runtime remains pending; DEMO evidence must not be used for Production DIRECT_RUNTIME promotion.
+
+
 ## 2026-09-24 — Phase 7 DIRECT_RUNTIME preflight runner
 - Added a single local preflight command for the upcoming bounded market-time validation sequence.
 - Preflight reports credential presence without emitting secret values, required validation tools, Git cleanliness, OpenAPI+ executable/self-test state and Seoul market clock window.

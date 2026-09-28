@@ -30,9 +30,9 @@ OpenAPI+  ───┘                                      |
 - Architecture / shared contract: IMPLEMENTED v0.1 / PRE-FREEZE
 - Data contract: HARMONIZED v0.1
 - Field registry: VERIFIED SUBSET / DIRECT RUNTIME VALIDATION CONTINUES
-- REST collector: IMPLEMENTED / READ-ONLY / ka90005 production capture verified
-- Realtime 0B/0D: COLLECTOR + NORMALIZER + DQ PASS / MARKET-TIME RUNTIME PENDING
-- OpenAPI+ futures adapter: BATCH 1-3 PASS / MARKET-TIME RUNTIME PENDING
+- REST collector: IMPLEMENTED / READ-ONLY / ka90005 production market-time series verified; ka10063 production response captured with zero rows
+- Realtime 0B/0D: COLLECTOR + NORMALIZER + DQ PASS / PRODUCTION BOUNDED RUNTIME AUDIT PASS CANDIDATE
+- OpenAPI+ futures adapter: BATCH 1-3 PASS / STA ENTRYPOINT FIX VERIFIED / DEMO MARKET-TIME RUNTIME CAPTURE + NORMALIZER/DQ REPLAY PASS / PRODUCTION OCX RUNTIME PENDING
 - Snapshot / Feature Engine: IMPLEMENTED / RESEARCH FEATURES UNPROMOTED
 - Consumer API: BATCH 1-2 PASS / LOCALHOST SMOKE PASS
 - Market Snapshot: BATCH 1-2 PASS / DIRECT RUNTIME PENDING
@@ -47,8 +47,11 @@ OpenAPI+  ───┘                                      |
 The read-only integration path is implemented through Consumer Bundle and the actual
 AI Market Master / AI Trading Master shadow process adapters.
 
-The next promotion gate is valid KRX market-time runtime evidence for REST/realtime/
-OpenAPI+ paths, followed by DIRECT_RUNTIME review. Existing future-source-time
-samples are not eligible for promotion.
+Phase 7 now has valid production market-time evidence for ka90005 and a bounded
+0B/0D realtime audit pass candidate. ka10063 still needs non-zero row-level runtime
+evidence (or an official zero-row semantic explanation), and OpenAPI+ futures still
+needs a Production OCX login/runtime capture. The completed OpenAPI+ DEMO capture is
+validation evidence only and is not eligible for Production DIRECT_RUNTIME promotion.
 
-The v0.1 contract remains pre-freeze until the runtime promotion gate is satisfied.
+The v0.1 contract remains pre-freeze until the remaining required production evidence
+passes explicit DIRECT_RUNTIME promotion review. Auto-promotion remains disabled.

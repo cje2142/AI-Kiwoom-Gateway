@@ -3,7 +3,7 @@ namespace AI.Kiwoom.OpenApi.WindowsAdapter;
 internal static class Program
 {
     [STAThread]
-    private static async Task<int> Main(string[] args)
+    private static int Main(string[] args)
     {
         AdapterOptions options;
         try
@@ -22,20 +22,27 @@ internal static class Program
         ApplicationConfiguration.Initialize();
         var state = new AdapterStateStore(options);
         var realtime = new FuturesRealtimeEventStore();
+        var server = new LocalStatusServer(options, state, realtime);
 
-        await using var server = new LocalStatusServer(options, state, realtime);
         try
         {
-            server.Start();
-        }
-        catch (Exception ex)
-        {
-            Console.Error.WriteLine($"localhost bridge start failed: {ex.GetType().Name}");
-            return 3;
-        }
+            try
+            {
+                server.Start();
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"localhost bridge start failed: {ex.GetType().Name}");
+                return 3;
+            }
 
-        state.Update(s => s with { State = "LOCAL_BRIDGE_READY" });
-        Application.Run(new OpenApiHostForm(options, state, realtime));
-        return 0;
+            state.Update(s => s with { State = "LOCAL_BRIDGE_READY" });
+            Application.Run(new OpenApiHostForm(options, state, realtime));
+            return 0;
+        }
+        finally
+        {
+            server.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
     }
 }

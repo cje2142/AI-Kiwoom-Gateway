@@ -18,6 +18,8 @@ internal static class AdapterSelfTest
                 return Fail("option_parse");
             if (options.LoginRequested)
                 return Fail("unexpected_login");
+            if (Thread.CurrentThread.GetApartmentState() != ApartmentState.STA)
+                return Fail("entrypoint_sta");
 
             var state = new AdapterStateStore(options);
             var status = state.Snapshot();
@@ -80,6 +82,7 @@ internal static class AdapterSelfTest
             Console.WriteLine("OPENAPI_ADAPTER_SELF_TEST_PASS");
             Console.WriteLine("execution_enabled=false");
             Console.WriteLine("localhost_only=true");
+            Console.WriteLine("entrypoint_sta=true");
             Console.WriteLine("ocx_instantiated=false");
             Console.WriteLine("futures_fid_registry=true");
             Console.WriteLine("realtime_extractor=true");
