@@ -136,3 +136,32 @@ HTTP transport failures. They remain in provider/raw validation paths.
 
 The Ops monitor aggregates these process snapshots and daily summaries report
 start-to-end failure deltas.
+
+## Batch 3 — Ops Shadow Runtime Harness
+
+Production run uses the current Gateway state and never starts/stops or logs in automatically.
+
+After manual Production login and READY verification:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\run_shadow_observation.ps1
+```
+
+Default duration is 1800 seconds with a 15-second sample interval.
+Production mode refuses to start unless READY + PRODUCTION + realtime registration
+and execution-disabled safety are all verified.
+
+Structural smoke only:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\run_shadow_observation.ps1 -DurationSeconds 3 -IntervalSec 1 -SmokeMode
+```
+
+Run evidence is local and gitignored:
+
+- runtime_data/ops/shadow_runs/<run_id>/manifest.json
+- runtime_data/ops/shadow_runs/<run_id>/samples.ndjson
+- runtime_data/ops/shadow_runs/<run_id>/summary.json
+- complete.marker only on graceful completion
+
+Raw market event payloads are not persisted by the harness.

@@ -1,7 +1,7 @@
 # AI-Kiwoom-Gateway Ops Foundation v0.1
 
 Date: 2026-09-28
-Status: BATCH 2 COMPLETE / RUNTIME INSTRUMENTATION PASS
+Status: BATCH 3 HARNESS IMPLEMENTED / 30-MIN PRODUCTION SHADOW NEXT
 Base Contract: AI-Kiwoom-Gateway read-only v0.1 FROZEN
 
 ## 1. Fixed Operating Decisions
@@ -129,6 +129,22 @@ Run sequence:
 5. abnormal-stop / recovery test
 6. next-day restart / recovery test
 
+Batch 3 harness implementation result (2026-09-28):
+
+- run-specific manifest / samples / summary evidence implemented
+- Production mode requires READY + PRODUCTION + realtime registration
+- SmokeMode is isolated from Production pass criteria
+- exact OpenAPI+ realtime event deltas counted without persisting raw event payloads
+- overflow / truncation detection implemented
+- Consumer DQ observations sampled when rows are available; missing rows are never fabricated
+- REST / SQLite / storage failure deltas, CPU/RAM and runtime_data growth included
+- graceful vs incomplete/abnormal stop classification implemented
+- Production start gate refusal while STOPPED: PASS
+- no-login structural SmokeMode: SMOKE_PASS / GRACEFUL
+- incomplete-run simulation: REVIEW_REQUIRED / RUN_NOT_COMPLETED
+- Ops tests: 19 PASS / full regression: 207 PASS
+- validation: 09_Validation/OPS_FOUNDATION_BATCH3_HARNESS_2026-09-28.md
+
 Each run records at minimum:
 
 - start / stop timestamps
@@ -246,7 +262,8 @@ Completed:
 - v0.1 Contract Freeze
 - Ops Foundation v0.1 Batch 1 Production READY validation PASS
 - Ops Foundation v0.1 Batch 2 COMPLETE / runtime instrumentation PASS
-- full regression current: 200 PASS
+- Ops Foundation v0.1 Batch 3 Shadow Runtime Harness PASS
+- full regression current: 207 PASS
 
 Current next stage:
 
@@ -254,6 +271,7 @@ Current next stage:
 v0.1 FROZEN
 -> Ops Foundation v0.1 Batch 1 COMPLETE
 -> Ops Foundation Batch 2 COMPLETE
+-> Batch 3 Shadow Runtime Harness IMPLEMENTED
 -> 30m Production Shadow Runtime NEXT
 -> 1h Shadow Runtime
 -> 3-6h Shadow Runtime
@@ -266,7 +284,7 @@ v0.1 FROZEN
 
 ## 9. Next Task
 
-Begin Ops Foundation Batch 3 with the staged Shadow Runtime harness.
+Execute the first Batch 3 gate: a 30-minute Production Shadow Runtime using the implemented harness.
 
 The first runtime gate is a 30-minute Production observation run during an active market window. Record process/endpoint health, realtime event age, REST HTTP/transport errors, retry/backoff policy counters, SQLite/storage failures, CPU/RAM, runtime_data growth and final execution-disabled safety state.
 

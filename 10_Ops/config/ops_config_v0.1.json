@@ -41,5 +41,14 @@
     "realtime_warn_age_sec": 60,
     "realtime_critical_age_sec": 180,
     "threshold_status": "PROVISIONAL_UNTIL_SHADOW_RUNTIME"
+  },
+  "shadow": {
+    "enabled": true,
+    "default_duration_sec": 1800,
+    "sample_interval_sec": 15,
+    "max_realtime_pages_per_sample": 10,
+    "require_production_ready": true,
+    "automatic_recovery_enabled": false,
+    "store_raw_market_events": false
   }
 }

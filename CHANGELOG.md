@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 2026-09-28 - Ops Foundation v0.1 Batch 3 Shadow Runtime Harness
+- Added Shadow.Common.ps1, run_shadow_observation.ps1 and summarize_shadow_run.ps1 under 10_Ops/scripts.
+- Added conservative shadow policy: 30-minute default, 15-second sampling, Production READY gate, auto recovery disabled and raw market-event persistence disabled.
+- Production mode refuses to start unless READY + PRODUCTION + realtime registration and execution-disabled safety all pass.
+- Harness records run-specific manifest/samples/summary with process health, realtime event deltas, overflow/truncation, DQ observations when available, REST/SQLite/storage deltas, CPU/RAM and storage growth.
+- Raw realtime event fields are counted in memory but are not written to Shadow evidence.
+- SmokeMode validation passed with WAITING_FOR_OPENAPI_LOGIN and no automatic login/start/stop behavior.
+- Incomplete-run test correctly returned REVIEW_REQUIRED / RUN_NOT_COMPLETED / exit 1.
+- Ops unit tests: 19 PASS; full Gateway regression: 207 PASS.
+- Added 09_Validation/OPS_FOUNDATION_BATCH3_HARNESS_2026-09-28.md.
+- Next gate: real 30-minute Production Shadow Runtime during an active target-market window.
+
 ## 2026-09-28 - Ops Foundation v0.1 Batch 2 runtime instrumentation
 - Added internal RuntimeMetricsRecorder for authoritative REST HTTP/transport and SQLite/storage operational counters without changing the frozen consumer data contract.
 - HttpxRestTransport now records request success/failure, consecutive HTTP/transport errors and last status/error while preserving response bytes and existing request semantics.
