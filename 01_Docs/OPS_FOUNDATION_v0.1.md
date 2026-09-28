@@ -1,0 +1,241 @@
+# AI-Kiwoom-Gateway Ops Foundation v0.1
+
+Date: 2026-09-28
+Status: PLANNED / NEXT IMPLEMENTATION STAGE
+Base Contract: AI-Kiwoom-Gateway read-only v0.1 FROZEN
+
+## 1. Fixed Operating Decisions
+
+Initial operations policy is fixed as follows:
+
+- PC boot auto-start: DISABLED
+- Gateway start: MANUAL
+- OpenAPI+ Production login: MANUAL
+- runtime_data retention: 7 DAYS
+- Execution / Orders: DISABLED / NOT AUTHORIZED
+- Credentials: never stored in repository or runtime logs
+- Production REST APP KEY / SECRET: process-memory / local secure input only
+- OpenAPI+ certificate password: user enters only in Kiwoom UI
+- Frozen v0.1 Normalizer / Data Quality / Snapshot contract is not changed for ordinary Ops work
+
+The purpose of this stage is to build the minimum operational layer required to run
+Post-Freeze Hardening in a realistic environment.
+
+## 2. Implementation Order
+
+### Batch 1 — Ops Foundation Core
+
+Build the minimum manual operations layer:
+
+- start_gateway.ps1
+- stop_gateway.ps1
+- status_gateway.ps1
+- PID / process-state management
+- localhost health checks
+- OpenAPI+ connection status
+- Production vs DEMO verification
+- front futures contract visibility
+- realtime registration visibility
+- REST / Consumer Runtime status checks
+- mandatory ExecutionEnabled=false safety verification
+- basic ops log directory
+- 7-day runtime_data retention-policy skeleton
+
+Batch 1 exit condition:
+
+- manual start works
+- manual stop works
+- status shows all critical processes and safety state
+- no order capability is enabled
+- a short shadow run can be started and inspected safely
+
+### Batch 2 — Health Monitor / Watchdog / Metrics
+
+Add:
+
+- process-down detection
+- localhost endpoint failure detection
+- OpenAPI+ disconnect detection
+- last realtime event age
+- consecutive REST error counts
+- SQLite write-failure detection
+- CPU / RAM usage
+- runtime_data disk growth
+- reconnect counters
+- retry / backoff counters
+- daily operational summary
+
+Recovery policy must distinguish:
+
+1. SAFE AUTO-RECOVERY
+   - restart stateless/local helper processes
+   - reconnect local health-monitor components
+
+2. MANUAL CONFIRMATION REQUIRED
+   - OpenAPI+ login / certificate interaction
+   - ambiguous broker connection state
+   - any condition that could affect execution safety
+
+No automatic broker order path may be introduced.
+
+### Batch 3 — Shadow Runtime Harness
+
+Use the Ops environment itself for Post-Freeze Hardening.
+
+Run sequence:
+
+1. 30-minute shadow run
+2. 1-hour shadow run
+3. 3-6 hour shadow run
+4. full market-session shadow run
+5. abnormal-stop / recovery test
+6. next-day restart / recovery test
+
+Each run records at minimum:
+
+- start / stop timestamps
+- graceful vs abnormal stop
+- source/event counts
+- REST success/failure counts
+- realtime disconnect/reconnect counts
+- max/average latency where measurable
+- DQ VERIFIED / PARTIAL / BLOCK counts
+- CPU peak
+- RAM peak
+- SQLite growth
+- runtime_data growth
+- recovery actions
+- final PASS / REVIEW_REQUIRED
+
+## 3. Post-Freeze Hardening Goals
+
+Hardening asks:
+
+- Does the system remain stable for hours?
+- Does data continue without silent gaps?
+- Are reconnects visible and safely recovered?
+- Do REST token refresh and retries behave correctly?
+- Does SQLite remain healthy under continuous writes?
+- Do logs and runtime_data grow predictably?
+- Does the system transition correctly through pre-open / regular / close?
+- Can it restart safely the next day?
+- Is ExecutionEnabled=false continuously preserved?
+
+Hardening should modify the Ops layer first.
+
+Changes to frozen v0.1 contract semantics require compatibility/version review and
+must not be made merely to solve an operational problem.
+
+## 4. Storage / Log Policy
+
+Initial policy:
+
+- runtime_data retention: 7 days
+- Raw/runtime evidence stays local and gitignored
+- GitHub stores only code, schemas, sanitized validation summaries and compact logs
+- no APP KEY / SECRET / token / certificate password in Git or logs
+
+Retention cleanup must initially be conservative:
+
+- dry-run/list mode first
+- delete only files older than the configured retention boundary
+- never delete current active-session files
+- produce a cleanup summary
+
+## 5. Initial Startup Model
+
+Initial operation intentionally remains manual:
+
+1. user starts Ops launcher
+2. launcher checks local prerequisites
+3. OpenAPI+ Adapter starts
+4. user completes Production login manually when required
+5. status check verifies:
+   - Connected=true
+   - ServerType=PRODUCTION
+   - RealtimeRegistered=true
+   - ExecutionEnabled=false
+   - no critical error
+6. REST / Consumer Runtime start
+7. Shadow Runtime begins
+8. Health Monitor records state
+
+Automation is increased only after Hardening proves each step reliable.
+
+## 6. Safety Invariants
+
+These must remain true through every Ops batch:
+
+- Execution / Orders = DISABLED / NOT AUTHORIZED
+- no order submission / amend / cancel method is added
+- Production vs DEMO is explicit
+- localhost-only OpenAPI bridge remains enforced
+- secrets remain outside Git
+- DIRECT_RUNTIME is never auto-promoted
+- RESEARCH features remain RESEARCH-only
+- participant identity HOLD semantics remain unchanged
+- frozen v0.1 contract shape is preserved unless versioning rules explicitly permit change
+
+## 7. Recommended Repository Boundary
+
+Ops code should be isolated from the frozen data-contract implementation.
+
+Recommended structure:
+
+```text
+10_Ops/
+  config/
+  scripts/
+  monitor/
+  reports/
+  tests/
+```
+
+Exact filenames may be adjusted during implementation, but operational code should not
+be mixed into Normalizer / Data Quality / Snapshot modules unless an independently
+verified contract-preserving bug requires it.
+
+## 8. Current Project Position
+
+Completed:
+
+- Gateway architecture
+- read-only collectors
+- Production DIRECT_RUNTIME validation
+- OpenAPI+ Production validation
+- Market Snapshot READY
+- representative Sector Snapshot READY
+- v0.1 Contract Freeze
+- full regression baseline: 185 PASS
+
+Current next stage:
+
+```text
+v0.1 FROZEN
+-> Ops Foundation v0.1 Batch 1
+-> Ops Foundation Batch 2
+-> 30m Shadow Runtime
+-> 1h Shadow Runtime
+-> 3-6h Shadow Runtime
+-> Full-session Shadow Runtime
+-> Failure / Recovery Test
+-> Ops Hardening
+-> Mobile / Monitoring expansion
+-> Stable Operations
+```
+
+## 9. First Task in the Next Chat
+
+Start with Ops Foundation v0.1 Batch 1.
+
+Before editing:
+
+- verify GitHub main and local HEAD match
+- verify worktree is clean
+- preserve v0.1 Frozen contract
+- confirm Execution/Orders remain disabled
+
+Then inspect current launch/health/status entrypoints and implement the smallest
+coherent manual start / stop / status / PID / health / retention foundation.
+
+Do not jump directly to automatic startup or automatic OpenAPI+ login.
