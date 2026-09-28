@@ -118,3 +118,96 @@ function New-EmptyCounters {
         safety_block_events = 0
     }
 }
+
+function Get-CoreRuntimeMetrics {
+    param([string]$MetricsDir)
+
+    $records = @()
+    if (Test-Path $MetricsDir) {
+        foreach ($file in Get-ChildItem $MetricsDir -Filter "process_*.json" -File -ErrorAction SilentlyContinue) {
+            try {
+                $records += (Get-Content -Raw $file.FullName | ConvertFrom-Json)
+            } catch { }
+        }
+    }
+
+    if ($records.Count -eq 0) {
+        return [ordered]@{
+            available = $false
+            process_snapshot_count = 0
+            authoritative = $true
+            reason = "NO_INSTRUMENTED_RUNTIME_SNAPSHOT"
+        }
+    }
+
+    $restRequests = 0L
+    $restSuccess = 0L
+    $restFailure = 0L
+    $restRetry = 0L
+    $restBackoff = 0L
+    $restMaxConsecutive = 0L
+    $sqliteAttempts = 0L
+    $sqliteSuccess = 0L
+    $sqliteFailure = 0L
+    $sqliteMaxConsecutive = 0L
+    $pipelineAttempts = 0L
+    $pipelineSuccess = 0L
+    $pipelineFailure = 0L
+    $pipelineMaxConsecutive = 0L
+    $latest = $null
+
+    foreach ($record in $records) {
+        $restRequests += [long]$record.rest.request_count
+        $restSuccess += [long]$record.rest.success_count
+        $restFailure += [long]$record.rest.failure_count
+        $restRetry += [long]$record.rest.retry_count
+        $restBackoff += [long]$record.rest.backoff_count
+        $restMaxConsecutive = [math]::Max($restMaxConsecutive, [long]$record.rest.consecutive_error_count)
+
+        $sqliteAttempts += [long]$record.sqlite.write_attempt_count
+        $sqliteSuccess += [long]$record.sqlite.write_success_count
+        $sqliteFailure += [long]$record.sqlite.write_failure_count
+        $sqliteMaxConsecutive = [math]::Max($sqliteMaxConsecutive, [long]$record.sqlite.consecutive_write_failure_count)
+        $pipelineAttempts += [long]$record.storage_pipeline.write_attempt_count
+        $pipelineSuccess += [long]$record.storage_pipeline.success_count
+        $pipelineFailure += [long]$record.storage_pipeline.failure_count
+        $pipelineMaxConsecutive = [math]::Max($pipelineMaxConsecutive, [long]$record.storage_pipeline.consecutive_failure_count)
+
+        try {
+            $candidate = [DateTimeOffset]::Parse([string]$record.updated_at_utc)
+            if ($null -eq $latest -or $candidate -gt $latest) { $latest = $candidate }
+        } catch { }
+    }
+
+    return [ordered]@{
+        available = $true
+        process_snapshot_count = $records.Count
+        authoritative = $true
+        aggregation_scope = "ALL_PROCESS_SNAPSHOTS_IN_OPS_DIR"
+        last_updated_at_utc = $(if ($null -eq $latest) { $null } else { $latest.ToUniversalTime().ToString("o") })
+        rest = [ordered]@{
+            request_count = $restRequests
+            success_count = $restSuccess
+            failure_count = $restFailure
+            max_consecutive_error_count = $restMaxConsecutive
+            retry_count = $restRetry
+            backoff_count = $restBackoff
+            retry_policy = "NONE_V0_1"
+            error_scope = "HTTP_TRANSPORT_ONLY"
+        }
+        sqlite = [ordered]@{
+            write_attempt_count = $sqliteAttempts
+            write_success_count = $sqliteSuccess
+            write_failure_count = $sqliteFailure
+            max_consecutive_write_failure_count = $sqliteMaxConsecutive
+            scope = "SQLITE_STORE_AND_SEQUENCE_WRITES"
+        }
+        storage_pipeline = [ordered]@{
+            write_attempt_count = $pipelineAttempts
+            success_count = $pipelineSuccess
+            failure_count = $pipelineFailure
+            max_consecutive_failure_count = $pipelineMaxConsecutive
+            scope = "RAW_CAPTURE_STORAGE_WRITER"
+        }
+    }
+}

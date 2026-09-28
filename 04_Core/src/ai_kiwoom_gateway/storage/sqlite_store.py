@@ -9,6 +9,10 @@ from pathlib import Path
 
 from ai_kiwoom_gateway.capture.models import PendingRawCapture
 from ai_kiwoom_gateway.errors import StorageError
+from ai_kiwoom_gateway.observability.runtime_metrics import (
+    RuntimeMetricsRecorder,
+    get_process_runtime_metrics,
+)
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -16,22 +20,49 @@ def _iso(value: datetime | None) -> str | None:
 
 
 class SQLiteStore:
-    def __init__(self, connection: sqlite3.Connection) -> None:
+    def __init__(
+        self,
+        connection: sqlite3.Connection,
+        *,
+        metrics: RuntimeMetricsRecorder | None = None,
+    ) -> None:
         self.connection = connection
+        self._metrics = metrics or get_process_runtime_metrics()
 
     @classmethod
-    def open(cls, db_path: str | Path) -> "SQLiteStore":
+    def open(
+        cls,
+        db_path: str | Path,
+        *,
+        metrics: RuntimeMetricsRecorder | None = None,
+    ) -> "SQLiteStore":
         connection = sqlite3.connect(str(db_path))
         connection.row_factory = sqlite3.Row
-        return cls(connection)
+        return cls(connection, metrics=metrics)
+
+    @property
+    def metrics_snapshot(self) -> dict[str, object]:
+        return self._metrics.snapshot()
+
+    def _commit_write(self) -> None:
+        self.connection.commit()
+        self._metrics.record_sqlite_write_success()
+
+    def _rollback_write_failure(self, exc: Exception) -> None:
+        self.connection.rollback()
+        self._metrics.record_sqlite_write_failure(type(exc).__name__)
 
     def initialize_schema(self, schema_path: str | Path) -> None:
         try:
             script = Path(schema_path).read_text(encoding="utf-8")
+        except OSError as exc:
+            raise StorageError("failed to read SQLite schema") from exc
+
+        try:
             self.connection.executescript(script)
-            self.connection.commit()
-        except (OSError, sqlite3.Error) as exc:
-            self.connection.rollback()
+            self._commit_write()
+        except sqlite3.Error as exc:
+            self._rollback_write_failure(exc)
             raise StorageError("failed to initialize SQLite schema") from exc
 
     def create_session(
@@ -60,9 +91,9 @@ class SQLiteStore:
                     host_instance_id,
                 ),
             )
-            self.connection.commit()
+            self._commit_write()
         except sqlite3.Error as exc:
-            self.connection.rollback()
+            self._rollback_write_failure(exc)
             raise StorageError("failed to create capture session") from exc
 
     def insert_raw_capture(
@@ -134,9 +165,9 @@ class SQLiteStore:
                     datetime.now(timezone.utc).isoformat(),
                 ),
             )
-            self.connection.commit()
+            self._commit_write()
         except sqlite3.Error as exc:
-            self.connection.rollback()
+            self._rollback_write_failure(exc)
             raise StorageError("failed to persist raw capture") from exc
 
     def fetch_raw_capture(self, capture_id: str) -> sqlite3.Row | None:
@@ -184,9 +215,9 @@ class SQLiteStore:
                     datetime.now(timezone.utc).isoformat(),
                 ),
             )
-            self.connection.commit()
+            self._commit_write()
         except sqlite3.Error as exc:
-            self.connection.rollback()
+            self._rollback_write_failure(exc)
             raise StorageError("failed to create raw segment catalog row") from exc
 
     def update_raw_segment_progress(
@@ -214,9 +245,9 @@ class SQLiteStore:
                     segment_id,
                 ),
             )
-            self.connection.commit()
+            self._commit_write()
         except sqlite3.Error as exc:
-            self.connection.rollback()
+            self._rollback_write_failure(exc)
             raise StorageError("failed to update raw segment catalog") from exc
 
     def close_raw_segment(
@@ -254,9 +285,9 @@ class SQLiteStore:
                     segment_id,
                 ),
             )
-            self.connection.commit()
+            self._commit_write()
         except sqlite3.Error as exc:
-            self.connection.rollback()
+            self._rollback_write_failure(exc)
             raise StorageError("failed to close raw segment catalog") from exc
 
     def fetch_raw_segment(self, segment_id: str) -> sqlite3.Row | None:

@@ -1,7 +1,7 @@
 # AI-Kiwoom-Gateway Ops Foundation v0.1
 
 Date: 2026-09-28
-Status: BATCH 2 CORE IMPLEMENTED / OBSERVATION PASS
+Status: BATCH 2 COMPLETE / RUNTIME INSTRUMENTATION PASS
 Base Contract: AI-Kiwoom-Gateway read-only v0.1 FROZEN
 
 ## 1. Fixed Operating Decisions
@@ -107,9 +107,14 @@ Batch 2 core implementation result (2026-09-28):
 - observation metrics persisted as local gitignored NDJSON/state/report files
 - automatic recovery remains disabled
 - realtime stale alerts remain disabled; 60/180 second thresholds are provisional only
-- REST error/retry/backoff and SQLite write-failure counters remain NOT_EXPOSED rather than fabricated
-- Ops tests: 12 PASS / full regression: 197 PASS
+- REST HTTP/transport failure counters are now instrumented directly
+- REST retry/backoff are explicit 0/0 under policy NONE_V0_1
+- SQLite write failures and Raw storage-pipeline failures are instrumented directly
+- provider logical errors inside HTTP 200 remain outside HTTP transport counters and stay in provider/raw validation scope
+- Ops/observability focused validation PASS
+- contract consistency: 4 PASS / full regression: 200 PASS
 - validation: 09_Validation/OPS_FOUNDATION_BATCH2_CORE_2026-09-28.md
+- runtime instrumentation validation: 09_Validation/OPS_FOUNDATION_BATCH2_RUNTIME_INSTRUMENTATION_2026-09-28.md
 
 ### Batch 3 — Shadow Runtime Harness
 
@@ -240,17 +245,16 @@ Completed:
 - representative Sector Snapshot READY
 - v0.1 Contract Freeze
 - Ops Foundation v0.1 Batch 1 Production READY validation PASS
-- Ops Foundation v0.1 Batch 2 core observability PASS
-- full regression current: 197 PASS
+- Ops Foundation v0.1 Batch 2 COMPLETE / runtime instrumentation PASS
+- full regression current: 200 PASS
 
 Current next stage:
 
 ```text
 v0.1 FROZEN
 -> Ops Foundation v0.1 Batch 1 COMPLETE
--> Ops Foundation Batch 2 CORE IMPLEMENTED
--> Batch 2 observability-hook gaps / Shadow validation NEXT
--> 30m Shadow Runtime
+-> Ops Foundation Batch 2 COMPLETE
+-> 30m Production Shadow Runtime NEXT
 -> 1h Shadow Runtime
 -> 3-6h Shadow Runtime
 -> Full-session Shadow Runtime
@@ -262,8 +266,8 @@ v0.1 FROZEN
 
 ## 9. Next Task
 
-Close the remaining Batch 2 observability-hook gaps without changing frozen market-data semantics.
+Begin Ops Foundation Batch 3 with the staged Shadow Runtime harness.
 
-Prioritize authoritative exposure of REST failure/retry/backoff counts and SQLite write-failure signals only where contract-preserving. Do not infer or fabricate counters from absence of logs.
+The first runtime gate is a 30-minute Production observation run during an active market window. Record process/endpoint health, realtime event age, REST HTTP/transport errors, retry/backoff policy counters, SQLite/storage failures, CPU/RAM, runtime_data growth and final execution-disabled safety state.
 
-Then begin the staged Shadow Runtime sequence with a 30-minute observation run before enabling any automatic recovery.
+Do not enable automatic recovery yet. After the 30-minute run passes, proceed to the 1-hour shadow run.

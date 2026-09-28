@@ -5,7 +5,9 @@ $repo = Get-OpsRepoRoot
 $config = Get-OpsConfig $repo
 $paths = Initialize-OpsRuntime $repo $config
 Assert-OpsSafety $repo $config
+$runtimeMetricsDir = Initialize-CoreRuntimeMetrics $paths
 Write-OpsLog $paths "START requested; read_only=true execution_enabled=false"
+Write-OpsLog $paths ("core runtime metrics dir=" + $runtimeMetricsDir)
 
 $adapterState = Get-ManagedProcessState $paths "adapter"
 if ($adapterState.State -eq "STALE_PID") {

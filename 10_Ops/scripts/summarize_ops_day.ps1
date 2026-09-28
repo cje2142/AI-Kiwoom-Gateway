@@ -31,6 +31,27 @@ foreach ($group in ($samples | Group-Object overall)) {
     $overallCounts[$group.Name] = $group.Count
 }
 
+function Get-InstrumentationObject {
+    param($Sample)
+    if ($null -eq $Sample) { return $null }
+    $property = $Sample.PSObject.Properties["runtime_instrumentation"]
+    if ($null -eq $property) { return $null }
+    return $property.Value
+}
+
+function Get-InstrumentationCounter {
+    param($Sample, [string]$Section, [string]$Field)
+    $runtime = Get-InstrumentationObject $Sample
+    if ($null -eq $runtime) { return 0L }
+    $availableProperty = $runtime.PSObject.Properties["available"]
+    if ($null -eq $availableProperty -or $availableProperty.Value -ne $true) { return 0L }
+    $sectionProperty = $runtime.PSObject.Properties[$Section]
+    if ($null -eq $sectionProperty) { return 0L }
+    $fieldProperty = $sectionProperty.Value.PSObject.Properties[$Field]
+    if ($null -eq $fieldProperty -or $null -eq $fieldProperty.Value) { return 0L }
+    return [long]$fieldProperty.Value
+}
+
 function Get-MaxNumeric {
     param($Values)
     $valid = @($Values | Where-Object { $null -ne $_ })
@@ -49,6 +70,22 @@ if ($diskFreeValues.Count -gt 0) {
 
 $runtimeStart = [long]$first.runtime_data.total_bytes
 $runtimeEnd = [long]$last.runtime_data.total_bytes
+$restFailureStart = Get-InstrumentationCounter $first "rest" "failure_count"
+$restFailureEnd = Get-InstrumentationCounter $last "rest" "failure_count"
+$restRetryStart = Get-InstrumentationCounter $first "rest" "retry_count"
+$restRetryEnd = Get-InstrumentationCounter $last "rest" "retry_count"
+$restBackoffStart = Get-InstrumentationCounter $first "rest" "backoff_count"
+$restBackoffEnd = Get-InstrumentationCounter $last "rest" "backoff_count"
+$sqliteFailureStart = Get-InstrumentationCounter $first "sqlite" "write_failure_count"
+$sqliteFailureEnd = Get-InstrumentationCounter $last "sqlite" "write_failure_count"
+$pipelineFailureStart = Get-InstrumentationCounter $first "storage_pipeline" "failure_count"
+$pipelineFailureEnd = Get-InstrumentationCounter $last "storage_pipeline" "failure_count"
+$lastInstrumentation = Get-InstrumentationObject $last
+$instrumentationAvailableAtEnd = $false
+if ($null -ne $lastInstrumentation) {
+    $availableProperty = $lastInstrumentation.PSObject.Properties["available"]
+    if ($null -ne $availableProperty -and $availableProperty.Value -eq $true) { $instrumentationAvailableAtEnd = $true }
+}
 $summary = [ordered]@{
     schema_version = "0.1"
     date = $Date
@@ -72,6 +109,15 @@ $summary = [ordered]@{
         start_bytes = $runtimeStart
         end_bytes = $runtimeEnd
         growth_bytes = ($runtimeEnd - $runtimeStart)
+    }
+    runtime_instrumentation = [ordered]@{
+        available_at_end = $instrumentationAvailableAtEnd
+        rest_failure_delta = ($restFailureEnd - $restFailureStart)
+        rest_retry_delta = ($restRetryEnd - $restRetryStart)
+        rest_backoff_delta = ($restBackoffEnd - $restBackoffStart)
+        sqlite_write_failure_delta = ($sqliteFailureEnd - $sqliteFailureStart)
+        storage_pipeline_failure_delta = ($pipelineFailureEnd - $pipelineFailureStart)
+        end_snapshot = $lastInstrumentation
     }
     unavailable_metrics = $last.unavailable_metrics
     auto_recovery_enabled = $false
@@ -97,5 +143,9 @@ Write-Host ("Safety blocks       : " + $summary.safety_block_samples)
 Write-Host ("Runtime growth bytes: " + $summary.runtime_data.growth_bytes)
 Write-Host ("Adapter CPU max     : " + $(if ($null -eq $adapterCpuMax) { "(n/a)" } else { $adapterCpuMax }))
 Write-Host ("Consumer CPU max    : " + $(if ($null -eq $consumerCpuMax) { "(n/a)" } else { $consumerCpuMax }))
+Write-Host ("REST failure delta  : " + $summary.runtime_instrumentation.rest_failure_delta)
+Write-Host ("REST retry/backoff : " + $summary.runtime_instrumentation.rest_retry_delta + "/" + $summary.runtime_instrumentation.rest_backoff_delta)
+Write-Host ("SQLite fail delta  : " + $summary.runtime_instrumentation.sqlite_write_failure_delta)
+Write-Host ("Storage fail delta : " + $summary.runtime_instrumentation.storage_pipeline_failure_delta)
 Write-Host "Auto recovery       : DISABLED"
 if ($null -ne $reportPath) { Write-Host ("Report file         : " + $reportPath) }

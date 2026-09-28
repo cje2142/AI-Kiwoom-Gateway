@@ -132,3 +132,13 @@ function Resolve-RepoRelativePath {
     $native = $RelativePath.Replace("/", "\")
     return [IO.Path]::GetFullPath((Join-Path $RepoRoot $native))
 }
+
+function Initialize-CoreRuntimeMetrics {
+    param($Paths)
+    $dir = Join-Path $Paths.Root "runtime_metrics"
+    if (-not (Test-Path $dir)) {
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    }
+    $env:AI_KIWOOM_OPS_RUNTIME_METRICS_DIR = $dir
+    return $dir
+}

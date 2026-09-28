@@ -111,3 +111,28 @@ or SQLite write-failure counters. These fields are emitted as null with
 
 Automatic recovery remains disabled. Batch 2 first records observable failure states;
 recovery policy will be enabled only after the Shadow Runtime validates those states.
+
+## Batch 2 runtime instrumentation
+
+Core REST/storage metrics can be persisted under:
+
+- runtime_data/ops/runtime_metrics/process_<pid>_<start>.json
+
+The environment variable AI_KIWOOM_OPS_RUNTIME_METRICS_DIR enables persistence.
+start_gateway.ps1 sets it for child Python processes automatically.
+
+The persisted snapshot contains operational counters only. It never stores API keys,
+tokens, certificate passwords or account identifiers.
+
+Current authoritative scopes:
+
+- REST errors: HTTP status >= 400 plus transport timeout/unavailable
+- REST retry/backoff: 0 / 0 because v0.1 has no REST retry policy
+- SQLite failures: SQLiteStore writes plus store-sequence reservation writes
+- storage pipeline failures: Raw capture writer allocation/persistence failures
+
+Provider logical errors returned inside an HTTP 200 body are not reclassified as
+HTTP transport failures. They remain in provider/raw validation paths.
+
+The Ops monitor aggregates these process snapshots and daily summaries report
+start-to-end failure deltas.

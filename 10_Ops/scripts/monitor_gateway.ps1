@@ -4,6 +4,7 @@ param([switch]$Json, [switch]$NoPersist)
 $repo = Get-OpsRepoRoot
 $config = Get-OpsConfig $repo
 $opsPaths = Initialize-OpsRuntime $repo $config
+$runtimeMetricsDir = Initialize-CoreRuntimeMetrics $opsPaths
 Assert-OpsSafety $repo $config
 if ($config.monitor.enabled -ne $true) { throw "Ops monitor is disabled" }
 if ($config.monitor.auto_recovery_enabled -ne $false) {
@@ -85,6 +86,7 @@ if ($null -ne $consumerProcess) { $consumerProcess["cpu_percent"] = $consumerCpu
 
 $dataRoot = Join-Path $repo ([string]$config.runtime.data_root)
 $runtime = Get-RuntimeDataMetric $dataRoot $opsPaths.Root
+$coreRuntimeMetrics = Get-CoreRuntimeMetrics $runtimeMetricsDir
 $disk = Get-DiskMetric $repo
 $realtimeAge = Get-RealtimeAgeSeconds $status.adapter.last_realtime_at
 $realtimeAgeState = "NOT_APPLICABLE"
@@ -151,12 +153,10 @@ $sample = [ordered]@{
     runtime_data = $runtime
     disk = $disk
     counters = $counters
+    runtime_instrumentation = $coreRuntimeMetrics
     unavailable_metrics = [ordered]@{
-        rest_consecutive_error_count = $null
-        rest_retry_count = $null
-        rest_backoff_count = $null
-        sqlite_write_failure_count = $null
-        reason = "NOT_EXPOSED_BY_CURRENT_RUNTIME"
+        provider_logical_rest_error_count = $null
+        reason = "PROVIDER_LOGICAL_ERROR_COUNT_NOT_EXPOSED_AT_HTTP_TRANSPORT_SCOPE"
     }
     monitor_config = [ordered]@{
         sample_interval_sec = [int]$config.monitor.sample_interval_sec
@@ -204,5 +204,10 @@ Write-Host ("Realtime age state  : " + $realtimeAgeState)
 Write-Host ("Runtime data bytes  : " + $runtime.total_bytes)
 Write-Host ("Disk free bytes     : " + $(if ($null -eq $disk) { "(unknown)" } else { $disk.free_bytes }))
 Write-Host ("Samples             : " + $counters.samples)
+Write-Host ("Core metrics        : " + $(if ($coreRuntimeMetrics.available) { "AVAILABLE" } else { "NO SNAPSHOT" }))
+if ($coreRuntimeMetrics.available) {
+    Write-Host ("REST errors         : " + $coreRuntimeMetrics.rest.failure_count + " / retry=" + $coreRuntimeMetrics.rest.retry_count + " / backoff=" + $coreRuntimeMetrics.rest.backoff_count)
+    Write-Host ("SQLite write fails  : " + $coreRuntimeMetrics.sqlite.write_failure_count)
+}
 Write-Host ("Auto recovery       : DISABLED")
 if ($null -ne $metricPath) { Write-Host ("Metric file         : " + $metricPath) }

@@ -47,13 +47,17 @@ def test_monitor_covers_required_health_signals() -> None:
         assert token in source
 
 
-def test_unexposed_runtime_counters_are_not_fabricated() -> None:
-    source = (SCRIPTS / "monitor_gateway.ps1").read_text(encoding="utf-8-sig")
-    assert "rest_consecutive_error_count = $null" in source
-    assert "rest_retry_count = $null" in source
-    assert "rest_backoff_count = $null" in source
-    assert "sqlite_write_failure_count = $null" in source
-    assert 'reason = "NOT_EXPOSED_BY_CURRENT_RUNTIME"' in source
+def test_core_runtime_counters_are_authoritatively_wired() -> None:
+    monitor = (SCRIPTS / "monitor_gateway.ps1").read_text(encoding="utf-8-sig")
+    common = (SCRIPTS / "Monitor.Common.ps1").read_text(encoding="utf-8-sig")
+    ops_common = (SCRIPTS / "Ops.Common.ps1").read_text(encoding="utf-8-sig")
+
+    assert "runtime_instrumentation = $coreRuntimeMetrics" in monitor
+    assert "retry_policy = \"NONE_V0_1\"" in common
+    assert "retry_count = $restRetry" in common
+    assert "sqlite_write_failure_count" not in monitor
+    assert "AI_KIWOOM_OPS_RUNTIME_METRICS_DIR" in ops_common
+    assert "provider_logical_rest_error_count = $null" in monitor
 
 
 def test_status_skips_endpoint_timeouts_when_process_is_not_running() -> None:
@@ -80,5 +84,10 @@ def test_daily_summary_tracks_health_and_resource_growth() -> None:
         "growth_bytes",
         "adapter_cpu_percent_max",
         "consumer_cpu_percent_max",
+        "rest_failure_delta",
+        "rest_retry_delta",
+        "rest_backoff_delta",
+        "sqlite_write_failure_delta",
+        "storage_pipeline_failure_delta",
     ):
         assert token in source

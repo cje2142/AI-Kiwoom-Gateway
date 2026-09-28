@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 2026-09-28 - Ops Foundation v0.1 Batch 2 runtime instrumentation
+- Added internal RuntimeMetricsRecorder for authoritative REST HTTP/transport and SQLite/storage operational counters without changing the frozen consumer data contract.
+- HttpxRestTransport now records request success/failure, consecutive HTTP/transport errors and last status/error while preserving response bytes and existing request semantics.
+- REST retry/backoff are explicitly reported as 0/0 with policy NONE_V0_1 because v0.1 has no REST retry/backoff mechanism.
+- SQLiteStore and StoreSequenceAllocator now record real SQLite write successes/failures; schema file read errors are not misclassified as SQLite write failures.
+- StorageWriter records Raw persistence pipeline failures while preserving COLLECTED_NOT_PERSISTED behavior.
+- Ops child Python processes receive AI_KIWOOM_OPS_RUNTIME_METRICS_DIR; Monitor aggregates process snapshots and daily summary reports counter deltas.
+- Synthetic aggregation smoke verified REST requests=2, failures=1, retry/backoff=0/0, SQLite failures=1 and pipeline failures=1; synthetic snapshot was removed immediately after the test.
+- No-login Ops smoke passed and returned cleanly to STOPPED with ExecutionEnabled=false.
+- Snapshot/data-contract consistency tests: 4 PASS; full Gateway regression: 200 PASS.
+- Added 09_Validation/OPS_FOUNDATION_BATCH2_RUNTIME_INSTRUMENTATION_2026-09-28.md.
+- Batch 2 is COMPLETE; next gate is a 30-minute Production Shadow Runtime during an active market window.
+
 ## 2026-09-28 - Ops Foundation v0.1 Batch 2 core observability
 - Added observation-only Health Monitor, foreground Watchdog and daily Ops summary under isolated 10_Ops/.
 - Added local NDJSON metrics/state for process identity, endpoint reachability, OpenAPI connection transitions, realtime event age, CPU/RAM, runtime_data size and disk usage.

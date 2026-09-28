@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 import pytest
 
 from ai_kiwoom_gateway.capture.models import PendingRawCapture
+from ai_kiwoom_gateway.observability.runtime_metrics import RuntimeMetricsRecorder
 from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
 from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
 from ai_kiwoom_gateway.storage.writer import StorageWriter
@@ -10,7 +11,8 @@ from ai_kiwoom_gateway.storage.writer import StorageWriter
 
 @pytest.mark.asyncio
 async def test_storage_writer_reports_not_persisted(tmp_path) -> None:
-    store = SQLiteStore.open(tmp_path / "gateway.sqlite3")
+    metrics = RuntimeMetricsRecorder()
+    store = SQLiteStore.open(tmp_path / "gateway.sqlite3", metrics=metrics)
     store.initialize_schema("04_Core/storage/schema_v0.1.sql")
 
     writer = StorageWriter(
@@ -18,7 +20,9 @@ async def test_storage_writer_reports_not_persisted(tmp_path) -> None:
         StoreSequenceAllocator(
             store.connection,
             range_size=5,
+            metrics=metrics,
         ),
+        metrics=metrics,
     )
     await writer.start()
 
@@ -59,6 +63,12 @@ async def test_storage_writer_reports_not_persisted(tmp_path) -> None:
     assert ack.status == "COLLECTED_NOT_PERSISTED"
     assert ack.store_sequence == 1
     assert ack.storage_location is None
+
+    snap = metrics.snapshot()
+    assert snap["sqlite"]["write_failure_count"] == 1
+    assert snap["sqlite"]["last_error_code"] == "IntegrityError"
+    assert snap["storage_pipeline"]["failure_count"] == 1
+    assert snap["storage_pipeline"]["consecutive_failure_count"] == 1
 
     await writer.stop()
     store.close()

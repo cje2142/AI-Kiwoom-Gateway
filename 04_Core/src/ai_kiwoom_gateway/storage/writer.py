@@ -7,6 +7,10 @@ from dataclasses import dataclass
 
 from ai_kiwoom_gateway.capture.models import PendingRawCapture
 from ai_kiwoom_gateway.errors import StorageError
+from ai_kiwoom_gateway.observability.runtime_metrics import (
+    RuntimeMetricsRecorder,
+    get_process_runtime_metrics,
+)
 from ai_kiwoom_gateway.storage.models import StorageAck
 from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
 from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
@@ -23,11 +27,18 @@ class StorageWriter:
         self,
         store: SQLiteStore,
         allocator: StoreSequenceAllocator,
+        *,
+        metrics: RuntimeMetricsRecorder | None = None,
     ) -> None:
         self._store = store
         self._allocator = allocator
         self._queue: asyncio.Queue[_WriteRequest | None] = asyncio.Queue()
         self._task: asyncio.Task[None] | None = None
+        self._metrics = metrics or get_process_runtime_metrics()
+
+    @property
+    def metrics_snapshot(self) -> dict[str, object]:
+        return self._metrics.snapshot()
 
     async def start(self) -> None:
         if self._task is None:
@@ -69,7 +80,9 @@ class StorageWriter:
                     store_sequence=store_sequence,
                     storage_location="SQLITE:raw_capture",
                 )
+                self._metrics.record_storage_pipeline_success()
             except Exception as exc:
+                self._metrics.record_storage_pipeline_failure(type(exc).__name__)
                 ack = StorageAck(
                     status="COLLECTED_NOT_PERSISTED",
                     capture_id=item.capture.capture_id,
