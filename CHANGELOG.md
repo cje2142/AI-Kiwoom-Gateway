@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-09-28 - Ops Foundation Batch 1 Production READY validation
+- Completed the manual Kiwoom OpenAPI+ Production login path through the new Ops launcher.
+- Repeated status checks returned overall READY with Connected=true, ServerType=PRODUCTION, front future A016C000 / F 202612 and RealtimeRegistered=true.
+- Consumer remained RUNNING / READY_NO_DATA with read_only=true and execution_enabled=false; Adapter ExecutionEnabled also remained false.
+- Safety remained localhost-only, orders unauthorized and runtime_execution_safe=true.
+- last_realtime_at was empty at the validation instant, so this gate proves control-plane READY and registration, not fresh realtime event receipt; event age/continuity remains Batch 2 / Shadow Runtime scope.
+- Added 09_Validation/OPS_FOUNDATION_BATCH1_PRODUCTION_READY_2026-09-28.md.
+- Ops Foundation Batch 1 is complete; next stage is Batch 2 Health Monitor / Watchdog / Metrics.
+
 ## 2026-09-28 — Ops Foundation v0.1 Batch 1
 - Added isolated 10_Ops/ manual operations layer without modifying frozen Normalizer, Data Quality, Snapshot or Adapter contracts.
 - Added manual start/stop/status PowerShell scripts with managed PID identity records and localhost-only health checks.
@@ -8,7 +17,7 @@
 - Added 7-day runtime_data retention policy skeleton; Batch 1 deletion is intentionally disabled and dry-run/list only.
 - Structural/no-login smoke passed: STOPPED -> WAITING_FOR_OPENAPI_LOGIN -> STOPPED; start/stop PID lifecycle and Consumer READY_NO_DATA health verified.
 - Added five Ops contract tests; full Gateway regression now 190 PASS.
-- Production interactive login READY-path verification remains the next Ops validation step.
+- Production interactive login READY-path verification subsequently passed; see `09_Validation/OPS_FOUNDATION_BATCH1_PRODUCTION_READY_2026-09-28.md`.
 
 ## 2026-09-28 — v0.1 Contract Freeze
 - Froze the read-only v0.1 Gateway data contract after all required Phase 7 Production runtime gates completed explicit review.

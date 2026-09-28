@@ -1,7 +1,7 @@
 # AI-Kiwoom-Gateway Ops Foundation v0.1
 
 Date: 2026-09-28
-Status: BATCH 1 IMPLEMENTED / STRUCTURAL + NO-LOGIN SMOKE PASS
+Status: BATCH 1 COMPLETE / PRODUCTION READY PASS
 Base Contract: AI-Kiwoom-Gateway read-only v0.1 FROZEN
 
 ## 1. Fixed Operating Decisions
@@ -60,7 +60,12 @@ Batch 1 implementation result (2026-09-28):
 - runtime_data retention fixed at 7 days; deletion remains disabled and dry-run only in Batch 1
 - structural/no-login smoke: STOPPED -> WAITING_FOR_OPENAPI_LOGIN -> STOPPED PASS
 - full regression: 190 PASS
-- Production login READY path remains a separate interactive validation step
+- Production interactive login READY path: PASS
+- repeated status: READY / Connected=true / ServerType=PRODUCTION
+- front future: A016C000 / F 202612
+- RealtimeRegistered=true
+- Consumer READY_NO_DATA / read_only=true / execution_enabled=false
+- validation boundary: last_realtime_at was empty; event receipt/age remains Batch 2 / Shadow Runtime scope
 
 ### Batch 2 — Health Monitor / Watchdog / Metrics
 
@@ -219,14 +224,15 @@ Completed:
 - Market Snapshot READY
 - representative Sector Snapshot READY
 - v0.1 Contract Freeze
+- Ops Foundation v0.1 Batch 1 Production READY validation PASS
 - full regression baseline: 185 PASS
 
 Current next stage:
 
 ```text
 v0.1 FROZEN
--> Ops Foundation v0.1 Batch 1
--> Ops Foundation Batch 2
+-> Ops Foundation v0.1 Batch 1 COMPLETE
+-> Ops Foundation Batch 2 NEXT
 -> 30m Shadow Runtime
 -> 1h Shadow Runtime
 -> 3-6h Shadow Runtime
@@ -237,18 +243,10 @@ v0.1 FROZEN
 -> Stable Operations
 ```
 
-## 9. First Task in the Next Chat
+## 9. Next Task
 
-Start with Ops Foundation v0.1 Batch 1.
+Start Ops Foundation v0.1 Batch 2.
 
-Before editing:
+Implement Health Monitor / Watchdog / Metrics in the isolated Ops layer while preserving the frozen v0.1 data contract and execution-disabled boundary.
 
-- verify GitHub main and local HEAD match
-- verify worktree is clean
-- preserve v0.1 Frozen contract
-- confirm Execution/Orders remain disabled
-
-Then inspect current launch/health/status entrypoints and implement the smallest
-coherent manual start / stop / status / PID / health / retention foundation.
-
-Do not jump directly to automatic startup or automatic OpenAPI+ login.
+The first Batch 2 work should cover process-down detection, localhost endpoint failure, OpenAPI+ disconnect detection, last realtime event age and basic resource/runtime growth metrics before any automatic recovery is enabled.
