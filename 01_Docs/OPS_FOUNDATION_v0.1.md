@@ -1,7 +1,7 @@
 # AI-Kiwoom-Gateway Ops Foundation v0.1
 
 Date: 2026-09-28
-Status: BATCH 3 HARNESS IMPLEMENTED / 30-MIN PRODUCTION SHADOW NEXT
+Status: BATCH 3 30-MIN COMBINED PRODUCTION SHADOW PASS / 1-HOUR COMBINED SHADOW NEXT
 Base Contract: AI-Kiwoom-Gateway read-only v0.1 FROZEN
 
 ## 1. Fixed Operating Decisions
@@ -272,8 +272,8 @@ v0.1 FROZEN
 -> Ops Foundation v0.1 Batch 1 COMPLETE
 -> Ops Foundation Batch 2 COMPLETE
 -> Batch 3 Shadow Runtime Harness IMPLEMENTED
--> 30m Production Shadow Runtime NEXT
--> 1h Shadow Runtime
+-> 30m Combined Production Shadow PASS
+-> 1h Combined Shadow Runtime NEXT
 -> 3-6h Shadow Runtime
 -> Full-session Shadow Runtime
 -> Failure / Recovery Test
@@ -284,8 +284,8 @@ v0.1 FROZEN
 
 ## 9. Next Task
 
-Execute the first Batch 3 gate as a combined 30-minute Production run: OpenAPI+ realtime Shadow plus bounded REST read-only market snapshot probes.
+Execute the next Batch 3 gate: a 1-hour Combined Production run using OpenAPI+ realtime Shadow plus bounded REST read-only market snapshot probes.
 
-The first runtime gate is a 30-minute Production observation run during an active market window. Record process/endpoint health, realtime event age, REST HTTP/transport errors, retry/backoff policy counters, SQLite/storage failures, CPU/RAM, runtime_data growth and final execution-disabled safety state.
+The first 30-minute Combined Production gate passed on 2026-09-29 (run 20260929_100825_003b3ac1). The next gate is a 1-hour Combined Production observation run during an active market window, recording the same process/endpoint, realtime, REST, storage, resource and execution-safety evidence.
 
-Do not enable automatic recovery yet. After the 30-minute run passes, proceed to the 1-hour shadow run.
+Do not enable automatic recovery yet. Proceed to the 1-hour Combined Shadow run; automatic recovery and stale thresholds remain disabled/provisional.

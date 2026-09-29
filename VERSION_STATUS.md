@@ -2,7 +2,7 @@
 
 Version: v0.1
 Date: 2026-09-28
-Current Phase: v0.1 CONTRACT FROZEN / COMBINED OPENAPI+REST SHADOW HARNESS READY / FRESH 30-MIN PRODUCTION RUN NEXT / POST-FREEZE HARDENING
+Current Phase: v0.1 CONTRACT FROZEN / 30-MIN COMBINED PRODUCTION SHADOW PASS / 1-HOUR COMBINED SHADOW NEXT / POST-FREEZE HARDENING
 
 Architecture: FROZEN v0.1
 Data Contract: FROZEN v0.1
@@ -79,7 +79,7 @@ ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison. ka90005 
 - Market Snapshot Production DIRECT_RUNTIME: COMPLETE / KOSPI+KOSDAQ READY / 6 source captures / semantic hash 50f8dbd58d07e3d4b4d1d713a1855a59fa1a890cbafd3c79c41dbe57c28c07b3
 - Sector Snapshot Production DIRECT_RUNTIME: COMPLETE / 6 representative sector paths READY / semantic hash 06132646272779f0a1854a5abbd7abc7388162939825025452955fe1e0088293
 - remaining Phase 7 runtime gates: NONE
-- next milestone: execute fresh 30-minute combined OpenAPI+ realtime + REST read-only Production Shadow during active target-market window
+- completed gate: 30-minute combined OpenAPI+ realtime + REST read-only Production Shadow PASS (2026-09-29, run 20260929_100825_003b3ac1)\r\n- next milestone: execute 1-hour combined OpenAPI+ realtime + REST read-only Production Shadow during active target-market window
 
 ## Validation Boundary
 

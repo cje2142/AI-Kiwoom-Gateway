@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-09-29 - 30-minute Combined Production Shadow PASS
+- Run `20260929_100825_003b3ac1` completed 1801.848 seconds with 109/109 READY samples.
+- OpenAPI+ realtime: 15,876 events (5,926 trade / 9,950 orderbook), max realtime age 1 sec, no disconnect/overflow/truncation.
+- REST Production series: 4/4 probes PASS at 600-second intervals, 24 bounded read-only market-data requests total.
+- Runtime instrumentation: REST/SQLite/storage failure deltas all 0; execution remained disabled and orders unauthorized.
+- Preserved original top-level Combined `REVIEW_REQUIRED` false-negative caused by nullable REST child ExitCode; added reassessment artifact and hardened wrapper to use completed REST summary as authoritative.
+- Wrapper hardening regression: Ops 24 PASS; full Gateway 212 PASS.
+- Validation: `09_Validation/OPS_FOUNDATION_BATCH3_30MIN_COMBINED_PRODUCTION_2026-09-29.md`.
+- Next gate: 1-hour Combined Production Shadow Runtime.
 ## 2026-09-29 - Combined OpenAPI+ / REST Shadow runner hardening
 - Added run_rest_shadow_series.ps1 and run_combined_production_shadow.ps1 for same-run OpenAPI+ realtime and bounded REST read-only validation.
 - REST credentials are entered with masked SecureString prompts and kept only in launcher/child process environment.

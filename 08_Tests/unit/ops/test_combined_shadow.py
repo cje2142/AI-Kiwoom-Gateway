@@ -61,3 +61,14 @@ def test_combined_launcher_preserves_manual_gateway_boundary() -> None:
     assert "stop_gateway.ps1" not in source
     assert "run_rest_shadow_series.ps1" in source
     assert "run_shadow_observation.ps1" in source
+
+def test_combined_verdict_uses_rest_summary_as_authority() -> None:
+    source = (SCRIPTS / "run_combined_production_shadow.ps1").read_text(
+        encoding="utf-8-sig"
+    )
+    assert "$restProcess.Refresh()" in source
+    assert "rest_series_exit_code_authoritative = $false" in source
+    assert "rest_series_summary_authoritative = $true" in source
+    assert "failed_probe_count -eq 0" in source
+    assert "passed_probe_count -eq [int]$restSummary.probe_count" in source
+    assert 'restSummary.verdict -eq "PASS" -and $restExit -eq 0' not in source

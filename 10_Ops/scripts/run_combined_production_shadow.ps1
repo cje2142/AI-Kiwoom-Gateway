@@ -84,7 +84,8 @@ try {
     if ($shadowExit -ne 0) { $shadowOutput | Set-Content -Path $shadowStderr -Encoding UTF8 }
 
     $restProcess.WaitForExit()
-    $restExit = $restProcess.ExitCode
+    $restProcess.Refresh()
+    try { $restExit = [int]$restProcess.ExitCode } catch { $restExit = $null }
     $shadowSummaryPath = Join-Path (Join-Path $opsPaths.Root ("shadow_runs\" + $RunId)) "summary.json"
     $restSummaryPath = Join-Path (Join-Path $opsPaths.Root ("rest_shadow_runs\" + $RunId)) "summary.json"
     $shadowSummary = if (Test-Path $shadowSummaryPath) {
@@ -95,7 +96,7 @@ try {
     } else { $null }
 
     $shadowPass = $null -ne $shadowSummary -and [string]$shadowSummary.verdict -eq "PASS" -and $shadowExit -eq 0
-    $restPass = $null -ne $restSummary -and [string]$restSummary.verdict -eq "PASS" -and $restExit -eq 0
+    $restPass = $null -ne $restSummary -and [string]$restSummary.verdict -eq "PASS" -and [int]$restSummary.failed_probe_count -eq 0 -and [int]$restSummary.passed_probe_count -eq [int]$restSummary.probe_count
     $combined = [ordered]@{
         schema_version = "0.1"
         run_id = $RunId
@@ -106,6 +107,8 @@ try {
         orders_authorized = $false
         openapi_shadow_exit_code = $shadowExit
         rest_series_exit_code = $restExit
+        rest_series_exit_code_authoritative = $false
+        rest_series_summary_authoritative = $true
         openapi_shadow_verdict = $(if ($null -ne $shadowSummary) { [string]$shadowSummary.verdict } else { "MISSING" })
         rest_series_verdict = $(if ($null -ne $restSummary) { [string]$restSummary.verdict } else { "MISSING" })
         rest_probe_count = $(if ($null -ne $restSummary) { [int]$restSummary.probe_count } else { 0 })
