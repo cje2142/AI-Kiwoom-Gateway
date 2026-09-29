@@ -1,7 +1,6 @@
 # Ops Diagnostic — KRX Night Session Attempt
 
-Date: 2026-09-29  
-Classification: DIAGNOSTIC ONLY / NOT A VALIDATION GATE
+Date: 2026-09-29`r`nClassification: DIAGNOSTIC ONLY / NOT A VALIDATION GATE
 
 ## Purpose
 
