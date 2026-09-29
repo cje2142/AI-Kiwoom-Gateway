@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-09-29 - Combined OpenAPI+ / REST Shadow runner hardening
+- Added run_rest_shadow_series.ps1 and run_combined_production_shadow.ps1 for same-run OpenAPI+ realtime and bounded REST read-only validation.
+- REST credentials are entered with masked SecureString prompts and kept only in launcher/child process environment.
+- First combined attempt was classified REVIEW_REQUIRED after a local runner defect; it is not a REST API failure result.
+- Fixed REST runner working directory and native stderr handling using Start-Process with repository WorkingDirectory and separated stdout/stderr.
+- Fixed REST Shadow cadence at 600 seconds, six read-only market requests per probe, credential persistence disabled.
+- Ops tests: 23 PASS; full Gateway regression: 211 PASS.
+- Added 09_Validation/OPS_COMBINED_SHADOW_RUNNER_FIX_2026-09-29.md.
+
 ## 2026-09-28 - Ops Foundation v0.1 Batch 3 Shadow Runtime Harness
 - Added Shadow.Common.ps1, run_shadow_observation.ps1 and summarize_shadow_run.ps1 under 10_Ops/scripts.
 - Added conservative shadow policy: 30-minute default, 15-second sampling, Production READY gate, auto recovery disabled and raw market-event persistence disabled.

@@ -50,5 +50,13 @@
     "require_production_ready": true,
     "automatic_recovery_enabled": false,
     "store_raw_market_events": false
+  },
+  "rest_shadow": {
+    "enabled": true,
+    "probe_interval_sec": 600,
+    "expected_read_only_market_requests_per_probe": 6,
+    "capture_tool": "09_Validation/tools/capture_market_snapshot_production_readonly.py",
+    "credential_input": "SECURE_INTERACTIVE_PROCESS_ONLY",
+    "persist_credentials": false
   }
 }

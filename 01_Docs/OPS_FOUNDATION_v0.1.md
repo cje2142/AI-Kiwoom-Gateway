@@ -284,7 +284,7 @@ v0.1 FROZEN
 
 ## 9. Next Task
 
-Execute the first Batch 3 gate: a 30-minute Production Shadow Runtime using the implemented harness.
+Execute the first Batch 3 gate as a combined 30-minute Production run: OpenAPI+ realtime Shadow plus bounded REST read-only market snapshot probes.
 
 The first runtime gate is a 30-minute Production observation run during an active market window. Record process/endpoint health, realtime event age, REST HTTP/transport errors, retry/backoff policy counters, SQLite/storage failures, CPU/RAM, runtime_data growth and final execution-disabled safety state.
 

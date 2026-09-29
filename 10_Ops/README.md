@@ -165,3 +165,22 @@ Run evidence is local and gitignored:
 - complete.marker only on graceful completion
 
 Raw market event payloads are not persisted by the harness.
+
+## Combined OpenAPI+ and REST Production Shadow
+
+The combined launcher runs the existing OpenAPI+ realtime Shadow observation and a bounded REST read-only market snapshot series under one run id.
+
+- OpenAPI+ sampling: 15 seconds
+- REST probes: every 600 seconds by default
+- REST probe scope: KOSPI/KOSDAQ x ka90005/ka20001/ka10051 = 6 read-only requests per probe
+- credentials: masked interactive input, process environment only
+- credentials are never written to Git or Ops logs
+- Gateway start/stop and OpenAPI+ login remain manual
+
+Use:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\run_combined_production_shadow.ps1
+```
+
+The launcher refuses to start unless READY + PRODUCTION + realtime registration and execution-disabled safety are already verified.
