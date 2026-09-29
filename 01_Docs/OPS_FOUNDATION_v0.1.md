@@ -1,7 +1,7 @@
 # AI-Kiwoom-Gateway Ops Foundation v0.1
 
 Date: 2026-09-28
-Status: BATCH 3 MARKET-CLOSE LONG SHADOW OPENAPI PASS / REST REVIEW ROOT-CAUSED / METRICS PERSISTENCE FIX VERIFIED / ACTIVE-MARKET CONFIRMATION NEXT
+Status: BATCH 3 MARKET-CLOSE LONG SHADOW OPENAPI PASS / METRICS PERSISTENCE FIX VERIFIED / NIGHT DIAGNOSTIC EXCLUDED / 2-HOUR DAYTIME CONFIRMATION NEXT
 Base Contract: AI-Kiwoom-Gateway read-only v0.1 FROZEN
 
 ## 1. Fixed Operating Decisions
@@ -276,7 +276,8 @@ v0.1 FROZEN
 -> repeat 30m Combined Production Shadow PASS
 -> market-close Long Shadow: OpenAPI PASS / REST REVIEW_REQUIRED
 -> runtime_metrics persistence defect ROOT-CAUSED + FIX VERIFIED
--> active-market fixed-recorder confirmation NEXT
+-> night-session diagnostic EXCLUDED / no speculative adapter change
+-> 2-hour daytime fixed-recorder confirmation NEXT
 -> Failure / Recovery Test
 -> Ops Hardening
 -> Mobile / Monitoring expansion
@@ -285,8 +286,8 @@ v0.1 FROZEN
 
 ## 9. Next Task
 
-Run a fresh active-market Combined Production confirmation using the hardened runtime_metrics recorder.
+Run a fresh 2-hour daytime Combined Production confirmation using the hardened runtime_metrics recorder with 10-minute REST probes.
 
 The 2026-09-29 market-close Long Shadow completed 4 h 21 m with 945/945 READY samples and OpenAPI+ verdict PASS. REST completed 27/28 probes; the single failed probe was root-caused to a local Windows runtime_metrics snapshot replace collision after HTTP success. The observability defect is fixed and regression-tested.
 
-The next confirmation must require metrics_persistence_failure delta = 0 while preserving ExecutionEnabled=false, OrdersAuthorized=false, auto recovery disabled and provisional stale thresholds.
+The next confirmation must require metrics_persistence_failure delta = 0, all REST probes PASS, realtime events > 0, no disconnect/overflow/truncation, and ExecutionEnabled=false / OrdersAuthorized=false throughout. Two hours is required because the prior persistence defect appeared around the ninth 10-minute REST probe (~80 minutes). Night-session diagnostic evidence is excluded and no speculative night-adapter change is authorized.

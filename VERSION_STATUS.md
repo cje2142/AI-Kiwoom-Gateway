@@ -2,7 +2,7 @@
 
 Version: v0.1
 Date: 2026-09-29
-Current Phase: v0.1 CONTRACT FROZEN / MARKET-CLOSE LONG SHADOW OPENAPI PASS / REST REVIEW ROOT-CAUSED / METRICS PERSISTENCE FIX VERIFIED / ACTIVE-MARKET CONFIRMATION NEXT / POST-FREEZE HARDENING
+Current Phase: v0.1 CONTRACT FROZEN / MARKET-CLOSE LONG SHADOW OPENAPI PASS / METRICS PERSISTENCE FIX VERIFIED / NIGHT SESSION DIAGNOSTIC EXCLUDED / 2-HOUR DAYTIME CONFIRMATION NEXT / POST-FREEZE HARDENING
 
 Architecture: FROZEN v0.1
 Data Contract: FROZEN v0.1
@@ -84,7 +84,8 @@ ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison. ka90005 
 - completed: OpenAPI+ market-close Long Shadow PASS, 4 h 21 m / 945 READY samples / 107,802 realtime events
 - REST Long series: REVIEW_REQUIRED, 27/28 probes PASS; failed probe root-caused to local runtime_metrics Windows replace collision, not broker return-code failure
 - metrics persistence hardening: implemented and regression verified / full 218 PASS
-- next milestone: fresh active-market Combined confirmation requiring metrics_persistence_failure delta = 0
+- night-session diagnostic: excluded from validation evidence; no adapter code change made
+- next milestone: 2-hour daytime Combined confirmation, 10-minute REST probes, metrics_persistence_failure delta = 0
 
 ## Validation Boundary
 

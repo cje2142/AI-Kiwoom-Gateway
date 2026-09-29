@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-09-29 - Night-session diagnostic excluded; daytime confirmation plan frozen
+- KRX night-session diagnostic produced no OpenAPI+ realtime events despite READY/PRODUCTION and fresh post-open SetRealReg registration.
+- Local OpenAPI definitions contain separate night realtime types, but a supported night code/master binding was not established.
+- No speculative adapter code modification was made.
+- Diagnostic run 20260929_175801_night_confirm is excluded from Production validation evidence.
+- Gateway returned to STOPPED; execution remains disabled.
+- Next gate frozen as a 2-hour daytime Combined Production confirmation with 10-minute REST probes.
+- Required next-gate conditions: all REST probes PASS, metrics_persistence_failure delta = 0, realtime events > 0, no disconnect/overflow/truncation, execution disabled throughout.
+- After PASS: proceed to Failure / Recovery Test, then remaining Ops Hardening.
+- Validation note: 09_Validation/OPS_NIGHT_SESSION_DIAGNOSTIC_2026-09-29.md.
+
 ## 2026-09-29 - Market-close Long Shadow + runtime metrics persistence hardening
 - Repeat 30-minute Combined Production Shadow PASS: 109/109 READY samples, 11,959 realtime events, REST 4/4 probes PASS.
 - Market-close Long Shadow OpenAPI+ PASS: 15,690.77 sec, 945/945 READY samples, 107,802 realtime events, no disconnect/overflow/truncation.
