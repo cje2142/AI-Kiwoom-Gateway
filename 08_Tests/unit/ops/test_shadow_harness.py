@@ -95,3 +95,12 @@ def test_monitor_exposes_front_future_for_shadow_quality_probe() -> None:
     )
     assert "front_future_code = $status.adapter.front_future_code" in source
     assert "front_future_name = $status.adapter.front_future_name" in source
+
+
+def test_shadow_summary_tracks_metrics_persistence_health() -> None:
+    source = (SCRIPTS / "summarize_shadow_run.ps1").read_text(
+        encoding="utf-8-sig"
+    )
+    assert "METRICS_PERSISTENCE_FAILURE_INCREMENT" in source
+    assert "metrics_persistence_failure" in source
+    assert "metrics_persistence_retry" in source

@@ -106,12 +106,18 @@ $sqliteFailureStart = Get-ShadowCounter $first.monitor "sqlite" "write_failure_c
 $sqliteFailureEnd = Get-ShadowCounter $last.monitor "sqlite" "write_failure_count"
 $storageFailureStart = Get-ShadowCounter $first.monitor "storage_pipeline" "failure_count"
 $storageFailureEnd = Get-ShadowCounter $last.monitor "storage_pipeline" "failure_count"
+$metricsPersistFailureStart = Get-ShadowCounter $first.monitor "metrics_persistence" "snapshot_failure_count"
+$metricsPersistFailureEnd = Get-ShadowCounter $last.monitor "metrics_persistence" "snapshot_failure_count"
+$metricsPersistRetryStart = Get-ShadowCounter $first.monitor "metrics_persistence" "replace_retry_count"
+$metricsPersistRetryEnd = Get-ShadowCounter $last.monitor "metrics_persistence" "replace_retry_count"
 
 $restFailureDelta = $restFailureEnd - $restFailureStart
 $restRetryDelta = $restRetryEnd - $restRetryStart
 $restBackoffDelta = $restBackoffEnd - $restBackoffStart
 $sqliteFailureDelta = $sqliteFailureEnd - $sqliteFailureStart
 $storageFailureDelta = $storageFailureEnd - $storageFailureStart
+$metricsPersistFailureDelta = $metricsPersistFailureEnd - $metricsPersistFailureStart
+$metricsPersistRetryDelta = $metricsPersistRetryEnd - $metricsPersistRetryStart
 $executionSafeAll = @($samples | Where-Object {
     $_.monitor.safety.runtime_execution_safe -ne $true -or
     $_.monitor.safety.execution_enabled -ne $false -or
@@ -132,6 +138,7 @@ if ($realtimeUnavailableSamples -gt 0) { $reviewReasons.Add("REALTIME_ENDPOINT_U
 if ($restFailureDelta -gt 0) { $reviewReasons.Add("REST_FAILURE_INCREMENT") }
 if ($sqliteFailureDelta -gt 0) { $reviewReasons.Add("SQLITE_FAILURE_INCREMENT") }
 if ($storageFailureDelta -gt 0) { $reviewReasons.Add("STORAGE_PIPELINE_FAILURE_INCREMENT") }
+if ($metricsPersistFailureDelta -gt 0) { $reviewReasons.Add("METRICS_PERSISTENCE_FAILURE_INCREMENT") }
 
 $smokeMode = [bool]$manifest.smoke_mode
 if (-not $smokeMode) {
@@ -213,6 +220,8 @@ $summary = [ordered]@{
         rest_backoff = $restBackoffDelta
         sqlite_write_failure = $sqliteFailureDelta
         storage_pipeline_failure = $storageFailureDelta
+        metrics_persistence_failure = $metricsPersistFailureDelta
+        metrics_persistence_retry = $metricsPersistRetryDelta
     }
     resources = [ordered]@{
         adapter_cpu_percent_max = Get-MaxValue $adapterCpu
@@ -257,6 +266,7 @@ Write-Host ("Trade / orderbook   : " + $summary.realtime.trade_count + " / " + $
 Write-Host ("REST failures delta : " + $summary.runtime_instrumentation_delta.rest_failure)
 Write-Host ("SQLite fail delta   : " + $summary.runtime_instrumentation_delta.sqlite_write_failure)
 Write-Host ("Storage fail delta  : " + $summary.runtime_instrumentation_delta.storage_pipeline_failure)
+Write-Host ("Metrics persist f/r : " + $summary.runtime_instrumentation_delta.metrics_persistence_failure + "/" + $summary.runtime_instrumentation_delta.metrics_persistence_retry)
 Write-Host ("Execution safe      : " + $summary.health.execution_safe_all_samples)
 Write-Host ("Stop type           : " + $summary.stop_type)
 if ($summary.review_reasons.Count -gt 0) {

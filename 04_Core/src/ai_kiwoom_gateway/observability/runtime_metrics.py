@@ -9,10 +9,12 @@ from __future__ import annotations
 import json
 import os
 import threading
+import time
 from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 
 OPS_RUNTIME_METRICS_DIR_ENV = "AI_KIWOOM_OPS_RUNTIME_METRICS_DIR"
@@ -62,6 +64,15 @@ class RuntimeMetricsRecorder:
                 "consecutive_failure_count": 0,
                 "last_error_code": None,
                 "scope": "RAW_CAPTURE_STORAGE_WRITER",
+            },
+            "metrics_persistence": {
+                "snapshot_attempt_count": 0,
+                "snapshot_success_count": 0,
+                "snapshot_failure_count": 0,
+                "consecutive_failure_count": 0,
+                "replace_retry_count": 0,
+                "last_error_code": None,
+                "scope": "OPS_RUNTIME_SNAPSHOT_ONLY",
             },
         }
 
@@ -143,14 +154,65 @@ class RuntimeMetricsRecorder:
         self._state["updated_at_utc"] = _utc_now()
         if self._snapshot_dir is None:
             return
-        self._snapshot_dir.mkdir(parents=True, exist_ok=True)
+        self._persist_snapshot_best_effort_locked()
+
+    def _persist_snapshot_best_effort_locked(self) -> None:
+        persistence = self._state["metrics_persistence"]
+        persistence["snapshot_attempt_count"] += 1
+        try:
+            self._snapshot_dir.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            self._record_persistence_failure_locked(exc)
+            return
+
         path = self._snapshot_dir / self._snapshot_name
-        temp = path.with_suffix(".json.tmp")
-        temp.write_text(
-            json.dumps(self._state, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
-            encoding="utf-8",
-        )
-        os.replace(temp, path)
+        retry_delays = (0.0, 0.01, 0.02, 0.05, 0.1)
+        last_error: OSError | None = None
+        for attempt_index, delay_sec in enumerate(retry_delays):
+            if delay_sec > 0:
+                time.sleep(delay_sec)
+            if attempt_index > 0:
+                persistence["replace_retry_count"] += 1
+            temp = path.with_name(
+                f"{path.name}.{os.getpid()}.{threading.get_ident()}.{uuid4().hex}.tmp"
+            )
+            prior_success = persistence["snapshot_success_count"]
+            persistence["snapshot_success_count"] = prior_success + 1
+            persistence["consecutive_failure_count"] = 0
+            persistence["last_error_code"] = None
+            try:
+                temp.write_text(
+                    json.dumps(self._state, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+                    encoding="utf-8",
+                )
+                os.replace(temp, path)
+                return
+            except PermissionError as exc:
+                persistence["snapshot_success_count"] = prior_success
+                last_error = exc
+                continue
+            except OSError as exc:
+                persistence["snapshot_success_count"] = prior_success
+                last_error = exc
+                break
+            finally:
+                try:
+                    temp.unlink(missing_ok=True)
+                except OSError:
+                    pass
+
+        if last_error is not None:
+            self._record_persistence_failure_locked(last_error)
+
+    def _record_persistence_failure_locked(self, exc: OSError) -> None:
+        persistence = self._state["metrics_persistence"]
+        persistence["snapshot_failure_count"] += 1
+        persistence["consecutive_failure_count"] += 1
+        code = getattr(exc, "winerror", None)
+        if code is None:
+            code = getattr(exc, "errno", None)
+        suffix = "" if code is None else f"_{code}"
+        persistence["last_error_code"] = f"{type(exc).__name__}{suffix}"
 
 
 _default_lock = threading.Lock()

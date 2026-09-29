@@ -80,6 +80,10 @@ $sqliteFailureStart = Get-InstrumentationCounter $first "sqlite" "write_failure_
 $sqliteFailureEnd = Get-InstrumentationCounter $last "sqlite" "write_failure_count"
 $pipelineFailureStart = Get-InstrumentationCounter $first "storage_pipeline" "failure_count"
 $pipelineFailureEnd = Get-InstrumentationCounter $last "storage_pipeline" "failure_count"
+$metricsPersistFailureStart = Get-InstrumentationCounter $first "metrics_persistence" "snapshot_failure_count"
+$metricsPersistFailureEnd = Get-InstrumentationCounter $last "metrics_persistence" "snapshot_failure_count"
+$metricsPersistRetryStart = Get-InstrumentationCounter $first "metrics_persistence" "replace_retry_count"
+$metricsPersistRetryEnd = Get-InstrumentationCounter $last "metrics_persistence" "replace_retry_count"
 $lastInstrumentation = Get-InstrumentationObject $last
 $instrumentationAvailableAtEnd = $false
 if ($null -ne $lastInstrumentation) {
@@ -117,6 +121,8 @@ $summary = [ordered]@{
         rest_backoff_delta = ($restBackoffEnd - $restBackoffStart)
         sqlite_write_failure_delta = ($sqliteFailureEnd - $sqliteFailureStart)
         storage_pipeline_failure_delta = ($pipelineFailureEnd - $pipelineFailureStart)
+        metrics_persistence_failure_delta = ($metricsPersistFailureEnd - $metricsPersistFailureStart)
+        metrics_persistence_retry_delta = ($metricsPersistRetryEnd - $metricsPersistRetryStart)
         end_snapshot = $lastInstrumentation
     }
     unavailable_metrics = $last.unavailable_metrics
@@ -147,5 +153,6 @@ Write-Host ("REST failure delta  : " + $summary.runtime_instrumentation.rest_fai
 Write-Host ("REST retry/backoff : " + $summary.runtime_instrumentation.rest_retry_delta + "/" + $summary.runtime_instrumentation.rest_backoff_delta)
 Write-Host ("SQLite fail delta  : " + $summary.runtime_instrumentation.sqlite_write_failure_delta)
 Write-Host ("Storage fail delta : " + $summary.runtime_instrumentation.storage_pipeline_failure_delta)
+Write-Host ("Metrics persist f/r: " + $summary.runtime_instrumentation.metrics_persistence_failure_delta + "/" + $summary.runtime_instrumentation.metrics_persistence_retry_delta)
 Write-Host "Auto recovery       : DISABLED"
 if ($null -ne $reportPath) { Write-Host ("Report file         : " + $reportPath) }

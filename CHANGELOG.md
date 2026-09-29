@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 2026-09-29 - Market-close Long Shadow + runtime metrics persistence hardening
+- Repeat 30-minute Combined Production Shadow PASS: 109/109 READY samples, 11,959 realtime events, REST 4/4 probes PASS.
+- Market-close Long Shadow OpenAPI+ PASS: 15,690.77 sec, 945/945 READY samples, 107,802 realtime events, no disconnect/overflow/truncation.
+- REST Long series REVIEW_REQUIRED: 27/28 probes PASS; probe #9 failed after HTTP success due local runtime_metrics os.replace WinError 5.
+- Root cause classified as local observability persistence defect, not verified Kiwoom REST service failure.
+- Hardened RuntimeMetricsRecorder: unique temp names, bounded PermissionError retries, best-effort persistence isolation, retry/failure counters and temp cleanup.
+- Ops monitor / daily summary / Shadow summary now expose metrics-persistence retry/failure; a true persistence failure increment triggers REVIEW_REQUIRED.
+- Windows contention stress preserved 3,000 REST success updates without terminating the data path; no temp-file leak.
+- Focused regression 21 PASS; full Gateway regression 218 PASS.
+- Validation: 09_Validation/OPS_FOUNDATION_BATCH3_MARKET_CLOSE_AND_METRICS_FIX_2026-09-29.md.
+- Next gate: fresh active-market Combined confirmation with metrics_persistence_failure = 0.
+
 ## 2026-09-29 - Chained repeat-30m to market-close validation
 - Added `run_30min_then_close.ps1`.
 - Stage 1 repeats a 30-minute Combined Production Shadow.

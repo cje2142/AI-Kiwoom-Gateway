@@ -1,7 +1,7 @@
 # AI-Kiwoom-Gateway Ops Foundation v0.1
 
 Date: 2026-09-28
-Status: BATCH 3 30-MIN COMBINED PRODUCTION SHADOW PASS / 1-HOUR COMBINED SHADOW NEXT
+Status: BATCH 3 MARKET-CLOSE LONG SHADOW OPENAPI PASS / REST REVIEW ROOT-CAUSED / METRICS PERSISTENCE FIX VERIFIED / ACTIVE-MARKET CONFIRMATION NEXT
 Base Contract: AI-Kiwoom-Gateway read-only v0.1 FROZEN
 
 ## 1. Fixed Operating Decisions
@@ -263,7 +263,7 @@ Completed:
 - Ops Foundation v0.1 Batch 1 Production READY validation PASS
 - Ops Foundation v0.1 Batch 2 COMPLETE / runtime instrumentation PASS
 - Ops Foundation v0.1 Batch 3 Shadow Runtime Harness PASS
-- full regression current: 207 PASS
+- full regression current: 218 PASS
 
 Current next stage:
 
@@ -273,9 +273,10 @@ v0.1 FROZEN
 -> Ops Foundation Batch 2 COMPLETE
 -> Batch 3 Shadow Runtime Harness IMPLEMENTED
 -> 30m Combined Production Shadow PASS
--> 1h Combined Shadow Runtime NEXT
--> 3-6h Shadow Runtime
--> Full-session Shadow Runtime
+-> repeat 30m Combined Production Shadow PASS
+-> market-close Long Shadow: OpenAPI PASS / REST REVIEW_REQUIRED
+-> runtime_metrics persistence defect ROOT-CAUSED + FIX VERIFIED
+-> active-market fixed-recorder confirmation NEXT
 -> Failure / Recovery Test
 -> Ops Hardening
 -> Mobile / Monitoring expansion
@@ -284,8 +285,8 @@ v0.1 FROZEN
 
 ## 9. Next Task
 
-Execute the next Batch 3 gate: a 1-hour Combined Production run using OpenAPI+ realtime Shadow plus bounded REST read-only market snapshot probes.
+Run a fresh active-market Combined Production confirmation using the hardened runtime_metrics recorder.
 
-The first 30-minute Combined Production gate passed on 2026-09-29 (run 20260929_100825_003b3ac1). The next gate is a 1-hour Combined Production observation run during an active market window, recording the same process/endpoint, realtime, REST, storage, resource and execution-safety evidence.
+The 2026-09-29 market-close Long Shadow completed 4 h 21 m with 945/945 READY samples and OpenAPI+ verdict PASS. REST completed 27/28 probes; the single failed probe was root-caused to a local Windows runtime_metrics snapshot replace collision after HTTP success. The observability defect is fixed and regression-tested.
 
-Do not enable automatic recovery yet. Proceed to the 1-hour Combined Shadow run; automatic recovery and stale thresholds remain disabled/provisional.
+The next confirmation must require metrics_persistence_failure delta = 0 while preserving ExecutionEnabled=false, OrdersAuthorized=false, auto recovery disabled and provisional stale thresholds.

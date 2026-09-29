@@ -69,3 +69,65 @@ async def test_http_transport_updates_failure_and_recovery_counters() -> None:
     assert recovered["rest"]["retry_count"] == 0
     assert recovered["rest"]["backoff_count"] == 0
     await client.aclose()
+
+
+
+def test_runtime_metrics_retries_transient_replace_lock(tmp_path, monkeypatch) -> None:
+    import ai_kiwoom_gateway.observability.runtime_metrics as runtime_metrics_module
+
+    metrics = RuntimeMetricsRecorder(tmp_path)
+    original_replace = runtime_metrics_module.os.replace
+    calls = {"count": 0}
+
+    def flaky_replace(src, dst):
+        calls["count"] += 1
+        if calls["count"] <= 2:
+            raise PermissionError(5, "simulated Windows sharing violation")
+        return original_replace(src, dst)
+
+    monkeypatch.setattr(runtime_metrics_module.os, "replace", flaky_replace)
+    monkeypatch.setattr(runtime_metrics_module.time, "sleep", lambda _: None)
+
+    metrics.record_rest_success(200)
+    snap = metrics.snapshot()
+
+    assert snap["rest"]["success_count"] == 1
+    assert snap["metrics_persistence"]["snapshot_success_count"] == 1
+    assert snap["metrics_persistence"]["snapshot_failure_count"] == 0
+    assert snap["metrics_persistence"]["replace_retry_count"] == 2
+    assert snap["metrics_persistence"]["last_error_code"] is None
+    files = list(tmp_path.glob("process_*.json"))
+    assert len(files) == 1
+    payload = json.loads(files[0].read_text(encoding="utf-8"))
+    assert payload["metrics_persistence"]["replace_retry_count"] == 2
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_runtime_metrics_persistence_failure_is_best_effort(tmp_path, monkeypatch) -> None:
+    import ai_kiwoom_gateway.observability.runtime_metrics as runtime_metrics_module
+
+    metrics = RuntimeMetricsRecorder(tmp_path)
+    original_replace = runtime_metrics_module.os.replace
+
+    def always_fail_replace(src, dst):
+        raise PermissionError(5, "simulated persistent Windows sharing violation")
+
+    monkeypatch.setattr(runtime_metrics_module.os, "replace", always_fail_replace)
+    monkeypatch.setattr(runtime_metrics_module.time, "sleep", lambda _: None)
+
+    metrics.record_rest_success(200)
+    failed = metrics.snapshot()
+    assert failed["rest"]["success_count"] == 1
+    assert failed["metrics_persistence"]["snapshot_failure_count"] == 1
+    assert failed["metrics_persistence"]["replace_retry_count"] == 4
+    assert failed["metrics_persistence"]["last_error_code"].startswith("PermissionError")
+    assert not list(tmp_path.glob("*.tmp"))
+
+    monkeypatch.setattr(runtime_metrics_module.os, "replace", original_replace)
+    metrics.record_rest_success(201)
+    recovered = metrics.snapshot()
+    assert recovered["rest"]["success_count"] == 2
+    assert recovered["metrics_persistence"]["snapshot_success_count"] == 1
+    assert recovered["metrics_persistence"]["snapshot_failure_count"] == 1
+    assert recovered["metrics_persistence"]["consecutive_failure_count"] == 0
+    assert recovered["metrics_persistence"]["last_error_code"] is None

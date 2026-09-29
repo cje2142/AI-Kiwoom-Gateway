@@ -154,6 +154,11 @@ function Get-CoreRuntimeMetrics {
     $pipelineSuccess = 0L
     $pipelineFailure = 0L
     $pipelineMaxConsecutive = 0L
+    $metricsPersistAttempts = 0L
+    $metricsPersistSuccess = 0L
+    $metricsPersistFailure = 0L
+    $metricsPersistRetry = 0L
+    $metricsPersistMaxConsecutive = 0L
     $latest = $null
 
     foreach ($record in $records) {
@@ -172,6 +177,18 @@ function Get-CoreRuntimeMetrics {
         $pipelineSuccess += [long]$record.storage_pipeline.success_count
         $pipelineFailure += [long]$record.storage_pipeline.failure_count
         $pipelineMaxConsecutive = [math]::Max($pipelineMaxConsecutive, [long]$record.storage_pipeline.consecutive_failure_count)
+
+        $persistProperty = $record.PSObject.Properties["metrics_persistence"]
+        if ($null -ne $persistProperty -and $null -ne $record.metrics_persistence) {
+            $metricsPersistAttempts += [long]$record.metrics_persistence.snapshot_attempt_count
+            $metricsPersistSuccess += [long]$record.metrics_persistence.snapshot_success_count
+            $metricsPersistFailure += [long]$record.metrics_persistence.snapshot_failure_count
+            $metricsPersistRetry += [long]$record.metrics_persistence.replace_retry_count
+            $metricsPersistMaxConsecutive = [math]::Max(
+                $metricsPersistMaxConsecutive,
+                [long]$record.metrics_persistence.consecutive_failure_count
+            )
+        }
 
         try {
             $candidate = [DateTimeOffset]::Parse([string]$record.updated_at_utc)
@@ -208,6 +225,14 @@ function Get-CoreRuntimeMetrics {
             failure_count = $pipelineFailure
             max_consecutive_failure_count = $pipelineMaxConsecutive
             scope = "RAW_CAPTURE_STORAGE_WRITER"
+        }
+        metrics_persistence = [ordered]@{
+            snapshot_attempt_count = $metricsPersistAttempts
+            snapshot_success_count = $metricsPersistSuccess
+            snapshot_failure_count = $metricsPersistFailure
+            replace_retry_count = $metricsPersistRetry
+            max_consecutive_failure_count = $metricsPersistMaxConsecutive
+            scope = "OPS_RUNTIME_SNAPSHOT_ONLY"
         }
     }
 }

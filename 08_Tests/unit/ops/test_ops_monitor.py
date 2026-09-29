@@ -91,3 +91,13 @@ def test_daily_summary_tracks_health_and_resource_growth() -> None:
         "storage_pipeline_failure_delta",
     ):
         assert token in source
+
+
+def test_monitor_aggregates_metrics_persistence_health() -> None:
+    source = (SCRIPTS / "Monitor.Common.ps1").read_text(
+        encoding="utf-8-sig"
+    )
+    assert "metrics_persistence" in source
+    assert "snapshot_failure_count" in source
+    assert "replace_retry_count" in source
+    assert "OPS_RUNTIME_SNAPSHOT_ONLY" in source
