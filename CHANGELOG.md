@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-09-29 - Chained repeat-30m to market-close validation
+- Added `run_30min_then_close.ps1`.
+- Stage 1 repeats a 30-minute Combined Production Shadow.
+- Stage 2 starts only after Stage 1 PASS and continues to 15:45 local time.
+- REST credentials are entered once, inherited in process memory only, and cleared after the chain.
+- Combined runner now accepts inherited process credentials without persisting them.
+- Fail-closed chain tests added; Ops 26 PASS, full Gateway 214 PASS.
 ## 2026-09-29 - 30-minute Combined Production Shadow PASS
 - Run `20260929_100825_003b3ac1` completed 1801.848 seconds with 109/109 READY samples.
 - OpenAPI+ realtime: 15,876 events (5,926 trade / 9,950 orderbook), max realtime age 1 sec, no disconnect/overflow/truncation.

@@ -37,12 +37,20 @@ function Convert-SecureToPlain {
     }
 }
 
-Write-Host "REST Production read-only credential input"
-Write-Host "Values are kept only in this launcher/child process environment and are not written to Git or Ops logs."
-$secureKey = Read-Host "KIWOOM APP KEY" -AsSecureString
-$secureSecret = Read-Host "KIWOOM APP SECRET" -AsSecureString
-$plainKey = Convert-SecureToPlain $secureKey
-$plainSecret = Convert-SecureToPlain $secureSecret
+$secureKey = $null
+$secureSecret = $null
+$plainKey = [Environment]::GetEnvironmentVariable([string]$config.rest.app_key_env)
+$plainSecret = [Environment]::GetEnvironmentVariable([string]$config.rest.app_secret_env)
+$credentialSource = "INHERITED_PROCESS_ENVIRONMENT"
+if ([string]::IsNullOrWhiteSpace($plainKey) -or [string]::IsNullOrWhiteSpace($plainSecret)) {
+    Write-Host "REST Production read-only credential input"
+    Write-Host "Values are kept only in this launcher/child process environment and are not written to Git or Ops logs."
+    $secureKey = Read-Host "KIWOOM APP KEY" -AsSecureString
+    $secureSecret = Read-Host "KIWOOM APP SECRET" -AsSecureString
+    $plainKey = Convert-SecureToPlain $secureKey
+    $plainSecret = Convert-SecureToPlain $secureSecret
+    $credentialSource = "SECURE_INTERACTIVE_PROCESS_ONLY"
+}
 if ([string]::IsNullOrWhiteSpace($plainKey) -or [string]::IsNullOrWhiteSpace($plainSecret)) {
     throw "REST credential input cannot be empty"
 }
@@ -114,6 +122,7 @@ try {
         rest_probe_count = $(if ($null -ne $restSummary) { [int]$restSummary.probe_count } else { 0 })
         rest_expected_read_only_market_requests = $(if ($null -ne $restSummary) { [int]$restSummary.expected_total_read_only_market_requests } else { 0 })
         credential_values_logged = $false
+        credential_source = $credentialSource
         credential_values_persisted_by_launcher = $false
         verdict = $(if ($shadowPass -and $restPass) { "PASS" } else { "REVIEW_REQUIRED" })
     }

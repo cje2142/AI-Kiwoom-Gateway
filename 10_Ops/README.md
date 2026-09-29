@@ -184,3 +184,17 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\run_com
 ```
 
 The launcher refuses to start unless READY + PRODUCTION + realtime registration and execution-disabled safety are already verified.
+## Chained repeat-30m to market close validation
+
+`run_30min_then_close.ps1` performs a fail-closed two-stage Production validation:
+
+1. repeat 30-minute Combined OpenAPI+ realtime + REST read-only Shadow
+2. only if stage 1 verdict is PASS, continue a second Combined run until 15:45 local time
+
+REST credentials are entered once with masked SecureString prompts, inherited only by child processes, and cleared from the chain process at completion. They are not persisted.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\run_30min_then_close.ps1
+```
+
+The chain does not start/stop Gateway or automate OpenAPI+ login.

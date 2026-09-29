@@ -72,3 +72,25 @@ def test_combined_verdict_uses_rest_summary_as_authority() -> None:
     assert "failed_probe_count -eq 0" in source
     assert "passed_probe_count -eq [int]$restSummary.probe_count" in source
     assert 'restSummary.verdict -eq "PASS" -and $restExit -eq 0' not in source
+
+def test_combined_launcher_accepts_inherited_process_credentials() -> None:
+    source = (SCRIPTS / "run_combined_production_shadow.ps1").read_text(
+        encoding="utf-8-sig"
+    )
+    assert 'credentialSource = "INHERITED_PROCESS_ENVIRONMENT"' in source
+    assert 'credentialSource = "SECURE_INTERACTIVE_PROCESS_ONLY"' in source
+    assert "credential_source = $credentialSource" in source
+
+
+def test_30min_then_close_chain_is_fail_closed() -> None:
+    source = (SCRIPTS / "run_30min_then_close.ps1").read_text(
+        encoding="utf-8-sig"
+    )
+    assert '[string]$CloseTime = "15:45"' in source
+    assert 'FIRST_30MIN_NOT_PASS' in source
+    assert 'First gate PASS. Starting long run' in source
+    assert 'CLOSE_RUN_COMPLETED' in source
+    assert 'credential_values_logged = $false' in source
+    assert 'credential_values_persisted = $false' in source
+    assert '$env:KIWOOM_APP_KEY = $null' in source
+    assert '$env:KIWOOM_APP_SECRET = $null' in source
