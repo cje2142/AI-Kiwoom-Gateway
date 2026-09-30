@@ -235,3 +235,54 @@ classification test during later Ops Hardening.
 JSON mode must never return exit 0 merely because structured output was requested.
 This fail-closed behavior was verified during live Consumer process interruption on
 2026-09-30.
+
+## Ops Hardening Batch B
+
+Batch B hardens operational state handling without changing frozen Gateway data contracts.
+
+### Status / monitoring
+
+`status_gateway.ps1` now prioritizes component faults over login waiting.
+A stale/mismatched or missing managed component cannot be hidden behind
+`WAITING_FOR_OPENAPI_LOGIN`.
+
+Structured `reason_codes` are emitted for operational diagnosis, including
+component process failures, health endpoint failures, OpenAPI not connected,
+server mismatch and realtime registration failure.
+
+`monitor_gateway.ps1` accepts expected status exit codes 0/1/2 and preserves
+the underlying state in `status_exit_code` / `status_reason_codes`. The
+monitor itself remains observation-only and does not recover automatically.
+
+### Retention
+
+Retention remains seven days and `retention_apply_enabled=false`.
+
+Dry-run now reports:
+
+- eligible candidate count / bytes
+- protected old-file count / bytes
+- protection reasons
+- current Gateway state
+- whether Apply requires STOPPED state
+
+Managed PID identity files and current monitor state are protected. If deletion
+is enabled in a future hardening batch, Apply also requires Gateway overall
+`STOPPED`.
+
+No retention deletion was enabled in Batch B.
+
+### Runtime evidence
+
+Batch B runtime checks verified:
+
+- duplicate start keeps existing Adapter and Consumer PIDs
+- duplicate stop remains safe
+- pre-login Consumer failure produces DEGRADED rather than being masked by WAITING
+- monitor observes DEGRADED status exit 1 without failing
+- reason codes propagate through status -> monitor
+- synthetic eight-day-old retention candidate/protected-file classification works
+- Apply remains refused while deletion is disabled
+
+Validation:
+`09_Validation/OPS_HARDENING_BATCH_B_2026-09-30.md`.

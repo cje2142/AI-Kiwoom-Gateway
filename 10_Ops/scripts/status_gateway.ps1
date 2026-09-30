@@ -38,15 +38,52 @@ $production = $adapterStatus.Ok -and ([string]$adapterStatus.Body.ServerType -eq
 $realtime = $adapterStatus.Ok -and ($adapterStatus.Body.RealtimeRegistered -eq $true)
 $consumerReady = $consumerHealth.Ok -and $consumerProcess.State -eq "RUNNING"
 
+$reasonCodes = @()
+if (-not $executionSafe) { $reasonCodes += "SAFETY_RUNTIME_INVARIANT" }
+if ($adapterProcess.State -notin @("RUNNING", "NOT_STARTED")) {
+    $reasonCodes += ("ADAPTER_PROCESS_" + [string]$adapterProcess.State)
+}
+if ($consumerProcess.State -notin @("RUNNING", "NOT_STARTED")) {
+    $reasonCodes += ("CONSUMER_PROCESS_" + [string]$consumerProcess.State)
+}
+if ($adapterProcess.State -eq "RUNNING" -and -not $adapterHealth.Ok) {
+    $reasonCodes += "ADAPTER_HEALTH_UNREACHABLE"
+}
+if ($adapterProcess.State -eq "RUNNING" -and -not $adapterStatus.Ok) {
+    $reasonCodes += "ADAPTER_STATUS_UNREACHABLE"
+}
+if ($consumerProcess.State -eq "RUNNING" -and -not $consumerHealth.Ok) {
+    $reasonCodes += "CONSUMER_HEALTH_UNREACHABLE"
+}
+if ($adapterStatus.Ok -and [string]$adapterStatus.Body.ServerType -eq "DEMO") {
+    $reasonCodes += "SERVER_MISMATCH_DEMO"
+}
+if ($adapterProcess.State -eq "RUNNING" -and $adapterStatus.Ok -and -not $connected) {
+    $reasonCodes += "OPENAPI_NOT_CONNECTED"
+}
+if ($connected -and -not $production) {
+    $reasonCodes += "SERVER_TYPE_NOT_PRODUCTION"
+}
+if ($connected -and $production -and -not $realtime) {
+    $reasonCodes += "REALTIME_NOT_REGISTERED"
+}
+if ($adapterProcess.State -eq "NOT_STARTED" -xor $consumerProcess.State -eq "NOT_STARTED") {
+    $reasonCodes += "PARTIAL_PROCESS_SET"
+}
+
 if (-not $executionSafe) {
     $overall = "SAFETY_BLOCK"
 } elseif ($adapterProcess.State -eq "NOT_STARTED" -and $consumerProcess.State -eq "NOT_STARTED") {
     $overall = "STOPPED"
+} elseif ($adapterProcess.State -ne "RUNNING" -or $consumerProcess.State -ne "RUNNING") {
+    $overall = "DEGRADED"
+} elseif (-not $adapterHealth.Ok -or -not $adapterStatus.Ok -or -not $consumerHealth.Ok) {
+    $overall = "DEGRADED"
 } elseif ($adapterStatus.Ok -and ([string]$adapterStatus.Body.ServerType -eq "DEMO")) {
     $overall = "SERVER_MISMATCH_DEMO"
 } elseif ($connected -and $production -and $realtime -and $consumerReady) {
     $overall = "READY"
-} elseif ($adapterProcess.State -eq "RUNNING" -and $adapterStatus.Ok -and -not $connected) {
+} elseif (-not $connected) {
     $overall = "WAITING_FOR_OPENAPI_LOGIN"
 } else {
     $overall = "DEGRADED"
@@ -54,6 +91,7 @@ if (-not $executionSafe) {
 $report = [ordered]@{
     ops_version = [string]$config.version
     overall = $overall
+    reason_codes = @($reasonCodes | Select-Object -Unique)
     safety = [ordered]@{
         read_only = $true
         execution_enabled = $false
@@ -101,6 +139,7 @@ if ($Json) {
 } else {
     Write-Host "AI-Kiwoom-Gateway Ops Foundation v0.1"
     Write-Host ("Overall            : " + $overall)
+    Write-Host ("Reason codes       : " + $(if (@($reasonCodes).Count -eq 0) { "(none)" } else { ($reasonCodes -join ",") }))
     Write-Host "ExecutionEnabled   : false (enforced)"
     Write-Host ("Adapter process    : " + $adapterProcess.State)
     Write-Host ("OpenAPI Connected  : " + $connected)

@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 2026-09-30 - Ops Hardening Batch B PASS
+- Hardened Start/Stop semantics and verified duplicate start keeps existing Adapter/Consumer PIDs while duplicate stop remains safely idempotent.
+- Fixed status precedence so component process/health failures become DEGRADED before WAITING_FOR_OPENAPI_LOGIN can mask them.
+- Added additive operational `reason_codes` for component process state, health reachability, OpenAPI connectivity, server mismatch and realtime registration diagnostics.
+- Updated monitor to accept expected status exit codes 0/1/2, preserve `status_exit_code`, propagate `status_reason_codes`, and continue observation through DEGRADED / SAFETY_BLOCK states.
+- Watchdog output now includes status reason codes; automatic recovery remains disabled.
+- Hardened seven-day retention dry-run: candidate/protected counts and bytes, managed PID/current monitor-state protection, and future Apply requires Gateway STOPPED.
+- Synthetic eight-day-old retention test: ordinary file candidate=1, PID-area protected=1, Apply refused while deletion disabled, no file deleted.
+- Runtime hardening checks: duplicate Start/Stop PASS; pre-login Consumer failure -> DEGRADED / status exit 1; monitor exit 0 with process_down=true; reason-code propagation PASS.
+- Focused Ops regression: 17 PASS; full Gateway regression: 227 PASS with one known Starlette/httpx deprecation warning.
+- Validation: `09_Validation/OPS_HARDENING_BATCH_B_2026-09-30.md`.
+- Next: Ops Hardening Batch C — secrets/log/process-environment security audit and offline/replay recovery reproducibility. Retention Apply remains disabled.
+
 ## 2026-09-30 - Live Failure / Recovery core PASS and JSON status fail-closed fix
 - Active-market clean restart validated: STOPPED -> manual start -> WAITING_FOR_OPENAPI_LOGIN -> manual Production login -> READY with A016C000 realtime restored.
 - Controlled Adapter process loss produced DEGRADED / STALE_PID while preserving read-only safety; manual Adapter restart plus manual Production login returned READY and realtime resumed.

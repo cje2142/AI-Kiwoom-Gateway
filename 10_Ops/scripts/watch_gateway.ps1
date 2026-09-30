@@ -29,7 +29,8 @@ while ($true) {
             $sample = ($jsonText | Out-String) | ConvertFrom-Json
             $count++
             $stamp = [DateTimeOffset]::Parse([string]$sample.sampled_at_utc).ToLocalTime()
-            $line = "{0} overall={1} down={2} endpoint={3} disconnect={4} rt_age={5}" -f $stamp.ToString("HH:mm:ss"), $sample.overall, $sample.signals.process_down_detected, $sample.signals.endpoint_failure_detected, $sample.signals.openapi_disconnect_detected, $sample.adapter.realtime_age_sec
+            $reasonText = if (@($sample.status_reason_codes).Count -eq 0) { "-" } else { ($sample.status_reason_codes -join ",") }
+            $line = "{0} overall={1} reasons={2} down={3} endpoint={4} disconnect={5} rt_age={6}" -f $stamp.ToString("HH:mm:ss"), $sample.overall, $reasonText, $sample.signals.process_down_detected, $sample.signals.endpoint_failure_detected, $sample.signals.openapi_disconnect_detected, $sample.adapter.realtime_age_sec
             Write-Host $line
         } catch {
             Write-Warning "monitor JSON parse failed"

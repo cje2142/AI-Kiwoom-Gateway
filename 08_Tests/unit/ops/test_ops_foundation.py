@@ -44,10 +44,11 @@ def test_batch1_scripts_cover_required_status_and_safety_checks() -> None:
     status = (SCRIPTS / "status_gateway.ps1").read_text(encoding="utf-8-sig")
     for token in ("ExecutionEnabled", "ServerType", "PRODUCTION", "RealtimeRegistered"):
         assert token in status
-def test_retention_is_dry_run_only_in_batch1() -> None:
+def test_retention_remains_dry_run_only_until_explicitly_enabled() -> None:
     cleanup = (SCRIPTS / "cleanup_runtime_data.ps1").read_text(encoding="utf-8-sig")
     assert "retention_apply_enabled" in cleanup
-    assert "Retention deletion is disabled in Batch 1" in cleanup
+    assert "Retention deletion is disabled" in cleanup
+    assert "Retention apply requires Gateway overall=STOPPED" in cleanup
 
 
 def test_start_uses_existing_read_only_runtime_entrypoints() -> None:

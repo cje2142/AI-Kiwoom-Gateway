@@ -14,8 +14,15 @@ $monitorPaths = Initialize-MonitorRuntime $repo $config
 $now = [DateTimeOffset]::UtcNow
 
 $statusText = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "status_gateway.ps1") -Json
-if ($LASTEXITCODE -ne 0) { throw "status_gateway JSON collection failed" }
-$status = ($statusText | Out-String) | ConvertFrom-Json
+$statusExitCode = $LASTEXITCODE
+if ($statusExitCode -notin @(0, 1, 2)) {
+    throw "status_gateway JSON collection failed with unexpected exit code $statusExitCode"
+}
+try {
+    $status = ($statusText | Out-String) | ConvertFrom-Json
+} catch {
+    throw "status_gateway JSON parse failed: $($_.Exception.Message)"
+}
 
 $adapterBase = "http://$($config.adapter.bind_host):$($config.adapter.port)"
 if ($status.adapter.process_state -eq "RUNNING") {
@@ -117,6 +124,8 @@ $sample = [ordered]@{
     schema_version = "0.1"
     sampled_at_utc = $now.ToString("o")
     overall = [string]$status.overall
+    status_exit_code = [int]$statusExitCode
+    status_reason_codes = @($status.reason_codes)
     observation_only = $true
     auto_recovery_enabled = $false
     safety = $status.safety
@@ -198,6 +207,7 @@ if ($Json) {
 
 Write-Host "AI-Kiwoom-Gateway Ops Monitor v0.1"
 Write-Host ("Overall             : " + $sample.overall)
+Write-Host ("Reason codes        : " + $(if (@($sample.status_reason_codes).Count -eq 0) { "(none)" } else { ($sample.status_reason_codes -join ",") }))
 Write-Host ("Process down        : " + $processDown)
 Write-Host ("Endpoint failure    : " + $endpointFailure)
 Write-Host ("OpenAPI disconnect  : " + $disconnect)
