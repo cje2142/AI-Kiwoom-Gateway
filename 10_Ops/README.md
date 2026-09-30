@@ -654,3 +654,17 @@ SQL: `10_Ops/sql/supabase_gateway_status_v0.1.sql`
 Validation: `09_Validation/OPS_SUPABASE_SQL_DRY_RUN_2026-09-30.md`
 
 The SQL is marked review-only and is not auto-executed. It creates one latest-state table, enables RLS, blocks anonymous access and mobile writes, grants authenticated SELECT only, and creates no RPC/control function. Real provisioning still requires explicit operator approval.
+
+## Supabase Final Activation Gate
+
+The last non-network gate before provider provisioning is now explicit and fail-closed.
+
+Validate with:
+
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\validate_supabase_final_activation_gate.ps1
+
+Policy: `10_Ops/config/supabase_final_activation_gate_v0.1.json`
+Contract: `01_Docs/SUPABASE_FINAL_ACTIVATION_GATE_v0.1.md`
+Validation: `09_Validation/OPS_SUPABASE_FINAL_ACTIVATION_GATE_2026-09-30.md`
+
+Current expected state is `BLOCKED_PENDING_OPERATOR_DECISIONS`. A PASS confirms that activation remains blocked until operating mode, owner, cost ceiling, secret storage, mobile Auth model, kill-switch owner and rollback approval are explicitly supplied. No provisioning or network action occurs in this gate.
