@@ -22,7 +22,9 @@ Meaning:
 Action:
 
 - no action if intentional
-- start Gateway manually only when operation is required## WAITING_FOR_OPENAPI_LOGIN
+- start Gateway manually only when operation is required
+
+## WAITING_FOR_OPENAPI_LOGIN
 
 Meaning:
 
@@ -49,7 +51,9 @@ Meaning:
 Action:
 
 - normal observation
-- use callback validator only during an active supported market session## DEGRADED
+- use callback validator only during an active supported market session
+
+## DEGRADED
 
 Meaning:
 
@@ -79,7 +83,9 @@ Action:
 - stop further operation
 - do not bypass the invariant
 - do not login/recover automatically
-- investigate configuration/runtime mismatch before restarting## Callback not observed
+- investigate configuration/runtime mismatch before restarting
+
+## Callback not observed
 
 Meaning:
 
@@ -105,7 +111,9 @@ Action:
 1. preserve the process state
 2. observe with observe_openapi_continuity.ps1 when appropriate
 3. perform only manual recovery/login if required
-4. require a real reconnect observation before PASS## Consumer failure
+4. require a real reconnect observation before PASS
+
+## Consumer failure
 
 Action:
 
@@ -130,7 +138,9 @@ Action:
 
 - inspect runtime_data growth and disk free bytes
 - keep retention Apply disabled unless the approved policy is explicitly enabled
-- never delete validation evidence through the seven-day retention rule## Remote monitoring
+- never delete validation evidence through the seven-day retention rule
+
+## Remote monitoring
 
 Use remote_status_snapshot.ps1 for a sanitized status payload.
 
