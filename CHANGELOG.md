@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-09-30 - Remote transport security policy READY
+- Added fail-closed remote transport policy with transport disabled by default (`enabled=false`, `transport=NONE`, no listener).
+- Future transport requires authentication, encryption, audit and explicit operator approval.
+- Remote commands, broker login, process control, execution/orders, retention control and sensitive export are explicitly blocked.
+- Added non-mutating policy validator; runtime PASS confirmed with zero network/firewall/route/listener changes.
+- Focused remote security tests: 12 PASS; full Gateway regression: 263 PASS.
+- External transport remains disabled.
+
 ## 2026-09-30 - Remote-safe monitoring snapshot + Ops Runbook READY
 - Added `10_Ops/scripts/remote_status_snapshot.ps1`, producing a sanitized operational JSON snapshot from the existing localhost Ops monitor.
 - Snapshot persistence uses protected `runtime_data/ops/state/remote_status_snapshot.json`; no new external listener or transport is opened.

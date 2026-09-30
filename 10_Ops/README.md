@@ -394,3 +394,21 @@ Contracts:
 
 Validation:
 \`09_Validation/OPS_REMOTE_MONITORING_RUNBOOK_2026-09-30.md\`
+
+## Remote Transport Security Policy
+
+Current transport remains disabled.
+
+Validate the fail-closed policy:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\validate_remote_transport_policy.ps1
+```
+
+Policy:
+`10_Ops/config/remote_transport_policy_v0.1.json`
+
+Security contract:
+`01_Docs/REMOTE_TRANSPORT_SECURITY_v0.1.md`
+
+No network, firewall, routing or listener changes are performed by this validator.
