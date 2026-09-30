@@ -98,22 +98,21 @@ Write-OpsLog $paths "STATUS overall=$overall adapter=$($adapterProcess.State) co
 
 if ($Json) {
     $report | ConvertTo-Json -Depth 8
-    exit 0
+} else {
+    Write-Host "AI-Kiwoom-Gateway Ops Foundation v0.1"
+    Write-Host ("Overall            : " + $overall)
+    Write-Host "ExecutionEnabled   : false (enforced)"
+    Write-Host ("Adapter process    : " + $adapterProcess.State)
+    Write-Host ("OpenAPI Connected  : " + $connected)
+    Write-Host ("ServerType         : " + $(if ($adapterStatus.Ok) { $adapterStatus.Body.ServerType } else { "(unreachable)" }))
+    Write-Host ("Front Future       : " + $(if ($adapterStatus.Ok) { $adapterStatus.Body.FrontFutureCode } else { "(unknown)" }))
+    Write-Host ("RealtimeRegistered : " + $realtime)
+    Write-Host ("Consumer process   : " + $consumerProcess.State)
+    Write-Host ("Consumer health    : " + $(if ($consumerHealth.Ok) { $consumerHealth.Body.status } else { "(unreachable)" }))
+    Write-Host ("REST runtime       : " + $config.rest.mode)
+    Write-Host ("REST credentials   : " + $(if ($restCredentials) { "PRESENT (values hidden)" } else { "NOT PRESENT" }))
+    Write-Host ("Retention          : " + $config.runtime.retention_days + " days / apply=" + $config.runtime.retention_apply_enabled)
 }
-
-Write-Host "AI-Kiwoom-Gateway Ops Foundation v0.1"
-Write-Host ("Overall            : " + $overall)
-Write-Host "ExecutionEnabled   : false (enforced)"
-Write-Host ("Adapter process    : " + $adapterProcess.State)
-Write-Host ("OpenAPI Connected  : " + $connected)
-Write-Host ("ServerType         : " + $(if ($adapterStatus.Ok) { $adapterStatus.Body.ServerType } else { "(unreachable)" }))
-Write-Host ("Front Future       : " + $(if ($adapterStatus.Ok) { $adapterStatus.Body.FrontFutureCode } else { "(unknown)" }))
-Write-Host ("RealtimeRegistered : " + $realtime)
-Write-Host ("Consumer process   : " + $consumerProcess.State)
-Write-Host ("Consumer health    : " + $(if ($consumerHealth.Ok) { $consumerHealth.Body.status } else { "(unreachable)" }))
-Write-Host ("REST runtime       : " + $config.rest.mode)
-Write-Host ("REST credentials   : " + $(if ($restCredentials) { "PRESENT (values hidden)" } else { "NOT PRESENT" }))
-Write-Host ("Retention          : " + $config.runtime.retention_days + " days / apply=" + $config.runtime.retention_apply_enabled)
 
 if ($overall -eq "SAFETY_BLOCK") { exit 2 }
 if ($overall -in @("DEGRADED", "SERVER_MISMATCH_DEMO")) { exit 1 }

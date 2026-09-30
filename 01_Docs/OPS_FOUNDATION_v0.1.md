@@ -1,7 +1,7 @@
 # AI-Kiwoom-Gateway Ops Foundation v0.1
 
 Date: 2026-09-30
-Status: BATCH 3 DAYTIME COMBINED PASS / FAILURE-RECOVERY BATCH A PASS / NEXT-DAY RESTART + CONNECTION RECOVERY NEXT
+Status: BATCH 3 DAYTIME COMBINED PASS / FAILURE-RECOVERY CORE LIVE PASS / OPS HARDENING NEXT
 Base Contract: AI-Kiwoom-Gateway read-only v0.1 FROZEN
 
 ## 1. Fixed Operating Decisions
@@ -264,8 +264,10 @@ Completed:
 - Ops Foundation v0.1 Batch 2 COMPLETE / runtime instrumentation PASS
 - Ops Foundation v0.1 Batch 3 Shadow Runtime Harness PASS
 - Failure / Recovery Batch A PASS / 5 of 5 offline process+port scenarios
+- live-market clean restart + Adapter/Consumer manual recovery PASS
+- status JSON fail-closed exit-code fix runtime verified
 - focused Failure / Recovery regression: 15 PASS
-- full regression current: 221 PASS
+- full regression current: 222 PASS
 
 Current next stage:
 
@@ -281,16 +283,18 @@ v0.1 FROZEN
 -> night-session diagnostic EXCLUDED / no speculative adapter change
 -> 2-hour daytime fixed-recorder confirmation PASS
 -> Failure / Recovery Batch A PASS
--> next-day clean restart + controlled connection recovery NEXT
--> Ops Hardening
+-> live-market clean restart + Adapter/Consumer manual recovery PASS
+-> status JSON fail-closed exit-code fix VERIFIED
+-> Ops Hardening NEXT
+-> next-day/PC-reboot + external broker/network continuity follow-up
 -> Mobile / Monitoring expansion
 -> Stable Operations
 ```
 
 ## 9. Next Task
 
-Run next-day clean restart / manual OpenAPI login evidence, then controlled real connection-recovery evidence before closing Failure / Recovery.
+Proceed with remaining Ops Hardening. Core Failure / Recovery is now accepted from offline Batch A plus live-market clean restart and controlled Adapter/Consumer process-loss recovery.
 
 The 2026-09-29 market-close Long Shadow completed 4 h 21 m with 945/945 READY samples and OpenAPI+ verdict PASS. REST completed 27/28 probes; the single failed probe was root-caused to a local Windows runtime_metrics snapshot replace collision after HTTP success. The observability defect is fixed and regression-tested.
 
-The 2026-09-30 two-hour daytime Combined Production confirmation PASSED: 423/423 READY samples, 70,868 realtime events, REST 13/13 probes PASS, and metrics_persistence_failure/retry deltas both 0. Failure / Recovery Batch A then passed 5/5 offline process+port scenarios, focused failure-path regression 15/15, and full regression 221/221. Stale PID cleanup, PID mismatch refusal, unmanaged port conflict, Consumer crash/manual restart, Adapter crash/manual restart, REST 503/timeout, SQLite/storage failure visibility and realtime reconnect logic are now covered. Automatic recovery remains disabled. Remaining evidence is next-day clean restart/manual login and controlled real OpenAPI connection recovery. Circuit breaker, sidecar and VI remain a separate market-event classification test, not a system-failure test.
+The 2026-09-30 two-hour daytime Combined Production confirmation PASSED: 423/423 READY samples, 70,868 realtime events, REST 13/13 probes PASS, and metrics_persistence_failure/retry deltas both 0. Failure / Recovery Batch A passed 5/5 offline process+port scenarios. Live-market follow-up then verified STOPPED -> manual startup/login -> READY, controlled Adapter loss -> DEGRADED -> manual restart/login -> READY with realtime restored, and controlled Consumer loss -> DEGRADED -> manual restart -> READY without disturbing Adapter/OpenAPI. A status_gateway.ps1 -Json early-exit defect was found during live DEGRADED evidence and fixed so JSON mode now preserves fail-closed exit codes; runtime verified DEGRADED exit 1 and recovered READY exit 0. Full regression is 222 PASS. Automatic recovery remains disabled. Next-trading-day/PC-reboot continuity and externally caused broker/network disconnect remain useful follow-up evidence but are not blockers for the core local Failure / Recovery gate. Circuit breaker, sidecar and VI remain a separate market-event classification test, not a system-failure test.

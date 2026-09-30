@@ -67,6 +67,14 @@ def test_status_skips_endpoint_timeouts_when_process_is_not_running() -> None:
     assert 'if ($consumerProcess.State -eq "RUNNING")' in source
 
 
+def test_json_status_preserves_nonzero_degraded_exit_code() -> None:
+    source = (SCRIPTS / "status_gateway.ps1").read_text(encoding="utf-8-sig")
+    assert 'if ($Json) {' in source
+    assert '$report | ConvertTo-Json -Depth 8' in source
+    assert 'if ($overall -in @("DEGRADED", "SERVER_MISMATCH_DEMO")) { exit 1 }' in source
+    assert '$report | ConvertTo-Json -Depth 8\n    exit 0' not in source
+
+
 def test_watchdog_has_no_auto_recovery_action() -> None:
     source = (SCRIPTS / "watch_gateway.ps1").read_text(encoding="utf-8-sig")
     assert "auto_recovery_enabled" in source

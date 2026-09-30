@@ -223,3 +223,15 @@ Evidence is written only under:
 Market controls such as circuit breaker, sidecar and VI are intentionally not
 treated as system failures. They require a separate market-event
 classification test during later Ops Hardening.
+
+## Status exit-code contract
+
+`status_gateway.ps1` and `status_gateway.ps1 -Json` share the same final exit policy:
+
+- `SAFETY_BLOCK` -> exit 2
+- `DEGRADED` / `SERVER_MISMATCH_DEMO` -> exit 1
+- normal `READY`, `STOPPED`, or waiting states -> exit 0
+
+JSON mode must never return exit 0 merely because structured output was requested.
+This fail-closed behavior was verified during live Consumer process interruption on
+2026-09-30.

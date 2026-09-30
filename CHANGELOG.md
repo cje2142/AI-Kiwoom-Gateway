@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 2026-09-30 - Live Failure / Recovery core PASS and JSON status fail-closed fix
+- Active-market clean restart validated: STOPPED -> manual start -> WAITING_FOR_OPENAPI_LOGIN -> manual Production login -> READY with A016C000 realtime restored.
+- Controlled Adapter process loss produced DEGRADED / STALE_PID while preserving read-only safety; manual Adapter restart plus manual Production login returned READY and realtime resumed.
+- Controlled Consumer process loss produced DEGRADED / STALE_PID while Adapter remained READY/PRODUCTION/realtime active; manual Consumer restart returned READY without another OpenAPI login.
+- Found `status_gateway.ps1 -Json` returned exit 0 during DEGRADED because JSON mode exited before the shared status exit policy.
+- Fixed JSON mode to preserve the same fail-closed exit policy as human output: SAFETY_BLOCK=2, DEGRADED/SERVER_MISMATCH_DEMO=1, normal states=0.
+- Live runtime verification: Consumer-down DEGRADED returned exit 1; recovered READY returned exit 0; Adapter realtime sequence progressed 1816 -> 1846 after recovery observation.
+- Focused Ops regression: 12 PASS; full Gateway regression: 222 PASS with one known Starlette/httpx deprecation warning.
+- Automatic recovery remains disabled; ExecutionEnabled=false and OrdersAuthorized=false throughout.
+- Validation: `09_Validation/OPS_FAILURE_RECOVERY_LIVE_2026-09-30.md`.
+- Core local Failure / Recovery gate is accepted; next-day/PC-reboot continuity and externally caused broker/network disconnect remain follow-up hardening evidence.
+
 ## 2026-09-30 - Failure / Recovery Batch A PASS
 - Added `10_Ops/scripts/run_failure_recovery_test.ps1` for offline-safe process/port fault injection.
 - Authoritative run `20260930_112200_failure_recovery`: 5/5 scenarios PASS.
