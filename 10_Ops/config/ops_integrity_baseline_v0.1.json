@@ -11,7 +11,7 @@
     {"path":"10_Ops/scripts/stop_gateway.ps1","sha256":"0061d6c87c65e15544ccc878140441b9502233122000fcd5713f1d4bf6aca064","size_bytes":1694,"kind":"TRACKED_RUNTIME"},
     {"path":"10_Ops/scripts/status_gateway.ps1","sha256":"9c51dcaa226a5186e7ff7cbdd494cc37988c33f53563cd3c0a4d619ea5bc68b7","size_bytes":7748,"kind":"TRACKED_RUNTIME"},
     {"path":"10_Ops/scripts/monitor_gateway.ps1","sha256":"5dcc02dc5f1e10f007becc7f1ad5d1754c7f44d4ea0acbe335825dd53322f05d","size_bytes":9798,"kind":"TRACKED_RUNTIME"},
-    {"path":"10_Ops/scripts/stable_ops_readiness.ps1","sha256":"0e782d27dcea53cdeb023d0be57b1eb6b0e60153842d5a3484c2acab388bce1d","size_bytes":6451,"kind":"TRACKED_RUNTIME"},
+    {"path":"10_Ops/scripts/stable_ops_readiness.ps1","sha256":"2e98f205020e2bddd5ab9465b3f289a9f38ef01558dc0e7b8340a0364604a439","size_bytes":6750,"kind":"TRACKED_RUNTIME"},
     {"path":"10_Ops/scripts/operation_checklist.ps1","sha256":"2ee2c8cc41dc003fea0532a6d2162deb05685ac7870810c1a6bcb95e3b5fee58","size_bytes":6746,"kind":"TRACKED_RUNTIME"},
     {"path":"10_Ops/scripts/daily_open_report.ps1","sha256":"fbb8d08ee987425eea3e799f841c16ce5d980f719063915bf378ed02826209f4","size_bytes":5391,"kind":"TRACKED_RUNTIME"},
     {"path":"10_Ops/scripts/daily_close_report.ps1","sha256":"549e831d0c3f646bbd06138c2cdd734c6786a781b264bb1408ad908e3ef65f18","size_bytes":8146,"kind":"TRACKED_RUNTIME"},

@@ -69,3 +69,15 @@ def test_readiness_has_no_control_or_execution_actions() -> None:
     assert "remote_transport_enabled = $false" in source
     assert "execution_enabled = $false" in source
     assert "orders_authorized = $false" in source
+
+
+def test_readiness_requires_current_ops_evidence_documents() -> None:
+    source = _source()
+    for name in (
+        "OPS_STABLE_OPERATIONS_READINESS_2026-09-30.md",
+        "OPS_OPERATION_CHECKLIST_2026-09-30.md",
+        "OPS_DAILY_OPEN_REPORT_2026-09-30.md",
+        "OPS_DAILY_CLOSE_REPORT_2026-09-30.md",
+        "OPS_INTEGRITY_BASELINE_2026-09-30.md",
+    ):
+        assert name in source

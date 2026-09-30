@@ -84,7 +84,12 @@ $requiredFiles = @(
     "09_Validation\OPS_OPENAPI_CONTINUITY_OBSERVER_PREP_2026-09-30.md",
     "09_Validation\OPS_REMOTE_MONITORING_RUNBOOK_2026-09-30.md",
     "09_Validation\OPS_REMOTE_TRANSPORT_SECURITY_2026-09-30.md",
-    "09_Validation\OPS_RETENTION_ARCHIVE_POLICY_2026-09-30.md"
+    "09_Validation\OPS_RETENTION_ARCHIVE_POLICY_2026-09-30.md",
+    "09_Validation\OPS_STABLE_OPERATIONS_READINESS_2026-09-30.md",
+    "09_Validation\OPS_OPERATION_CHECKLIST_2026-09-30.md",
+    "09_Validation\OPS_DAILY_OPEN_REPORT_2026-09-30.md",
+    "09_Validation\OPS_DAILY_CLOSE_REPORT_2026-09-30.md",
+    "09_Validation\OPS_INTEGRITY_BASELINE_2026-09-30.md"
 )
 $missingFiles = @($requiredFiles | Where-Object { -not (Test-Path (Join-Path $repo $_)) })
 
