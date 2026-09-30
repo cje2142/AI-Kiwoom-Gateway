@@ -1,7 +1,7 @@
 # AI-Kiwoom-Gateway Ops Foundation v0.1
 
 Date: 2026-09-30
-Status: OPS HARDENING BATCH C PASS / RETENTION POLICY PASS / CONTINUITY PREP READY / REAL POST EVENT PENDING
+Status: OPS HARDENING BATCH C PASS / RETENTION POLICY PASS / REAL PC-REBOOT CONTINUITY PASS / LIVE CALLBACK FOLLOW-UP PENDING
 Base Contract: AI-Kiwoom-Gateway read-only v0.1 FROZEN
 
 ## 1. Fixed Operating Decisions
@@ -292,7 +292,7 @@ v0.1 FROZEN
 -> Ops Hardening Batch B PASS
 -> Security + Offline/Replay Hardening PASS
 -> Retention Policy PASS / Apply remains OFF
--> Continuity PREP READY / real reboot-next-day POST evidence NEXT
+-> Real PC-reboot continuity PASS / manual restart-login recovery PASS / live callback follow-up NEXT
 -> external broker/network continuity follow-up
 -> Mobile / Monitoring expansion
 -> Stable Operations
@@ -300,8 +300,8 @@ v0.1 FROZEN
 
 ## 9. Next Task
 
-Retention policy is now hardened and validated. Keep Production Apply disabled pending explicit operator approval. Capture a clean PRE continuity checkpoint at the committed HEAD, then collect POST evidence after a real reboot and/or later trading date.
+Retention policy is hardened and validated, and real PC-reboot continuity has now PASSED. Keep Production Apply disabled pending explicit operator approval. The remaining continuity evidence is a live trade/orderbook callback check during the next active market observation.
 
 The 2026-09-29 market-close Long Shadow completed 4 h 21 m with 945/945 READY samples and OpenAPI+ verdict PASS. REST completed 27/28 probes; the single failed probe was root-caused to a local Windows runtime_metrics snapshot replace collision after HTTP success. The observability defect is fixed and regression-tested.
 
-The 2026-09-30 two-hour daytime Combined Production confirmation PASSED: 423/423 READY samples, 70,868 realtime events, REST 13/13 probes PASS, and metrics_persistence_failure/retry deltas both 0. Failure / Recovery Batch A passed 5/5 offline process+port scenarios. Live-market follow-up then verified STOPPED -> manual startup/login -> READY, controlled Adapter loss -> DEGRADED -> manual restart/login -> READY with realtime restored, and controlled Consumer loss -> DEGRADED -> manual restart -> READY without disturbing Adapter/OpenAPI. A status_gateway.ps1 -Json early-exit defect was fixed and runtime verified DEGRADED exit 1 / READY exit 0. Ops Hardening Batch B verified duplicate Start/Stop idempotence, failure precedence, structured reason codes, monitor/watchdog DEGRADED observation, and retention dry-run protection. Ops Hardening Batch C added a no-value security audit and a credential-free/network-free representative Production replay-recovery harness; Market Snapshot, 0B/0D and OpenAPI Futures each replayed twice with identical semantic hashes. Full regression is 233 PASS. Automatic recovery and retention Apply remain disabled. Next-trading-day/PC-reboot continuity and externally caused broker/network disconnect remain follow-up evidence. Circuit breaker, sidecar and VI remain a separate market-event classification test, not a system-failure test.
+The 2026-09-30 two-hour daytime Combined Production confirmation PASSED: 423/423 READY samples, 70,868 realtime events, REST 13/13 probes PASS, and metrics_persistence_failure/retry deltas both 0. Failure / Recovery Batch A passed 5/5 offline process+port scenarios. Live-market follow-up then verified STOPPED -> manual startup/login -> READY, controlled Adapter loss -> DEGRADED -> manual restart/login -> READY with realtime restored, and controlled Consumer loss -> DEGRADED -> manual restart -> READY without disturbing Adapter/OpenAPI. A status_gateway.ps1 -Json early-exit defect was fixed and runtime verified DEGRADED exit 1 / READY exit 0. Ops Hardening Batch B verified duplicate Start/Stop idempotence, failure precedence, structured reason codes, monitor/watchdog DEGRADED observation, and retention dry-run protection. Ops Hardening Batch C added a no-value security audit and a credential-free/network-free representative Production replay-recovery harness; Market Snapshot, 0B/0D and OpenAPI Futures each replayed twice with identical semantic hashes. Full regression is 240 PASS after Retention/Continuity preparation. Automatic recovery and retention Apply remain disabled. Real PC-reboot continuity has since PASSED, including manual Gateway restart and manual Production login recovery to READY/PRODUCTION/A016C000/RealtimeRegistered. Live trade/orderbook callback evidence remains pending the next active market observation, and externally caused broker/network disconnect remains separate follow-up evidence. Circuit breaker, sidecar and VI remain a separate market-event classification test, not a system-failure test.

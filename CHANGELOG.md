@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-09-30 - Real PC reboot continuity PASS
+- Captured clean PRE continuity checkpoint at HEAD `029121112870341c4579f60fa682cf748fdb7248` with Gateway STOPPED, ports closed, credentials absent, auto-start/auto-recovery/retention Apply disabled.
+- Performed a real Windows reboot; Remote Desktop connection dropped and returned, and POST `-RequireBootChange` verified the boot timestamp changed.
+- POST continuity checks all PASS: repo HEAD preserved, read-only/manual-login policy preserved, execution/orders disabled, auto recovery disabled, retention 7 days preserved, credential presence zero, validation evidence present, Gateway remained STOPPED, ports 18765/18766 remained closed.
+- Manually started Gateway after reboot; a brief Adapter-health initialization DEGRADED state converged to `WAITING_FOR_OPENAPI_LOGIN` within seconds.
+- Manual OpenAPI+ Production login restored `READY / PRODUCTION / A016C000 / F 202612 / RealtimeRegistered=true` while execution/orders remained disabled.
+- Post-login live callback evidence was not observed in this check: AdapterSequence=0, LastRealtimeAt=null, trade/orderbook null, event_count=0. Live callback recovery remains a separate next-active-market follow-up and is not falsely marked PASS.
+- Validation: `09_Validation/OPS_REBOOT_CONTINUITY_2026-09-30.md`.
+
 ## 2026-09-30 - Ops Hardening Batch C PASS
 - Added `10_Ops/scripts/audit_security.ps1`; audit emits no secret values and checks tracked sensitive extensions, credential literals, runtime logs/artifacts, Process/User/Machine credential presence, runtime_data tracking and `.env` ignore state.
 - Synthetic credential literals under `08_Tests/` are reported separately and do not count as operational leakage.

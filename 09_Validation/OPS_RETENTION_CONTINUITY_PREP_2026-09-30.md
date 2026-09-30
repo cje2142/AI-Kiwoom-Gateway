@@ -191,3 +191,28 @@ Next practical evidence:
 3. verify Gateway remains manual-start/manual-login and then perform a normal
    Production READY check
 4. keep retention Apply OFF until explicit operator approval
+
+
+## 8. Real reboot follow-up completed
+
+A real Windows reboot was subsequently executed and validated.
+
+Result:
+
+- POST `-RequireBootChange`: PASS
+- actual boot timestamp changed
+- Gateway remained STOPPED after boot
+- ports 18765/18766 remained closed
+- read-only/manual-login policy preserved
+- credentials remained absent
+- retention Apply remained disabled
+- manual Gateway start restored WAITING_FOR_OPENAPI_LOGIN
+- manual OpenAPI+ Production login restored READY / PRODUCTION / A016C000 / RealtimeRegistered
+
+Live trade/orderbook callbacks were not observed in the post-login check
+(AdapterSequence=0, event_count=0), so callback continuity remains a separate
+next-active-market follow-up.
+
+See:
+
+`09_Validation/OPS_REBOOT_CONTINUITY_2026-09-30.md`

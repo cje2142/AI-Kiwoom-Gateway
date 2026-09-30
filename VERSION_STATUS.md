@@ -2,7 +2,7 @@
 
 Version: v0.1
 Date: 2026-09-30
-Current Phase: v0.1 CONTRACT FROZEN / OPS HARDENING BATCH C PASS / RETENTION POLICY PASS / CONTINUITY PREP READY / REAL REBOOT-NEXT-DAY POST EVIDENCE PENDING
+Current Phase: v0.1 CONTRACT FROZEN / OPS HARDENING BATCH C PASS / RETENTION POLICY PASS / REAL PC-REBOOT CONTINUITY PASS / LIVE CALLBACK FOLLOW-UP PENDING
 
 Architecture: FROZEN v0.1
 Data Contract: FROZEN v0.1
@@ -91,7 +91,7 @@ ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison. ka90005 
 - Retention policy: PASS / allowlist raw+ops+shadow / validation+pids+state protected / unknown roots default protect / isolated Apply validation PASS / full 240 PASS
 - night-session diagnostic: excluded from validation evidence; no adapter code change made
 - completed: 2-hour daytime Combined Production PASS (run 20260930_090059_daytime_confirm) / REST 13/13 PASS / metrics persistence failure 0 / retry 0
-- next milestone: capture clean PRE continuity checkpoint at committed HEAD, then real PC-reboot/next-trading-day POST evidence; retention Apply remains disabled pending explicit operator approval
+- real PC-reboot continuity: PASS / manual Gateway restart + manual Production login restored READY/PRODUCTION/A016C000/RealtimeRegistered; live trade/orderbook callback evidence pending next active market observation; retention Apply remains disabled
 
 ## Validation Boundary
 
