@@ -561,3 +561,17 @@ Policy: `10_Ops/config/mobile_transport_poc_v0.1.json`
 Design: `01_Docs/MOBILE_TRANSPORT_POC_v0.1.md`
 
 The PoC has no endpoint, no credential, no listener, no network egress and no inbound control path. It consumes only the existing remote-safe snapshot contract.
+
+## Mobile Transport Candidate Selection
+
+Preferred design candidate for the first future real-network PoC: `TLS_AUTHENTICATED_RELAY`.
+Fallback candidate: `TAILSCALE_PRIVATE`.
+
+Validate the selection boundary with:
+
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\validate_mobile_transport_selection.ps1
+
+Selection policy: `10_Ops/config/mobile_transport_selection_v0.1.json`
+Design rationale: `01_Docs/MOBILE_TRANSPORT_SELECTION_v0.1.md`
+
+This selection does not enable transport. Endpoint, credentials, network egress, local remote listeners and inbound control remain disabled.
