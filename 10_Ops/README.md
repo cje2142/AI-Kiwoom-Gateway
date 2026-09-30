@@ -351,3 +351,21 @@ Policy:
 
 Validation:
 `09_Validation/OPS_LIVE_CALLBACK_GATE_PREP_2026-09-30.md`
+
+## OpenAPI Continuity Observer
+
+Use only from an already READY / PRODUCTION / connected state:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\observe_openapi_continuity.ps1
+```
+
+The observer never manipulates the network and never performs automatic
+recovery. PASS requires an observed connected -> disconnected -> connected
+transition while the local Adapter remains healthy and the final Production
+connection is restored.
+
+No disconnect event is REVIEW_REQUIRED, not PASS.
+
+Validation:
+`09_Validation/OPS_OPENAPI_CONTINUITY_OBSERVER_PREP_2026-09-30.md`

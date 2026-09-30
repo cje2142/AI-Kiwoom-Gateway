@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-09-30 - OpenAPI continuity observer READY
+- Added `10_Ops/scripts/observe_openapi_continuity.ps1` for broker/network disconnect-reconnect evidence.
+- Observer is strictly observation-only: no network adapter/firewall/route manipulation, no automatic recovery, no process restart, no OpenAPI login automation, no execution.
+- PASS requires READY/PRODUCTION/connected baseline, observed connected->disconnected->connected transitions, healthy local Adapter process, restored final Production connection, and no local process/endpoint failure contamination.
+- No disconnect event returns REVIEW_REQUIRED / NO_DISCONNECT_EVENT_OBSERVED; disconnect without reconnect also remains REVIEW_REQUIRED.
+- STOPPED structural run correctly returned REVIEW_REQUIRED / GATEWAY_NOT_READY_FOR_OPENAPI_CONTINUITY_OBSERVATION / exit 1.
+- Focused continuity+callback tests: 11 PASS; full Gateway regression: 251 PASS with one known Starlette/httpx deprecation warning.
+- Real externally caused broker/network disconnect-reconnect evidence remains pending and will not be simulated as PASS.
+
 ## 2026-09-30 - Live callback gate and market-event classification READY
 - Added `10_Ops/scripts/validate_live_callback.ps1` for the final post-reboot active-market continuity check.
 - Validator requires READY / PRODUCTION / RealtimeRegistered + read-only safety and snapshots a fresh starting AdapterSequence so pre-existing buffered events do not count.
