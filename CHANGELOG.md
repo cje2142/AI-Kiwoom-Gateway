@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-09-30 - Daily Close Report automation PASS
+- Added non-destructive `daily_close_report.ps1` consolidating Gateway status, security audit, Retention dry-run, Validation Evidence inventory, remote-safe monitoring state and optional daily monitor metrics.
+- No-monitor day is explicitly reported as `NO_MONITOR_METRICS` rather than treated as failure.
+- Authoritative 2026-09-30 run returned `SAFE_DAILY_CLOSE` / exit 0 from Gateway STOPPED.
+- Security PASS, Retention dry-run with 0 removed files, Validation Evidence 35 files / 3,148,976 bytes unchanged, remote transport/listener disabled, review flags=0.
+- Report performs no process control, login, network changes, deletion, execution or orders.
+- Focused recent Ops tests: 17 PASS; full Gateway regression: 285 PASS.
+
 ## 2026-09-30 - Operation start/stop checklist automation PASS
 - Added observation-only `operation_checklist.ps1` with START_PRE, START_POST, STOP_PRE and STOP_POST phases.
 - Checklist never performs process control, login, network changes, execution/orders, automatic recovery or Retention Apply.

@@ -484,3 +484,30 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\operati
 
 Expected PASS verdicts are READY_FOR_MANUAL_START, START_SEQUENCE_VALID,
 READY_FOR_MANUAL_STOP and SAFE_TO_LEAVE_STOPPED.
+
+## Daily Close Report
+
+Generate a consolidated non-destructive end-of-day report:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\daily_close_report.ps1
+```
+
+Optional date:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\daily_close_report.ps1 -Date 2026-09-30
+```
+
+The report combines current Gateway status, security audit, Retention dry-run,
+Validation Evidence inventory, remote-safe monitoring state and monitor-day
+metrics when present.
+
+A day with no monitor metrics is reported as `NO_MONITOR_METRICS`, not as an
+automatic failure.
+
+The report never performs process control, login, network changes, deletion,
+execution or orders.
+
+Validation:
+`09_Validation/OPS_DAILY_CLOSE_REPORT_2026-09-30.md`
