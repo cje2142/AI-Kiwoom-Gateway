@@ -17,6 +17,7 @@ Initial operations policy is fixed as follows:
 - Production REST APP KEY / SECRET: process-memory / local secure input only
 - OpenAPI+ certificate password: user enters only in Kiwoom UI
 - Frozen v0.1 Normalizer / Data Quality / Snapshot contract is not changed for ordinary Ops work
+- Remote Desktop Commander efficiency target: reduce tool-call volume by about 20-30% versus the prior iterative workflow while preserving work speed, safety, and validation quality; batch compatible reads/edits/tests/status/audits, avoid duplicate reads and unnecessary intermediate polling, but never merge steps that require isolation for diagnosis or safety evidence
 
 The purpose of this stage is to build the minimum operational layer required to run
 Post-Freeze Hardening in a realistic environment.

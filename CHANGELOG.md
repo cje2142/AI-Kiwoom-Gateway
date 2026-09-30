@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-09-30 - Remote Desktop Commander efficiency policy
+- Added a project-level operating rule targeting roughly 20-30% fewer Remote Desktop Commander tool calls without reducing execution speed, safety or validation quality.
+- Compatible reads, edits, tests, status checks and audits should be batched; duplicate reads and unnecessary intermediate polling should be avoided.
+- Isolation remains mandatory when needed for fault diagnosis, safety gates or authoritative validation evidence.
+
 ## 2026-09-30 - Stable readiness evidence gate hardened
 - Stable Operations Readiness now requires the current Stable Readiness, Operation Checklist, Daily Open, Daily Close and Ops Integrity validation evidence files in addition to the earlier Ops evidence set.
 - Ops Integrity baseline was refreshed only for the intentional Stable Readiness script change and remained 14/14 PASS.

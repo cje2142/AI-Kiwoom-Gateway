@@ -15,3 +15,4 @@
 13. Execution/order functionality is a separate capability and remains disabled until explicitly authorized and validated.
 14. Schema changes require version bumps and backward-compatibility review.
 15. Observation -> Evidence -> Interpretation -> Validation remains the validation discipline.
+16. Remote Desktop Commander efficiency policy: target roughly 20-30% fewer tool calls versus the prior iterative workflow without reducing execution speed, safety, or validation quality. Batch compatible file reads, edits, tests, status checks, and audits when practical; avoid duplicate reads and unnecessary intermediate output polling; reuse already verified context within the same work cycle. Do not combine steps when isolation is needed for fault diagnosis, safety gating, or authoritative evidence.
