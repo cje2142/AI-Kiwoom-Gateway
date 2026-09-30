@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-09-30 - Operation start/stop checklist automation PASS
+- Added observation-only `operation_checklist.ps1` with START_PRE, START_POST, STOP_PRE and STOP_POST phases.
+- Checklist never performs process control, login, network changes, execution/orders, automatic recovery or Retention Apply.
+- Clean-HEAD START_PRE returned `READY_FOR_MANUAL_START`.
+- Existing manual `start_gateway.ps1 -NoLoginRequest` produced WAITING_FOR_OPENAPI_LOGIN; START_POST returned `START_SEQUENCE_VALID`.
+- STOP_PRE returned `READY_FOR_MANUAL_STOP`; existing manual `stop_gateway.ps1` stopped Consumer and Adapter; STOP_POST returned `SAFE_TO_LEAVE_STOPPED`.
+- Final Gateway state STOPPED with both ports closed and credentials absent.
+- Fixed pre-existing Ops Runbook heading/newline formatting while preserving content.
+- Focused tests: 17 PASS; full Gateway regression: 279 PASS.
+
 ## 2026-09-30 - Core Stable Operations Readiness PASS
 - Added consolidated fail-closed `stable_ops_readiness.ps1` gate across Git cleanliness, read-only/manual-login safety, execution/order disablement, recovery/retention policy, security audit, remote transport policy and Validation Evidence archive policy.
 - Development self-check correctly returned REVIEW_REQUIRED with only `repo_clean=false` before the implementation commit.

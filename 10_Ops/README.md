@@ -453,3 +453,34 @@ do not get invented as PASS.
 
 Contract:
 `01_Docs/STABLE_OPERATIONS_READINESS_v0.1.md`
+
+## Operation Start / Stop Checklist
+
+The checklist verifies manual operations but never performs process control.
+
+Before manual start:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\operation_checklist.ps1 -Phase START_PRE
+```
+
+After manual start:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\operation_checklist.ps1 -Phase START_POST
+```
+
+Before manual stop:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\operation_checklist.ps1 -Phase STOP_PRE
+```
+
+After manual stop:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\operation_checklist.ps1 -Phase STOP_POST
+```
+
+Expected PASS verdicts are READY_FOR_MANUAL_START, START_SEQUENCE_VALID,
+READY_FOR_MANUAL_STOP and SAFE_TO_LEAVE_STOPPED.
