@@ -1,8 +1,8 @@
 # VERSION STATUS
 
 Version: v0.1
-Date: 2026-09-29
-Current Phase: v0.1 CONTRACT FROZEN / 2-HOUR DAYTIME COMBINED PASS / METRICS PERSISTENCE HARDENING CONFIRMED / FAILURE-RECOVERY TEST NEXT / POST-FREEZE HARDENING
+Date: 2026-09-30
+Current Phase: v0.1 CONTRACT FROZEN / 2-HOUR DAYTIME COMBINED PASS / FAILURE-RECOVERY BATCH A PASS / NEXT-DAY RESTART + CONNECTION RECOVERY NEXT / POST-FREEZE HARDENING
 
 Architecture: FROZEN v0.1
 Data Contract: FROZEN v0.1
@@ -42,7 +42,7 @@ Production Capture Series Runner: IMPLEMENTED v0.1 / VALID ka90005 MARKET-TIME S
 Production Capture Series Runner Tests: 9 PASS / Full Regression: 50 PASS
 Phase 7 DIRECT_RUNTIME Preflight: IMPLEMENTED / 3 PASS / OPENAPI SELF-TEST INTEGRATED / FULL REGRESSION 185 PASS
 Phase 7 Runtime Evidence: ka90005 + ka10063 + 0B/0D + OpenAPI+ FUTURES + MARKET SNAPSHOT + SECTOR SNAPSHOT DIRECT_RUNTIME PROMOTED / NO AUTO-PROMOTION
-Ops Foundation: BATCH 1 COMPLETE / BATCH 2 COMPLETE / BATCH 3 30M COMBINED PASS + 4H21M MARKET-CLOSE OPENAPI PASS / REST 27 OF 28 PROBES PASS, LOCAL METRICS PERSISTENCE DEFECT ROOT-CAUSED + FIX VERIFIED / AUTO RECOVERY OFF / FULL REGRESSION 218 PASS
+Ops Foundation: BATCH 1 COMPLETE / BATCH 2 COMPLETE / BATCH 3 DAYTIME COMBINED PASS / FAILURE-RECOVERY BATCH A PASS / AUTO RECOVERY OFF / FULL REGRESSION 221 PASS
 
 ## Batch 3 Implemented
 
@@ -83,10 +83,11 @@ ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison. ka90005 
 - completed: repeat 30-minute Combined Production Shadow PASS (run 20260929_105323_repeat30m_bcd2416d)
 - completed: OpenAPI+ market-close Long Shadow PASS, 4 h 21 m / 945 READY samples / 107,802 realtime events
 - REST Long series: REVIEW_REQUIRED, 27/28 probes PASS; failed probe root-caused to local runtime_metrics Windows replace collision, not broker return-code failure
-- metrics persistence hardening: implemented and regression verified / full 218 PASS
+- metrics persistence hardening: implemented and Production reconfirmed
+- Failure / Recovery Batch A: PASS / 5 of 5 offline process+port scenarios / focused 15 PASS / full 221 PASS
 - night-session diagnostic: excluded from validation evidence; no adapter code change made
 - completed: 2-hour daytime Combined Production PASS (run 20260930_090059_daytime_confirm) / REST 13/13 PASS / metrics persistence failure 0 / retry 0
-- next milestone: Failure / Recovery Test
+- next milestone: next-day clean restart / manual OpenAPI login evidence, then controlled connection-recovery evidence and remaining Ops Hardening
 
 ## Validation Boundary
 

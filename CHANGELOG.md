@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 2026-09-30 - Failure / Recovery Batch A PASS
+- Added `10_Ops/scripts/run_failure_recovery_test.ps1` for offline-safe process/port fault injection.
+- Authoritative run `20260930_112200_failure_recovery`: 5/5 scenarios PASS.
+- Verified stale PID cleanup, PID mismatch termination refusal, unmanaged Adapter port fail-closed guard, Consumer crash/manual restart, and Adapter crash/manual restart.
+- The harness requires STOPPED baseline, absent REST credentials, `-NoLoginRequest`, ExecutionEnabled=false, OrdersAuthorized=false and automatic recovery disabled.
+- Deterministic failure-path regression covers REST 503->200 recovery, timeout, SQLite/storage failure visibility, runtime_metrics persistence failure isolation/recovery and realtime reconnect behavior.
+- Focused Failure/Recovery regression: 15 PASS; full Gateway regression: 221 PASS with one known Starlette/httpx deprecation warning.
+- Final Gateway state: STOPPED; localhost ports released; no credentials persisted.
+- Validation: `09_Validation/OPS_FAILURE_RECOVERY_BATCH_A_2026-09-30.md`.
+- Remaining recovery evidence: next-day clean restart/manual OpenAPI login and controlled real OpenAPI connection recovery.
+- Circuit breaker, sidecar and VI are tracked separately as market-event classification tests, not system failures.
+
 ## 2026-09-30 - 2-Hour Daytime Combined Production PASS
 - Run 20260930_090059_daytime_confirm completed PASS.
 - OpenAPI+ Shadow: 423/423 READY samples, 70,868 realtime events, zero disconnect/overflow/truncation.

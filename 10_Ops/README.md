@@ -198,3 +198,28 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\run_30m
 ```
 
 The chain does not start/stop Gateway or automate OpenAPI+ login.
+## Failure / Recovery Test
+
+Offline-safe process/port failure injection:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\run_failure_recovery_test.ps1
+```
+
+Preconditions:
+
+- Gateway must be STOPPED
+- REST credentials must not be present
+- automatic recovery must remain disabled
+- execution/orders remain disabled
+
+The harness covers stale PID cleanup, PID mismatch refusal, unmanaged Adapter
+port conflict, Consumer crash/manual restart and Adapter crash/manual restart.
+It uses `-NoLoginRequest`; it does not automate OpenAPI login.
+
+Evidence is written only under:
+`runtime_data/ops/failure_recovery_runs/<run_id>/summary.json`.
+
+Market controls such as circuit breaker, sidecar and VI are intentionally not
+treated as system failures. They require a separate market-event
+classification test during later Ops Hardening.
