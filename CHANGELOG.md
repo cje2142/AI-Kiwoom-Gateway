@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-09-30 - Remote-safe monitoring snapshot + Ops Runbook READY
+- Added `10_Ops/scripts/remote_status_snapshot.ps1`, producing a sanitized operational JSON snapshot from the existing localhost Ops monitor.
+- Snapshot persistence uses protected `runtime_data/ops/state/remote_status_snapshot.json`; no new external listener or transport is opened.
+- Explicitly excludes secret values, credential-presence details, account identifiers, process IDs, local paths, machine identifiers and raw market payloads.
+- Added `01_Docs/REMOTE_MONITORING_CONTRACT_v0.1.md`; any future mobile/remote transport requires a separate security review.
+- Added `01_Docs/OPS_RUNBOOK_v0.1.md` covering STOPPED, WAITING_FOR_OPENAPI_LOGIN, READY, DEGRADED, SAFETY_BLOCK, callback silence, OpenAPI disconnect, Consumer/Adapter failure and storage/disk response.
+- Runtime STOPPED snapshot generation PASS: NoPersist exit 0, persisted exit 0, `remote_safe=true`, transport/listener false, all prohibited-data inclusion flags false.
+- A chunk-boundary PowerShell parse defect was found by runtime validation and fixed before acceptance.
+- Focused recent Ops regression: 17 PASS; full Gateway regression: 257 PASS with one known Starlette/httpx deprecation warning.
+- Execution/orders, automatic recovery and retention Apply remain disabled.
+
 ## 2026-09-30 - OpenAPI continuity observer READY
 - Added `10_Ops/scripts/observe_openapi_continuity.ps1` for broker/network disconnect-reconnect evidence.
 - Observer is strictly observation-only: no network adapter/firewall/route manipulation, no automatic recovery, no process restart, no OpenAPI login automation, no execution.

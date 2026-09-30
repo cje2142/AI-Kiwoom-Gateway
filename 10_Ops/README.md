@@ -369,3 +369,28 @@ No disconnect event is REVIEW_REQUIRED, not PASS.
 
 Validation:
 `09_Validation/OPS_OPENAPI_CONTINUITY_OBSERVER_PREP_2026-09-30.md`
+
+## Remote-safe Snapshot and Ops Runbook
+
+Generate the sanitized local snapshot:
+
+\`\`\`powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\remote_status_snapshot.ps1
+\`\`\`
+
+Persisted state:
+\`runtime_data/ops/state/remote_status_snapshot.json\`
+
+The snapshot contains operational state only. It excludes secret values,
+credential-presence details, account identifiers, PIDs, local paths, machine
+identifiers and raw market payloads.
+
+No remote transport or external listener is configured in v0.1.
+
+Contracts:
+
+- \`01_Docs/REMOTE_MONITORING_CONTRACT_v0.1.md\`
+- \`01_Docs/OPS_RUNBOOK_v0.1.md\`
+
+Validation:
+\`09_Validation/OPS_REMOTE_MONITORING_RUNBOOK_2026-09-30.md\`
