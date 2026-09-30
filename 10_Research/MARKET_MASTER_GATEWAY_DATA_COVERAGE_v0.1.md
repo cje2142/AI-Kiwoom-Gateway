@@ -172,3 +172,14 @@ C7 is HYBRID rather than Gateway-only:
 Official C7 numeric rule is unchanged. FLEAD alone cannot produce numeric C7 because the rule requires VOL/VKOSPI; futures OI, basis, OFI or book/trade imbalance must not substitute for VOL.
 
 Detailed plan: AI-Market-Master Research/C7_VOLATILITY_DERIVATIVES_DATA_PLAN_v0.1.md
+
+## 2026-09-30 C8 source architecture decision
+
+C8 numeric ownership remains outside AI-Kiwoom-Gateway.
+- Primary numeric source: existing HTS global-market panel
+- Kiwoom US stock/ETF API: proxy/cross-check context only
+- Binance layer: leading/supporting confirmation only
+
+Kiwoom's own documentation states that the US API does not provide the index itself and therefore representative constituents are used for market context. Accordingly SPY/QQQ/SOXL or US stock data must not silently replace official S&P500/Nasdaq/SOX/futures inputs in numeric C8.
+
+Detailed plan: AI-Market-Master Research/C8_GLOBAL_LEADING_DATA_PLAN_v0.1.md
