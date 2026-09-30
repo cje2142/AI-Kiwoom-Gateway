@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-09-30 - Ops Hardening Batch C PASS
+- Added `10_Ops/scripts/audit_security.ps1`; audit emits no secret values and checks tracked sensitive extensions, credential literals, runtime logs/artifacts, Process/User/Machine credential presence, runtime_data tracking and `.env` ignore state.
+- Synthetic credential literals under `08_Tests/` are reported separately and do not count as operational leakage.
+- Security audit PASS: operational tracked findings 0, runtime findings 0, credential environment presence 0, sensitive tracked extensions 0, runtime_data tracked files 0.
+- Added `10_Ops/scripts/run_offline_replay_recovery.ps1`; it clears REST credentials in-process and replays stored Production evidence without network or execution.
+- Offline Replay authoritative run `20260930_132848_offline_replay`: Market Snapshot PASS, 0B/0D PASS (33 VERIFIED/ACCEPT), OpenAPI Futures PASS (68 VERIFIED/ACCEPT); each path produced identical semantic hashes across two runs.
+- Focused Ops Batch B/C regression: 20 PASS; full Gateway regression: 233 PASS with one known Starlette/httpx deprecation warning.
+- Automatic recovery remains disabled; retention Apply remains disabled.
+- Validation: `09_Validation/OPS_HARDENING_BATCH_C_2026-09-30.md`.
+- Next: retention Apply policy decision and next-trading-day/PC-reboot continuity; external broker/network disconnect remains follow-up evidence.
+
 ## 2026-09-30 - Ops Hardening Batch B PASS
 - Hardened Start/Stop semantics and verified duplicate start keeps existing Adapter/Consumer PIDs while duplicate stop remains safely idempotent.
 - Fixed status precedence so component process/health failures become DEGRADED before WAITING_FOR_OPENAPI_LOGIN can mask them.

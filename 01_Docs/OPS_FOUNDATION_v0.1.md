@@ -1,7 +1,7 @@
 # AI-Kiwoom-Gateway Ops Foundation v0.1
 
 Date: 2026-09-30
-Status: FAILURE-RECOVERY CORE LIVE PASS / OPS HARDENING BATCH B PASS / SECURITY + OFFLINE-REPLAY NEXT
+Status: FAILURE-RECOVERY CORE LIVE PASS / OPS HARDENING BATCH C PASS / RETENTION+CONTINUITY FOLLOW-UP NEXT
 Base Contract: AI-Kiwoom-Gateway read-only v0.1 FROZEN
 
 ## 1. Fixed Operating Decisions
@@ -268,7 +268,8 @@ Completed:
 - status JSON fail-closed exit-code fix runtime verified
 - focused Failure / Recovery regression: 15 PASS
 - Ops Hardening Batch B PASS / Start-Stop + retention dry-run + status-monitor diagnostics
-- full regression current: 227 PASS
+- Ops Hardening Batch C PASS / security audit + offline replay recovery determinism
+- full regression current: 233 PASS
 
 Current next stage:
 
@@ -287,16 +288,17 @@ v0.1 FROZEN
 -> live-market clean restart + Adapter/Consumer manual recovery PASS
 -> status JSON fail-closed exit-code fix VERIFIED
 -> Ops Hardening Batch B PASS
--> Security + Offline/Replay Hardening NEXT
--> next-day/PC-reboot + external broker/network continuity follow-up
+-> Security + Offline/Replay Hardening PASS
+-> Retention Apply decision + next-day/PC-reboot continuity NEXT
+-> external broker/network continuity follow-up
 -> Mobile / Monitoring expansion
 -> Stable Operations
 ```
 
 ## 9. Next Task
 
-Proceed with Ops Hardening Batch C: secrets/log/process-environment security audit and offline/replay recovery reproducibility. Retention Apply remains disabled.
+Proceed with retention Apply policy decision and next-trading-day/PC-reboot continuity evidence. Retention Apply remains disabled until that policy is explicitly accepted.
 
 The 2026-09-29 market-close Long Shadow completed 4 h 21 m with 945/945 READY samples and OpenAPI+ verdict PASS. REST completed 27/28 probes; the single failed probe was root-caused to a local Windows runtime_metrics snapshot replace collision after HTTP success. The observability defect is fixed and regression-tested.
 
-The 2026-09-30 two-hour daytime Combined Production confirmation PASSED: 423/423 READY samples, 70,868 realtime events, REST 13/13 probes PASS, and metrics_persistence_failure/retry deltas both 0. Failure / Recovery Batch A passed 5/5 offline process+port scenarios. Live-market follow-up then verified STOPPED -> manual startup/login -> READY, controlled Adapter loss -> DEGRADED -> manual restart/login -> READY with realtime restored, and controlled Consumer loss -> DEGRADED -> manual restart -> READY without disturbing Adapter/OpenAPI. A status_gateway.ps1 -Json early-exit defect was fixed and runtime verified DEGRADED exit 1 / READY exit 0. Ops Hardening Batch B then verified duplicate Start/Stop idempotence, corrected process-failure precedence over login waiting, added structured reason codes, taught monitor/watchdog to observe expected nonzero status states, and hardened seven-day retention dry-run protection while keeping Apply disabled. Full regression is 227 PASS. Automatic recovery remains disabled. Next-trading-day/PC-reboot continuity and externally caused broker/network disconnect remain useful follow-up evidence but are not blockers for the core local Failure / Recovery gate. Circuit breaker, sidecar and VI remain a separate market-event classification test, not a system-failure test.
+The 2026-09-30 two-hour daytime Combined Production confirmation PASSED: 423/423 READY samples, 70,868 realtime events, REST 13/13 probes PASS, and metrics_persistence_failure/retry deltas both 0. Failure / Recovery Batch A passed 5/5 offline process+port scenarios. Live-market follow-up then verified STOPPED -> manual startup/login -> READY, controlled Adapter loss -> DEGRADED -> manual restart/login -> READY with realtime restored, and controlled Consumer loss -> DEGRADED -> manual restart -> READY without disturbing Adapter/OpenAPI. A status_gateway.ps1 -Json early-exit defect was fixed and runtime verified DEGRADED exit 1 / READY exit 0. Ops Hardening Batch B verified duplicate Start/Stop idempotence, failure precedence, structured reason codes, monitor/watchdog DEGRADED observation, and retention dry-run protection. Ops Hardening Batch C added a no-value security audit and a credential-free/network-free representative Production replay-recovery harness; Market Snapshot, 0B/0D and OpenAPI Futures each replayed twice with identical semantic hashes. Full regression is 233 PASS. Automatic recovery and retention Apply remain disabled. Next-trading-day/PC-reboot continuity and externally caused broker/network disconnect remain follow-up evidence. Circuit breaker, sidecar and VI remain a separate market-event classification test, not a system-failure test.

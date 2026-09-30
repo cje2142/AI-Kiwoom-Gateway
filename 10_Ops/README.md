@@ -286,3 +286,46 @@ Batch B runtime checks verified:
 
 Validation:
 `09_Validation/OPS_HARDENING_BATCH_B_2026-09-30.md`.
+
+## Ops Hardening Batch C
+
+### Security audit
+
+Run:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\audit_security.ps1
+```
+
+The audit never emits matched secret values. It reports only paths, rule names,
+counts and credential-presence booleans.
+
+It checks:
+
+- Git-tracked sensitive certificate/key/env file types
+- literal credential assignments in tracked text
+- runtime_data logs/text artifacts
+- KIWOOM_APP_KEY / KIWOOM_APP_SECRET presence in Process/User/Machine scopes
+- runtime_data tracked-file count and Git-ignore state
+- .env Git-ignore state
+
+Synthetic literals in `08_Tests/` are reported separately from operational
+findings.
+
+### Offline Replay Recovery
+
+Run:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\run_offline_replay_recovery.ps1
+```
+
+The harness clears REST credential environment variables in its own process and
+uses only stored local Production evidence. It replays Market Snapshot, realtime
+0B/0D and OpenAPI+ Futures twice and requires identical semantic hashes.
+
+No network or broker execution is required. Runtime evidence remains under
+Git-ignored `runtime_data/ops/offline_replay_runs/`.
+
+Validation:
+`09_Validation/OPS_HARDENING_BATCH_C_2026-09-30.md`.
