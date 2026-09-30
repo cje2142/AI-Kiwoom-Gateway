@@ -640,3 +640,17 @@ Design: `01_Docs/SUPABASE_RELAY_SCHEMA_POLICY_v0.1.md`
 Validation: `09_Validation/OPS_SUPABASE_RELAY_DESIGN_2026-09-30.md`
 
 v0.1 uses one latest-state `gateway_status` row, 60-second publish cadence, 32 KiB payload ceiling, 10-minute relay TTL, backend-only publisher secret, and authenticated mobile SELECT-only access through RLS. No Supabase project, endpoint, key or network connection is created by this stage.
+
+## Supabase Activation Checklist and SQL Dry-Run
+
+The pre-activation SQL/RLS migration is now reviewable without connecting to Supabase.
+
+Validate with:
+
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\validate_supabase_sql_dry_run.ps1
+
+Checklist: `01_Docs/SUPABASE_ACTIVATION_CHECKLIST_v0.1.md`
+SQL: `10_Ops/sql/supabase_gateway_status_v0.1.sql`
+Validation: `09_Validation/OPS_SUPABASE_SQL_DRY_RUN_2026-09-30.md`
+
+The SQL is marked review-only and is not auto-executed. It creates one latest-state table, enables RLS, blocks anonymous access and mobile writes, grants authenticated SELECT only, and creates no RPC/control function. Real provisioning still requires explicit operator approval.
