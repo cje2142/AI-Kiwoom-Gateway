@@ -548,3 +548,16 @@ Contract:
 The validator is observation-only. A missing, size-mismatched or hash-mismatched
 critical file returns REVIEW_REQUIRED. Stable Operations Readiness requires this
 integrity check to PASS.
+
+## Mobile Transport PoC Design
+
+The mobile transport PoC remains design-only and network-disabled.
+
+Validate with:
+
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\validate_mobile_transport_poc.ps1
+
+Policy: `10_Ops/config/mobile_transport_poc_v0.1.json`
+Design: `01_Docs/MOBILE_TRANSPORT_POC_v0.1.md`
+
+The PoC has no endpoint, no credential, no listener, no network egress and no inbound control path. It consumes only the existing remote-safe snapshot contract.
