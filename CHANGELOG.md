@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-09-30 - Daily Open Report automation PASS
+- Added observation-only `daily_open_report.ps1` combining Stable Operations Readiness, START_PRE checklist, remote-safe monitoring state and Retention dry-run.
+- Dirty development state correctly returned REVIEW_REQUIRED before the implementation commit.
+- Authoritative clean-HEAD run at `43e00db5a3e45951b5788e5701033fb232b8519d` returned `READY_FOR_DAILY_OPERATION` / exit 0.
+- Stable readiness=CORE_STABLE_OPERATIONS_READY, START_PRE=READY_FOR_MANUAL_START, review flags=0.
+- Retention remained dry-run with 0 removed files; remote transport/listener remained disabled.
+- Report performs no process control, login, network change, deletion, execution or orders; next action is manual Gateway start only.
+- Full Gateway regression: 290 PASS.
+
 ## 2026-09-30 - Daily Close Report automation PASS
 - Added non-destructive `daily_close_report.ps1` consolidating Gateway status, security audit, Retention dry-run, Validation Evidence inventory, remote-safe monitoring state and optional daily monitor metrics.
 - No-monitor day is explicitly reported as `NO_MONITOR_METRICS` rather than treated as failure.
