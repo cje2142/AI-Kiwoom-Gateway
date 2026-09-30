@@ -153,3 +153,12 @@ ka10101 + ka20006 demo structural validation found all official C4 source indice
 KOSPI 001, KOSPI100 401, KOSPI200 201, KTOP30 730, KRX100 701, KOSDAQ 101, KOSDAQ150 150.
 
 Each ka20006 request returned 600 daily rows. The source set satisfies the Market Master C4 VERIFIED completeness shape (4/4 large-cap and 2/2 growth candidates) at the demo structural level. C4 should therefore be treated as Gateway-source-complete pending bounded Production DIRECT_RUNTIME confirmation, not as an external-data dependency.
+
+## 2026-09-30 C6 source architecture decision
+
+C6 remains outside AI-Kiwoom-Gateway.
+Primary source plan is recorded in AI-Market-Master Research/C6_LIQUIDITY_MACRO_EXTERNAL_DATA_PLAN_v0.1.md:
+- Bank of Korea ECOS -> USD/KRW, KTB 3Y, CD 91D
+- Korea Financial Investment Association FreeSIS -> investor deposits
+
+Gateway must not substitute personal account deposits, brokerage applied FX rates, or unrelated credit statistics for official C6 inputs.
