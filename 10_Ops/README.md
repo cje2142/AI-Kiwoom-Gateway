@@ -588,3 +588,13 @@ Policy: `10_Ops/config/tls_relay_pre_network_gate_v0.1.json`
 Threat model: `01_Docs/TLS_RELAY_THREAT_MODEL_v0.1.md`
 
 A PASS means the design boundary is ready, not that networking is enabled. Endpoint and credential references remain unset; network egress, listeners and inbound control remain disabled.
+
+## TLS Relay Offline Simulator
+
+The relay implementation contract is validated first with an in-memory offline simulator.
+
+Implementation: `04_Core/src/ai_kiwoom_gateway/transport/relay_offline.py`
+Contract: `01_Docs/TLS_RELAY_IMPLEMENTATION_CONTRACT_v0.1.md`
+Validation: `09_Validation/OPS_TLS_RELAY_OFFLINE_SIMULATOR_2026-09-30.md`
+
+The simulator validates payload safety, SHA256, freshness, duplicate handling, TTL, bounded retry, failure isolation and redacted audit metadata. It performs no real external relay connection. Real endpoint and credential configuration remain prohibited until a later explicitly approved gate.
