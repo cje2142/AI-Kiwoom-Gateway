@@ -108,3 +108,36 @@ This could produce a numeric C5 PARTIAL without inventing VWAP, subject to Marke
 - No missing VWAP is replaced with an unrelated feature.
 - No intraday value may be labeled closing-confirmed.
 - Frozen v0.1 public contract remains unchanged.
+
+## 2026-09-30 Demo structural evidence
+
+A read-only demo-profile ka20006 request for KOSPI aggregate code 001 returned 600 daily rows in a single page:
+- newest date: 20260930
+- oldest date: 20240411
+- unique dates: 600 / duplicates: 0
+- date order: strictly descending
+- OHLC consistency failures after x100 conversion: 0 / 600
+
+Research calculations on the returned history completed successfully for MA20/50/60/200, RSI9, MACD and current-session CLV/daily return.
+
+This is structural/demo evidence only. It does not replace Production DIRECT_RUNTIME validation.
+
+### VWAP decision
+
+Kiwoom CLI spec search found no explicit VWAP / volume-weighted-average-price field for the current domestic index path.
+
+For the latest demo row, raw turnover / raw market volume produced a ratio of about 71.60 while the KOSPI index was 6838.04. More importantly, aggregate market traded value divided by aggregate constituent share volume is economically a market average share-price-like quantity, not a volume-weighted KOSPI index level.
+
+Therefore ka20006 turnover/volume MUST NOT be used to synthesize Market Master VWAP anchors. C5 may use validated MA anchors as the rule-defined partial TP path, while VWAP remains DATA UNAVAILABLE until an authoritative compatible source exists.
+
+### Updated C5 readiness
+
+- history depth: DEMO STRUCTURAL PASS (600 sessions)
+- date ordering / duplicate check: PASS
+- OHLC structural check: PASS
+- MA source path: DEMO STRUCTURAL PASS / PRODUCTION PENDING
+- RSI/MACD source path: DEMO STRUCTURAL PASS / PRODUCTION PENDING
+- Session Structure source path: DEMO STRUCTURAL PASS / PRODUCTION PENDING
+- VWAP source path: NOT AVAILABLE FROM ka20006 / DO NOT SYNTHESIZE
+
+Next gate is one bounded Production read-only ka20006 call using the non-persisted real REST credential session, followed by the same audit.

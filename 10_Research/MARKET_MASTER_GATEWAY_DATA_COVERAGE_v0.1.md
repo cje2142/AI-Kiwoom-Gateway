@@ -140,3 +140,9 @@ Recommended order:
 8. Treat futures OI/OFI/microstructure as validation/context, not formula substitution
 
 This preserves Market Master 3.2 authority while maximizing the value of already validated Gateway data.
+
+## 2026-09-30 C5 follow-up
+
+Demo-profile ka20006 KOSPI 001 returned 600 unique daily rows in one request, enough for MA200 and MACD history requirements. Structural OHLC/date audits passed. This materially strengthens the C5 Gateway-source feasibility finding, but Production validation is still required before promotion.
+
+VWAP is no longer treated as merely a unit-validation problem: ka20006 aggregate turnover/volume is not semantically equivalent to a KOSPI index VWAP, and no explicit compatible VWAP field was found in the tested Kiwoom spec search. Do not synthesize it. Use the Market Master rule's valid MA-only TP PARTIAL path when appropriate.
