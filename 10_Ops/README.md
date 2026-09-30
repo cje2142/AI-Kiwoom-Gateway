@@ -612,3 +612,17 @@ Contract: `01_Docs/TLS_RELAY_PRE_ACTIVATION_CONTRACT_v0.1.md`
 Validation: `09_Validation/OPS_TLS_RELAY_PRE_ACTIVATION_2026-09-30.md`
 
 A PASS does not select or activate a provider. Provider name, endpoint and credential remain unset; network egress stays disabled until a later explicit operator-approved activation gate.
+
+## TLS Relay Provider Design Candidate
+
+Preferred provider design candidate: `SUPABASE`, region `ap-northeast-2` (Seoul).
+
+Validate with:
+
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\validate_tls_relay_provider_selection.ps1
+
+Policy: `10_Ops/config/tls_relay_provider_selection_v0.1.json`
+Design rationale: `01_Docs/TLS_RELAY_PROVIDER_SELECTION_v0.1.md`
+Validation: `09_Validation/OPS_TLS_RELAY_PROVIDER_SELECTION_2026-09-30.md`
+
+This is not provider activation. No Supabase account/project, endpoint, key or credential is created by this stage, and network egress remains disabled. A future activation decision must explicitly resolve plan/pause risk, cost mode, endpoint ownership, secret storage, Auth/RLS policy and rollback.
