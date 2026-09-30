@@ -626,3 +626,17 @@ Design rationale: `01_Docs/TLS_RELAY_PROVIDER_SELECTION_v0.1.md`
 Validation: `09_Validation/OPS_TLS_RELAY_PROVIDER_SELECTION_2026-09-30.md`
 
 This is not provider activation. No Supabase account/project, endpoint, key or credential is created by this stage, and network egress remains disabled. A future activation decision must explicitly resolve plan/pause risk, cost mode, endpoint ownership, secret storage, Auth/RLS policy and rollback.
+
+## Supabase Relay Pre-Provision Design
+
+The preferred Supabase Seoul relay now has a fixed schema/access/runtime contract before any project is created.
+
+Validate with:
+
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\validate_supabase_relay_design.ps1
+
+Policy: `10_Ops/config/supabase_relay_design_v0.1.json`
+Design: `01_Docs/SUPABASE_RELAY_SCHEMA_POLICY_v0.1.md`
+Validation: `09_Validation/OPS_SUPABASE_RELAY_DESIGN_2026-09-30.md`
+
+v0.1 uses one latest-state `gateway_status` row, 60-second publish cadence, 32 KiB payload ceiling, 10-minute relay TTL, backend-only publisher secret, and authenticated mobile SELECT-only access through RLS. No Supabase project, endpoint, key or network connection is created by this stage.
