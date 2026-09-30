@@ -1,7 +1,7 @@
 # AI-Kiwoom-Gateway Ops Foundation v0.1
 
 Date: 2026-09-30
-Status: FAILURE-RECOVERY CORE LIVE PASS / OPS HARDENING BATCH C PASS / RETENTION+CONTINUITY FOLLOW-UP NEXT
+Status: OPS HARDENING BATCH C PASS / RETENTION POLICY PASS / CONTINUITY PREP READY / REAL POST EVENT PENDING
 Base Contract: AI-Kiwoom-Gateway read-only v0.1 FROZEN
 
 ## 1. Fixed Operating Decisions
@@ -269,7 +269,9 @@ Completed:
 - focused Failure / Recovery regression: 15 PASS
 - Ops Hardening Batch B PASS / Start-Stop + retention dry-run + status-monitor diagnostics
 - Ops Hardening Batch C PASS / security audit + offline replay recovery determinism
-- full regression current: 233 PASS
+- Retention policy PASS / allowlist deletion scope + validation evidence protection + isolated Apply validation
+- Continuity checkpoint PRE/POST tooling READY / actual reboot-next-day POST pending
+- full regression current: 240 PASS
 
 Current next stage:
 
@@ -289,7 +291,8 @@ v0.1 FROZEN
 -> status JSON fail-closed exit-code fix VERIFIED
 -> Ops Hardening Batch B PASS
 -> Security + Offline/Replay Hardening PASS
--> Retention Apply decision + next-day/PC-reboot continuity NEXT
+-> Retention Policy PASS / Apply remains OFF
+-> Continuity PREP READY / real reboot-next-day POST evidence NEXT
 -> external broker/network continuity follow-up
 -> Mobile / Monitoring expansion
 -> Stable Operations
@@ -297,7 +300,7 @@ v0.1 FROZEN
 
 ## 9. Next Task
 
-Proceed with retention Apply policy decision and next-trading-day/PC-reboot continuity evidence. Retention Apply remains disabled until that policy is explicitly accepted.
+Retention policy is now hardened and validated. Keep Production Apply disabled pending explicit operator approval. Capture a clean PRE continuity checkpoint at the committed HEAD, then collect POST evidence after a real reboot and/or later trading date.
 
 The 2026-09-29 market-close Long Shadow completed 4 h 21 m with 945/945 READY samples and OpenAPI+ verdict PASS. REST completed 27/28 probes; the single failed probe was root-caused to a local Windows runtime_metrics snapshot replace collision after HTTP success. The observability defect is fixed and regression-tested.
 

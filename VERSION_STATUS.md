@@ -2,7 +2,7 @@
 
 Version: v0.1
 Date: 2026-09-30
-Current Phase: v0.1 CONTRACT FROZEN / FAILURE-RECOVERY CORE LIVE PASS / OPS HARDENING BATCH C PASS / RETENTION+CONTINUITY FOLLOW-UP NEXT / AUTO RECOVERY OFF
+Current Phase: v0.1 CONTRACT FROZEN / OPS HARDENING BATCH C PASS / RETENTION POLICY PASS / CONTINUITY PREP READY / REAL REBOOT-NEXT-DAY POST EVIDENCE PENDING
 
 Architecture: FROZEN v0.1
 Data Contract: FROZEN v0.1
@@ -42,7 +42,7 @@ Production Capture Series Runner: IMPLEMENTED v0.1 / VALID ka90005 MARKET-TIME S
 Production Capture Series Runner Tests: 9 PASS / Full Regression: 50 PASS
 Phase 7 DIRECT_RUNTIME Preflight: IMPLEMENTED / 3 PASS / OPENAPI SELF-TEST INTEGRATED / FULL REGRESSION 185 PASS
 Phase 7 Runtime Evidence: ka90005 + ka10063 + 0B/0D + OpenAPI+ FUTURES + MARKET SNAPSHOT + SECTOR SNAPSHOT DIRECT_RUNTIME PROMOTED / NO AUTO-PROMOTION
-Ops Foundation: BATCH 1 COMPLETE / BATCH 2 COMPLETE / BATCH 3 DAYTIME COMBINED PASS / FAILURE-RECOVERY CORE LIVE PASS / HARDENING BATCH C PASS / AUTO RECOVERY OFF / FULL REGRESSION 233 PASS
+Ops Foundation: BATCH 1 COMPLETE / BATCH 2 COMPLETE / BATCH 3 DAYTIME COMBINED PASS / FAILURE-RECOVERY CORE LIVE PASS / HARDENING BATCH C PASS / RETENTION POLICY PASS / AUTO RECOVERY OFF / FULL REGRESSION 240 PASS
 
 ## Batch 3 Implemented
 
@@ -87,10 +87,11 @@ ka90005 and ka10063 both passed local `kiwoomcli spec show` comparison. ka90005 
 - Failure / Recovery Batch A: PASS / 5 of 5 offline process+port scenarios / focused 15 PASS
 - Failure / Recovery live-market core: PASS / clean restart + Adapter loss/manual recovery + Consumer loss/manual recovery / status JSON DEGRADED exit=1 verified
 - Ops Hardening Batch B: PASS / Start-Stop idempotence + status precedence + reason codes + monitor DEGRADED observation + retention dry-run protection
-- Ops Hardening Batch C: PASS / security audit + credential/environment/log checks + offline replay recovery determinism / full 233 PASS
+- Ops Hardening Batch C: PASS / security audit + credential/environment/log checks + offline replay recovery determinism
+- Retention policy: PASS / allowlist raw+ops+shadow / validation+pids+state protected / unknown roots default protect / isolated Apply validation PASS / full 240 PASS
 - night-session diagnostic: excluded from validation evidence; no adapter code change made
 - completed: 2-hour daytime Combined Production PASS (run 20260930_090059_daytime_confirm) / REST 13/13 PASS / metrics persistence failure 0 / retry 0
-- next milestone: retention Apply policy decision + next-trading-day/PC-reboot continuity; external broker/network disconnect remains follow-up evidence
+- next milestone: capture clean PRE continuity checkpoint at committed HEAD, then real PC-reboot/next-trading-day POST evidence; retention Apply remains disabled pending explicit operator approval
 
 ## Validation Boundary
 

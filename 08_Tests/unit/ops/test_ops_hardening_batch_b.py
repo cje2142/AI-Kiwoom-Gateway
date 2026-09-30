@@ -46,11 +46,13 @@ def test_status_exposes_component_reason_codes() -> None:
 
 def test_retention_remains_dry_run_and_fail_closed() -> None:
     source = _read("cleanup_runtime_data.ps1")
+    common = _read("Retention.Common.ps1")
     assert "retention_apply_enabled -ne $true" in source
     assert 'throw "Retention deletion is disabled' in source
     assert 'throw "Retention apply requires Gateway overall=STOPPED"' in source
-    assert 'reason = "MANAGED_PID_IDENTITY"' in source
-    assert 'reason = "MONITOR_CURRENT_STATE"' in source
+    assert '"OPS_IDENTITY_STATE"' in common
+    assert '"VALIDATION_EVIDENCE_LONG_TERM"' in common
+    assert '"UNAPPROVED_RETENTION_ROOT"' in common
     assert "apply_requires_stopped = $true" in source
     assert "protected_count" in source
     assert "candidate_bytes" in source
