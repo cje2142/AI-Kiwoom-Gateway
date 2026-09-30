@@ -511,3 +511,22 @@ execution or orders.
 
 Validation:
 `09_Validation/OPS_DAILY_CLOSE_REPORT_2026-09-30.md`
+
+## Daily Open Report
+
+Run before manual Gateway start:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\daily_open_report.ps1
+```
+
+The report combines Stable Operations Readiness, START_PRE checklist, remote
+monitoring policy state and Retention dry-run.
+
+PASS verdict:
+
+`READY_FOR_DAILY_OPERATION`
+
+The only next action it recommends is manual Gateway start. It never starts a
+process, performs OpenAPI login, changes network state, deletes data, enables
+recovery, or enables execution/orders.
