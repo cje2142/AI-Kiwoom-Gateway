@@ -435,3 +435,21 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\invento
 The inventory is read-only and computes SHA256 checksums. It does not move, delete,
 compress or upload validation evidence. Archive transport and destination remain
 unconfigured.
+
+## Stable Operations Readiness Gate
+
+Run from a clean committed HEAD with Gateway intentionally STOPPED:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\stable_ops_readiness.ps1
+```
+
+Core readiness is fail-closed. Any failed core safety/configuration/document
+condition returns REVIEW_REQUIRED.
+
+Active-market callbacks, external broker/network disconnect-reconnect and live
+market-control events are reported separately as pending external evidence and
+do not get invented as PASS.
+
+Contract:
+`01_Docs/STABLE_OPERATIONS_READINESS_v0.1.md`
