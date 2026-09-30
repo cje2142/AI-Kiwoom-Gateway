@@ -146,3 +146,10 @@ This preserves Market Master 3.2 authority while maximizing the value of already
 Demo-profile ka20006 KOSPI 001 returned 600 unique daily rows in one request, enough for MA200 and MACD history requirements. Structural OHLC/date audits passed. This materially strengthens the C5 Gateway-source feasibility finding, but Production validation is still required before promotion.
 
 VWAP is no longer treated as merely a unit-validation problem: ka20006 aggregate turnover/volume is not semantically equivalent to a KOSPI index VWAP, and no explicit compatible VWAP field was found in the tested Kiwoom spec search. Do not synthesize it. Use the Market Master rule's valid MA-only TP PARTIAL path when appropriate.
+
+## 2026-09-30 C4 follow-up
+
+ka10101 + ka20006 demo structural validation found all official C4 source indices directly available from Kiwoom:
+KOSPI 001, KOSPI100 401, KOSPI200 201, KTOP30 730, KRX100 701, KOSDAQ 101, KOSDAQ150 150.
+
+Each ka20006 request returned 600 daily rows. The source set satisfies the Market Master C4 VERIFIED completeness shape (4/4 large-cap and 2/2 growth candidates) at the demo structural level. C4 should therefore be treated as Gateway-source-complete pending bounded Production DIRECT_RUNTIME confirmation, not as an external-data dependency.
