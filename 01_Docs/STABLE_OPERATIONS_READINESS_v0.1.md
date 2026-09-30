@@ -28,6 +28,7 @@ All must pass:
 - security audit PASS
 - remote transport security policy PASS
 - remote transport/listener disabled
+- Ops Integrity Baseline validation PASS
 - Validation Evidence automatic deletion blocked
 - archive mode INVENTORY_ONLY
 - archive transport/destination unconfigured

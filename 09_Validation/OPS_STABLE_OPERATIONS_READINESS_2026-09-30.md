@@ -41,6 +41,7 @@ All core checks passed:
 - rest_credentials_absent=true
 - security_audit_pass=true
 - remote_transport_policy_pass=true
+- ops_integrity_pass=true
 - remote_transport_disabled=true
 - external_listener_disabled=true
 - validation_auto_delete_blocked=true
@@ -88,7 +89,22 @@ one Starlette/httpx deprecation warning
 
 ## Decision
 
-AI-Kiwoom-Gateway v0.1 core PC-operated read-only operations are READY.
+AI-Kiwoom-Gateway v0.1 core PC-operated read-only operations are READY. The current clean-HEAD gate contains 21 core checks including Ops Integrity.
 
 Remaining items are external/live evidence follow-ups and optional future
 expansion, not unresolved core safety blockers.
+
+## Follow-up: Ops Integrity integration
+
+Later on 2026-09-30, Ops Integrity Baseline was added as a required core check.
+
+Current clean-HEAD result:
+
+- core checks: 21/21 PASS
+- ops_integrity_pass=true
+- failed core checks: 0
+- missing required evidence files: 0
+- full Gateway regression: 294 PASS
+- Daily Open: READY_FOR_DAILY_OPERATION
+
+The original readiness PASS above remains historical evidence; this follow-up is the current operating baseline.

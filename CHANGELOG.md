@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-09-30 - Ops Integrity Baseline PASS
+- Added SHA256 + byte-size baseline for 14 critical Ops/runtime files including the local built OpenAPI+ Adapter executable.
+- Added observation-only `validate_ops_integrity.ps1`; authoritative clean-HEAD result PASS with missing/hash/size mismatch counts all 0.
+- Stable Operations Readiness now requires `ops_integrity_pass=true`, increasing the core gate from 20 to 21 checks.
+- Clean-HEAD Stable Operations remained `CORE_STABLE_OPERATIONS_READY`; Daily Open remained `READY_FOR_DAILY_OPERATION` with review flags=0.
+- Baseline updates require intentional-change review and regression; it must not be updated merely to silence drift.
+- Full Gateway regression: 294 PASS.
+
 ## 2026-09-30 - Daily Open Report automation PASS
 - Added observation-only `daily_open_report.ps1` combining Stable Operations Readiness, START_PRE checklist, remote-safe monitoring state and Retention dry-run.
 - Dirty development state correctly returned REVIEW_REQUIRED before the implementation commit.
