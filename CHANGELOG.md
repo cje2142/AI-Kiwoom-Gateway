@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-09-30 - Core Stable Operations Readiness PASS
+- Added consolidated fail-closed `stable_ops_readiness.ps1` gate across Git cleanliness, read-only/manual-login safety, execution/order disablement, recovery/retention policy, security audit, remote transport policy and Validation Evidence archive policy.
+- Development self-check correctly returned REVIEW_REQUIRED with only `repo_clean=false` before the implementation commit.
+- After commit `638f881e0ea5abde02bdbd5eb24a59902e87db16`, the authoritative clean-HEAD run returned `CORE_STABLE_OPERATIONS_READY` / exit 0.
+- All 20 core checks passed; failed core checks=0; missing required evidence files=0.
+- Active-market callback, real external disconnect-reconnect and supported market-control-event evidence remain explicitly PENDING and do not block core readiness.
+- Focused tests: 16 PASS; full Gateway regression: 273 PASS.
+- Automatic recovery, Retention Apply, remote transport, execution and orders remain disabled.
+
 ## 2026-09-30 - Retention approval + Validation Archive Policy READY
 - Added explicit Production retention Apply approval gates while keeping `retention_apply_enabled=false`.
 - Added Validation Evidence archival policy: automatic deletion prohibited, inventory-only mode, no archive transport/destination configured, source deletion prohibited.
