@@ -575,3 +575,16 @@ Selection policy: `10_Ops/config/mobile_transport_selection_v0.1.json`
 Design rationale: `01_Docs/MOBILE_TRANSPORT_SELECTION_v0.1.md`
 
 This selection does not enable transport. Endpoint, credentials, network egress, local remote listeners and inbound control remain disabled.
+
+## TLS Relay Pre-Network Gate
+
+The preferred relay transport now has a validated threat model and fail-closed pre-network policy.
+
+Validate with:
+
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\validate_tls_relay_pre_network_gate.ps1
+
+Policy: `10_Ops/config/tls_relay_pre_network_gate_v0.1.json`
+Threat model: `01_Docs/TLS_RELAY_THREAT_MODEL_v0.1.md`
+
+A PASS means the design boundary is ready, not that networking is enabled. Endpoint and credential references remain unset; network egress, listeners and inbound control remain disabled.
