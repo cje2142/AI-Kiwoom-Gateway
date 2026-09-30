@@ -98,3 +98,11 @@ claim full Market Master data coverage yet.
 - no Raw market stream
 - no broker-native TR/FID exposure
 - no participant identity reconstruction
+
+## 2026-09-30 status clarification
+
+The earlier `Current product availability` section reflects the 2026-09-24 checkpoint. Subsequent Production validation promoted both aggregate Market Snapshot and representative same-schema Sector Snapshot paths. See the corresponding Production DIRECT_RUNTIME validation records.
+
+The Gateway-side Master integration contract/process adapter being PASS means transport/schema/readiness integration is verified. It does not claim that AI Market Master external-data coverage or AI Trading Master strategy/application development is complete.
+
+External and alternative market context such as FX, rates, VIX, global indices and macro/liquidity sources should be assembled outside AI-Kiwoom-Gateway by the Market Master data-context layer. The detailed boundary is recorded in `MASTER_DATA_BOUNDARY_v0.1.md`.

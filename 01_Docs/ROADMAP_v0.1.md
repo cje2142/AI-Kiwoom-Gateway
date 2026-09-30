@@ -121,3 +121,18 @@ Status: LOCKED / NOT AUTHORIZED
 Execution/order capability is outside the read-only v0.1 contract.
 Any future order capability requires explicit authorization plus independent risk,
 execution, account-safety and broker-order validation.
+
+## 2026-09-30 Architecture/Maturity Clarification
+
+The v0.1 Gateway contract and Master process adapters are complete, but this must not be read as completion of the downstream Master applications. `Consumer integration COMPLETE` refers to Gateway-side schema/process/readiness interoperability only.
+
+Current next-order architecture is fixed as:
+
+1. Gateway local read-only operations remain stable/frozen.
+2. Market Master completes required data coverage and external/alternative-data context/fallback work outside the Gateway boundary.
+3. Trading Master continues application/strategy development against the frozen consumer contract.
+4. Local three-system integration validation follows.
+5. Remaining real-world operational evidence gates are completed.
+6. Supabase/mobile read-only provisioning is performed last.
+
+See `MASTER_DATA_BOUNDARY_v0.1.md`.
