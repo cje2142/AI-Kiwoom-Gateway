@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-09-30 - Retention approval + Validation Archive Policy READY
+- Added explicit Production retention Apply approval gates while keeping `retention_apply_enabled=false`.
+- Added Validation Evidence archival policy: automatic deletion prohibited, inventory-only mode, no archive transport/destination configured, source deletion prohibited.
+- Added read-only SHA256 inventory tool for `runtime_data/validation`; authoritative inventory found 35 files / 3,148,976 bytes and modified no Production evidence.
+- Optional checksum manifest persists only under gitignored Ops archive_inventory.
+- Runtime validation exposed a Windows PowerShell `Path.GetRelativePath` compatibility defect; replaced with fail-closed root-relative path handling before acceptance.
+- Focused retention/archive tests: 12 PASS; full Gateway regression: 268 PASS.
+- Production Retention Apply remains OFF.
+
 ## 2026-09-30 - Remote transport security policy READY
 - Added fail-closed remote transport policy with transport disabled by default (`enabled=false`, `transport=NONE`, no listener).
 - Future transport requires authentication, encryption, audit and explicit operator approval.

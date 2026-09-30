@@ -412,3 +412,26 @@ Security contract:
 `01_Docs/REMOTE_TRANSPORT_SECURITY_v0.1.md`
 
 No network, firewall, routing or listener changes are performed by this validator.
+
+## Retention Approval + Validation Archive Policy
+
+Production Retention Apply remains OFF.
+
+Policy:
+`10_Ops/config/retention_archive_policy_v0.1.json`
+
+Validation Evidence inventory:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\inventory_validation_evidence.ps1
+```
+
+Optional checksum manifest:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\inventory_validation_evidence.ps1 -PersistManifest
+```
+
+The inventory is read-only and computes SHA256 checksums. It does not move, delete,
+compress or upload validation evidence. Archive transport and destination remain
+unconfigured.
