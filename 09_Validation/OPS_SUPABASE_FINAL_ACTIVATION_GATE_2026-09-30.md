@@ -1,27 +1,32 @@
 # Ops Supabase Final Activation Gate — 2026-09-30
 
-Status: GATE VALIDATED / ACTIVATION BLOCKED / PASS
+Status: OPERATOR DECISIONS COMPLETE / EXPLICIT PROVISIONING APPROVAL STILL REQUIRED / PASS
 
 Gate state:
 
-`BLOCKED_PENDING_OPERATOR_DECISIONS`
+`READY_FOR_EXPLICIT_PROVISIONING_APPROVAL`
 
-Pending operator decisions:
+Operator decisions completed:
 
-- operating mode
-- project owner
-- monthly cost ceiling
-- publisher secret storage
-- mobile Auth model
-- kill-switch owner
-- rollback procedure approval
+- operating mode: Supabase Free / pause risk accepted
+- project owner: personal email account
+- region: Seoul / `ap-northeast-2`
+- monthly cost ceiling: 0 KRW initially
+- paid upgrade: review only if later needed
+- publisher secret storage: local `.env`, excluded from Git
+- mobile Auth: owner-only initially, optional expansion to 3-5 users
+- kill switch owner: primary operator only
+- rollback procedure: approved
+
+Approved rollback:
+
+Disable Supabase relay, revoke/rotate relay secret as needed, disable endpoint configuration, return transport to `NONE`, and continue local Gateway operation unchanged.
 
 Validation evidence:
 
 - `validate_supabase_final_activation_gate.ps1` -> PASS
 - targeted tests -> 5 PASS
 - full `08_Tests` regression -> 345 PASS
-- previous baseline -> 340 PASS
 - activation authorized -> false
 - project created -> false
 - network attempted -> false
@@ -29,6 +34,4 @@ Validation evidence:
 - credential loaded -> false
 - payload transmitted -> false
 
-Safety invariants remain enforced: Gateway localhost-only, no inbound control, remote-safe snapshot only, no raw market/account export, no broker credential reuse, mobile SELECT-only, execution/orders disabled, SQL dry-run required, rollback-to-NONE required.
-
-Conclusion: final non-network gate is functioning correctly. Supabase provisioning cannot proceed until the operator explicitly supplies and approves all required decisions in a separate reviewed change.
+Conclusion: operator interviews are complete and the gate is ready for a separate explicit provisioning approval. No Supabase provisioning or external network action has occurred.

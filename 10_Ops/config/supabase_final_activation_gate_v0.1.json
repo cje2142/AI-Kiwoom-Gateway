@@ -1,16 +1,18 @@
 {
   "version": "0.1",
-  "status": "BLOCKED_PENDING_OPERATOR_DECISIONS",
+  "status": "READY_FOR_EXPLICIT_PROVISIONING_APPROVAL",
   "activation_authorized": false,
   "provider": "SUPABASE",
-  "operating_mode": null,
-  "project_owner": null,
+  "operating_mode": "FREE_ACCEPT_PAUSE_RISK",
+  "project_owner": "PERSONAL_EMAIL_ACCOUNT",
   "region": "ap-northeast-2",
-  "monthly_cost_ceiling_krw": null,
-  "publisher_secret_storage": null,
-  "mobile_auth_model": null,
-  "kill_switch_owner": null,
-  "rollback_procedure_approved": false,
+  "monthly_cost_ceiling_krw": 0,
+  "paid_upgrade_policy": "REVIEW_ONLY_IF_NEEDED",
+  "publisher_secret_storage": "LOCAL_DOTENV_GIT_IGNORED",
+  "mobile_auth_model": "OWNER_ONLY_INITIAL_THEN_OPTIONAL_3_TO_5_USERS",
+  "kill_switch_owner": "PRIMARY_OPERATOR_ONLY",
+  "rollback_procedure_approved": true,
+  "rollback_action": "DISABLE_SUPABASE_RELAY_REVOKE_SECRET_RETURN_TRANSPORT_NONE",
   "project_created": false,
   "endpoint": null,
   "publisher_secret_reference": null,
@@ -28,5 +30,5 @@
   "orders_allowed": false,
   "sql_dry_run_pass_required": true,
   "rollback_to_none_required": true,
-  "explicit_operator_approval_required": true
+  "explicit_operator_approval_required_before_provisioning": true
 }

@@ -668,3 +668,11 @@ Contract: `01_Docs/SUPABASE_FINAL_ACTIVATION_GATE_v0.1.md`
 Validation: `09_Validation/OPS_SUPABASE_FINAL_ACTIVATION_GATE_2026-09-30.md`
 
 Current expected state is `BLOCKED_PENDING_OPERATOR_DECISIONS`. A PASS confirms that activation remains blocked until operating mode, owner, cost ceiling, secret storage, mobile Auth model, kill-switch owner and rollback approval are explicitly supplied. No provisioning or network action occurs in this gate.
+
+### Final Activation Interview Decisions
+
+The operator interview is complete. Current gate state is `READY_FOR_EXPLICIT_PROVISIONING_APPROVAL`, while `activation_authorized=false` remains enforced.
+
+Decisions: Supabase Free with pause risk accepted; personal email ownership; Seoul region; 0 KRW initial cost ceiling with later review; publisher secret in local `.env` excluded from Git; owner-only mobile Auth initially with optional 3-5 user expansion; primary operator as kill-switch owner; rollback-to-NONE approved.
+
+This state does not create a Supabase project, endpoint, credential, database object or network connection. Provisioning requires a separate explicit approval.
