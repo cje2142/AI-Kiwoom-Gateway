@@ -598,3 +598,17 @@ Contract: `01_Docs/TLS_RELAY_IMPLEMENTATION_CONTRACT_v0.1.md`
 Validation: `09_Validation/OPS_TLS_RELAY_OFFLINE_SIMULATOR_2026-09-30.md`
 
 The simulator validates payload safety, SHA256, freshness, duplicate handling, TTL, bounded retry, failure isolation and redacted audit metadata. It performs no real external relay connection. Real endpoint and credential configuration remain prohibited until a later explicitly approved gate.
+
+## TLS Relay Pre-Activation Contract
+
+Provider comparison is now constrained by a provider-neutral pre-activation contract.
+
+Validate with:
+
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\validate_tls_relay_pre_activation.ps1
+
+Policy: `10_Ops/config/tls_relay_pre_activation_v0.1.json`
+Contract: `01_Docs/TLS_RELAY_PRE_ACTIVATION_CONTRACT_v0.1.md`
+Validation: `09_Validation/OPS_TLS_RELAY_PRE_ACTIVATION_2026-09-30.md`
+
+A PASS does not select or activate a provider. Provider name, endpoint and credential remain unset; network egress stays disabled until a later explicit operator-approved activation gate.
