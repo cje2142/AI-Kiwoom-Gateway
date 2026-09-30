@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-09-30 - Stable readiness evidence gate hardened
+- Stable Operations Readiness now requires the current Stable Readiness, Operation Checklist, Daily Open, Daily Close and Ops Integrity validation evidence files in addition to the earlier Ops evidence set.
+- Ops Integrity baseline was refreshed only for the intentional Stable Readiness script change and remained 14/14 PASS.
+- Development state correctly remained REVIEW_REQUIRED only because `repo_clean=false`; current evidence missing count stayed 0.
+- After commit `097c61006957887a5edd057aa092def183c3cd61`, clean-HEAD validation returned `CORE_STABLE_OPERATIONS_READY` with `ops_integrity_pass=true`, required evidence files missing=0, and Daily Open `READY_FOR_DAILY_OPERATION`.
+- Full Gateway regression: 295 PASS.
+
 ## 2026-09-30 - Ops Integrity Baseline PASS
 - Added SHA256 + byte-size baseline for 14 critical Ops/runtime files including the local built OpenAPI+ Adapter executable.
 - Added observation-only `validate_ops_integrity.ps1`; authoritative clean-HEAD result PASS with missing/hash/size mismatch counts all 0.

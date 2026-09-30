@@ -88,7 +88,7 @@ Focused integrity/readiness/open tests:
 
 Full Gateway regression:
 
-294 PASS
+295 PASS
 
 Known warning:
 

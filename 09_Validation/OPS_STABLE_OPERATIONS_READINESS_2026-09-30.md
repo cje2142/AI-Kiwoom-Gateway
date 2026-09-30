@@ -103,8 +103,8 @@ Current clean-HEAD result:
 - core checks: 21/21 PASS
 - ops_integrity_pass=true
 - failed core checks: 0
-- missing required evidence files: 0
-- full Gateway regression: 294 PASS
+- required evidence files missing: 0
+- full Gateway regression: 295 PASS
 - Daily Open: READY_FOR_DAILY_OPERATION
 
 The original readiness PASS above remains historical evidence; this follow-up is the current operating baseline.
