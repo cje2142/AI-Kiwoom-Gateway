@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-09-30 - 2-Hour Daytime Combined Production PASS
+- Run 20260930_090059_daytime_confirm completed PASS.
+- OpenAPI+ Shadow: 423/423 READY samples, 70,868 realtime events, zero disconnect/overflow/truncation.
+- REST series: 13/13 probes PASS, 78 expected read-only market requests.
+- Runtime instrumentation delta: REST failure/retry/backoff 0, SQLite/storage failure 0, metrics persistence failure/retry 0.
+- The prior probe #9 defect point was passed without recurrence.
+- ExecutionEnabled=false and OrdersAuthorized=false throughout; automatic recovery remained disabled.
+- Validation: 09_Validation/OPS_DAYTIME_CONFIRMATION_PASS_2026-09-30.md.
+- Next: Failure / Recovery Test, then remaining Ops Hardening.
+
 ## 2026-09-29 - Night-session diagnostic excluded; daytime confirmation plan frozen
 - KRX night-session diagnostic produced no OpenAPI+ realtime events despite READY/PRODUCTION and fresh post-open SetRealReg registration.
 - Local OpenAPI definitions contain separate night realtime types, but a supported night code/master binding was not established.

@@ -1,7 +1,7 @@
 # AI-Kiwoom-Gateway Ops Foundation v0.1
 
 Date: 2026-09-28
-Status: BATCH 3 MARKET-CLOSE LONG SHADOW OPENAPI PASS / METRICS PERSISTENCE FIX VERIFIED / NIGHT DIAGNOSTIC EXCLUDED / 2-HOUR DAYTIME CONFIRMATION NEXT
+Status: BATCH 3 DAYTIME COMBINED PASS / METRICS PERSISTENCE HARDENING CONFIRMED / FAILURE-RECOVERY TEST NEXT
 Base Contract: AI-Kiwoom-Gateway read-only v0.1 FROZEN
 
 ## 1. Fixed Operating Decisions
@@ -277,8 +277,8 @@ v0.1 FROZEN
 -> market-close Long Shadow: OpenAPI PASS / REST REVIEW_REQUIRED
 -> runtime_metrics persistence defect ROOT-CAUSED + FIX VERIFIED
 -> night-session diagnostic EXCLUDED / no speculative adapter change
--> 2-hour daytime fixed-recorder confirmation NEXT
--> Failure / Recovery Test
+-> 2-hour daytime fixed-recorder confirmation PASS
+-> Failure / Recovery Test NEXT
 -> Ops Hardening
 -> Mobile / Monitoring expansion
 -> Stable Operations
@@ -286,8 +286,8 @@ v0.1 FROZEN
 
 ## 9. Next Task
 
-Run a fresh 2-hour daytime Combined Production confirmation using the hardened runtime_metrics recorder with 10-minute REST probes.
+Run Failure / Recovery Test against the now-confirmed daytime Production baseline.
 
 The 2026-09-29 market-close Long Shadow completed 4 h 21 m with 945/945 READY samples and OpenAPI+ verdict PASS. REST completed 27/28 probes; the single failed probe was root-caused to a local Windows runtime_metrics snapshot replace collision after HTTP success. The observability defect is fixed and regression-tested.
 
-The next confirmation must require metrics_persistence_failure delta = 0, all REST probes PASS, realtime events > 0, no disconnect/overflow/truncation, and ExecutionEnabled=false / OrdersAuthorized=false throughout. Two hours is required because the prior persistence defect appeared around the ninth 10-minute REST probe (~80 minutes). Night-session diagnostic evidence is excluded and no speculative night-adapter change is authorized.
+The 2026-09-30 two-hour daytime Combined Production confirmation PASSED: 423/423 READY samples, 70,868 realtime events, REST 13/13 probes PASS, and metrics_persistence_failure/retry deltas both 0. The prior probe #9 failure point was passed without recurrence. Next, validate fail-closed detection and safe operator recovery for process, port, REST, SQLite/storage, and connection-failure scenarios. Automatic recovery remains disabled.
