@@ -530,3 +530,21 @@ PASS verdict:
 The only next action it recommends is manual Gateway start. It never starts a
 process, performs OpenAPI login, changes network state, deletes data, enables
 recovery, or enables execution/orders.
+
+## Ops Integrity Baseline
+
+Validate critical operational files and the local Adapter executable:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\validate_ops_integrity.ps1
+```
+
+Baseline:
+`10_Ops/config/ops_integrity_baseline_v0.1.json`
+
+Contract:
+`01_Docs/OPS_INTEGRITY_BASELINE_v0.1.md`
+
+The validator is observation-only. A missing, size-mismatched or hash-mismatched
+critical file returns REVIEW_REQUIRED. Stable Operations Readiness requires this
+integrity check to PASS.

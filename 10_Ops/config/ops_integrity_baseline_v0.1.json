@@ -1,0 +1,21 @@
+{
+  "version": "0.1",
+  "algorithm": "SHA256",
+  "generated_date": "2026-09-30",
+  "files": [
+    {"path":"10_Ops/config/ops_config_v0.1.json","sha256":"758bf1e40bc4e8ea099f0f6b27e5bdfd3be21bd22b372c7c7e45c8c12a0adc44","size_bytes":1879,"kind":"TRACKED_CONFIG"},
+    {"path":"10_Ops/config/remote_transport_policy_v0.1.json","sha256":"8ce82056edf01cda811d8930e403025577d2cb11ac353f936f15cff2353772e8","size_bytes":890,"kind":"TRACKED_CONFIG"},
+    {"path":"10_Ops/config/retention_archive_policy_v0.1.json","sha256":"fa2d09075deef44de7f74649be6b7116f7e6639fecfd990f31013202be7010e9","size_bytes":944,"kind":"TRACKED_CONFIG"},
+    {"path":"10_Ops/scripts/Ops.Common.ps1","sha256":"b8c476805628bb76cc558e67d9d0749b570e06bb6f39dc4eaea10258cabf298e","size_bytes":5647,"kind":"TRACKED_RUNTIME"},
+    {"path":"10_Ops/scripts/start_gateway.ps1","sha256":"f60cd4ab311d2701fc128d1e71b792092a1b8854359c67e8e05899d89f785e4a","size_bytes":3795,"kind":"TRACKED_RUNTIME"},
+    {"path":"10_Ops/scripts/stop_gateway.ps1","sha256":"0061d6c87c65e15544ccc878140441b9502233122000fcd5713f1d4bf6aca064","size_bytes":1694,"kind":"TRACKED_RUNTIME"},
+    {"path":"10_Ops/scripts/status_gateway.ps1","sha256":"9c51dcaa226a5186e7ff7cbdd494cc37988c33f53563cd3c0a4d619ea5bc68b7","size_bytes":7748,"kind":"TRACKED_RUNTIME"},
+    {"path":"10_Ops/scripts/monitor_gateway.ps1","sha256":"5dcc02dc5f1e10f007becc7f1ad5d1754c7f44d4ea0acbe335825dd53322f05d","size_bytes":9798,"kind":"TRACKED_RUNTIME"},
+    {"path":"10_Ops/scripts/stable_ops_readiness.ps1","sha256":"0e782d27dcea53cdeb023d0be57b1eb6b0e60153842d5a3484c2acab388bce1d","size_bytes":6451,"kind":"TRACKED_RUNTIME"},
+    {"path":"10_Ops/scripts/operation_checklist.ps1","sha256":"2ee2c8cc41dc003fea0532a6d2162deb05685ac7870810c1a6bcb95e3b5fee58","size_bytes":6746,"kind":"TRACKED_RUNTIME"},
+    {"path":"10_Ops/scripts/daily_open_report.ps1","sha256":"fbb8d08ee987425eea3e799f841c16ce5d980f719063915bf378ed02826209f4","size_bytes":5391,"kind":"TRACKED_RUNTIME"},
+    {"path":"10_Ops/scripts/daily_close_report.ps1","sha256":"549e831d0c3f646bbd06138c2cdd734c6786a781b264bb1408ad908e3ef65f18","size_bytes":8146,"kind":"TRACKED_RUNTIME"},
+    {"path":"05_Adapters/kiwoom_openapi_windows/bin/Release/net6.0-windows/win-x86/AI.Kiwoom.OpenApi.WindowsAdapter.exe","sha256":"1d2b1757fe43a224dfaa35350371ee62b9e8ef8386e963530d62f0e85b75518a","size_bytes":115712,"kind":"LOCAL_RUNTIME_BINARY"},
+    {"path":"09_Validation/tools/run_consumer_api.py","sha256":"40816cd3eadd8e854568c0628a44f88b82ffec53b383d93121ed98c9060a3d95","size_bytes":952,"kind":"TRACKED_RUNTIME"}
+  ]
+}

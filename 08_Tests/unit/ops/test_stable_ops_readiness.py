@@ -34,6 +34,7 @@ def test_readiness_integrates_security_remote_and_archive_policy() -> None:
     for token in (
         "security_audit_pass",
         "remote_transport_policy_pass",
+        "ops_integrity_pass",
         "remote_transport_disabled",
         "external_listener_disabled",
         "validation_auto_delete_blocked",

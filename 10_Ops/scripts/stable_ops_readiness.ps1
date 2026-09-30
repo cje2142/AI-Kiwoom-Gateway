@@ -36,6 +36,11 @@ if ($remotePolicyRun.ExitCode -ne 0 -or $null -eq $remotePolicyRun.Body) {
     throw "remote transport policy readiness collection failed"
 }
 
+$integrityRun = Invoke-JsonScript (Join-Path $PSScriptRoot "validate_ops_integrity.ps1")
+if ($integrityRun.ExitCode -ne 0 -or $null -eq $integrityRun.Body) {
+    throw "ops integrity readiness collection failed"
+}
+
 $retentionConfigPath = Join-Path $repo "10_Ops\config\retention_archive_policy_v0.1.json"
 $retentionPolicy = Get-Content -Raw $retentionConfigPath | ConvertFrom-Json
 
@@ -58,6 +63,7 @@ $coreChecks = [ordered]@{
     rest_credentials_absent = ($status.rest.credential_env_present -eq $false)
     security_audit_pass = ([string]$securityRun.Body.verdict -eq "PASS")
     remote_transport_policy_pass = ([string]$remotePolicyRun.Body.verdict -eq "PASS")
+    ops_integrity_pass = ([string]$integrityRun.Body.verdict -eq "PASS")
     remote_transport_disabled = ($remotePolicyRun.Body.enabled -eq $false)
     external_listener_disabled = ($remotePolicyRun.Body.external_listener_enabled -eq $false)
     validation_auto_delete_blocked = ($retentionPolicy.validation_automatic_deletion_allowed -eq $false)
