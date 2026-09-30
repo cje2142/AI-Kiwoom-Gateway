@@ -162,3 +162,13 @@ Primary source plan is recorded in AI-Market-Master Research/C6_LIQUIDITY_MACRO_
 - Korea Financial Investment Association FreeSIS -> investor deposits
 
 Gateway must not substitute personal account deposits, brokerage applied FX rates, or unrelated credit statistics for official C6 inputs.
+
+## 2026-09-30 C7 source architecture decision
+
+C7 is HYBRID rather than Gateway-only:
+- Gateway -> KOSPI200 spot/futures source data for FLEAD, plus OI/basis/microstructure context
+- Market Master external Data Context -> authoritative V-KOSPI 200
+
+Official C7 numeric rule is unchanged. FLEAD alone cannot produce numeric C7 because the rule requires VOL/VKOSPI; futures OI, basis, OFI or book/trade imbalance must not substitute for VOL.
+
+Detailed plan: AI-Market-Master Research/C7_VOLATILITY_DERIVATIVES_DATA_PLAN_v0.1.md
