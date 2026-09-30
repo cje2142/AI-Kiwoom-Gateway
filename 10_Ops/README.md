@@ -329,3 +329,25 @@ Git-ignored `runtime_data/ops/offline_replay_runs/`.
 
 Validation:
 `09_Validation/OPS_HARDENING_BATCH_C_2026-09-30.md`.
+
+## Live Callback Gate
+
+Use during an active daytime Production session after manual Gateway start and
+manual OpenAPI+ login:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\validate_live_callback.ps1
+```
+
+PASS requires a fresh post-start AdapterSequence advance plus both trade and
+orderbook callbacks, with no overflow/truncation. Existing buffered events before
+the validator starts do not count.
+
+`NO_CALLBACK_OBSERVED` is REVIEW_REQUIRED, not SYSTEM_FAILURE. Market/session
+state must be supported by separate evidence.
+
+Policy:
+`01_Docs/MARKET_EVENT_CLASSIFICATION_v0.1.md`
+
+Validation:
+`09_Validation/OPS_LIVE_CALLBACK_GATE_PREP_2026-09-30.md`

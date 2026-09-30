@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-09-30 - Live callback gate and market-event classification READY
+- Added `10_Ops/scripts/validate_live_callback.ps1` for the final post-reboot active-market continuity check.
+- Validator requires READY / PRODUCTION / RealtimeRegistered + read-only safety and snapshots a fresh starting AdapterSequence so pre-existing buffered events do not count.
+- PASS requires sequence advance, at least one futures trade callback, at least one futures orderbook callback, and no overflow/truncation.
+- `NO_CALLBACK_OBSERVED` and partial callback evidence return REVIEW_REQUIRED and are explicitly not classified as system failure by themselves.
+- Added `01_Docs/MARKET_EVENT_CLASSIFICATION_v0.1.md` separating SYSTEM_FAILURE / MARKET_CONTROL / SESSION_INACTIVE / NORMAL_MARKET_ACTIVITY / UNKNOWN_REVIEW_REQUIRED.
+- Market-control states such as circuit breaker, sidecar, VI, trading halt and auction/session transition require explicit supported evidence; no wall-clock-only inference is promoted.
+- STOPPED structural run correctly returned REVIEW_REQUIRED / GATEWAY_NOT_READY_FOR_LIVE_CALLBACK_VALIDATION / exit 1.
+- Focused Ops regression: 19 PASS; full Gateway regression: 246 PASS with one known Starlette/httpx deprecation warning.
+- Actual active-market callback recovery remains pending the next daytime session.
+
 ## 2026-09-30 - Real PC reboot continuity PASS
 - Captured clean PRE continuity checkpoint at HEAD `029121112870341c4579f60fa682cf748fdb7248` with Gateway STOPPED, ports closed, credentials absent, auto-start/auto-recovery/retention Apply disabled.
 - Performed a real Windows reboot; Remote Desktop connection dropped and returned, and POST `-RequireBootChange` verified the boot timestamp changed.
