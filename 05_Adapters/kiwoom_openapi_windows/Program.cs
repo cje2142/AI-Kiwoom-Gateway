@@ -26,7 +26,8 @@ internal static class Program
 
         try
         {
-            if (!options.F5HistoryProbe)
+            bool isolatedProbe = options.F5HistoryProbe || options.F5RolloverProbe;
+            if (!isolatedProbe)
             {
                 server = new LocalStatusServer(options, state, realtime);
                 try
