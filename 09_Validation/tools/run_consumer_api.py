@@ -1,18 +1,23 @@
-"""Run the localhost-only Consumer API."""
+"""Run the localhost-only Consumer API with OpenAPI+ futures bridge."""
 
 from __future__ import annotations
 
 import argparse
+import asyncio
 
 import uvicorn
+from fastapi import FastAPI
 
 from ai_kiwoom_gateway.consumer.app import create_app
+from ai_kiwoom_gateway.consumer.openapi_futures_bridge import OpenApiFuturesConsumerBridge
+from ai_kiwoom_gateway.consumer.runtime import ConsumerRuntime
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--bind", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=18766)
+    parser.add_argument("--adapter-base-url", default="http://127.0.0.1:18765")
     return parser.parse_args()
 
 
@@ -26,8 +31,26 @@ def main() -> int:
     if not 1024 <= args.port <= 65535:
         raise SystemExit("port must be between 1024 and 65535")
 
+    runtime = ConsumerRuntime()
+    app = create_app(runtime)
+    bridge = OpenApiFuturesConsumerBridge(
+        runtime,
+        adapter_base_url=args.adapter_base_url,
+    )
+
+    @app.on_event("startup")
+    async def _start_bridge() -> None:
+        app.state.openapi_futures_bridge_task = asyncio.create_task(bridge.run())
+
+    @app.on_event("shutdown")
+    async def _stop_bridge() -> None:
+        bridge.stop()
+        task = getattr(app.state, "openapi_futures_bridge_task", None)
+        if task is not None:
+            await task
+
     uvicorn.run(
-        create_app(),
+        app,
         host=args.bind,
         port=args.port,
         log_level="info",
