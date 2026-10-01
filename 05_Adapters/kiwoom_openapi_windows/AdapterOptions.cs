@@ -4,7 +4,9 @@ internal sealed record AdapterOptions(
     string BindHost,
     int Port,
     bool LoginRequested,
-    bool SelfTest)
+    bool SelfTest,
+    bool F5HistoryProbe,
+    string? F5HistoryProbeOutput)
 {
     public static AdapterOptions Parse(string[] args)
     {
@@ -12,6 +14,8 @@ internal sealed record AdapterOptions(
         int port = 18765;
         bool login = false;
         bool selfTest = false;
+        bool f5HistoryProbe = false;
+        string? f5HistoryProbeOutput = null;
 
         for (int i = 0; i < args.Length; i++)
         {
@@ -30,6 +34,13 @@ internal sealed record AdapterOptions(
                 case "--self-test":
                     selfTest = true;
                     break;
+                case "--f5-history-probe":
+                    f5HistoryProbe = true;
+                    login = true;
+                    break;
+                case "--f5-history-probe-output":
+                    f5HistoryProbeOutput = RequireValue(args, ref i, "--f5-history-probe-output");
+                    break;
                 default:
                     throw new ArgumentException($"unsupported argument: {args[i]}");
             }
@@ -40,7 +51,7 @@ internal sealed record AdapterOptions(
         if (port is < 1024 or > 65535)
             throw new ArgumentException("--port must be between 1024 and 65535");
 
-        return new AdapterOptions(host, port, login, selfTest);
+        return new AdapterOptions(host, port, login, selfTest, f5HistoryProbe, f5HistoryProbeOutput);
     }
 
     private static string RequireValue(string[] args, ref int index, string name)

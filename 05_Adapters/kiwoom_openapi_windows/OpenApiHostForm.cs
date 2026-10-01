@@ -99,6 +99,16 @@ internal sealed class OpenApiHostForm : Form
                 LastError = null
             });
             RefreshLabel();
+
+            if (_options.F5HistoryProbe && !string.IsNullOrWhiteSpace(frontCode))
+            {
+                var probe = await F5HistoricalProbe.RunOpt50015Async(_api, frontCode);
+                var output = _options.F5HistoryProbeOutput
+                    ?? Path.Combine(
+                        AppContext.BaseDirectory,
+                        $"f5_opt50015_{DateTimeOffset.Now:yyyyMMdd_HHmmss}.json");
+                F5HistoricalProbe.WriteJson(output, probe);
+            }
         }
         catch (Exception ex)
         {
