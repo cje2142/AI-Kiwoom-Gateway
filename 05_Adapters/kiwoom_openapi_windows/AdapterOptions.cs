@@ -9,7 +9,8 @@ internal sealed record AdapterOptions(
     string? F5HistoryProbeOutput,
     bool F5RolloverProbe,
     string? F5RolloverProbeOutput,
-    string? F5RolloverProbeDate)
+    string? F5RolloverProbeDate,
+    string? F5RolloverProbeSymbol)
 {
     public static AdapterOptions Parse(string[] args)
     {
@@ -22,6 +23,7 @@ internal sealed record AdapterOptions(
         bool f5RolloverProbe = false;
         string? f5RolloverProbeOutput = null;
         string? f5RolloverProbeDate = null;
+        string? f5RolloverProbeSymbol = null;
 
         for (int i = 0; i < args.Length; i++)
         {
@@ -57,6 +59,9 @@ internal sealed record AdapterOptions(
                 case "--f5-rollover-probe-date":
                     f5RolloverProbeDate = RequireValue(args, ref i, "--f5-rollover-probe-date");
                     break;
+                case "--f5-rollover-probe-symbol":
+                    f5RolloverProbeSymbol = RequireValue(args, ref i, "--f5-rollover-probe-symbol");
+                    break;
                 default:
                     throw new ArgumentException($"unsupported argument: {args[i]}");
             }
@@ -79,7 +84,8 @@ internal sealed record AdapterOptions(
             f5HistoryProbeOutput,
             f5RolloverProbe,
             f5RolloverProbeOutput,
-            f5RolloverProbeDate);
+            f5RolloverProbeDate,
+            f5RolloverProbeSymbol);
     }
 
     private static string RequireValue(string[] args, ref int index, string name)
