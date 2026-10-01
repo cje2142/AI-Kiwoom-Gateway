@@ -68,10 +68,10 @@ def build_futures_context(
             ),
         },
         "basis": {
-            "kospi200": _num(b.get("kospi200_native")),
+            "kospi200": _price(tp, b.get("kospi200_native")) if trade else None,
             "market_basis": _num(b.get("market_basis_native")),
             "theoretical_basis": _num(b.get("theoretical_basis_native")),
-            "theoretical_price": _num(b.get("theoretical_price_native")),
+            "theoretical_price": _price(tp, b.get("theoretical_price_native")) if trade else None,
             "divergence": _num(b.get("divergence_native")),
         },
         "participant_flow": {
