@@ -126,7 +126,7 @@ class OpenApiFuturesConsumerBridge:
         self.cursor = int(latest or 0)
 
     async def poll_once(self) -> int:
-        params = urlencode({"after": self.cursor, "limit": 200})
+        params = urlencode({"after_sequence": self.cursor, "limit": 1000})
         payload = await asyncio.to_thread(
             self.fetch_json,
             f"{self.adapter_base_url}/futures/realtime/events?{params}",
