@@ -109,6 +109,18 @@ internal sealed class OpenApiHostForm : Form
                         $"f5_opt50015_{DateTimeOffset.Now:yyyyMMdd_HHmmss}.json");
                 F5HistoricalProbe.WriteJson(output, probe);
             }
+
+            if (_options.F5RolloverProbe && !string.IsNullOrWhiteSpace(frontCode))
+            {
+                string asOfDate = _options.F5RolloverProbeDate
+                    ?? DateTimeOffset.Now.ToString("yyyyMMdd");
+                var probe = await F5RolloverProbe.RunAsync(_api, frontCode, asOfDate);
+                var output = _options.F5RolloverProbeOutput
+                    ?? Path.Combine(
+                        AppContext.BaseDirectory,
+                        $"f5_rollover_{DateTimeOffset.Now:yyyyMMdd_HHmmss}.json");
+                F5RolloverProbe.WriteJson(output, probe);
+            }
         }
         catch (Exception ex)
         {
