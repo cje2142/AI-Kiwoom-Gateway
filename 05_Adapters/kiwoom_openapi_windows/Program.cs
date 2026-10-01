@@ -22,27 +22,37 @@ internal static class Program
         ApplicationConfiguration.Initialize();
         var state = new AdapterStateStore(options);
         var realtime = new FuturesRealtimeEventStore();
-        var server = new LocalStatusServer(options, state, realtime);
+        LocalStatusServer? server = null;
 
         try
         {
-            try
+            if (!options.F5HistoryProbe)
             {
-                server.Start();
+                server = new LocalStatusServer(options, state, realtime);
+                try
+                {
+                    server.Start();
+                }
+                catch (Exception ex)
+                {
+                    Console.Error.WriteLine($"localhost bridge start failed: {ex.GetType().Name}");
+                    return 3;
+                }
+
+                state.Update(s => s with { State = "LOCAL_BRIDGE_READY" });
             }
-            catch (Exception ex)
+            else
             {
-                Console.Error.WriteLine($"localhost bridge start failed: {ex.GetType().Name}");
-                return 3;
+                state.Update(s => s with { State = "F5_PROBE_READY_NO_BRIDGE" });
             }
 
-            state.Update(s => s with { State = "LOCAL_BRIDGE_READY" });
             Application.Run(new OpenApiHostForm(options, state, realtime));
             return 0;
         }
         finally
         {
-            server.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            if (server is not null)
+                server.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }
     }
 }
