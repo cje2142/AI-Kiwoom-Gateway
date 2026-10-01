@@ -1,4 +1,4 @@
-using KHOpenApi.NET;
+﻿using KHOpenApi.NET;
 
 namespace AI.Kiwoom.OpenApi.WindowsAdapter;
 
@@ -99,33 +99,6 @@ internal sealed class OpenApiHostForm : Form
                 LastError = null
             });
             RefreshLabel();
-
-            if (_options.F5HistoryProbe && !string.IsNullOrWhiteSpace(frontCode))
-            {
-                var probe = await F5HistoricalProbe.RunOpt50015Async(_api, frontCode);
-                var output = _options.F5HistoryProbeOutput
-                    ?? Path.Combine(
-                        AppContext.BaseDirectory,
-                        $"f5_opt50015_{DateTimeOffset.Now:yyyyMMdd_HHmmss}.json");
-                F5HistoricalProbe.WriteJson(output, probe);
-            }
-
-            if (_options.F5RolloverProbe)
-            {
-                string symbol = _options.F5RolloverProbeSymbol
-                    ?? frontCode;
-                if (!string.IsNullOrWhiteSpace(symbol))
-                {
-                    string asOfDate = _options.F5RolloverProbeDate
-                        ?? DateTimeOffset.Now.ToString("yyyyMMdd");
-                    var probe = await F5RolloverProbe.RunAsync(_api, symbol, asOfDate);
-                    var output = _options.F5RolloverProbeOutput
-                        ?? Path.Combine(
-                            AppContext.BaseDirectory,
-                            $"f5_rollover_{DateTimeOffset.Now:yyyyMMdd_HHmmss}.json");
-                    F5RolloverProbe.WriteJson(output, probe);
-                }
-            }
         }
         catch (Exception ex)
         {
@@ -191,3 +164,4 @@ internal sealed class OpenApiHostForm : Form
         _api = null;
     }
 }
+
