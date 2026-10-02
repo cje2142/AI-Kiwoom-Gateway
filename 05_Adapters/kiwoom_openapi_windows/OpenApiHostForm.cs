@@ -7,6 +7,7 @@ internal sealed class OpenApiHostForm : Form
     private readonly AdapterOptions _options;
     private readonly AdapterStateStore _state;
     private readonly FuturesRealtimeEventStore _realtime;
+    private readonly ResearchHistoryProbeBridge _research;
     private AxKHOpenAPI? _api;
     private readonly Label _label = new()
     {
@@ -18,11 +19,13 @@ internal sealed class OpenApiHostForm : Form
     public OpenApiHostForm(
         AdapterOptions options,
         AdapterStateStore state,
-        FuturesRealtimeEventStore realtime)
+        FuturesRealtimeEventStore realtime,
+        ResearchHistoryProbeBridge research)
     {
         _options = options;
         _state = state;
         _realtime = realtime;
+        _research = research;
         Text = "AI Kiwoom OpenAPI+ Windows Adapter v0.1";
         Width = 640;
         Height = 220;
@@ -38,6 +41,8 @@ internal sealed class OpenApiHostForm : Form
             _api = new AxKHOpenAPI(Handle);
             _api.AsyncTimeOut = 15000;
             _api.OnReceiveRealData += Api_OnReceiveRealData;
+            if (_options.ResearchHistoryProbe)
+                _research.Bind(RunResearchHistoryProbeOnUiThreadAsync);
 
             _state.Update(s => s with
             {
@@ -110,6 +115,42 @@ internal sealed class OpenApiHostForm : Form
             });
             RefreshLabel();
         }
+    }
+
+
+    private Task<object> RunResearchHistoryProbeOnUiThreadAsync(
+        string timeUnit,
+        string timeSearch)
+    {
+        var tcs = new TaskCompletionSource<object>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+
+        BeginInvoke(async () =>
+        {
+            try
+            {
+                var api = _api;
+                var status = _state.Snapshot();
+                if (api is null || !status.Connected || string.IsNullOrWhiteSpace(status.FrontFutureCode))
+                {
+                    tcs.TrySetResult(new { error = "adapter_not_ready" });
+                    return;
+                }
+
+                var result = await ResearchHistoryProbe.RunAsync(
+                    api,
+                    status.FrontFutureCode!,
+                    timeUnit,
+                    timeSearch);
+                tcs.TrySetResult(result);
+            }
+            catch (Exception ex)
+            {
+                tcs.TrySetResult(new { error = ex.GetType().Name + ":" + ex.Message });
+            }
+        });
+
+        return tcs.Task;
     }
 
     private void Api_OnReceiveRealData(
