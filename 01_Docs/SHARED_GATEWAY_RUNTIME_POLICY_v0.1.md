@@ -234,3 +234,28 @@ Examples:
 `shared_gateway_guard.ps1 -Requester AI-Futures-Trading-Master -Action ADAPTER_RESTART -Reason "controlled research hook"`
 
 A healthy reusable Gateway session blocks Adapter restart/relogin. A protected checkpoint window requires explicit operator review for lifecycle recovery.
+
+## 15. Controlled lifecycle wrapper
+
+The machine guard is now connected to an explicit controlled wrapper:
+
+- `10_Ops/scripts/controlled_gateway_action.ps1`
+- `10_Ops/scripts/restart_consumer.ps1`
+
+The wrapper supports:
+- READ
+- CONSUMER_RECONNECT
+- ADAPTER_RESTART
+- OPENAPI_RELOGIN
+
+Default behavior is preflight-only. Process control occurs only with `-Execute`.
+
+Examples:
+
+`controlled_gateway_action.ps1 -Requester AI-Futures-Trading-Master -Action READ -Reason "research TR"`
+
+`controlled_gateway_action.ps1 -Requester AI-Trading-Market-Master -Action CONSUMER_RECONNECT -Reason "F5 bundle missing" -Execute`
+
+Lifecycle actions are blocked when the healthy shared session should be reused. Protected-window lifecycle recovery requires explicit `-OperatorApproved`; the wrapper still records the reason and preserves manual OpenAPI+ login.
+
+The raw start/stop scripts remain separate low-level Ops primitives. Downstream projects should use the controlled wrapper for shared-runtime lifecycle work.
