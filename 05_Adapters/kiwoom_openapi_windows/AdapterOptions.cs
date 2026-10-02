@@ -6,12 +6,14 @@ internal sealed record AdapterOptions(
     bool LoginRequested,
     bool SelfTest)
 {
+    public bool ResearchHistoryProbe { get; init; } = false;
     public static AdapterOptions Parse(string[] args)
     {
         string host = "127.0.0.1";
         int port = 18765;
         bool login = false;
         bool selfTest = false;
+        bool researchHistoryProbe = false;
 
         for (int i = 0; i < args.Length; i++)
         {
@@ -30,6 +32,9 @@ internal sealed record AdapterOptions(
                 case "--self-test":
                     selfTest = true;
                     break;
+                case "--research-history-probe":
+                    researchHistoryProbe = true;
+                    break;
                 default:
                     throw new ArgumentException($"unsupported argument: {args[i]}");
             }
@@ -40,7 +45,7 @@ internal sealed record AdapterOptions(
         if (port is < 1024 or > 65535)
             throw new ArgumentException("--port must be between 1024 and 65535");
 
-        return new AdapterOptions(host, port, login, selfTest);
+        return new AdapterOptions(host, port, login, selfTest) { ResearchHistoryProbe = researchHistoryProbe };
     }
 
     private static string RequireValue(string[] args, ref int index, string name)
