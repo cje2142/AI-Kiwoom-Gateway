@@ -9,16 +9,21 @@ internal sealed class LocalStatusServer : IAsyncDisposable
     private readonly HttpListener _listener = new();
     private readonly AdapterStateStore _state;
     private readonly FuturesRealtimeEventStore _realtime;
+    private readonly AdapterOptions _options;
+    private readonly ResearchHistoryProbeBridge _research;
     private readonly CancellationTokenSource _cts = new();
     private Task? _loop;
 
     public LocalStatusServer(
         AdapterOptions options,
         AdapterStateStore state,
-        FuturesRealtimeEventStore realtime)
+        FuturesRealtimeEventStore realtime,
+        ResearchHistoryProbeBridge research)
     {
+        _options = options;
         _state = state;
         _realtime = realtime;
+        _research = research;
         var host = options.BindHost == "localhost" ? "localhost" : "127.0.0.1";
         _listener.Prefixes.Add($"http://{host}:{options.Port}/");
     }
@@ -85,6 +90,7 @@ internal sealed class LocalStatusServer : IAsyncDisposable
                 },
                 "/futures/realtime/latest" => _realtime.Snapshot(),
                 "/futures/realtime/events" => QueryRealtimeEvents(context.Request),
+                "/research/futures/history-probe" => await QueryResearchHistoryAsync(context.Request, status),
                 _ => new { error = "not_found" }
             };
 
@@ -95,6 +101,7 @@ internal sealed class LocalStatusServer : IAsyncDisposable
                     or "/futures/front"
                     or "/futures/realtime/latest"
                     or "/futures/realtime/events"
+                    or "/research/futures/history-probe"
                     ? 200
                     : 404,
                 body);
@@ -103,6 +110,28 @@ internal sealed class LocalStatusServer : IAsyncDisposable
         {
             try { context.Response.Abort(); } catch { }
         }
+    }
+
+
+    private async Task<object> QueryResearchHistoryAsync(
+        HttpListenerRequest request,
+        AdapterStatus status)
+    {
+        if (!_options.ResearchHistoryProbe)
+            return new { error = "research_history_probe_disabled" };
+        if (!status.Connected || status.State != "READY")
+            return new { error = "adapter_not_ready" };
+
+        var timeUnit = request.QueryString["time_unit"] ?? "1";
+        var timeSearch = request.QueryString["time_search"]
+            ?? DateTime.Now.ToString("HHmmss");
+
+        if (!int.TryParse(timeUnit, out var unit) || unit is < 1 or > 60)
+            return new { error = "invalid_time_unit" };
+        if (timeSearch.Length != 6 || !timeSearch.All(char.IsDigit))
+            return new { error = "invalid_time_search" };
+
+        return await _research.RunAsync(timeUnit, timeSearch);
     }
 
     private object QueryRealtimeEvents(HttpListenerRequest request)
