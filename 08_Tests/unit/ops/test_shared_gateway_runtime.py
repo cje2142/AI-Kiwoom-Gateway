@@ -38,6 +38,7 @@ def test_shared_state_and_guard_scripts_exist_and_preserve_fail_closed_rules() -
 
     for token in (
         "HEALTHY_SHARED_SESSION_REUSE_REQUIRED",
+        "CONSUMER_HEALTHY_RECONNECT_NOT_REQUIRED",
         "PROTECTED_CHECKPOINT_WINDOW",
         "LOWEST_FAILED_LAYER_REQUIRES_LIFECYCLE_RECOVERY",
         "process_control_performed = $false",
