@@ -16,3 +16,14 @@
 14. Schema changes require version bumps and backward-compatibility review.
 15. Observation -> Evidence -> Interpretation -> Validation remains the validation discipline.
 16. Remote Desktop Commander efficiency policy: target roughly 20-30% fewer tool calls versus the prior iterative workflow without reducing execution speed, safety, or validation quality. Batch compatible file reads, edits, tests, status checks, and audits when practical; avoid duplicate reads and unnecessary intermediate output polling; reuse already verified context within the same work cycle. Do not combine steps when isolation is needed for fault diagnosis, safety gating, or authoritative evidence.
+
+
+## Shared Gateway runtime policy
+
+The OpenAPI+/Gateway runtime is shared across downstream projects.
+
+Mandatory operating reference:
+`01_Docs/SHARED_GATEWAY_RUNTIME_POLICY_v0.1.md`
+
+Key rule:
+If Adapter is READY / PRODUCTION, downstream projects must reuse the existing session and must not restart/relogin merely to recover one consumer feature or bundle. Recover the lowest failed layer first.
