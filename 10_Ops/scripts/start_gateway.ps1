@@ -1,4 +1,4 @@
-param([switch]$NoLoginRequest)
+param([switch]$NoLoginRequest, [switch]$ResearchHistoryProbe)
 
 . (Join-Path $PSScriptRoot "Ops.Common.ps1")
 $repo = Get-OpsRepoRoot
@@ -25,11 +25,12 @@ if ($adapterState.State -ne "RUNNING" -and $config.adapter.enabled) {
     if (-not (Test-Path $exe)) { throw "Adapter executable missing: $exe" }
     $args = @("--bind", [string]$config.adapter.bind_host, "--port", [string]$config.adapter.port)
     if ($config.adapter.request_login_on_start -and -not $NoLoginRequest) { $args += "--login" }
+    if ($ResearchHistoryProbe) { $args += "--research-history-probe" }
     $adapter = Start-Process -FilePath $exe -ArgumentList $args -WorkingDirectory (Split-Path $exe) -PassThru
     Start-Sleep -Milliseconds 700
     if ($adapter.HasExited) { throw "Adapter exited during startup with code $($adapter.ExitCode)" }
     Save-ManagedProcess $paths "adapter" $adapter "AI.Kiwoom.OpenApi.WindowsAdapter.exe"
-    Write-OpsLog $paths "adapter started pid=$($adapter.Id) login_request=$($args -contains '--login')"
+    Write-OpsLog $paths "adapter started pid=$($adapter.Id) login_request=$($args -contains '--login') research_history_probe=$($args -contains '--research-history-probe')"
 }
 
 $consumerState = Get-ManagedProcessState $paths "consumer"
