@@ -23,24 +23,22 @@ switch ($Action) {
         $reasonCode = "READ_ONLY_SHARED_USE_ALLOWED"
     }
     "CONSUMER_RECONNECT" {
-        if ($state.gateway.reusable_session -eq $true) {
+        if ([string]$state.gateway.lowest_failed_layer -eq "CONSUMER") {
             $allowed = $true
-            $reasonCode = if ([string]$state.gateway.lowest_failed_layer -eq "CONSUMER") {
-                "LOWEST_FAILED_LAYER_CONSUMER"
-            } else {
-                "ADAPTER_HEALTHY_CONSUMER_ACTION_SAFE"
-            }
+            $reasonCode = "LOWEST_FAILED_LAYER_CONSUMER"
+        } elseif ($state.gateway.reusable_session -eq $true) {
+            $reasonCode = "CONSUMER_HEALTHY_RECONNECT_NOT_REQUIRED"
         } else {
             $reasonCode = "ADAPTER_NOT_REUSABLE_REVIEW_REQUIRED"
             $requiresOperatorApproval = $true
         }
     }
     { $_ -in @("ADAPTER_RESTART","OPENAPI_RELOGIN") } {
-        if ($state.protected_checkpoint.active -eq $true) {
+        if ($state.gateway.reusable_session -eq $true) {
+            $reasonCode = "HEALTHY_SHARED_SESSION_REUSE_REQUIRED"
+        } elseif ($state.protected_checkpoint.active -eq $true) {
             $reasonCode = "PROTECTED_CHECKPOINT_WINDOW"
             $requiresOperatorApproval = $true
-        } elseif ($state.gateway.reusable_session -eq $true) {
-            $reasonCode = "HEALTHY_SHARED_SESSION_REUSE_REQUIRED"
         } elseif (
             [string]$state.gateway.lowest_failed_layer -in @("ADAPTER","OPENAPI_LOGIN")
         ) {
