@@ -55,3 +55,12 @@ paths are also Production DIRECT_RUNTIME promoted and READY; relative strength r
 RESEARCH-only and participant identity remains HOLD.
 
 All required Phase 7 Production runtime gates and final contract-consistency checks are complete. The read-only v0.1 data contract is FROZEN as of 2026-09-28. Auto-promotion remains disabled; RESEARCH features remain RESEARCH-only and Execution/Orders remain outside the frozen contract.
+
+
+## Shared Gateway runtime policy
+
+The OpenAPI+/Gateway runtime is shared by AI-Kiwoom-Gateway, AI-Futures-Trading-Master and AI-Trading-Market-Master.
+
+Canonical policy: `01_Docs/SHARED_GATEWAY_RUNTIME_POLICY_v0.1.md`
+
+If Adapter is already READY / PRODUCTION / realtime registered, downstream projects must reuse the current session. Planned restart/relogin work must avoid protected Trading Market checkpoints, and recovery must target the lowest failed layer first.
