@@ -1,0 +1,21 @@
+﻿{
+  "schema_version": "shared-gateway-runtime-0.1",
+  "lifecycle_owner": "AI-Kiwoom-Gateway",
+  "timezone_windows": "Korea Standard Time",
+  "protected_window_minutes": 10,
+  "protected_checkpoints_kst": [
+    "10:00",
+    "11:00",
+    "13:00",
+    "14:00",
+    "15:00",
+    "15:30"
+  ],
+  "known_consumers": [
+    "AI-Futures-Trading-Master",
+    "AI-Trading-Market-Master"
+  ],
+  "state_file": "runtime_data/ops/state/shared_gateway_state.json",
+  "execution_enabled": false,
+  "orders_authorized": false
+}

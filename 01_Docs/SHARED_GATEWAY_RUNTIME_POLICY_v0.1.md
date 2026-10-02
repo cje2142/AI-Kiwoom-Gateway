@@ -201,3 +201,36 @@ Before any planned Gateway lifecycle action, the initiating project must concept
 If Gateway is READY and the lowest failed layer is downstream or Consumer, Adapter/OpenAPI+ restart is prohibited.
 
 Until a machine-readable shared lock is implemented, this document is the canonical coordination contract across all three repositories.
+
+## 14. Machine-readable state and guard
+
+Implemented operational helpers:
+
+- `10_Ops/config/shared_gateway_runtime_v0.1.json`
+- `10_Ops/scripts/shared_gateway_state.ps1`
+- `10_Ops/scripts/shared_gateway_guard.ps1`
+
+The state script writes the canonical local runtime snapshot to:
+
+`runtime_data/ops/state/shared_gateway_state.json`
+
+It records:
+- Gateway reusable-session state
+- Adapter PID / connection / server type / front future / realtime marker
+- Consumer health
+- lowest failed layer
+- recommended recovery action
+- protected checkpoint-window state
+- read-only / execution / order safety invariants
+
+The guard is preflight-only. It performs no process control and no login.
+
+Examples:
+
+`shared_gateway_guard.ps1 -Requester AI-Futures-Trading-Master -Action READ`
+
+`shared_gateway_guard.ps1 -Requester AI-Trading-Market-Master -Action CONSUMER_RECONNECT`
+
+`shared_gateway_guard.ps1 -Requester AI-Futures-Trading-Master -Action ADAPTER_RESTART -Reason "controlled research hook"`
+
+A healthy reusable Gateway session blocks Adapter restart/relogin. A protected checkpoint window requires explicit operator review for lifecycle recovery.

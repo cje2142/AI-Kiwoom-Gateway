@@ -27,3 +27,5 @@ Mandatory operating reference:
 
 Key rule:
 If Adapter is READY / PRODUCTION, downstream projects must reuse the existing session and must not restart/relogin merely to recover one consumer feature or bundle. Recover the lowest failed layer first.
+
+17. Shared Gateway machine-readable coordination is mandatory before planned lifecycle changes. Use `10_Ops/scripts/shared_gateway_state.ps1` and `shared_gateway_guard.ps1`; if the shared session is reusable, downstream projects must not restart/relogin. Protected Trading Market checkpoints require operator review for lifecycle changes.
