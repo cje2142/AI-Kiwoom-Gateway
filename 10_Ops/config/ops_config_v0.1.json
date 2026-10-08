@@ -12,6 +12,7 @@
     "bind_host": "127.0.0.1",
     "port": 18765,
     "request_login_on_start": true,
+    "research_history_probe_enabled": true,
     "exe_relative_path": "05_Adapters/kiwoom_openapi_windows/bin/Release/net6.0-windows/win-x86/AI.Kiwoom.OpenApi.WindowsAdapter.exe"
   },
   "consumer": {

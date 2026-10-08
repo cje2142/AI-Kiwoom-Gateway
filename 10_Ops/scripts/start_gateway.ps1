@@ -25,7 +25,9 @@ if ($adapterState.State -ne "RUNNING" -and $config.adapter.enabled) {
     if (-not (Test-Path $exe)) { throw "Adapter executable missing: $exe" }
     $args = @("--bind", [string]$config.adapter.bind_host, "--port", [string]$config.adapter.port)
     if ($config.adapter.request_login_on_start -and -not $NoLoginRequest) { $args += "--login" }
-    if ($ResearchHistoryProbe) { $args += "--research-history-probe" }
+    $researchProbeEnabled = ([bool]$config.adapter.research_history_probe_enabled) -or $ResearchHistoryProbe
+    if ($researchProbeEnabled) { $args += "--research-history-probe" }
+    Write-OpsLog $paths ("adapter launch flags login=" + ($args -contains "--login") + " research_history_probe=" + $researchProbeEnabled)
     $adapter = Start-Process -FilePath $exe -ArgumentList $args -WorkingDirectory (Split-Path $exe) -PassThru
     Start-Sleep -Milliseconds 700
     if ($adapter.HasExited) { throw "Adapter exited during startup with code $($adapter.ExitCode)" }
