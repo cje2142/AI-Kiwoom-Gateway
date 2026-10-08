@@ -32,6 +32,13 @@ if ($adapterState.State -ne "RUNNING" -and $config.adapter.enabled) {
     Start-Sleep -Milliseconds 700
     if ($adapter.HasExited) { throw "Adapter exited during startup with code $($adapter.ExitCode)" }
     Save-ManagedProcess $paths "adapter" $adapter "AI.Kiwoom.OpenApi.WindowsAdapter.exe"
+    if ($researchProbeEnabled) {
+        $adapterCim = Get-CimInstance Win32_Process -Filter "ProcessId = $($adapter.Id)" -ErrorAction SilentlyContinue
+        $adapterCommandLine = if ($null -eq $adapterCim) { "" } else { [string]$adapterCim.CommandLine }
+        if ($adapterCommandLine.IndexOf("--research-history-probe", [StringComparison]::OrdinalIgnoreCase) -lt 0) {
+            throw "Research history probe was required but the Adapter launch flag was not present"
+        }
+    }
     Write-OpsLog $paths "adapter started pid=$($adapter.Id) login_request=$($args -contains '--login') research_history_probe=$($args -contains '--research-history-probe')"
 }
 
