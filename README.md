@@ -71,3 +71,10 @@ If Adapter is already READY / PRODUCTION / realtime registered, downstream proje
 - [2026-10-09 — OpenAPI+ / Adapter, Consumer API and REST OAuth checkpoint](01_Docs/OPS_CHECKPOINT_2026-10-09_REST_AUTH_AND_GATEWAY.md)
 
 OAuth token issuance is verified; REST market-data endpoint response validation remains pending. Orders remain disabled.
+
+
+## New-chat handoff
+
+- **[Kiwoom Gateway — Handoff Summary (2026-10-09)](01_Docs/KIWOOM_GATEWAY_HANDOFF_2026-10-09.md)**
+
+Use this as the continuation baseline for the next trading-session Adapter/Consumer freshness check and the separately approved REST read-only market-data validation. OAuth token issuance is confirmed; actual REST market-data response validation remains pending. Orders remain disabled.
