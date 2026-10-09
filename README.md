@@ -64,3 +64,10 @@ The OpenAPI+/Gateway runtime is shared by AI-Kiwoom-Gateway, AI-Futures-Trading-
 Canonical policy: `01_Docs/SHARED_GATEWAY_RUNTIME_POLICY_v0.1.md`
 
 If Adapter is already READY / PRODUCTION / realtime registered, downstream projects must reuse the current session. Planned restart/relogin work must avoid protected Trading Market checkpoints, and recovery must target the lowest failed layer first.
+
+
+## Latest operational checkpoint
+
+- [2026-10-09 — OpenAPI+ / Adapter, Consumer API and REST OAuth checkpoint](01_Docs/OPS_CHECKPOINT_2026-10-09_REST_AUTH_AND_GATEWAY.md)
+
+OAuth token issuance is verified; REST market-data endpoint response validation remains pending. Orders remain disabled.
