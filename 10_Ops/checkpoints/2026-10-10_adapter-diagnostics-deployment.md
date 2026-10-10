@@ -47,3 +47,23 @@
 2. If the counter remains zero, investigate subscription parameters, FIDs, and the OCX realtime callback path.
 3. If raw callbacks arrive but LastRealtimeAt remains null, investigate FuturesRealtimeExtractor and real-type/FID mapping.
 4. Recheck Consumer health and record results.
+
+## Gateway disconnect and login recovery test
+- Test date: 2026-10-10
+- Existing Adapter was stopped intentionally for the recovery test.
+- The startup batch invoked the existing Gateway startup script.
+- Kiwoom OpenAPI+ login window appeared; user completed login.
+- Post-login Gateway state: READY
+- Connected: true
+- ExecutionEnabled: false
+- RealtimeRegistered: true
+- SetRealRegReturnCode: 0
+- RawRealtimeCallbackCount: 0
+- LastRealtimeAt: null
+- Consumer health: READY_NO_DATA
+
+## Recovery test conclusion
+- Gateway disconnect and login recovery path: PASS
+- Duplicate Adapter prevention: exercised by the batch logic in the connected case.
+- Realtime data delivery: NOT VERIFIED
+- Order execution: remains disabled
