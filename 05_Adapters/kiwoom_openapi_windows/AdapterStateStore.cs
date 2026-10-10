@@ -16,6 +16,17 @@ internal sealed class AdapterStateStore
 
     public long NextSequence() => Interlocked.Increment(ref _sequence);
 
+    public void RecordRawRealtimeCallback(string? realType, string? realKey)
+    {
+        Update(s => s with
+        {
+            RawRealtimeCallbackCount = s.RawRealtimeCallbackCount + 1,
+            LastRawRealtimeAt = DateTimeOffset.UtcNow,
+            LastRawRealtimeType = realType,
+            LastRawRealtimeKey = realKey
+        });
+    }
+
     public void Update(Func<AdapterStatus, AdapterStatus> updater)
     {
         while (true)

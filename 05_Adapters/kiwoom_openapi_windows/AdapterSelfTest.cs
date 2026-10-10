@@ -27,6 +27,30 @@ internal static class AdapterSelfTest
                 return Fail("execution_must_be_disabled");
             if (status.BindHost != "127.0.0.1")
                 return Fail("localhost_boundary");
+            if (status.SetRealRegReturnCode != null
+                || status.RawRealtimeCallbackCount != 0
+                || status.LastRawRealtimeAt != null
+                || status.LastRawRealtimeType != null
+                || status.LastRawRealtimeKey != null)
+                return Fail("realtime_diagnostics_initial_state");
+
+            state.NextSequence();
+            state.RecordRawRealtimeCallback("SYNTHETIC_UNSUPPORTED_TYPE", "SYNTHETIC_KEY");
+
+            var diagnosticStatus = state.Snapshot();
+            if (diagnosticStatus.RawRealtimeCallbackCount != 1
+                || diagnosticStatus.LastRawRealtimeAt is null
+                || diagnosticStatus.LastRawRealtimeType != "SYNTHETIC_UNSUPPORTED_TYPE"
+                || diagnosticStatus.LastRawRealtimeKey != "SYNTHETIC_KEY"
+                || diagnosticStatus.LastRealtimeAt != null
+                || diagnosticStatus.AdapterSequence != 1)
+                return Fail("realtime_diagnostics_callback");
+
+            var diagnosticJson = JsonSerializer.Serialize(diagnosticStatus);
+            if (!diagnosticJson.Contains("\"RawRealtimeCallbackCount\":1", StringComparison.Ordinal)
+                || !diagnosticJson.Contains("\"LastRawRealtimeType\":\"SYNTHETIC_UNSUPPORTED_TYPE\"", StringComparison.Ordinal)
+                || !diagnosticJson.Contains("\"LastRawRealtimeKey\":\"SYNTHETIC_KEY\"", StringComparison.Ordinal))
+                return Fail("realtime_diagnostics_json");
 
             if (!FuturesRealtimeSpec.TradeFids.Contains(15)
                 || !FuturesRealtimeSpec.TradeFids.Contains(195)

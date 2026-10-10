@@ -83,9 +83,10 @@ internal sealed class OpenApiHostForm : Form
             }
 
             bool realtimeRegistered = false;
+            int? setRealRegReturnCode = null;
             if (!string.IsNullOrWhiteSpace(frontCode))
             {
-                _api.SetRealReg(
+                setRealRegReturnCode = _api.SetRealReg(
                     FuturesRealtimeSpec.ScreenNo,
                     frontCode,
                     FuturesRealtimeSpec.AllFidsCsv,
@@ -101,6 +102,7 @@ internal sealed class OpenApiHostForm : Form
                 FrontFutureCode = string.IsNullOrWhiteSpace(frontCode) ? null : frontCode,
                 FrontFutureName = string.IsNullOrWhiteSpace(frontName) ? null : frontName,
                 RealtimeRegistered = realtimeRegistered,
+                SetRealRegReturnCode = setRealRegReturnCode,
                 LastError = null
             });
             RefreshLabel();
@@ -162,6 +164,8 @@ internal sealed class OpenApiHostForm : Form
             return;
 
         var sequence = _state.NextSequence();
+        _state.RecordRawRealtimeCallback(e.sRealType, e.sRealKey);
+
         var value = FuturesRealtimeExtractor.Extract(
             e.sRealKey,
             e.sRealType,
