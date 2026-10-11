@@ -51,3 +51,8 @@ Adopt a hub-and-spoke responsibility model:
 - No strategy selection, predictive signals, trade authorization or order execution.
 - No consumer project controls Adapter lifecycle.
 - No blind automatic restarts, credentials bypass, or deployment of binaries by this policy.
+
+
+## Child-project contract reference
+- AI-Futures-Trading-Master current handoff: https://github.com/cje2142/AI-Futures-Trading-Master/blob/main/docs/integrations/KIWOOM_GATEWAY_STATUS_2026-10-12.md
+- AI-Trading-Market-Master current handoff: https://github.com/cje2142/AI-Trading-Market-Master/blob/main/docs/integrations/KIWOOM_GATEWAY_STATUS_2026-10-12.md
