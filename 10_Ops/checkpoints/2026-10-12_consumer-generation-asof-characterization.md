@@ -120,3 +120,18 @@ The proposal:
 - defines seven synthetic acceptance gates, including interleaving, stale/BLOCK observations, derived sector market-reference provenance, readiness/freshness separation, HTTP/WebSocket parity, immutability, and monotonicity/failure paths.
 
 No runtime code changed. The proposal is not an implementation approval. The current branch head has advanced and exact-head CI must be rechecked against the resulting SHA before any claim that CI covers this proposal commit. Safety remains `read_only=true`, `execution_enabled=false`, `orders_authorized=false`; Futures Shadow remains `DATA_BLOCKED`.
+
+
+## Derived-sector refresh assertion hardening — 2026-10-12
+
+The existing derived-sector refresh case previously proved that a market event caused a sector bundle notification and advanced sector counters, but it did not prove that market-reference-dependent snapshot content actually changed. The test now uses a synthetic `MARKET_INDEX_BREADTH` event with `change_pct=1.5` after a sector event with `change_pct=2.0`, and asserts:
+- before the market-index reference exists, relative strength and market change percentage are null;
+- after the reference event, derived sector relative strength is exactly 0.5 percentage points and market change percentage is 1.5;
+- market-reference component status becomes AVAILABLE;
+- sector `generation` and `snapshot_generation` both advance to 2;
+- sector quality provenance remains tied to the original `SECTOR_INDEX` event at store sequence 5;
+- exactly one updated sector bundle notification is queued.
+
+This makes the test fail if the refresh only increments counters/re-publishes an unchanged sector snapshot. The change is synthetic test-only; production runtime code is unchanged.
+
+The new test commit is `142b78a71322a80fbebce207aabeb66d0c6d79d3`. The available GitHub connector workflow/status lookup returned no run/status records for this exact SHA at the time of this checkpoint. Therefore exact-head CI remains unverified; do not infer success from prior runs. Recheck the PR-triggered run and inspect its test result before treating this slice as validated.
