@@ -162,3 +162,15 @@ The previous proposal/checkpoint head `35a5be8745a1b7dfa2c1b05b15bb0341937509f5`
 The proposal was subsequently amended to record this cross-project conflict. Exact-head CI for the new branch head must be checked separately.
 
 No runtime change or counter semantic change has been made. Safety remains `read_only=true`, `execution_enabled=false`, `orders_authorized=false`; Shadow remains `DATA_BLOCKED`.
+
+
+## Downstream consumer readiness differences — 2026-10-12
+
+The review-only proposal was extended to record the observed adapter contract differences:
+- Futures-Trading-Master's Shadow adapter keeps all v0.1 bundles `DATA_BLOCKED`, including Gateway READY, until independent realtime freshness/provenance is verified.
+- AI-Market-Master 3.2's adapter returns `ENGINE_INPUT_READY` for Gateway `READY` or `DEGRADED`, while still declaring that the Dashboard and strategy did not execute.
+- The inspected adapters do not validate Gateway generation counters or bundle/component as-of provenance.
+
+These behaviors have different stated scopes, so they are not labelled a defect here. They do mean transport readiness, bundle consistency, authenticated freshness, and consumer input eligibility must remain distinct contract dimensions. No downstream adapter or Gateway runtime code was changed.
+
+Proposal update commit: `95c007c40ea72393c16cda82f11a5980868477af`. Exact-head CI for this new proposal/checkpoint head must be verified independently.
