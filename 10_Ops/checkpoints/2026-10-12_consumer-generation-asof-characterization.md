@@ -70,3 +70,15 @@ The test asserts that sector generation and snapshot_generation both advance fro
 - Sector snapshot provenance should distinguish the sector event inputs from the market-reference version used to derive the current sector snapshot. The current contract does not expose a proven shared as-of watermark for those inputs.
 
 This is a synthetic test assertion on current source semantics. Exact-head CI is pending for the expanded matrix; no runtime change is included in this branch.
+
+
+## CI coverage follow-up — 2026-10-12
+
+The parent PR #6 branch now updates `.github/workflows/stale-bundle-subscriber-contract.yml` at commit `a05e3c651cb37c7f9b85d37c76da7fa3066c3778` to:
+- include `test/consumer-generation-asof-contract-2026-10-12` in push triggers;
+- include `08_Tests/integration/test_consumer_bundle_interleaving.py` in the pull-request path filter; and
+- retain the full `08_Tests/integration` suite as the job command.
+
+This fixes an identified coverage omission for the interleaving test and explicitly enables branch-push runs for this characterization branch. It does not itself prove a workflow ran or that the latest test head passed. The current PR #7 head before this checkpoint update was `ee147db7c6d5c8840872b2e98439dd20b89e9b2f`; its expanded assertions remain unvalidated until a real run reports against the new exact head. Record the actual run ID, SHA, and conclusion in the next checkpoint update; do not infer success from the workflow-file commit alone.
+
+No runtime code changed. Safety remains `read_only=true`, `execution_enabled=false`, `orders_authorized=false`; no live Gateway calls, orders, merge, or deployment.
