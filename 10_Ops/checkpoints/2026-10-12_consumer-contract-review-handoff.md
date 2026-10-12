@@ -26,7 +26,7 @@ Independent source/test review of the stacked Consumer consistency work in Gatew
 ## Validation evidence
 
 - PR #6 hosted workflows at `a05e3c651cb37c7f9b85d37c76da7fa3066c3778`: Consumer Integration Regression and Consumer Bundle Interleaving Regression completed successfully (historical exact-head evidence).
-- PR #7 latest head observed during this review: `90cec8c05fffe190f0f388c82530c7d316677980`. The available commit-workflow lookup returned no PR-triggered runs, and combined status returned no statuses. Therefore exact-head CI is **UNVERIFIED**, not failed and not passed. Historical runs for earlier SHAs do not validate this head.
+- PR #7 latest head confirmed from live PR metadata: `b7737b4c314be2380c2471d765b887aa05900bd4`. Commit-workflow lookup returned no PR-triggered runs and combined status returned no statuses for this exact SHA. Exact-head CI is **UNVERIFIED**, not failed and not passed. Historical runs for earlier SHAs do not validate this head.
 - Futures PR #23 exact backup/test-plan head `cbf651722d35550f94dfcd61f6821890595690cf`: [Python CI Run #1352](https://github.com/cje2142/AI-Futures-Trading-Master/actions/runs/38205739001) completed successfully; logs show **619 passed in 0.81s** and the Windows-host-preflight job completed successfully. This is hosted CI/preflight, not live Gateway or local Windows filesystem/ACL validation.
 - PR #6 exact-head Windows isolated validation previously recorded: Adapter build succeeded with 0 warnings / 0 errors; `08_Tests`: 367 passed, 1 existing Starlette/httpx deprecation warning, 0 failures; clean detached worktree. No Adapter executable launch, OCX login, live Gateway/API, live data, or order path.
 
@@ -40,7 +40,7 @@ Independent source/test review of the stacked Consumer consistency work in Gatew
 
 ## Next bounded work unit
 
-1. Obtain a verifiable CI run tied to exact PR #7 head `90cec8c05fffe190f0f388c82530c7d316677980`; inspect run SHA and test logs, not just the workflow title.
+1. Obtain a verifiable CI run tied to exact PR #7 head `b7737b4c314be2380c2471d765b887aa05900bd4`; inspect run SHA and test logs, not just the workflow title.
 2. Review the contract draft with downstream owners: coherent immutable/versioned bundle versus explicitly best-effort component provenance; also confirm the intended AI-Market-Master DEGRADED research policy.
 3. Only after the decision is recorded, implement the selected synthetic acceptance matrix on a separate test-only branch. Do not change runtime code or consumer adapters as part of this unresolved review.
 4. Keep PR #6, PR #7, and Futures PR #23 Draft/Open/Unmerged pending review.
