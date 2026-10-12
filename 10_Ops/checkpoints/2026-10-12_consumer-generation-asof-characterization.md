@@ -135,3 +135,13 @@ The existing derived-sector refresh case previously proved that a market event c
 This makes the test fail if the refresh only increments counters/re-publishes an unchanged sector snapshot. The change is synthetic test-only; production runtime code is unchanged.
 
 The new test commit is `142b78a71322a80fbebce207aabeb66d0c6d79d3`. The available GitHub connector workflow/status lookup returned no run/status records for this exact SHA at the time of this checkpoint. Therefore exact-head CI remains unverified; do not infer success from prior runs. Recheck the PR-triggered run and inspect its test result before treating this slice as validated.
+
+
+## Post-proposal exact-head CI — 2026-10-12
+
+The proposal and checkpoint-link commit `356f750e5345932b5dc09493026db416a903f4a6` has now been validated on its exact SHA:
+- [Consumer Integration Regression Run #28](https://github.com/cje2142/AI-Kiwoom-Gateway/actions/runs/38197504318): **26 passed, 1 existing Starlette/httpx deprecation warning in 0.52s**.
+- [Consumer Bundle Interleaving Regression Run #12](https://github.com/cje2142/AI-Kiwoom-Gateway/actions/runs/38197504435): **1 passed in 0.04s**.
+- Both push-triggered runs identify the same exact head SHA `356f750e5345932b5dc09493026db416a903f4a6`.
+
+This validates the test suite and workflow coverage on that exact proposal/checkpoint head. It does not prove the proposed Option A implementation, atomicity in runtime, Windows-local behavior, or live OCX/Gateway correctness. This checkpoint-only follow-up records evidence; it does not change runtime code or select an implementation.
