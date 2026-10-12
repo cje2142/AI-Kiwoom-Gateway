@@ -154,3 +154,22 @@ These are proposed contract gates; they are not yet implemented unless already c
 - Synthetic test/documentation scope only.
 - No live Gateway/Adapter calls, live market data, account/position/order endpoints, signing, order placement, deployment, restart/relogin, host/scheduler/ACL changes, main-branch writes, or merge.
 - This proposal does not assert that a production incident occurred, nor that hosted Linux CI validates Windows/OCX runtime behavior.
+
+
+## 9. Cross-project counter-semantics conflict — must be resolved before implementation
+
+A review of the existing Futures-Trading-Master backup plan found a material proposal conflict that must not be silently reconciled:
+
+- `Backup/CONSUMER_GENERATION_ASOF_REGRESSION_TEST_PLAN_2026-10-12.md` in AI-Futures-Trading-Master proposes redefining `generation` as accepted-input/event-state mutation only, incremented after gate and ordering checks.
+- The current Gateway branch source and passing PR #7 characterization treat `generation` as an observable change counter that may advance for BLOCK/stale diagnostics, while `snapshot_generation` advances only on committed snapshot revisions (including derived sector refreshes).
+- These meanings are incompatible if implemented under the same field without a versioned contract. The Futures plan was drafted from a read-only review of Gateway `main`, while the current PR branch has since characterized the diagnostic-first behavior and its subscriber notification contract.
+
+**Recommended compatibility rule:** do not redefine `generation` in place in schema v0.1. Keep it as the current observable-generation counter for the existing contract. If consumers require accepted-event accounting, introduce a separately named and explicitly versioned `accepted_event_generation` (or equivalent) with acceptance semantics, plus tests. For derived sector changes, retain the distinction between direct accepted-event accounting and `snapshot_generation`; a market-reference refresh is a committed derived snapshot revision, not a new direct sector event.
+
+Before implementation, reconcile the Futures backup test plan with this proposal through a short cross-project decision record:
+1. Existing v0.1 `generation` meaning and compatibility policy.
+2. Whether a separate accepted-event counter is needed by downstream consumers.
+3. Whether derived refreshes need a distinct counter or are fully represented by `snapshot_generation` plus derived-input provenance.
+4. The migration/versioning rule for consumers that currently use generation/readiness as a freshness signal.
+
+Add acceptance tests for BLOCK, stale market/sector, accepted direct events, duplicate/decreasing store_sequence, and derived sector refresh that prove each counter has exactly one documented meaning. Until the decision is approved, the test plan's accepted-only interpretation remains a proposal, not an implementation instruction.
