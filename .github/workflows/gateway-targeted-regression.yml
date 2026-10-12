@@ -1,0 +1,31 @@
+name: Gateway Targeted Regression
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "04_Core/**"
+      - "08_Tests/unit/consumer/test_market_runtime.py"
+      - "pyproject.toml"
+      - ".github/workflows/gateway-targeted-regression.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  market-runtime-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install package and test dependencies
+        run: python -m pip install -e ".[test]"
+      - name: Run market runtime regression tests
+        run: python -m pytest -q 08_Tests/unit/consumer/test_market_runtime.py
