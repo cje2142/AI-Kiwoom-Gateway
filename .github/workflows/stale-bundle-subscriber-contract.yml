@@ -12,6 +12,7 @@ on:
       - "08_Tests/integration/test_consumer_bundle_interleaving.py"
       - "pyproject.toml"
       - ".github/workflows/stale-bundle-subscriber-contract.yml"
+      - "10_Ops/checkpoints/2026-10-12_consumer-contract-review-handoff.md"
 
 permissions:
   contents: read
