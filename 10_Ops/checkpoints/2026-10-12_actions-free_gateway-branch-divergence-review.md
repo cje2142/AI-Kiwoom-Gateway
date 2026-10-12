@@ -28,3 +28,9 @@ Do not reinterpret v0.1 `generation` as accepted-event-only: it is an observable
 - Static review only; no test execution in this work.
 - No current exact-head CI pass/fail established. Prior status arrays being empty are inconclusive.
 - PR #7 remains open/Draft/unmerged.
+
+
+## Read-only exact-head status recheck
+- Combined commit status for head `19c6530177f1e51c1b392134c5a250a8115d7d14`: no status entries returned.
+- PR-triggered workflow-run lookup for this head: no runs returned by the queried endpoint. This is inconclusive; it does not prove no other workflow type ever ran or that tests passed.
+- No Actions were started or rerun.
