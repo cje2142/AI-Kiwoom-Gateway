@@ -1,7 +1,8 @@
-"""Synthetic contract tests for stale market/sector bundle notifications.
+"""Synthetic tests for observed diagnostics vs accepted market/sector snapshots.
 
-Stale observations update diagnostics/generation and must notify bundle
-subscribers, but must not replace the accepted snapshot or advance its generation.
+A rejected stale observation may update the latest-observed quality row and
+observable generation, but must not replace the accepted snapshot or advance
+snapshot_generation. Bundle subscribers receive the observable diagnostic change.
 """
 
 import asyncio
@@ -82,7 +83,7 @@ def _sector_index(*, source_time, seq, gate="ACCEPT", value="100"):
     ["older-source-time-higher-sequence", "equal-time-decreasing-sequence"],
     ids=["older-source-time", "equal-time-lower-sequence"],
 )
-def test_stale_observation_subscriber_notification_baseline(
+def test_stale_observation_separates_observed_quality_from_accepted_snapshot(
     asset, symbol, event_factory, stale_gate, stale_order
 ):
     async def scenario():
@@ -130,7 +131,13 @@ def test_stale_observation_subscriber_notification_baseline(
         assert current["generation"] == 2
         assert current["snapshot_generation"] == 1
         assert current["snapshot"] == accepted_snapshot
-        assert current["quality"]["events"][0]["gate_action"] == stale_gate
+        observed_quality = current["quality"]["events"][0]
+        assert observed_quality["gate_action"] == stale_gate
+        # Quality is currently a latest-observed diagnostic, not the provenance
+        # of the accepted snapshot. This distinction is the subject of the as-of
+        # contract; the two components may intentionally refer to different events.
+        assert observed_quality["source_time"] == stale_time
+        assert observed_quality["store_sequence"] == stale_sequence
         assert current["constraints"]["read_only"] is True
         assert current["constraints"]["execution_enabled"] is False
 
