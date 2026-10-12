@@ -19,14 +19,16 @@ If consumers later require bundle notifications to mean accepted snapshot change
 - In both market and sector stale-order guards, call `_publish_bundle(asset=asset, symbol=symbol)` before returning `False`.
 - The stale guards do not replace accepted snapshot state or increment `snapshot_generation`.
 - The eight synthetic cases cover market `PROGRAM_FLOW` / sector `SECTOR_INDEX`, stale `ACCEPT` / `BLOCK`, and older timestamp / equal timestamp with decreasing sequence.
-- Each case now expects a bundle notification with updated diagnostics while preserving the accepted snapshot and its generation.
+- Each case expects a bundle notification with updated diagnostics while preserving the accepted snapshot and its generation.
+- The dedicated workflow runs the full `08_Tests/integration` suite plus the separate interleaving regression workflow.
 
-## Validation evidence on exact PR head
-- PR #6 head commit: `cacc88252c8d6898fed4cba0a3a6563311e0ae87`.
-- [Consumer Integration Regression run #38194829881](https://github.com/cje2142/AI-Kiwoom-Gateway/actions/runs/38194829881): **25 passed, 1 warning in 0.42s**.
-- [Consumer Bundle Interleaving Regression run #38194829866](https://github.com/cje2142/AI-Kiwoom-Gateway/actions/runs/38194829866): **1 passed in 0.03s**.
+## Validation evidence
+- Runtime, updated contract tests, and expanded workflow were validated on PR #6 commit `bb562bbf75f0dec1686f0127d4edbcbf3236e6d4`.
+- [Consumer Integration Regression run #38194889155](https://github.com/cje2142/AI-Kiwoom-Gateway/actions/runs/38194889155): **25 passed, 1 warning in 0.74s** (Ubuntu / Python 3.12.15).
+- [Consumer Bundle Interleaving Regression run #38194889154](https://github.com/cje2142/AI-Kiwoom-Gateway/actions/runs/38194889154): **1 passed in 0.02s**.
 - The single integration warning is the existing Starlette/httpx TestClient deprecation; it did not fail the job. GitHub Actions also reports upstream Node.js 20 deprecation warnings.
 - These are Ubuntu/Python 3.12 CI results. Windows full suite and live OCX/Gateway runtime validation have not been performed for this branch.
+- This checkpoint update itself is documentation-only; runtime/test/workflow code is unchanged from the tested commit above.
 
 ## Safety and review boundary
 - Source-level contract decision, not evidence of a live incident.
