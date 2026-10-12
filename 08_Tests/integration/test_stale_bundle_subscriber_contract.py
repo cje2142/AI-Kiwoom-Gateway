@@ -82,7 +82,7 @@ def _sector_index(*, source_time, seq, gate="ACCEPT", value="100"):
     ["older-source-time-higher-sequence", "equal-time-decreasing-sequence"],
     ids=["older-source-time", "equal-time-lower-sequence"],
 )
-def test_stale_observation_subscriber_notification_baseline(
+def test_stale_observation_subscriber_notification_contract(
     asset, symbol, event_factory, stale_gate, stale_order
 ):
     async def scenario():
