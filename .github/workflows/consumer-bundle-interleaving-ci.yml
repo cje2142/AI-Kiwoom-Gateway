@@ -4,12 +4,6 @@ on:
   push:
     branches:
       - test/consumer-bundle-interleaving-2026-10-12
-    paths:
-      - "04_Core/**"
-      - "08_Tests/integration/test_consumer_bundle_interleaving.py"
-      - "08_Tests/unit/consumer/**"
-      - "pyproject.toml"
-      - ".github/workflows/consumer-bundle-interleaving-ci.yml"
 
 permissions:
   contents: read
