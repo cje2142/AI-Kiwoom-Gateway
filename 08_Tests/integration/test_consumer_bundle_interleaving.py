@@ -1,4 +1,4 @@
-"""Characterize ConsumerRuntime.bundle() during deterministic interleaved state updates.
+"""Characterize ConsumerRuntime.bundle() during deterministic event interleaving.
 
 This test documents the current mixed-generation possibility; it does not authorize
 trading or define the final public consistency contract.
@@ -88,30 +88,36 @@ def test_bundle_can_mix_cached_snapshot_with_newer_feature_state(monkeypatch):
     )))
 
     original_quality_state = runtime.quality_state
+    interleaved = False
 
-    def interleave_update(*, asset, symbol):
-        # Deterministically model an accepted event arriving after bundle()
-        # obtains current_payload(), but before it obtains quality_state().
-        newer_book = _book(
-            ask_price=111,
-            bid_price=109,
-            ask_quantity=10,
-            bid_quantity=90,
-            seq=3,
-        )
-        assert runtime.state.ingest(newer_book) is True
-        runtime.features.ingest(newer_book)
+    def interleave_real_event(*, asset, symbol):
+        nonlocal interleaved
+        if not interleaved:
+            # A real ConsumerRuntime event ingestion occurs after bundle()
+            # has obtained its cached payload but before it reads quality/features.
+            interleaved = True
+            asyncio.run(runtime.ingest_event(_book(
+                ask_price=111,
+                bid_price=109,
+                ask_quantity=10,
+                bid_quantity=90,
+                seq=3,
+            )))
+        # Nested bundle publication from ingest_event also calls this method;
+        # the one-shot guard above prevents recursive event injection.
         return original_quality_state(asset=asset, symbol=symbol)
 
-    monkeypatch.setattr(runtime, "quality_state", interleave_update)
+    monkeypatch.setattr(runtime, "quality_state", interleave_real_event)
 
     bundle = runtime.bundle(asset="futures", symbol="A016C000")
 
-    # Snapshot remains the cached generation built from the older book.
+    # The outer call retains the cached snapshot object obtained before ingestion.
     assert bundle["snapshot"]["quote"]["best_bid"] == 99.0
-    # Features are recomputed from the newer latest-event/feature state.
+    assert bundle["snapshot"]["microstructure"]["microprice"] == 100.5
+    # The outer call reads the feature state after the newer accepted event.
     assert bundle["features"]["microprice"] == 110.8
-    assert bundle["snapshot"]["microstructure"]["microprice"] != bundle["features"]["microprice"]
-    # This characterization is deliberately read-only and synthetic.
+    # Runtime generation counters advanced during the interleaved ingestion.
+    assert bundle["snapshot_generation"] == 3
+    # This characterization remains synthetic and read-only.
     assert bundle["constraints"]["read_only"] is True
     assert bundle["constraints"]["execution_enabled"] is False
