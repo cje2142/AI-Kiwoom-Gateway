@@ -4,12 +4,14 @@ on:
   push:
     branches:
       - test/consumer-bundle-interleaving-2026-10-12
+      - test/consumer-generation-asof-contract-2026-10-12
   pull_request:
     paths:
       - "04_Core/**"
       - "08_Tests/integration/test_consumer_bundle_interleaving.py"
       - "pyproject.toml"
       - ".github/workflows/consumer-bundle-interleaving.yml"
+      - "10_Ops/checkpoints/2026-10-12_consumer-contract-review-handoff.md"
 
 permissions:
   contents: read
