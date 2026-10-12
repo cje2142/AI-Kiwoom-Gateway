@@ -17,8 +17,9 @@ Characterize the current synthetic runtime behavior for Issue #4 before a notifi
 
 ## Validation result
 - The original four-case baseline passed in GitHub Actions run [#38194358749](https://github.com/cje2142/AI-Kiwoom-Gateway/actions/runs/38194358749): `4 passed in 0.03s` (Ubuntu/Python 3.12).
-- The expanded eight-case matrix has been committed after that run; its own CI result is pending and must be checked before treating the expanded coverage as validated.
-- This is targeted CI evidence only; the Windows full suite has not yet been run on this branch.
+- The expanded eight-case matrix passed in run [#38194443488](https://github.com/cje2142/AI-Kiwoom-Gateway/actions/runs/38194443488): `8 passed in 0.06s` (Ubuntu/Python 3.12).
+- These are targeted CI results only; the Windows full suite has not yet been run on this branch.
+- GitHub emitted an informational Node.js 20 deprecation warning for upstream `actions/checkout@v4` and `actions/setup-python@v5`; the job succeeded.
 
 ## Safety and decision boundary
 - No runtime source changed.
