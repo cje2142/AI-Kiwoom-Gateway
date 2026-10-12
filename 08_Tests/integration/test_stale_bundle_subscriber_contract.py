@@ -78,8 +78,13 @@ def _sector_index(*, source_time, seq, gate="ACCEPT", value="100"):
     ids=["market-program-flow", "sector-index"],
 )
 @pytest.mark.parametrize("stale_gate", ["ACCEPT", "BLOCK"], ids=str.lower)
+@pytest.mark.parametrize(
+    "stale_order",
+    ["older-source-time-higher-sequence", "equal-time-decreasing-sequence"],
+    ids=["older-source-time", "equal-time-lower-sequence"],
+)
 def test_stale_observation_subscriber_notification_baseline(
-    asset, symbol, event_factory, stale_gate
+    asset, symbol, event_factory, stale_gate, stale_order
 ):
     async def scenario():
         runtime = ConsumerRuntime()
@@ -87,7 +92,12 @@ def test_stale_observation_subscriber_notification_baseline(
         queue = await runtime.hub.subscribe(bundle_topic)
 
         accepted_time = "2026-09-24T10:05:00+09:00"
-        stale_time = "2026-09-24T10:04:00+09:00"
+        stale_time = (
+            accepted_time
+            if stale_order == "equal-time-decreasing-sequence"
+            else "2026-09-24T10:04:00+09:00"
+        )
+        stale_sequence = 4 if stale_order == "equal-time-decreasing-sequence" else 6
 
         accepted = await runtime.ingest_event(
             event_factory(source_time=accepted_time, seq=5, total=100)
@@ -103,14 +113,14 @@ def test_stale_observation_subscriber_notification_baseline(
         stale = await runtime.ingest_event(
             event_factory(
                 source_time=stale_time,
-                seq=6,
+                seq=stale_sequence,
                 gate=stale_gate,
                 total=999,
             )
             if asset == "market"
             else event_factory(
                 source_time=stale_time,
-                seq=6,
+                seq=stale_sequence,
                 gate=stale_gate,
                 value="999",
             )
