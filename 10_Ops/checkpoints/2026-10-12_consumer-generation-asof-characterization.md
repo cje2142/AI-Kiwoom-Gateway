@@ -82,3 +82,26 @@ The parent PR #6 branch now updates `.github/workflows/stale-bundle-subscriber-c
 This fixes an identified coverage omission for the interleaving test and explicitly enables branch-push runs for this characterization branch. It does not itself prove a workflow ran or that the latest test head passed. The current PR #7 head before this checkpoint update was `ee147db7c6d5c8840872b2e98439dd20b89e9b2f`; its expanded assertions remain unvalidated until a real run reports against the new exact head. Record the actual run ID, SHA, and conclusion in the next checkpoint update; do not infer success from the workflow-file commit alone.
 
 No runtime code changed. Safety remains `read_only=true`, `execution_enabled=false`, `orders_authorized=false`; no live Gateway calls, orders, merge, or deployment.
+
+
+## Follow-up CI evidence and proposed contract gate — 2026-10-12
+
+### Verified hosted CI (parent PR #6 branch only)
+
+- Consumer Integration Regression [Run #20](https://github.com/cje2142/AI-Kiwoom-Gateway/actions/runs/38196373847): **25 passed, 1 existing Starlette/httpx deprecation warning**.
+- Consumer Bundle Interleaving Regression [Run #8](https://github.com/cje2142/AI-Kiwoom-Gateway/actions/runs/38196373860): **1 passed**.
+- Both runs are tied to parent PR #6 workflow commit `a05e3c651cb37c7f9b85d37c76da7fa3066c3778`. They do not validate this PR's added derived-sector refresh assertion or the complete updated branch head.
+
+### Exact-head limitation
+
+Current PR #7 head reported by the PR API is `942ca82b5295db01d9d968ceba215b07d170caf9`. The available commit workflow lookup only returns PR-triggered runs; it returns no run and no combined status for this SHA. Because the workflow includes a push trigger, this connector result cannot prove that no push run exists. Treat PR #7 exact-head validation as **unconfirmed** until an actual run and log can be tied to that SHA.
+
+### Contract design options for review (no runtime decision made)
+
+**Option A — immutable/versioned bundle snapshot.** Capture accepted snapshot, feature output, quality rows, and counters from one coherent version before returning/publishing the bundle. Pros: strongest consumer semantics and avoids the observed cached-snapshot/newer-feature mix. Costs: requires a coordinated state/version design across runtime and derived sector refresh; likely a larger API/runtime change.
+
+**Option B — explicit component provenance with documented best-effort bundle semantics.** Keep current assembly model but expose per-component source time, store sequence/version, and derivation inputs; explicitly state that bundle components are not an atomic as-of view. Pros: smaller and more backward-compatible first step. Costs: consumers must detect/handle mismatches; metadata must be trustworthy and complete.
+
+**Proposed review sequence:** do not implement either option yet. First get exact-head tests for the mixed-state and derived-sector cases. Then specify acceptance tests for (1) bundle snapshot/features/quality all refer to one version or visibly declare distinct versions, (2) market-driven sector refresh identifies both sector-event and market-reference versions, (3) diagnostic-only stale events change observed generation but not accepted snapshot generation, (4) readiness never infers accepted freshness from latest-observed quality, and (5) HTTP/websocket consumers share the same documented semantics. Choose A if the product requirement is coherent single-as-of bundles; choose B only if best-effort mixed-state output is explicitly acceptable to all consumers.
+
+No runtime code changed. Safety remains `read_only=true`, `execution_enabled=false`, `orders_authorized=false`; all PRs stay Draft/Open/Unmerged.
