@@ -1,0 +1,45 @@
+# Consumer Generation / As-of Characterization — 2026-10-12
+
+## Purpose
+
+Record the next test-only slice after the stale-bundle subscriber contract. This checkpoint separates (1) latest-observed diagnostics, (2) accepted snapshot state, and (3) cross-component freshness/as-of claims. It does not claim cross-endpoint atomicity and does not authorize a runtime change beyond the parent Draft PR's narrowly scoped stale-notification fix.
+
+## Current source behavior verified on the stacked branch
+
+- For supported event types, ConsumerRuntime.ingest_event() increments the per-asset/symbol generation and replaces the event-type quality row before the BLOCK gate and before market/sector stale-order checks.
+- The quality row currently describes the latest observed event, including a BLOCK or stale event; it is not necessarily the event represented by the accepted snapshot.
+- snapshot_generation advances only when a new snapshot is built and committed.
+- A stale market/sector event rejected by source-time / store-sequence ordering must not replace the accepted snapshot. Under the parent PR #6 notification contract, the changed diagnostics are published to bundle subscribers while snapshot_generation remains unchanged.
+- HTTP endpoints for context, features, quality, and bundle are separately requested. The source does not establish one atomic as-of watermark shared by all components.
+
+## Added synthetic assertion
+
+The 8-case stale market/sector subscriber matrix now explicitly checks that the quality row's source_time and store_sequence match the stale observation while the accepted snapshot remains unchanged and snapshot_generation remains at 1. This makes the observed-vs-accepted provenance split explicit instead of asserting only the gate action.
+
+Coverage dimensions remain:
+- Market PROGRAM_FLOW and sector SECTOR_INDEX
+- stale gate ACCEPT and BLOCK
+- older source time with higher sequence, and equal timestamp with decreasing sequence
+- subscriber receives the current diagnostic bundle
+- stale event does not replace accepted snapshot or advance snapshot_generation
+- read_only=true, execution_enabled=false
+
+## Contract implications / unresolved decisions
+
+1. The parent PR #6 contract uses generation as an observable bundle/diagnostic-change counter and snapshot_generation for accepted snapshot commits. Do not silently reinterpret generation as accepted-event-only.
+2. If downstream consumers need accepted-event accounting separately, add a separately named counter only after review; do not overload existing generation.
+3. Component-level as-of/source-time/store-sequence metadata should be surfaced or documented where available. Do not claim a bundle-wide atomic watermark unless the implementation enforces it.
+4. Derived sector refreshes from market-reference changes need their own explicit counter/semantics if they can mutate snapshots independently of a direct sector event.
+5. Readiness remains data-readiness only and must not authorize strategy, signing, publishing, deployment, or execution.
+
+## Validation and limits
+
+This branch is synthetic test and checkpoint work only. The exact-head GitHub Actions run must be checked after the stacked Draft PR is opened. No Windows-local full suite or live OCX/Gateway runtime validation is implied by hosted CI.
+
+## Safety
+
+- read_only=true
+- execution_enabled=false
+- orders_authorized=false
+- No live Gateway/Adapter calls, live market data, orders, main writes, merge, deployment, restart/relogin, signing, host/scheduler/ACL changes.
+- Keep this stacked PR Draft/Open/Unmerged pending contract review.
