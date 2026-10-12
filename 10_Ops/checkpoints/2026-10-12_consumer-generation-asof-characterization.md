@@ -145,3 +145,20 @@ The proposal and checkpoint-link commit `356f750e5345932b5dc09493026db416a903f4a
 - Both push-triggered runs identify the same exact head SHA `356f750e5345932b5dc09493026db416a903f4a6`.
 
 This validates the test suite and workflow coverage on that exact proposal/checkpoint head. It does not prove the proposed Option A implementation, atomicity in runtime, Windows-local behavior, or live OCX/Gateway correctness. This checkpoint-only follow-up records evidence; it does not change runtime code or select an implementation.
+
+
+## Cross-project counter contract conflict — 2026-10-12
+
+Reviewing the existing Futures-Trading-Master backup plan exposed a semantic conflict:
+- The Futures plan proposes `generation` as accepted-only.
+- Current Gateway branch source and PR #7 characterization use `generation` as an observable-change counter that can advance on BLOCK/stale diagnostics.
+- `snapshot_generation` counts committed snapshot revisions, including derived sector refreshes.
+
+This is not safe to reconcile by silently changing the existing field. The proposal now recommends preserving the v0.1 `generation` meaning and introducing a separate accepted-event counter only if downstream requirements justify it. The Futures test plan must be treated as a proposal, not implementation instruction, until a cross-project decision is recorded.
+
+The previous proposal/checkpoint head `35a5be8745a1b7dfa2c1b05b15bb0341937509f5` passed exact-head CI:
+- [Run #28](https://github.com/cje2142/AI-Kiwoom-Gateway/actions/runs/38197504318): 26 passed, one existing deprecation warning.
+- [Run #12](https://github.com/cje2142/AI-Kiwoom-Gateway/actions/runs/38197504435): 1 passed.
+The proposal was subsequently amended to record this cross-project conflict. Exact-head CI for the new branch head must be checked separately.
+
+No runtime change or counter semantic change has been made. Safety remains `read_only=true`, `execution_enabled=false`, `orders_authorized=false`; Shadow remains `DATA_BLOCKED`.
