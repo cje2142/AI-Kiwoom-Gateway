@@ -34,3 +34,10 @@
 - `orders_authorized=false`
 - Futures Shadow stays `DATA_BLOCKED`.
 - No live Gateway/Adapter calls, market/account/position/order endpoints, signing, order placement, deployment, restart/relogin, host/scheduler/ACL changes, main writes, or merge.
+
+## Follow-up retry — 2026-10-12
+
+- Failed jobs in Futures run #1358 were re-run using GitHub Actions' failed-jobs retry.
+- Retry attempt again concluded FAILURE for both jobs: `compile-and-test` (job ID `114670662162`) and `windows-host-preflight` (job ID `114670662308`).
+- Downloading logs for both original and retry job IDs returned a GitHub storage `BlobNotFound` response; step summaries are empty. The actual failure cause remains unavailable from this connector.
+- This repeat failure means it must be treated as reproducible at the workflow-result level, but the technical cause is still unclassified. Inspect run #1358 in the GitHub Actions UI to access the failed step output before any source edits.
