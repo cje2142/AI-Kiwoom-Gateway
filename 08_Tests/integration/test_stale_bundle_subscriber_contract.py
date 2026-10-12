@@ -34,6 +34,40 @@ def _market_program(*, source_time, seq, gate="ACCEPT", total=100):
     }
 
 
+
+def _market_index_breadth(*, source_time, seq, change_pct="1.5"):
+    return {
+        "event_type": "MARKET_INDEX_BREADTH",
+        "symbol": None,
+        "market": "KOSPI",
+        "source_time": source_time,
+        "received_at": source_time,
+        "data_quality": "PARTIAL",
+        "quality_report": {
+            "gate_action": "ACCEPT",
+            "continuity_status": "NOT_APPLICABLE",
+        },
+        "lineage": {"store_sequence": seq},
+        "payload": {
+            "index": {
+                "name": "KOSPI",
+                "value": "2700",
+                "change": "40",
+                "change_pct": change_pct,
+                "volume_native": 100,
+                "turnover_native": 200,
+            },
+            "breadth": {
+                "advancers": 400,
+                "decliners": 300,
+                "unchanged": 50,
+                "upper_limit": 0,
+                "lower_limit": 0,
+                "formed_stocks": 750,
+            },
+        },
+    }
+
 def _sector_index(*, source_time, seq, gate="ACCEPT", value="100"):
     return {
         "event_type": "SECTOR_INDEX",
@@ -173,14 +207,18 @@ def test_market_reference_refresh_advances_sector_snapshot_without_sector_event(
         assert initial["snapshot_generation"] == 1
         initial_snapshot = initial["snapshot"]
         assert initial_snapshot is not None
+        # No primary market-index event has arrived yet, so relative strength
+        # cannot be calculated from a market change percentage.
+        assert initial_snapshot["relative_strength"]["value_pct_point"] is None
+        assert initial_snapshot["relative_strength"]["market_change_pct"] is None
 
-        # A market reference event causes the runtime to rebuild the existing
+        # A market-index event causes the runtime to rebuild the existing
         # sector snapshot, even though no new sector event was ingested.
         market_accepted = await runtime.ingest_event(
-            _market_program(
+            _market_index_breadth(
                 source_time="2026-09-24T10:06:00+09:00",
                 seq=6,
-                total=120,
+                change_pct="1.5",
             )
         )
         assert market_accepted is True
@@ -190,6 +228,11 @@ def test_market_reference_refresh_advances_sector_snapshot_without_sector_event(
         assert current["generation"] == 2
         assert current["snapshot_generation"] == 2
         assert current["snapshot"] is not None
+        # The derived refresh must change market-reference-dependent content,
+        # not only increment counters or republish an identical snapshot.
+        assert current["snapshot"]["relative_strength"]["value_pct_point"] == 0.5
+        assert current["snapshot"]["relative_strength"]["market_change_pct"] == 1.5
+        assert current["snapshot"]["component_status"]["market_reference"]["status"] == "AVAILABLE"
         assert current["quality"]["events"][0]["event_type"] == "SECTOR_INDEX"
         assert current["quality"]["events"][0]["store_sequence"] == 5
         # The notification reports a derived snapshot refresh, not a new sector
