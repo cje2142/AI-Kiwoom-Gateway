@@ -43,3 +43,17 @@ This branch is synthetic test and checkpoint work only. The exact-head GitHub Ac
 - orders_authorized=false
 - No live Gateway/Adapter calls, live market data, orders, main writes, merge, deployment, restart/relogin, signing, host/scheduler/ACL changes.
 - Keep this stacked PR Draft/Open/Unmerged pending contract review.
+
+
+## Additional deterministic interleaving evidence
+
+The existing synthetic bundle-interleaving test has been strengthened to assert the exact mismatch, not only its numerical features:
+
+- The outer bundle captures its cached futures snapshot before an interleaved order-book event with store sequence 3 is ingested.
+- The returned snapshot still reflects sequence 2 values (best bid 99.0, microprice 100.5).
+- The returned features and quality row reflect sequence 3 (microprice 110.8, order-book source time 2026-09-24T10:00:03+09:00, store_sequence 3).
+- The returned generation and snapshot_generation both read as 3, even though the returned cached snapshot was obtained before the final ingestion.
+
+This demonstrates a real in-process mixed-state possibility in the current synchronous bundle assembly under deterministic interleaving. It does not prove a live production incident or imply cross-endpoint atomicity. The public consistency contract must either (a) construct the bundle from a single immutable snapshot/version, or (b) explicitly expose component-level versions and document that the bundle is best-effort/non-atomic. Choosing an implementation requires review because it can change API semantics.
+
+Exact-head CI for the updated PR #7 branch is pending at this checkpoint update. Safety flags and the no-live/no-order boundary remain unchanged.
