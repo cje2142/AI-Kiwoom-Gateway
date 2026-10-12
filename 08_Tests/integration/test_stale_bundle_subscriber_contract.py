@@ -1,8 +1,7 @@
-"""Synthetic baseline for stale market/sector bundle subscriber notifications.
+"""Synthetic contract tests for stale market/sector bundle notifications.
 
-These tests characterize the current runtime before the notification contract is
-approved. They intentionally do not change runtime behavior or assert the
-proposed future contract.
+Stale observations update diagnostics/generation and must notify bundle
+subscribers, but must not replace the accepted snapshot or advance its generation.
 """
 
 import asyncio
@@ -83,7 +82,7 @@ def _sector_index(*, source_time, seq, gate="ACCEPT", value="100"):
     ["older-source-time-higher-sequence", "equal-time-decreasing-sequence"],
     ids=["older-source-time", "equal-time-lower-sequence"],
 )
-def test_stale_observation_subscriber_notification_baseline(
+def test_stale_observation_subscriber_notification_contract(
     asset, symbol, event_factory, stale_gate, stale_order
 ):
     async def scenario():
@@ -135,14 +134,12 @@ def test_stale_observation_subscriber_notification_baseline(
         assert current["constraints"]["read_only"] is True
         assert current["constraints"]["execution_enabled"] is False
 
-        # Baseline characterization: stale ACCEPT changes observable diagnostics
-        # but currently emits no bundle notification; stale BLOCK does emit one.
-        if stale_gate == "ACCEPT":
-            assert queue.empty()
-        else:
-            notification = queue.get_nowait()
-            assert notification == current
-            assert notification["snapshot_generation"] == 1
+        # Contract: every observable diagnostic/generation change is published,
+        # regardless of stale gate action, without promoting the stale snapshot.
+        notification = queue.get_nowait()
+        assert notification == current
+        assert notification["generation"] == 2
+        assert notification["snapshot_generation"] == 1
         assert queue.empty()
         await runtime.hub.unsubscribe(bundle_topic, queue)
 
