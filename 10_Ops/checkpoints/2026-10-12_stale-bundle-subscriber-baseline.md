@@ -5,7 +5,7 @@ Characterize the current synthetic runtime behavior for Issue #4 before a notifi
 
 ## Test coverage added
 - `08_Tests/integration/test_stale_bundle_subscriber_contract.py`
-- Eight synthetic combinations: market `PROGRAM_FLOW` and sector `SECTOR_INDEX`; stale `ACCEPT` and stale `BLOCK`; and two ordering cases (older source timestamp with higher sequence, equal timestamp with decreasing sequence).
+- Eight parametrized cases (2 assets × 2 stale gate actions × 2 stale-order conditions): market `PROGRAM_FLOW` / sector `SECTOR_INDEX`; stale `ACCEPT` / stale `BLOCK`; older source timestamp with higher sequence / equal timestamp with decreasing sequence.
 - Each case subscribes through `SnapshotHub.subscribe()`, establishes an accepted snapshot, drains its initial bundle notification, and then submits a stale event.
 - Assertions preserve the accepted snapshot, keep `snapshot_generation` unchanged, observe updated diagnostics/`generation`, and characterize subscriber notification behavior.
 - `.github/workflows/stale-bundle-subscriber-contract.yml` runs this test file on Ubuntu/Python 3.12 with `contents: read`.
