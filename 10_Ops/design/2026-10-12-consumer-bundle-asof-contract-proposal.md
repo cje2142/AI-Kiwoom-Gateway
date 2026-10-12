@@ -173,3 +173,22 @@ Before implementation, reconcile the Futures backup test plan with this proposal
 4. The migration/versioning rule for consumers that currently use generation/readiness as a freshness signal.
 
 Add acceptance tests for BLOCK, stale market/sector, accepted direct events, duplicate/decreasing store_sequence, and derived sector refresh that prove each counter has exactly one documented meaning. Until the decision is approved, the test plan's accepted-only interpretation remains a proposal, not an implementation instruction.
+
+
+## 10. Downstream consumer contract review — 2026-10-12
+
+A read-only review of the current consumer adapters found a second cross-project distinction relevant to the contract review:
+
+- **AI-Futures-Trading-Master** `07_Runtime/gateway_shadow_adapter_v0_1.py` currently returns `DATA_BLOCKED` for every v0.1 bundle, including upstream `readiness.state="READY"`, adding `REALTIME_FRESHNESS_EVIDENCE_UNVERIFIED`. Its stated boundary is ingestion/readiness only; no trade plan or order is authorized.
+- **AI-Market-Master 3.2** `Research/gateway_shadow_adapter_v0_1.py` currently returns `ENGINE_INPUT_READY` whenever Gateway readiness is not `HOLD`, including `DEGRADED`. Its response still says Dashboard execution and strategy action did not occur. Its tests explicitly expect `DEGRADED` to produce `ENGINE_INPUT_READY`.
+- In the inspected adapters, neither contract validates `generation`, `snapshot_generation`, a bundle-wide as-of watermark, or component-level source provenance before returning its input-gate status.
+
+These differences are not, by themselves, proof of a production defect: the adapters have different declared boundaries. However, they demonstrate that "Gateway readiness", "bundle consistency", "freshness verified", and "downstream input accepted" are separate concepts and must not be conflated.
+
+**Required cross-project review questions**
+1. Is `DEGRADED` allowed as a research/dashboard input for AI-Market-Master? If yes, the result must remain visibly degraded and must not be described as freshness-verified or atomic.
+2. Must AI-Futures-Trading-Master continue to block all input until its independently authenticated realtime freshness policy is verified? Current design says yes.
+3. Which consumers require a coherent immutable as-of bundle versus component-level provenance and best-effort behavior?
+4. Must downstream adapters validate bundle/component version and source identity before assigning any positive input-gate status?
+
+**Recommendation:** define distinct machine-readable fields/statuses for (a) Gateway transport/data readiness, (b) bundle consistency status, (c) authenticated freshness/provenance status, and (d) consumer-specific input eligibility. Do not use a single `READY`/ `ENGINE_INPUT_READY` label as evidence for all four. This is a contract recommendation only; do not change either downstream adapter in this Gateway PR.
