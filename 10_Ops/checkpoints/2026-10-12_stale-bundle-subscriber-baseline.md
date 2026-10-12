@@ -5,8 +5,8 @@ Characterize the current synthetic runtime behavior for Issue #4 before a notifi
 
 ## Test coverage added
 - `08_Tests/integration/test_stale_bundle_subscriber_contract.py`
-- Four synthetic combinations: market `PROGRAM_FLOW` and sector `SECTOR_INDEX`, each with stale `ACCEPT` and stale `BLOCK`.
-- Each case subscribes through `SnapshotHub.subscribe()`, establishes an accepted snapshot, drains its initial bundle notification, and then submits an older source timestamp with a higher store sequence.
+- Eight synthetic combinations: market `PROGRAM_FLOW` and sector `SECTOR_INDEX`; stale `ACCEPT` and stale `BLOCK`; and two ordering cases (older source timestamp with higher sequence, equal timestamp with decreasing sequence).
+- Each case subscribes through `SnapshotHub.subscribe()`, establishes an accepted snapshot, drains its initial bundle notification, and then submits a stale event.
 - Assertions preserve the accepted snapshot, keep `snapshot_generation` unchanged, observe updated diagnostics/`generation`, and characterize subscriber notification behavior.
 - `.github/workflows/stale-bundle-subscriber-contract.yml` runs this test file on Ubuntu/Python 3.12 with `contents: read`.
 
@@ -16,9 +16,8 @@ Characterize the current synthetic runtime behavior for Issue #4 before a notifi
 - This test intentionally captures the current asymmetry. It does not assert that the asymmetry is the desired final contract.
 
 ## Validation result
-- GitHub Actions run [#38194282000](https://github.com/cje2142/AI-Kiwoom-Gateway/actions/runs/38194282000) succeeded on Ubuntu/Python 3.12.
-- Exact result: `4 passed in 0.04s`.
-- The run includes only synthetic tests. The Node.js 20 deprecation warning for upstream GitHub Actions is informational and did not fail the job.
+- The original four-case baseline passed in GitHub Actions run [#38194358749](https://github.com/cje2142/AI-Kiwoom-Gateway/actions/runs/38194358749): `4 passed in 0.03s` (Ubuntu/Python 3.12).
+- The expanded eight-case matrix has been committed after that run; its own CI result is pending and must be checked before treating the expanded coverage as validated.
 - This is targeted CI evidence only; the Windows full suite has not yet been run on this branch.
 
 ## Safety and decision boundary
