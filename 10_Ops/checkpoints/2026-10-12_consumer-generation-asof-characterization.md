@@ -105,3 +105,18 @@ Current PR #7 head reported by the PR API is `942ca82b5295db01d9d968ceba215b07d1
 **Proposed review sequence:** do not implement either option yet. First get exact-head tests for the mixed-state and derived-sector cases. Then specify acceptance tests for (1) bundle snapshot/features/quality all refer to one version or visibly declare distinct versions, (2) market-driven sector refresh identifies both sector-event and market-reference versions, (3) diagnostic-only stale events change observed generation but not accepted snapshot generation, (4) readiness never infers accepted freshness from latest-observed quality, and (5) HTTP/websocket consumers share the same documented semantics. Choose A if the product requirement is coherent single-as-of bundles; choose B only if best-effort mixed-state output is explicitly acceptable to all consumers.
 
 No runtime code changed. Safety remains `read_only=true`, `execution_enabled=false`, `orders_authorized=false`; all PRs stay Draft/Open/Unmerged.
+
+
+## Consumer bundle as-of contract proposal — 2026-10-12
+
+Review-only proposal added at commit `09281ae3f6435bc4dcc312efaba9cba64aa2e0a3`:
+[Consumer Bundle As-of Contract Proposal](../design/2026-10-12-consumer-bundle-asof-contract-proposal.md).
+
+The proposal:
+- records the current non-atomic bundle assembly and the distinction between latest-observed quality and accepted snapshot provenance;
+- defines `generation`, `snapshot_generation`, observed/accepted/derived provenance, proposed `bundle_version`, and `as_of` without overloading current counters;
+- compares Option A (immutable/versioned coherent bundle) with Option B (component provenance + explicit best-effort semantics);
+- recommends Option A as the target for decision-grade consumers while keeping v0.1 explicitly best-effort, subject to downstream review and compatibility approval;
+- defines seven synthetic acceptance gates, including interleaving, stale/BLOCK observations, derived sector market-reference provenance, readiness/freshness separation, HTTP/WebSocket parity, immutability, and monotonicity/failure paths.
+
+No runtime code changed. The proposal is not an implementation approval. The current branch head has advanced and exact-head CI must be rechecked against the resulting SHA before any claim that CI covers this proposal commit. Safety remains `read_only=true`, `execution_enabled=false`, `orders_authorized=false`; Futures Shadow remains `DATA_BLOCKED`.
