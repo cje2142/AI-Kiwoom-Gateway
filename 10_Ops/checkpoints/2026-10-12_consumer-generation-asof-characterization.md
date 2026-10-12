@@ -57,3 +57,16 @@ The existing synthetic bundle-interleaving test has been strengthened to assert 
 This demonstrates a real in-process mixed-state possibility in the current synchronous bundle assembly under deterministic interleaving. It does not prove a live production incident or imply cross-endpoint atomicity. The public consistency contract must either (a) construct the bundle from a single immutable snapshot/version, or (b) explicitly expose component-level versions and document that the bundle is best-effort/non-atomic. Choosing an implementation requires review because it can change API semantics.
 
 Exact-head CI for the updated PR #7 branch is pending at this checkpoint update. Safety flags and the no-live/no-order boundary remain unchanged.
+
+
+## Derived sector-reference refresh characterization
+
+A new synthetic case now covers the other source of snapshot changes: after a sector snapshot is created from SECTOR_INDEX sequence 5, an accepted market PROGRAM_FLOW event triggers _refresh_sector_market_reference(). The sector snapshot is rebuilt and published even though no new sector event was ingested.
+
+The test asserts that sector generation and snapshot_generation both advance from 1 to 2, the subscriber receives the refreshed bundle, and the sector quality row remains tied to SECTOR_INDEX sequence 5. Therefore:
+
+- snapshot_generation counts committed snapshot revisions, including a derived revision caused by a market-reference change; it is not simply a count of direct accepted events for that asset.
+- generation also advances for this derived sector revision, as well as for observations/diagnostic changes.
+- Sector snapshot provenance should distinguish the sector event inputs from the market-reference version used to derive the current sector snapshot. The current contract does not expose a proven shared as-of watermark for those inputs.
+
+This is a synthetic test assertion on current source semantics. Exact-head CI is pending for the expanded matrix; no runtime change is included in this branch.
