@@ -151,3 +151,54 @@ def test_stale_observation_separates_observed_quality_from_accepted_snapshot(
         await runtime.hub.unsubscribe(bundle_topic, queue)
 
     asyncio.run(scenario())
+
+
+
+def test_market_reference_refresh_advances_sector_snapshot_without_sector_event():
+    async def scenario():
+        runtime = ConsumerRuntime()
+        sector_topic = runtime.bundle_topic("sector", "KOSPI-013")
+        queue = await runtime.hub.subscribe(sector_topic)
+
+        sector_accepted = await runtime.ingest_event(
+            _sector_index(
+                source_time="2026-09-24T10:05:00+09:00",
+                seq=5,
+                value="100",
+            )
+        )
+        assert sector_accepted is True
+        initial = queue.get_nowait()
+        assert initial["generation"] == 1
+        assert initial["snapshot_generation"] == 1
+        initial_snapshot = initial["snapshot"]
+        assert initial_snapshot is not None
+
+        # A market reference event causes the runtime to rebuild the existing
+        # sector snapshot, even though no new sector event was ingested.
+        market_accepted = await runtime.ingest_event(
+            _market_program(
+                source_time="2026-09-24T10:06:00+09:00",
+                seq=6,
+                total=120,
+            )
+        )
+        assert market_accepted is True
+
+        current = runtime.bundle(asset="sector", symbol="KOSPI-013")
+        assert current is not None
+        assert current["generation"] == 2
+        assert current["snapshot_generation"] == 2
+        assert current["snapshot"] is not None
+        assert current["quality"]["events"][0]["event_type"] == "SECTOR_INDEX"
+        assert current["quality"]["events"][0]["store_sequence"] == 5
+        # The notification reports a derived snapshot refresh, not a new sector
+        # observation. Its sector quality provenance therefore stays at sequence 5.
+        notification = queue.get_nowait()
+        assert notification == current
+        assert notification["generation"] == 2
+        assert notification["snapshot_generation"] == 2
+        assert queue.empty()
+        await runtime.hub.unsubscribe(sector_topic, queue)
+
+    asyncio.run(scenario())
