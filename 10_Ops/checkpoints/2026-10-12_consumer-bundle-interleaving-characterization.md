@@ -1,26 +1,33 @@
 # Consumer Bundle Interleaving Characterization — 2026-10-12
 
 ## Status
-A deterministic synthetic characterization test was added on the isolated branch
-`test/consumer-bundle-interleaving-2026-10-12`:
+The isolated Gateway draft PR now contains a deterministic synthetic test that invokes the real `ConsumerRuntime.ingest_event()` path between an outer bundle read's cached snapshot acquisition and its quality/feature read.
 
-- Test: `08_Tests/integration/test_consumer_bundle_interleaving.py`
-- Commit: `1fd6b4280b925ced5003accd726085b9c459237e`
-- Verified file blob: `fd71a048e44fab61701099b3e9f85fc51cd9234b`
+- Draft PR: https://github.com/cje2142/AI-Kiwoom-Gateway/pull/1
+- Branch: `test/consumer-bundle-interleaving-2026-10-12`
+- Latest test commit: `0d524b431e51dd5094b33feefb71568b950cab3a`
+- Test: https://github.com/cje2142/AI-Kiwoom-Gateway/blob/test/consumer-bundle-interleaving-2026-10-12/08_Tests/integration/test_consumer_bundle_interleaving.py
+- Current test blob: `b508bdf29f00619fa2ea9f61c491cef79e07d57a`
 
-The test sets up an accepted trade and orderbook, then deterministically interleaves a newer orderbook state between `bundle()` obtaining the cached snapshot and obtaining `quality_state()`. It asserts that the returned cached snapshot retains the older best bid while the `features` member reflects the newer book's microprice.
+## What the synthetic test models
+1. Accept a trade and first orderbook event.
+2. Call `bundle()`; its `current_payload()` reads the cached snapshot.
+3. Before the outer call reads quality/features, inject a second accepted orderbook through `ConsumerRuntime.ingest_event()`.
+4. Assert the outer call still has the prior snapshot's best bid/microprice while its feature member reports the newer book's microprice; snapshot generation has advanced during the interleaving.
+
+Expected synthetic values are old snapshot best bid 99.0 and microprice 100.5, versus newer feature microprice 110.8. The test is deterministic and uses no live market/Gateway data.
 
 ## Interpretation
-This is a source-level characterization of the current implementation path, not evidence that the same interleaving occurred in a live process. It establishes a deterministic route by which one bundle response can mix cached snapshot and current feature state if state changes at that boundary. It does not establish the intended API consistency contract. The API owner must decide whether bundle members are required to share one generation or are independently as-of values with explicit lineage/timestamps.
+This demonstrates a source-level path for a mixed-generation response under an event interleaving. It does not prove that this occurred in a live process and does not decide whether the API contract should require atomic generation alignment or explicitly permit independently as-of fields.
 
 ## Validation limits
-The GitHub commit is verified, but no CI workflow run was returned for this commit. The test has not been reported as executed locally. Do not describe it as passing until a test run confirms that.
+The test file was fetched back from GitHub and verified. No CI workflow run or commit status check was returned for the latest test commit; the test has not been executed in a confirmed Python environment. Do not call it passing until a run confirms it.
 
 ## Recommended next step
-1. Run this test and the existing Consumer API tests in CI or an isolated local test environment.
-2. Decide and document the consistency contract before implementing a behavior change.
-3. If atomic alignment is required, design an immutable snapshot envelope with component generation/sequence metadata and add regression tests.
-4. If independent as-of semantics are intended, document that contract and add component timestamps/lineage where supported.
+1. Execute this test and existing Consumer API tests in CI or an isolated local test environment.
+2. Decide/document the consistency contract.
+3. If atomic alignment is required, design an immutable snapshot envelope with component generation/sequence metadata and regression tests.
+4. If independent as-of semantics are intended, document the contract and add component timestamps/lineage where supported.
 
 ## Safety boundary
-Synthetic/read-only only. No live Gateway/Adapter calls, restarts, runtime configuration changes, orders, signing, publishing, or deployment. Preserve `read_only=true`, `execution_enabled=false`, and `orders_authorized=false`.
+Test and documentation only. No production runtime code changes, live Gateway/Adapter calls, restarts, configuration changes, orders, signing, publishing, or deployment. Preserve `read_only=true`, `execution_enabled=false`, and `orders_authorized=false`.
