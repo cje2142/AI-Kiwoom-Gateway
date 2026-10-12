@@ -116,8 +116,16 @@ def test_bundle_can_mix_cached_snapshot_with_newer_feature_state(monkeypatch):
     assert bundle["snapshot"]["microstructure"]["microprice"] == 100.5
     # The outer call reads the feature state after the newer accepted event.
     assert bundle["features"]["microprice"] == 110.8
-    # Runtime generation counters advanced during the interleaved ingestion.
+    # The bundle counters and quality row reflect the newer accepted event,
+    # while the cached snapshot above still reflects sequence 2.
+    assert bundle["generation"] == 3
     assert bundle["snapshot_generation"] == 3
+    orderbook_quality = next(
+        row for row in bundle["quality"]["events"]
+        if row["event_type"] == "FUTURES_ORDERBOOK_SNAPSHOT"
+    )
+    assert orderbook_quality["store_sequence"] == 3
+    assert orderbook_quality["source_time"] == "2026-09-24T10:00:03+09:00"
     # This characterization remains synthetic and read-only.
     assert bundle["constraints"]["read_only"] is True
     assert bundle["constraints"]["execution_enabled"] is False
