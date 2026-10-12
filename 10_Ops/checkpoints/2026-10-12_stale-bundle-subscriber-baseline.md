@@ -15,11 +15,14 @@ Characterize the current synthetic runtime behavior for Issue #4 before a notifi
 - Stale `BLOCK`: diagnostics and `generation` change, accepted snapshot and `snapshot_generation` remain unchanged, and a bundle notification is emitted.
 - This test intentionally captures the current asymmetry. It does not assert that the asymmetry is the desired final contract.
 
+## Validation result
+- GitHub Actions run [#38194282000](https://github.com/cje2142/AI-Kiwoom-Gateway/actions/runs/38194282000) succeeded on Ubuntu/Python 3.12.
+- Exact result: `4 passed in 0.04s`.
+- The run includes only synthetic tests. The Node.js 20 deprecation warning for upstream GitHub Actions is informational and did not fail the job.
+- This is targeted CI evidence only; the Windows full suite has not yet been run on this branch.
+
 ## Safety and decision boundary
 - No runtime source changed.
 - Synthetic events only; no live Gateway, Adapter, market feed, host command, order path, deployment, restart/relogin, signing, or main-branch write.
 - Keep `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
 - The proposed contract (notify on observable diagnostic changes, without accepting stale snapshots) remains pending review. After review, a separate change may update runtime behavior and invert/replace baseline assertions.
-
-## Validation status
-GitHub Actions result is pending until the dedicated workflow runs on the review PR. Do not treat the test file's existence as a passing result.
