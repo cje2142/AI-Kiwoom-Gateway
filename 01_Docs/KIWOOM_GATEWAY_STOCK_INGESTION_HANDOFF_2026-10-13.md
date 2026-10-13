@@ -246,3 +246,13 @@ The normalizer fields are broadly compatible with the stock snapshot builder. Th
 - The test fixture now returns one clean empty poll before overflow; the sequence-gap test expects 0 accepted because a discontinuity-marked event may be rejected by the quality gate.
 - This is a reasoned test correction, **not yet verified**: the operator must pull the new commit and rerun the exact test suite. If either test still fails, retain the new output and fix the implementation/test based on the actual behavior.
 - No PC agent was needed for this change; the operator ran the commands directly. No Adapter process, live Kiwoom session, production stock subscription, execution setting, main branch, PR, or GitHub Actions was changed.
+
+
+## Checkpoint 8 — second operator test run and URL-fixture bug (2026-10-13)
+
+- Operator pulled `cf16b5e` and reran the focused Windows/Python 3.13 suite.
+- Result: **1 failed, 34 passed, 1 StarletteDeprecationWarning in 0.79s**. The only failure was `test_stock_bridge_detects_sequence_gap_even_without_overflow_flag`.
+- Root cause is the test's URL dispatch predicate: `"after_sequence=0&limit=1" in url` also matches the polling URL with `limit=1000`, because `limit=1000` starts with the characters `limit=1`. The fake fetch therefore returned the cursor-initialization response (empty events) during polling, so the sequence-gap branch never ran. This is a test fixture bug, not evidence that the bridge gap detector failed.
+- Follow-up commit `fc7d71bb860060ce4500ce6811c09a312ee9a27c` changes the predicate to exact suffix matching: `url.endswith("after_sequence=0&limit=1")`.
+- Not yet locally rerun. Pull the new commit and rerun the focused suite before treating this checkpoint as passed.
+- No production Adapter/session, Kiwoom login, live stock subscription, orders, main branch, PR, or GitHub Actions were touched.
