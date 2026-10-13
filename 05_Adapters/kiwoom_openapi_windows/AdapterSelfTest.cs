@@ -58,6 +58,67 @@ internal static class AdapterSelfTest
                 || !FuturesRealtimeSpec.OrderbookFids.Contains(125))
                 return Fail("futures_fid_registry");
 
+            var stockOptions = AdapterOptions.Parse(new[]
+            {
+                "--self-test",
+                "--stock-symbols", "005930,000660"
+            });
+            if (stockOptions.StockSymbols.Length != 2
+                || stockOptions.StockSymbols[0] != "005930"
+                || stockOptions.StockSymbols[1] != "000660")
+                return Fail("stock_symbol_opt_in_parse");
+            try
+            {
+                AdapterOptions.Parse(new[] { "--stock-symbols", "005930,INVALID" });
+                return Fail("invalid_stock_symbol_accepted");
+            }
+            catch (ArgumentException)
+            {
+            }
+
+            if (!StockRealtimeSpec.TradeFids.Contains(20)
+                || !StockRealtimeSpec.TradeFids.Contains(15)
+                || !StockRealtimeSpec.OrderbookFids.Contains(41)
+                || !StockRealtimeSpec.OrderbookFids.Contains(139))
+                return Fail("stock_fid_registry");
+
+            var stockFields = new Dictionary<int, string>
+            {
+                [20] = "100001",
+                [10] = "+20800",
+                [15] = "+3"
+            };
+            var stockTrade = StockRealtimeExtractor.Extract(
+                "005930",
+                StockRealtimeSpec.TradeRealType,
+                fid => stockFields.TryGetValue(fid, out var value) ? value : "",
+                1);
+            if (stockTrade is null
+                || stockTrade.EventType != "STOCK_TRADE_RAW"
+                || stockTrade.Fields["10"] != "+20800"
+                || stockTrade.ExecutionEnabled)
+                return Fail("stock_trade_extractor");
+
+            var stockStore = new StockRealtimeEventStore(stockOptions.StockSymbols);
+            stockStore.Publish(stockTrade);
+            var stockBook = StockRealtimeExtractor.Extract(
+                "005930",
+                StockRealtimeSpec.OrderbookRealType,
+                fid => fid == 21 ? "100002" : "",
+                stockStore.NextSequence());
+            if (stockBook is null || stockBook.EventType != "STOCK_ORDERBOOK_RAW")
+                return Fail("stock_orderbook_extractor");
+            stockStore.Publish(stockBook);
+            var stockQuery = JsonSerializer.Serialize(stockStore.QueryAfter(0, 10));
+            if (!stockQuery.Contains("\\"event_count\\":2", StringComparison.Ordinal)
+                || !stockQuery.Contains("\\"overflow_detected\\":false", StringComparison.Ordinal))
+                return Fail("stock_buffer_query");
+            var stockStatus = JsonSerializer.Serialize(stockStore.Status());
+            if (!stockStatus.Contains("\\"enabled\\":true", StringComparison.Ordinal)
+                || !stockStatus.Contains("\\"registered\\":false", StringComparison.Ordinal)
+                || !stockStatus.Contains("\\"execution_enabled\\":false", StringComparison.Ordinal))
+                return Fail("stock_subscription_status");
+
             var fakeFields = new Dictionary<int, string>
             {
                 [20] = "100001",
@@ -111,6 +172,9 @@ internal static class AdapterSelfTest
             Console.WriteLine("futures_fid_registry=true");
             Console.WriteLine("realtime_extractor=true");
             Console.WriteLine("realtime_buffer=true");
+            Console.WriteLine("stock_fid_registry=true");
+            Console.WriteLine("stock_realtime_opt_in=true");
+            Console.WriteLine("stock_event_buffer=true");
             return 0;
         }
         catch (Exception ex)
