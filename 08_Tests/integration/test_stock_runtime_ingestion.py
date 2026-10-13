@@ -6,7 +6,7 @@ from ai_kiwoom_gateway.consumer.app import create_app
 from ai_kiwoom_gateway.consumer.runtime import ConsumerRuntime
 
 
-def _stock_trade(*, seq: int = 1, gate: str = "ACCEPT", price: str = "-20800"):
+def _stock_trade(*, seq: int = 1, gate: str = "ACCEPT", price: str = "-20800", continuity: str = "CONTIGUOUS"):
     return {
         "event_type": "TRADE_PRINT",
         "symbol": "005930",
@@ -32,7 +32,7 @@ def _stock_trade(*, seq: int = 1, gate: str = "ACCEPT", price: str = "-20800"):
         "data_quality": "VERIFIED" if gate == "ACCEPT" else "INVALID",
         "quality_report": {
             "gate_action": gate,
-            "continuity_status": "CONTIGUOUS",
+            "continuity_status": continuity,
         },
         "lineage": {"store_sequence": seq},
     }
@@ -124,3 +124,43 @@ def test_blocked_stock_trade_does_not_overwrite_existing_snapshot() -> None:
     assert before is not None
     assert after is not None
     assert after["quote"]["last"] == before["quote"]["last"] == 20800.0
+
+
+
+def test_blocked_reset_required_trade_updates_diagnostics_not_feature_or_snapshot():
+    runtime = ConsumerRuntime()
+    assert asyncio.run(runtime.ingest_event(_stock_trade(seq=1))) is True
+    assert asyncio.run(runtime.ingest_event(_stock_book(seq=2))) is True
+
+    before_snapshot = runtime.stock_snapshot("005930")
+    before_feature = runtime.feature_snapshot(asset="stock", symbol="005930")
+    key = ("stock", "005930")
+    before_generation = runtime._generation[key]
+    before_snapshot_generation = runtime._snapshot_generation[key]
+
+    accepted = asyncio.run(
+        runtime.ingest_event(
+            _stock_trade(
+                seq=3,
+                gate="BLOCK",
+                price="-99999",
+                continuity="RESET_REQUIRED",
+            )
+        )
+    )
+
+    assert accepted is False
+    after_snapshot = runtime.stock_snapshot("005930")
+    after_feature = runtime.feature_snapshot(asset="stock", symbol="005930")
+    quality = runtime.quality_state(asset="stock", symbol="005930")
+
+    assert before_snapshot is not None
+    assert after_snapshot == before_snapshot
+    assert after_snapshot["quote"]["last"] == 20800.0
+    assert after_feature == before_feature
+    assert after_feature["continuity_status"] == "CONTIGUOUS"
+    assert runtime._generation[key] == before_generation + 1
+    assert runtime._snapshot_generation[key] == before_snapshot_generation
+    trade_quality = next(row for row in quality["events"] if row["event_type"] == "TRADE_PRINT")
+    assert trade_quality["gate_action"] == "BLOCK"
+    assert trade_quality["continuity_status"] == "RESET_REQUIRED"
