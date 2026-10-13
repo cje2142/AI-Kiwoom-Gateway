@@ -72,3 +72,16 @@ Supported native event types:
 
 FID values are returned exactly as broker strings. No abs(), unit conversion, OFI,
 CVD, participant inference, or strategy logic occurs in the Windows Adapter.
+
+## Opt-in stock realtime (new, unvalidated locally)
+
+Stock realtime subscription is disabled by default. The existing shared OCX session can register stock symbols only when an explicit `--stock-symbols` list is supplied at startup. The option accepts 1-100 comma-separated six-digit numeric stock codes. It does not itself request login; live registration requires the existing explicit `--login` mode.
+
+New read-only localhost routes:
+- `GET /stocks/realtime/status`
+- `GET /stocks/realtime/latest`
+- `GET /stocks/realtime/events?after_sequence=N&limit=500`
+
+The stock stream has its own bounded event queue and sequence cursor, separate from the futures queue. This is necessary so stock callbacks do not create false gaps in the existing futures stream. Raw FID strings are retained without sign or unit normalization, and event records mark `execution_enabled=false`.
+
+**Do not launch with `--login --stock-symbols` on Production until the operator has reviewed the branch and locally passed the x86 build and `--self-test`.** This feature has not yet been validated against a live OCX session. No stock symbols are subscribed by default.
