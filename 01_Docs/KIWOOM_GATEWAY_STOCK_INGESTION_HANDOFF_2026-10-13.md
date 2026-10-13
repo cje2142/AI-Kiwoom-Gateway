@@ -400,3 +400,39 @@ git diff --check
 - Do not merge the branch as a whole: extract and review the stock-specific delta against an agreed checkpoint first.
 - No GitHub Actions, PR write, `main` change, production capture, login/subscription, process restart, order, or execution setting change was performed.
 - Preserve `read_only=true`, `execution_enabled=false`, and `orders_authorized=false`.
+
+
+## Checkpoint 16 — additional synthetic cursor/continuity tests committed (2026-10-13)
+
+- Added `08_Tests/unit/consumer/test_openapi_stock_bridge_continuity.py` on feature branch. Commit: `e6ca0b6476881666ef29218a509ac80f4334a8a8`.
+- Four tests cover:
+  1. empty event queue reports null latest/oldest, cursor initializes at 0, and first stock event sequence 1 is ingested;
+  2. default startup deliberately begins at latest sequence and skips retained records;
+  3. replay mode starts at oldest-1 when overflow is reported and preserves the `RESET_REQUIRED` marker on retained input;
+  4. a visible sequence gap is marked `RESET_REQUIRED` and, under the current shared `DEGRADED` policy, the synthetic event advances the stock snapshot.
+- These tests are committed but have not been run in the user's Windows environment. Do not claim they pass until the operator executes them locally.
+- Deliberate policy choice: this checkpoint does not change common DQ or runtime semantics. The fourth test documents current behavior; if product policy chooses to freeze snapshots on continuity loss, change policy and test expectation in a separate reviewed commit.
+- Suggested operator commands:
+  ```powershell
+  Set-Location "D:\\chatgpr\\AI-Kiwoom-Gateway"
+  git pull --ff-only origin test/stock-ingestion-runtime-20261013
+  $env:PYTHONPATH = "$PWD\\04_Core\\src"
+  python -m pytest -q "08_Tests\\unit\\consumer\\test_openapi_stock_bridge_continuity.py"
+  if ($LASTEXITCODE -ne 0) { throw "Stock continuity tests failed." }
+  python -m pytest -q `
+    "08_Tests\\unit\\consumer\\test_openapi_stock_bridge.py" `
+    "08_Tests\\unit\\consumer\\test_openapi_stock_bridge_continuity.py" `
+    "08_Tests\\unit\\consumer\\test_openapi_futures_bridge.py" `
+    "08_Tests\\unit\\normalizer\\test_realtime_0b_normalizer.py" `
+    "08_Tests\\unit\\normalizer\\test_realtime_0d_normalizer.py" `
+    "08_Tests\\unit\\quality\\test_realtime_quality.py" `
+    "08_Tests\\integration\\test_stock_runtime_ingestion.py" `
+    "08_Tests\\integration\\test_consumer_api.py" `
+    "08_Tests\\unit\\snapshot\\test_builders.py" `
+    "08_Tests\\unit\\consumer\\test_runtime.py"
+  if ($LASTEXITCODE -ne 0) { throw "Expanded stock-ingestion regression suite failed." }
+  git status --short --branch
+  git rev-parse HEAD
+  git diff --check
+  ```
+- No live processes, login, subscriptions, production capture, Actions, PR, or main writes were performed. Keep execution disabled/read-only invariants.
