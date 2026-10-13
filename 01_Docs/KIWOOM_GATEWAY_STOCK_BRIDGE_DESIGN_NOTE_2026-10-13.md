@@ -94,3 +94,11 @@ Implementation should be staged:
 - Important: these changes are remote branch source edits only. The Windows x86 build and `--self-test` have **not** been run locally. No GitHub Actions were used.
 - Consumer bridge/normalization/DQ integration is not implemented yet. The new Adapter route returns raw FID strings, not canonical stock events; the live Consumer API is not repaired by this checkpoint.
 - Do not start/restart the Adapter or pass `--login --stock-symbols` on Production. First fetch this branch into the local checkout, inspect the diff, run the Windows x86 build and structural self-test, and run Python offline tests. Only after those pass should the stock-specific Consumer bridge be added/tested; market-time subscription remains a separately approved action.
+
+## Implementation checkpoint 2 — Python Consumer bridge (2026-10-13, not locally validated)
+- Added consumer/openapi_stock_bridge.py. It polls the new localhost stock events route, maps raw Adapter FID fields into the existing 0B/0D raw-capture input contract, calls the existing endpoint normalizer and DQ evaluator, and submits quality-enriched canonical events through ConsumerRuntime.ingest_event().
+- Source verification is deliberately set to PENDING_DIRECT_RUNTIME for this new adapter-to-consumer path. Until the Windows build and local verification are complete, candidates are PARTIAL/DEGRADED rather than promoted to VERIFIED/ACCEPT.
+- The bridge uses its own cursor, carries RESET_REQUIRED when the Adapter reports overflow, counts ingested/rejected/errors, and retries initialization if an older Adapter does not yet expose the stock route.
+- Added 08_Tests/unit/consumer/test_openapi_stock_bridge.py for synthetic normalization, snapshot ingestion, and overflow continuity behavior.
+- Updated run_consumer_api.py source to start/stop the stock bridge alongside the existing futures bridge. This is a source change only; the currently running Consumer process was not restarted.
+- Still unverified: Python tests have not been run against this new bridge; the Windows x86 Adapter has not been built or self-tested locally. Do not merge, deploy, restart the Consumer, or start Production stock subscriptions until the local test gate passes.
