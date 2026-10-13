@@ -1119,3 +1119,57 @@ No defensible single numeric “whole project completion percentage” can be de
 - The only authorized local path remains `D:\\chatgpr\\AI-Kiwoom-Gateway` and descendants. No other local path, old clone, sibling directory, or temp workspace may be accessed for project work without explicit permission.
 - Preserve `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
 - No Actions, `main` update/merge/force-push, PR mutation, production login/subscription/capture, process control, deployment, or order execution was performed in this checkpoint.
+
+
+## Checkpoint 37 — cross-repository evidence reuse and next large work units (2026-10-13)
+
+### Purpose
+Use confirmed evidence patterns from `AI-Trading-Market-Master` and `AI-Futures-Trading-Master` to guide Gateway work. This is an additive checkpoint; it does not replace earlier checkpoints or modify runtime contracts.
+
+### Reference findings
+- Market Master `09_Validation/CONSUMER_API_LIVE_DATA_VERIFICATION_2026-10-13.md` explicitly classifies current `/health`, `/v1/capabilities`, `/v1/quality/{asset}/{symbol}`, `/v1/bundle/{asset}/{symbol}`, current Adapter callback/event receipt, and current snapshot freshness as NOT VERIFIED until current read-only responses and event evidence are supplied.
+- Market Master `01_Docs/DATA_CONTRACT_v0.1.md` provides a useful data contract checklist: source, asset, symbol, session date, event/received timestamps, freshness age, generation/snapshot generation, readiness, DQ state, continuity state, usage class; missing/stale data must not be silently zero-filled or treated as current.
+- Futures Master `07_Runtime/kiwoom_approx_complete_ledger_v0_1.py` offers an integrity pattern: canonical JSON SHA-256 against previously recorded hashes. Important safety caveat: `verify_and_record_complete_days()` can write/extend the ledger, so Gateway adaptation must start with a read-only verifier that never updates the ledger.
+- Futures Master checkpoint `0421e12efccc58316f781c8dc984f7e3c4766278` separates operator-reported listener state from actual API/data success, records historical artifact dates and errors, and warns that a research runner may write artifacts; do not run side-effecting jobs merely to diagnose.
+
+### Work unit A — source and checkout baseline (safe now)
+1. On the authorized Windows checkout only, inspect branch, status, HEAD, `git diff --check`; preserve all four existing untracked directories without opening/moving/deleting them.
+2. If local working tree is unchanged, synchronize feature branch with strict `git pull --ff-only` only after checking the remote ahead/behind state. Do not use any other local path or an old clone.
+3. Keep record of exact HEAD at which test results are run. Do not infer code identity from a test transcript that omitted HEAD.
+
+### Work unit B — offline regression gate (safe now)
+1. Run the complete focused 12-file suite documented in Checkpoint 30 at the exact synced HEAD.
+2. Record exact command, Python/test totals, warnings, duration, HEAD, `git diff --check`, and status.
+3. Re-run isolated Windows x86 publish/self-test only if the designated output location is safely within this authorized repository and cannot overwrite the active Adapter. Self-test is structural/offline only; `ocx_instantiated=false` is not live callback proof.
+4. Do not trigger GitHub Actions.
+
+### Work unit C — read-only runtime/API evidence (existing processes only)
+When the authorized operator supplies or captures current outputs, compare:
+- Adapter health/status and bounded event sequence/callback marker;
+- Consumer `/health` and `/v1/capabilities`;
+- only capability-advertised identifiers for `/v1/quality/{asset}/{symbol}` and `/v1/bundle/{asset}/{symbol}`;
+- event time, received time, freshness, generation, snapshot generation, readiness, DQ and continuity states;
+- event sequence before/after and whether the matching snapshot actually changed.
+A listener or HTTP 200 alone is not end-to-end data-flow evidence. If market session is inactive, report that limitation rather than label missing realtime events as failure. No restart/login/subscription/production capture is authorized by this checkpoint.
+
+### Work unit D — read-only persistence integrity (offline)
+- Inspect the existing stored artifacts and existing hash scheme without running the daily research runner or any writer.
+- If integrity coverage is needed, add a separate read-only canonical hash comparison that reports only PASS/MISMATCH and does not create, modify, or extend an audit ledger.
+- Do not treat raw-byte SHA-256 and canonical-JSON SHA-256 as interchangeable.
+
+### Work unit E — unresolved design and hardware/runtime gate
+- Keep the continuity proposal unapproved: Decision A (explicit recovery/reseed barrier) and Decision B (separate latest-observation vs continuity-safe state) require owner decision before implementation.
+- Do not change the frozen canonical v0.1 contract, shared DQ weights, snapshot advancement behavior, endpoint enablement, or Consumer entrypoint.
+- Do not infer meanings for FIDs 1314–1316 from numeric IDs or the generic "Extra Item" label.
+- Live OCX/stock 0B/0D callback and end-to-end running Consumer delivery remain NOT VERIFIED.
+- No deployment, process control, Kiwoom login, production subscription/capture, or orders.
+
+### Safety / ownership
+- Only authorized local path: `D:\\chatgpr\\AI-Kiwoom-Gateway` and descendants.
+- Preserve all previously reported untracked directories; do not inspect/delete/move them without separate permission.
+- Keep `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
+- No main update/merge/force-push; no PR state mutation; no GitHub Actions.
+- This checkpoint records a plan and source-review conclusions only. It does not claim a new local test run or live runtime verification.
+
+### Operator action needed
+The next required external gate is local: return the checkout status/HEAD/diff-check and run the full 12-file focused offline suite after confirming the branch is synced. If the exact current revision passes, then the isolated Windows x86 structural self-test can be reconfirmed. Actual Consumer API/event-flow proof needs a separate, current read-only operator observation.
