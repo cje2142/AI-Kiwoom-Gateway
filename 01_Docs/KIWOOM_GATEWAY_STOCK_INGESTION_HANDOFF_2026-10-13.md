@@ -951,3 +951,43 @@ These are operator-executed offline tests; the GitHub connector did not run pyte
 - No GitHub Actions, `main` change/merge, or PR mutation.
 - No live Adapter/Consumer process operation, Kiwoom login/subscription/capture, or order execution.
 - `read_only=true`, `execution_enabled=false`, `orders_authorized=false` remain unchanged.
+
+
+## Checkpoint 33 — verified 49-test result and local-path access boundary (2026-10-13)
+
+### Latest operator-supplied local validation
+- Local repository root is `D:\\chatgpr\\AI-Kiwoom-Gateway`.
+- Active branch: `test/stock-ingestion-runtime-20261013`.
+- Operator synced with `git pull --ff-only origin test/stock-ingestion-runtime-20261013`; working tree was clean.
+- Exact local HEAD: `8bd3c54c3032de345c4fe0eb68da3838d0eab5ed`.
+- Expanded 12-file focused offline regression suite: **49 passed, 0 failed, 1 non-failing StarletteDeprecationWarning in 0.61s**.
+- `git diff --check`: clean.
+- The synced commit from `92e28fe` to `8bd3c54` is documentation-only; no source behavior changed since the preceding 49-pass code test. This still constitutes operator-run offline synthetic regression evidence only, not live OCX/market validation.
+- Warning is the existing Starlette/httpx TestClient deprecation warning. No dependency change is requested or implied.
+
+### Mandatory local filesystem boundary — added at operator request
+**For all future work on AI-Kiwoom-Gateway, the only authorized local project path is `D:\\chatgpr\\AI-Kiwoom-Gateway`.**
+- Read, inspect, create, modify, test, build, or back up project files only within that exact repository root and its descendants.
+- Do not read from, write to, search, compare, copy from, or create project artifacts under any other local path without the operator's explicit prior permission.
+- Do not use old temporary checkouts, sibling clones, other project directories, `%TEMP%` build roots, or other paths as alternate workspaces unless the operator explicitly authorizes that specific path. This supersedes prior instructions/examples suggesting temporary build output outside the repository; use only an in-repository isolated output directory when the task requires one, and first ensure it cannot overwrite running binaries or tracked source.
+- The only exception is unavoidable OS/tool operation that does not inspect or mutate project files outside the authorized root; if a task cannot be done while honoring the path boundary, stop and ask for explicit authorization instead of choosing another path.
+- The operator intends to consolidate prior project traces under `D:\\chatgpr\\AI-Kiwoom-Gateway`. Do **not** move, copy, merge, delete, or clean old traces automatically: enumerate and propose a migration plan first, then act only within the authorized root and only with explicit permission for any external source path.
+- This boundary governs local filesystem access for this project; it does not by itself authorize runtime changes, production traffic, process control, deployment, or GitHub main/PR mutations.
+
+### Current design / validation status
+- Continuity policy proposal remains **design-only and unapproved**. No change has been made to sticky reset behavior or degraded snapshot policy.
+- Extra FIDs `9081`, `1030`, `1031`, `1314`, `1315`, and `1316` remain unverified against the installed KOA Studio registry.
+- No live stock subscription/capture, Kiwoom login, process restart/stop, order, or execution occurred. Preserve `read_only=true`, `execution_enabled=false`, and `orders_authorized=false`.
+
+### Next-chat starting point
+1. Pull the feature branch only from the authorized local root `D:\\chatgpr\\AI-Kiwoom-Gateway`.
+2. Review this checkpoint and `01_Docs/KIWOOM_GATEWAY_STOCK_CONTINUITY_POLICY_PROPOSAL_2026-10-13.md`.
+3. Continue with the KOA Studio FID registry inspection without logging in or subscribing.
+4. Record any authorized local trace consolidation in a dedicated migration manifest before moving anything. Do not access any other path unless the operator explicitly names/authorizes it.
+
+### Safety invariants
+- No GitHub Actions (usage exhausted).
+- Do not change, merge, or force-push `main`; do not mutate PR state.
+- Do not restart/stop/modify live Adapter/Consumer processes.
+- No Kiwoom login, live subscriptions/capture, or order execution.
+- Preserve `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
