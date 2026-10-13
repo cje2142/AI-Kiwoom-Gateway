@@ -637,3 +637,35 @@ This checkpoint is documentation-only. The 41-test result remains the last opera
 - If the current automatic latch-clear behavior is not desired, do not revise the expected test result alone. Define recovery evidence/state-machine semantics first, then change code and tests together.
 - No GitHub Actions, PR changes, `main` changes, live process operations, OCX login, market subscription, orders, or execution-setting updates.
 - Safety constraints remain `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
+
+
+## Checkpoint 24 — operator test evidence and Runtime BLOCK continuity regression (2026-10-13)
+
+### Operator-provided Windows validation evidence
+The operator supplied a PowerShell transcript showing:
+- `test_openapi_stock_bridge_continuity.py`: **4 passed in 0.10s**.
+- Ten-file focused regression suite: **41 passed, 0 failed, 1 non-failing StarletteDeprecationWarning in 0.58s**.
+- `test_continuity_reset_contract.py`: **3 passed in 0.04s**.
+- Working tree was clean at local HEAD `e4129df4e55fb864f11f08e4c9ee64cbece6653e` before pulling docs/tests commit `29ad991ea812469b3f900f517cd6e886f36f1bf2`.
+- After that pull, the local branch advanced to the commit containing the 3 new FeatureEngine tests. The user ran those tests successfully. No later local status/HEAD check was supplied after that final pull/test.
+
+### Additional regression test committed
+- Updated `08_Tests/integration/test_stock_runtime_ingestion.py` to let the synthetic stock trade helper carry a chosen continuity status.
+- Added `test_blocked_reset_required_trade_updates_diagnostics_not_feature_or_snapshot`.
+- The test asserts a BLOCK + RESET_REQUIRED trade updates the quality diagnostic and runtime ingestion generation, while the existing stock snapshot, feature snapshot, and snapshot generation remain unchanged.
+- The new integration test commit is `12a320f8f41867966765af51a39d2dd91eb2d743`; the file was re-fetched from GitHub and its contents verified.
+- **The new integration test has not yet been run locally**. It is not covered by the operator's 41-test or 3-test results above.
+
+### Immediate local validation command
+After pulling the newest branch commit, run:
+```powershell
+$env:PYTHONPATH = "$PWD\04_Core\src"
+python -m pytest -q "08_Tests\integration\test_stock_runtime_ingestion.py"
+python -m pytest -q "08_Tests\unit\features\test_continuity_reset_contract.py" "08_Tests\unit\consumer\test_openapi_stock_bridge_continuity.py"
+```
+Then re-run the focused ten-file suite if the targeted tests pass.
+
+### Scope / safety
+- This checkpoint documents operator-supplied test evidence and the new isolated regression test; no test was executed by the GitHub connector.
+- No `main` or PR change, no Actions run, no live Adapter/Consumer operation, no OCX login/subscription, no order or execution setting change.
+- Preserve `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
