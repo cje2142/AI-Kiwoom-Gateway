@@ -18,6 +18,8 @@ internal static class AdapterSelfTest
                 return Fail("option_parse");
             if (options.LoginRequested)
                 return Fail("unexpected_login");
+            if (options.StockSymbols.Length != 0)
+                return Fail("stock_subscription_must_default_off");
             if (Thread.CurrentThread.GetApartmentState() != ApartmentState.STA)
                 return Fail("entrypoint_sta");
 
