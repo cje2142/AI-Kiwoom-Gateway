@@ -889,3 +889,33 @@ The operator pulled the feature branch to local HEAD `9de61995c38c89b63450aa70fd
 - Keep startup default `replay_retained_events=False` until replay semantics are separately approved.
 - Preserve `read_only=true`, `execution_enabled=false`, and `orders_authorized=false`. No Actions, `main` update/merge, PR mutation, live process operation, Kiwoom login/subscription/capture, or orders.
 
+## Checkpoint 31 — operator confirms expanded continuity regression suite (2026-10-13)
+
+### Operator-supplied Windows PowerShell evidence
+After `git pull --ff-only origin test/stock-ingestion-runtime-20261013` fast-forwarded local `c2fa185` to `92e28febd35a51eed2f948b5b681d1f2bb238b0d`, the operator ran the following with session-only `PYTHONPATH="$PWD\\04_Core\\src"`:
+
+- `08_Tests/unit/consumer/test_openapi_stock_bridge_continuity.py`: **6 passed in 0.12s**.
+- Expanded 12-file focused regression suite (stock bridge, stock bridge continuity, futures bridge, 0B/0D normalizers, realtime quality, stock runtime ingestion, Consumer API, snapshot builders, runtime, FeatureEngine continuity reset contract, and ConsumerRuntime continuity policy): **49 passed, 0 failed, 1 non-failing StarletteDeprecationWarning in 0.61s**.
+- `git diff --check`: clean; no output/errors.
+- `git status --short --branch`: clean worktree, tracking `origin/test/stock-ingestion-runtime-20261013`.
+- Exact local HEAD: `92e28febd35a51eed2f948b5b681d1f2bb238b0d`.
+
+These are operator-executed offline tests; the GitHub connector did not run pytest. The warning is from Starlette's deprecation of using `httpx` with `starlette.testclient.TestClient`; it did not fail the tests.
+
+### Interpretation
+- Both newly added tests for empty-overflow latching and poison-event cursor blocking/retry are included in the six passing continuity tests.
+- The broader 12-file focused suite is now locally verified at 49 passed. This supersedes the older 41-test evidence for the focused regression group.
+- This establishes offline synthetic/source regression coverage only. It does not verify live Adapter/Consumer operation, live Kiwoom data, native FID behavior on an active OCX session, or production readiness.
+
+### Next tasks — offline-first
+1. Keep the implementation branch isolated and preserve all safety invariants.
+2. Review and decide the continuity recovery contract: FeatureEngine currently can clear its reset latch when a later accepted canonical event is marked `CONTIGUOUS`, even though the stock bridge keeps its own `RESET_REQUIRED` latch. Do not change behavior until explicit recovery/reseed evidence is defined.
+3. Decide whether snapshots are intentionally allowed to advance under `DEGRADED` quality after continuity loss. Current tests characterize that behavior; no policy change is implied by the passing tests.
+4. Review the Windows Adapter stock FID registry against the installed KOA Studio/official runtime reference before any live validation. The additional FIDs noted in earlier checkpoints remain unverified.
+5. Only after the above design/review gates, prepare a separate, explicitly approved operational validation plan. Do not launch live subscriptions or restart the shared Adapter/Consumer as part of this offline checkpoint.
+
+### Safety confirmation
+- No GitHub Actions run; no `main` change/merge or PR mutation.
+- No Adapter/Consumer process operation, Kiwoom login, market subscription/capture, orders, or execution-setting change.
+- Preserve `read_only=true`, `execution_enabled=false`, and `orders_authorized=false`.
+
