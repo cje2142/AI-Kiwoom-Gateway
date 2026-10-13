@@ -113,14 +113,41 @@ def build_stock_snapshot(
     t = tp.get("trade", {}) if isinstance(tp, Mapping) else {}
     m = tp.get("market", {}) if isinstance(tp, Mapping) else {}
     summary = bp.get("summary", {}) if isinstance(bp, Mapping) else {}
+    levels = bp.get("levels", []) if isinstance(bp, Mapping) else []
+    level1 = (
+        next(
+            (
+                item
+                for item in levels
+                if isinstance(item, Mapping) and item.get("level") == 1
+            ),
+            None,
+        )
+        if isinstance(levels, list)
+        else None
+    )
+    level1_bid = level1.get("bid") if isinstance(level1, Mapping) else None
+    level1_ask = level1.get("ask") if isinstance(level1, Mapping) else None
+    best_bid_native = summary.get("best_bid_native_signed_krw")
+    best_ask_native = summary.get("best_ask_native_signed_krw")
+    if best_bid_native is None and isinstance(level1_bid, Mapping):
+        best_bid_native = level1_bid.get(
+            "price_native_signed_krw",
+            level1_bid.get("price_native_signed"),
+        )
+    if best_ask_native is None and isinstance(level1_ask, Mapping):
+        best_ask_native = level1_ask.get(
+            "price_native_signed_krw",
+            level1_ask.get("price_native_signed"),
+        )
     snapshot_time = max(
         x["received_at"] for x in (trade, book) if x is not None
     )
     f = features.feature_snapshot(symbol=symbol, orderbook_event=book)
 
     last = _price(tp, t.get("current_price_native_signed_krw")) if trade else None
-    best_bid = _price(bp, summary.get("best_bid_native_signed_krw")) if book else None
-    best_ask = _price(bp, summary.get("best_ask_native_signed_krw")) if book else None
+    best_bid = _price(bp, best_bid_native) if book else None
+    best_ask = _price(bp, best_ask_native) if book else None
     spread = (
         best_ask - best_bid
         if best_ask is not None and best_bid is not None
