@@ -740,3 +740,46 @@ git rev-parse HEAD
 - No source/runtime behavior was changed in Checkpoints 25–26; only one synthetic test file and handoff documentation were added.
 - No Actions, PR changes, main update, process restart, production capture, OCX login/subscription, order, or execution-setting modification.
 - Preserve `read_only=true`, `execution_enabled=false`, and `orders_authorized=false`.
+
+
+## Checkpoint 27 — operator validation result and next-chat handoff (2026-10-13)
+
+### Latest operator-run result
+The operator pulled the feature branch to local HEAD `9de61995c38c89b63450aa70fd1ee14aa596d066` and supplied the following Windows PowerShell test transcript:
+
+- `08_Tests/integration/test_runtime_continuity_policy.py`: **2 failed** in 0.25s.
+- Both failures happen on the first accepted synthetic `TRADE_PRINT` event inside `build_stock_snapshot()`, at `snapshot_time = max(x["received_at"] ...)`, with `KeyError: 'received_at'`.
+- Inspection of the new test's `_trade()` fixture shows it omits both `received_at` and `source_time`, while stock runtime fixtures in `08_Tests/integration/test_stock_runtime_ingestion.py` include these timestamp fields.
+- This is currently a test-fixture contract mismatch. It does **not** demonstrate a production runtime/continuity-policy defect, because the tests fail before their continuity assertions execute.
+- Adjacent regression suite:
+  `test_stock_runtime_ingestion.py`,
+  `test_continuity_reset_contract.py`,
+  `test_openapi_stock_bridge_continuity.py`: **10 passed, 1 StarletteDeprecationWarning in 0.45s**.
+- `git diff --check` was clean; `git status --short --branch` showed a clean worktree tracking `origin/test/stock-ingestion-runtime-20261013`.
+- Locally reported HEAD: `9de61995c38c89b63450aa70fd1ee14aa596d066`.
+
+### Immediate next action
+1. Update only the synthetic `_trade()` helper in `08_Tests/integration/test_runtime_continuity_policy.py` with valid timestamp values, following the existing stock test fixture contract:
+   - `source_time: "2026-09-24T16:52:08+09:00"`
+   - `received_at: "2026-09-24T16:52:09+09:00"`
+2. Commit this test-only fixture correction to this feature branch; do not modify `ConsumerRuntime`, `build_stock_snapshot()`, the continuity assertions, quality policy, or production settings unless subsequent test evidence reveals an independent defect.
+3. Have the operator pull and rerun the new two-test file, then rerun the adjacent 10-test regression command. Record exact output and final HEAD here.
+4. Keep the unresolved design question separate: the current FeatureEngine allows a later accepted event labelled `CONTIGUOUS` to clear its latch after `RESET_REQUIRED`. Do not convert this characterization test into a policy fix without an approved recovery/reseed contract.
+
+### New-chat starting context
+- Repo: `cje2142/AI-Kiwoom-Gateway`
+- Branch: `test/stock-ingestion-runtime-20261013`
+- Local path: `D:\\chatgpr\\AI-Kiwoom-Gateway`
+- Last operator-reported local HEAD: `9de61995c38c89b63450aa70fd1ee14aa596d066`
+- Handoff file: `01_Docs/KIWOOM_GATEWAY_STOCK_INGESTION_HANDOFF_2026-10-13.md`
+- New test: `08_Tests/integration/test_runtime_continuity_policy.py`
+- Last validation: new test **2 failed due to missing fixture timestamps**; adjacent tests **10 passed**; `git diff --check` clean; local working tree clean.
+- The fix should remain a test-only change, then be committed and revalidated.
+
+### Safety invariants carried forward
+- Do not use GitHub Actions (usage exhausted).
+- Do not change, merge, or force-push `main`; do not edit PR state.
+- Do not restart/stop/modify live Adapter/Consumer processes.
+- No Kiwoom login, market subscription, production capture, or orders.
+- Preserve `read_only=true`, `execution_enabled=false`, and `orders_authorized=false`.
+- Clearly distinguish remote source review from operator-executed local tests; the GitHub connector did not run pytest or Windows builds.
