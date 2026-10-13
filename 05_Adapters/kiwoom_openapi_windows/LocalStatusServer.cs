@@ -9,6 +9,7 @@ internal sealed class LocalStatusServer : IAsyncDisposable
     private readonly HttpListener _listener = new();
     private readonly AdapterStateStore _state;
     private readonly FuturesRealtimeEventStore _realtime;
+    private readonly StockRealtimeEventStore _stockRealtime;
     private readonly AdapterOptions _options;
     private readonly ResearchHistoryProbeBridge _research;
     private readonly CancellationTokenSource _cts = new();
@@ -18,11 +19,13 @@ internal sealed class LocalStatusServer : IAsyncDisposable
         AdapterOptions options,
         AdapterStateStore state,
         FuturesRealtimeEventStore realtime,
+        StockRealtimeEventStore stockRealtime,
         ResearchHistoryProbeBridge research)
     {
         _options = options;
         _state = state;
         _realtime = realtime;
+        _stockRealtime = stockRealtime;
         _research = research;
         var host = options.BindHost == "localhost" ? "localhost" : "127.0.0.1";
         _listener.Prefixes.Add($"http://{host}:{options.Port}/");
@@ -90,6 +93,9 @@ internal sealed class LocalStatusServer : IAsyncDisposable
                 },
                 "/futures/realtime/latest" => _realtime.Snapshot(),
                 "/futures/realtime/events" => QueryRealtimeEvents(context.Request),
+                "/stocks/realtime/status" => _stockRealtime.Status(),
+                "/stocks/realtime/latest" => _stockRealtime.Snapshot(),
+                "/stocks/realtime/events" => QueryStockRealtimeEvents(context.Request),
                 "/research/futures/history-probe" => await QueryResearchHistoryAsync(context.Request, status),
                 _ => new { error = "not_found" }
             };
@@ -101,6 +107,9 @@ internal sealed class LocalStatusServer : IAsyncDisposable
                     or "/futures/front"
                     or "/futures/realtime/latest"
                     or "/futures/realtime/events"
+                    or "/stocks/realtime/status"
+                    or "/stocks/realtime/latest"
+                    or "/stocks/realtime/events"
                     or "/research/futures/history-probe"
                     ? 200
                     : 404,
@@ -151,6 +160,26 @@ internal sealed class LocalStatusServer : IAsyncDisposable
             return new { error = "invalid_query_range" };
 
         return _realtime.QueryAfter(after, limit);
+    }
+
+
+    private object QueryStockRealtimeEvents(HttpListenerRequest request)
+    {
+        long after = 0;
+        int limit = 500;
+
+        var afterRaw = request.QueryString["after_sequence"];
+        if (!string.IsNullOrWhiteSpace(afterRaw) && !long.TryParse(afterRaw, out after))
+            return new { error = "invalid_after_sequence" };
+
+        var limitRaw = request.QueryString["limit"];
+        if (!string.IsNullOrWhiteSpace(limitRaw) && !int.TryParse(limitRaw, out limit))
+            return new { error = "invalid_limit" };
+
+        if (after < 0 || limit is < 1 or > 1000)
+            return new { error = "invalid_query_range" };
+
+        return _stockRealtime.QueryAfter(after, limit);
     }
 
     private static async Task WriteJsonAsync(
