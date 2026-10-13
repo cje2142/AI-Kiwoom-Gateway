@@ -919,3 +919,35 @@ These are operator-executed offline tests; the GitHub connector did not run pyte
 - No Adapter/Consumer process operation, Kiwoom login, market subscription/capture, orders, or execution-setting change.
 - Preserve `read_only=true`, `execution_enabled=false`, and `orders_authorized=false`.
 
+
+
+## Checkpoint 32 — continuity policy source review and proposal backup (2026-10-13)
+
+### Source review performed
+- Reviewed `consumer/openapi_stock_bridge.py`, `quality/realtime_common.py`, `consumer/runtime.py`, `features/engine.py`, and the existing continuity characterization tests on `test/stock-ingestion-runtime-20261013`.
+- Confirmed bridge overflow/gap handling latches `RESET_REQUIRED`; an overflow with no events keeps the latch and does not synthesize an event.
+- Confirmed quality evaluation classifies a continuity warning as `DEGRADED` when other requirements pass and direct-runtime verification is pending. `ConsumerRuntime` blocks snapshot advancement only for `BLOCK`, so a `DEGRADED` event can still advance latest state/snapshot generation.
+- Confirmed `FeatureEngine` resets sequential state on `RESET_REQUIRED`/`GAP_DETECTED`, but can clear its own latch on a later `CONTIGUOUS` canonical event. The stock bridge currently keeps its reset latch, so ordinary bridge events continue to be marked `RESET_REQUIRED`; standalone FeatureEngine tests are characterization, not evidence of safe bridge recovery.
+- Confirmed official-manual FID review is source-level only; extra trade FIDs still need checking against the installed KOA Studio registry. No live callback evidence was generated.
+
+### Documentation backup
+- Added `01_Docs/KIWOOM_GATEWAY_STOCK_CONTINUITY_POLICY_PROPOSAL_2026-10-13.md`.
+- Commit: `bec321506225b0a7f3e22ac9b769902d29f04c6b` (`docs: propose stock continuity recovery policy`).
+- Proposal recommends an explicit, auditable recovery/reseed barrier before clearing sequential-feature reset and separating latest-observation visibility from continuity-safe derived state. These are recommendations only; **no policy was approved and no implementation changed**.
+- The proposal defines options, acceptance criteria, offline tests required, and safety boundaries. It preserves the frozen canonical v0.1 contract.
+
+### Current state and validation limits
+- Latest operator-provided offline test evidence remains: focused 12-file suite **49 passed, 0 failed, 1 non-failing StarletteDeprecationWarning**, at local code HEAD `92e28febd35a51eed2f948b5b681d1f2bb238b0d`.
+- The documentation commit above is newer than that tested local HEAD; it changes documentation only. Pull the feature branch before any subsequent local work.
+- GitHub connector reviewed/committed source and documentation only; it did not run pytest or Windows builds. No new test result is claimed for this checkpoint.
+
+### Next steps
+1. Review the new proposal and approve/revise Decision A (reset recovery barrier) and Decision B (degraded snapshot semantics). Do not implement either policy until approved.
+2. On the Windows PC, inspect the installed KOA Studio real-time field registry for additional trade FIDs `9081`, `1030`, `1031`, `1314`, `1315`, and `1316`; record exact real type/field labels and installed API context without logging in or subscribing.
+3. After pulling the branch, rerun the focused 12-file offline test suite if any source code changes are later approved; report exact output, `git diff --check`, clean status, and HEAD.
+4. Only after the design decisions and local source/build gates, prepare a separately approved operational validation plan.
+
+### Safety confirmation
+- No GitHub Actions, `main` change/merge, or PR mutation.
+- No live Adapter/Consumer process operation, Kiwoom login/subscription/capture, or order execution.
+- `read_only=true`, `execution_enabled=false`, `orders_authorized=false` remain unchanged.
