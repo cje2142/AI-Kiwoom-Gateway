@@ -1233,3 +1233,34 @@ The operator supplied a Windows PowerShell transcript from the authorized local 
 - Preserve `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
 - No GitHub Actions, PR mutation, `main` change/merge, live process control, login, production subscription/capture, deployment, orders, or execution setting change.
 - Local tests remain required for any subsequent code/test changes. The latest test command was operator-run; GitHub connector did not execute tests.
+
+
+## Checkpoint 39 — Adapter stock route 404 after-hours observation (2026-10-13)
+
+### Operator-supplied live GET results
+Read-only GET requests were issued by the operator against the already-running Adapter at `http://127.0.0.1:18765`:
+
+- `GET /status`: HTTP 200. Response reports `State=READY`, `OcxCreated=true`, `Connected=true`, `ExecutionEnabled=false`, `ServerType=PRODUCTION`, `FrontFutureCode=A016C000`, `FrontFutureName=F 202612`, `RealtimeRegistered=true`, `SetRealRegReturnCode=0`, `RawRealtimeCallbackCount=0`, `LastRawRealtimeAt=null`, `LastRealtimeAt=null`, `AdapterSequence=0`, `LastError=null`. The reported `UpdatedAt` is `2026-10-13T13:40:58.9256968+00:00`.
+- `GET /stocks/realtime/status`: HTTP 404.
+- `GET /stocks/realtime/latest`: HTTP 404.
+- `GET /stocks/realtime/events?after_sequence=0&limit=1`: HTTP 404.
+- The operator explicitly noted that these observations were after market close.
+
+### Source comparison
+- The feature-branch `05_Adapters/kiwoom_openapi_windows/LocalStatusServer.cs` source at this branch defines all three stock routes and includes them in the HTTP 200 route allowlist.
+- `Program.cs` constructs `StockRealtimeEventStore(options.StockSymbols)` and passes it into `LocalStatusServer`.
+- Thus the 404 results do not match the route behavior defined by the inspected feature-branch source. This is evidence of a source/runtime discrepancy, but does not by itself identify the exact cause.
+- Plausible causes include a running executable built from an older/different source revision, a different process owning port 18765, or a deployment/build location mismatch. These remain hypotheses until the exact process executable path, command line, file metadata/hash, and current branch HEAD are compared.
+- `RealtimeRegistered=true` does not alone prove that stock symbols were registered. The reported front contract is futures `A016C000`; callback count zero after market close is not independently a failure verdict.
+- No stock event flow, stock symbol registration, or end-to-end Consumer delivery is verified by these results.
+
+### Next minimal read-only gate
+1. In the already-authorized local checkout only, capture branch, HEAD, tracked status and `git diff --check`; do not inspect the four protected untracked directories.
+2. Use read-only process metadata to identify the PID owning 18765 and its executable path/command line; inspect file version/last-write metadata and SHA-256 for that exact executable only if it is within the authorized project root. Do not read or modify other paths.
+3. Compare the running executable provenance with the local branch/source and the previously recorded isolated structural-test artifact, if available within the authorized root. Do not launch a second Adapter.
+4. Keep the running Adapter/Consumer untouched. Do not build over the running binary, restart/relogin, pass `--stock-symbols`, issue Kiwoom TRs, or initiate production capture. If the running binary provenance cannot be established safely, stop and request operator review.
+
+### Invariants
+- This checkpoint records an operator-supplied observation and read-only GitHub source comparison. The GitHub connector did not inspect the local Windows process or run local tests/builds.
+- No source/runtime code changes were made by this checkpoint; no GitHub Actions, PR mutation, `main` update/merge, login, subscription, process control, deployment, order or execution change occurred.
+- Preserve `read_only=true`, `execution_enabled=false`, `orders_authorized=false`, and the four protected untracked directories.
