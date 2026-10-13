@@ -234,3 +234,15 @@ The normalizer fields are broadly compatible with the stock snapshot builder. Th
 - Updated the FID audit after reviewing existing Gateway evidence: `NATIVE_FIELD_MAPPING_v0.1.md` and `REALTIME_0B0D_PRODUCTION_DIRECT_RUNTIME_2026-09-28.md` document historical 0B/0D direct-runtime evidence, including 23 trade events and 10 orderbook snapshots. That historical evidence supports the existing FID map but does not verify the new Windows OCX bridge or the current PC's installed KOA Studio.
 - Latest feature branch comparison before this checkpoint was 50 commits ahead / 0 behind. This update remains documentation/code on the feature branch only.
 - No local test has run against the latest code because the Remote Desktop Commander device is offline. The prior 26-pass suite predates the changes in commits `9b628c5`, `93f758c`, and `748a408`; do not present the newer code/tests as locally passing until rerun.
+
+
+## Checkpoint 7 — operator-run test feedback and fixture correction (2026-10-13)
+
+- The operator fetched/pulled feature HEAD `77f6d38` successfully and ran the focused Python suite locally on Windows/Python 3.13.
+- Observed result: **2 failed, 33 passed, 1 StarletteDeprecationWarning in 0.88s**. Failures were:
+  1. `test_stock_bridge_overflow_with_empty_events_latches_discontinuity`: the fake fetch returned overflow on the first poll, while the test expected a no-overflow poll first. This was a test-fixture call-count mismatch.
+  2. `test_stock_bridge_detects_sequence_gap_even_without_overflow_flag`: the bridge correctly marked `RESET_REQUIRED`; the quality gate rejected the event, so `poll_once()` returned 0 rather than the test's expected 1. The assertion was changed to verify the gap diagnostics and quality-state continuity marker, not ingestion success.
+- Follow-up test-only commit: `11e0604077052a20db76e89663bb1e5a28cf4bb7` — `test: correct stock bridge overflow and gap expectations`.
+- The test fixture now returns one clean empty poll before overflow; the sequence-gap test expects 0 accepted because a discontinuity-marked event may be rejected by the quality gate.
+- This is a reasoned test correction, **not yet verified**: the operator must pull the new commit and rerun the exact test suite. If either test still fails, retain the new output and fix the implementation/test based on the actual behavior.
+- No PC agent was needed for this change; the operator ran the commands directly. No Adapter process, live Kiwoom session, production stock subscription, execution setting, main branch, PR, or GitHub Actions was changed.
