@@ -1,4 +1,4 @@
-"""Run the localhost-only Consumer API with OpenAPI+ futures bridge."""
+"""Run the localhost-only Consumer API with read-only futures and stock bridges."""
 
 from __future__ import annotations
 
