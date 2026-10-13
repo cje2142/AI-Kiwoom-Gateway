@@ -558,3 +558,28 @@ After the product owner confirms the policy, add unit/integration tests for:
 - No code or runtime behavior was changed in this checkpoint; only this handoff document is updated.
 - No PR action, `main` change, Actions run, login/subscription, process restart, order, or execution setting change.
 - Preserve `read_only=true`, `execution_enabled=false`, and `orders_authorized=false`.
+
+
+## Checkpoint 21 — feature reset propagation audit (2026-10-13)
+
+### Newly verified source-level finding
+Reviewed `features/engine.py`, `state/latest_events.py`, `consumer/runtime.py`, and the stock continuity tests.
+
+- `FeatureEngine.ingest()` calls `reset_sequential()` and returns immediately when the incoming event carries `RESET_REQUIRED` or `GAP_DETECTED`. The reset marks the symbol's feature continuity as `RESET_REQUIRED` and clears sequential accumulators / prior top-of-book and futures references.
+- `ConsumerRuntime.ingest_event()` calls `LatestEventState.ingest(event)` before `FeatureEngine.ingest(event)`. A gap event is therefore stored as the latest event if its per-event-type lineage sequence passes the monotonic check; feature state is then reset; a snapshot may still be rebuilt using the latest state and published.
+- `LatestEventState` monotonic protection is per event type + symbol, not one global stock sequence stream. This is consistent with multiple event types having separate lineage sequences, but should not be confused with the stock Adapter bridge's single cursor sequence.
+- For a gap first seen on a trade event, the trade quality row can show `RESET_REQUIRED`; the feature engine also marks continuity `RESET_REQUIRED` via that event. However, the feature snapshot returned by the engine is assembled by `ConsumerRuntime.feature_snapshot()` using the *latest orderbook event* from LatestEventState. Readiness obtains continuity from this returned feature snapshot, whose continuity comes from the shared per-symbol FeatureEngine state. The exact effect should still be asserted in a focused runtime test; no test was executed by the connector.
+- A later incoming event with `CONTIGUOUS` may set the feature state back to `CONTIGUOUS` in the current implementation. Because the bridge itself keeps the status latched at `RESET_REQUIRED`, events coming through the bridge should continue carrying RESET_REQUIRED; however, a different producer or a test fixture that sends CONTIGUOUS directly could clear it. The bridge and engine enforce different layers of the rule.
+
+### Risk / non-change
+The source makes the key gap visible to the feature engine, but there is no explicit recovery-evidence object or reset/reseed method in this feature path. Avoid implementing automatic recovery or freezing snapshots without a decision and cross-consumer review. The behavior noted here is static source analysis, not runtime proof.
+
+### Proposed additional tests
+1. Send a valid stock event followed by a sequence-gap trade with `RESET_REQUIRED`; assert feature sequential state resets and bundle readiness is `HOLD`.
+2. Follow with an event falsely labeled `CONTIGUOUS` directly at runtime; document whether the engine clears its latch, and decide whether the bridge-only latch is sufficient for all public callers.
+3. Feed two more events after the gap through a bridge mock; verify bridge continuity remains `RESET_REQUIRED` on each normalized event until an explicit recovery contract exists.
+4. Validate that a blocked event with `RESET_REQUIRED` does not reset the FeatureEngine, since BLOCK returns before state/feature ingestion; quality diagnostics are still updated. This behavior should be an explicit product choice.
+5. Test trade and orderbook events separately because readiness continuity is per-symbol feature state but last-quality rows are kept per event type.
+
+### Scope
+This checkpoint is documentation-only. The 41-test result remains the last operator-provided executed suite; no new test run, code edit, PR write, main change, Actions run, process operation, login, subscription, order or execution-setting change was performed.
