@@ -116,7 +116,7 @@ internal static class AdapterSelfTest
             var stockStatus = JsonSerializer.Serialize(stockStore.Status());
             if (!stockStatus.Contains("\"enabled\":true", StringComparison.Ordinal)
                 || !stockStatus.Contains("\"registered\":false", StringComparison.Ordinal)
-            if (!stockStatus.Contains("\"enabled\":true", StringComparison.Ordinal)
+                || !stockStatus.Contains("\"execution_enabled\":false", StringComparison.Ordinal))
                 return Fail("stock_subscription_status");
 
             var fakeFields = new Dictionary<int, string>
