@@ -669,3 +669,28 @@ Then re-run the focused ten-file suite if the targeted tests pass.
 - This checkpoint documents operator-supplied test evidence and the new isolated regression test; no test was executed by the GitHub connector.
 - No `main` or PR change, no Actions run, no live Adapter/Consumer operation, no OCX login/subscription, no order or execution setting change.
 - Preserve `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
+
+
+## Checkpoint 25 — ConsumerRuntime continuity characterization test (2026-10-13)
+
+### Change committed
+- Added `08_Tests/integration/test_runtime_continuity_policy.py` in commit `195b4840e7177805d2246cf51f6bc8277356603e`.
+- The two offline synthetic tests characterize, without changing production policy:
+  1. ConsumerRuntime accepts a RESET_REQUIRED event under an ACCEPT gate, resets sequential features, and current behavior allows a following CONTIGUOUS event to clear the FeatureEngine continuity latch.
+  2. A BLOCK + RESET_REQUIRED event records quality and increments ingestion generation but does not mutate the current stock snapshot, feature snapshot, or snapshot generation.
+- Test file was re-fetched from GitHub after commit; SHA: `f8ee17183a6ca167f229b32bdfde0e3532b72f95`.
+
+### Validation status
+- The GitHub connector did not execute pytest. The new two-test file is **pending operator local execution**.
+- Most recent operator-supplied local results before this commit: stock runtime integration file **3 passed, 1 StarletteDeprecationWarning**; feature continuity + stock bridge continuity files **7 passed**; `git diff --check` clean and worktree clean at `884726a2b638acf0e154fdeca932e60cd65066f3`.
+- No local test result for commit `195b4840e7177805d2246cf51f6bc8277356603e` is claimed here.
+
+### Review notes / next actions
+- The test locks down current behavior for observation, not a final design endorsement. The system currently has no separate explicit recovery authorization/evidence in FeatureEngine: a subsequent accepted event marked CONTIGUOUS can clear the feature-engine latch even after RESET_REQUIRED. The bridge's own status latch remains RESET_REQUIRED, but direct producers or future callers can submit different continuity metadata.
+- Decide a versioned recovery contract before changing implementation. Candidate evidence may include an explicit operator reset/reseed action or verified full-state reconstruction; sequence contiguity alone should not silently be treated as recovery without a reviewed policy.
+- Next local gate: fetch latest feature branch, then run the new file and adjacent continuity/regression tests. Keep test-only changes isolated; do not enable production capture or change shared runtime/quality contracts without review.
+
+### Safety
+- Feature branch only; no `main`, PR, or workflow changes.
+- No GitHub Actions, live Adapter/Consumer process operation, Kiwoom login/subscription, production capture, orders, or execution-setting changes.
+- Preserve `read_only=true`, `execution_enabled=false`, and `orders_authorized=false`.
