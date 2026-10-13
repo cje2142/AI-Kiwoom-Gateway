@@ -1,21 +1,35 @@
-# AI Kiwoom Gateway v0.1
+# AI-Kiwoom-Gateway v0.1
 
-Shared Kiwoom broker/data integration layer for:
+Shared Kiwoom connectivity and data-transport infrastructure for the downstream projects:
+- [AI-Futures-Trading-Master](https://github.com/cje2142/AI-Futures-Trading-Master)
+- [AI-Trading-Market-Master](https://github.com/cje2142/AI-Trading-Market-Master)
 
-- AI Market Master
-- AI Trading Master
+## Purpose and ownership boundary
 
-## Purpose
+AI-Kiwoom-Gateway owns the shared Kiwoom REST/OpenAPI+ connection/session observation, the shared OpenAPI+ Adapter lifecycle, local transport/API, common event reception/buffering, common normalization/contract behavior, infrastructure health, continuity diagnostics and controlled shared-runtime recovery.
 
-Isolate Kiwoom-specific collection, normalization, data-quality checks, storage and transport from both consumer engines.
+It does **not** own downstream project schedules, Task Scheduler entries, daily runners, strategy/risk logic, consumer-specific persistence, analysis readiness, or dashboards. In particular, `AI-Kiwoom-Daily-Automation` and `kiwoom_daily_automation_runner_v0_1.py` belong to AI-Futures-Trading-Master.
 
 ```
-Kiwoom REST ─┐
-             ├─> Collector -> Normalizer -> Data Quality -> Versioned Data Contract
-OpenAPI+  ───┘                                      |
-                                                   +-> AI Market Master
-                                                   +-> AI Trading Master
+Kiwoom REST / OpenAPI+
+          |
+          v
+AI-Kiwoom-Gateway
+shared session, Adapter lifecycle, transport, events,
+common contracts, infrastructure diagnostics
+          |
+          +------------------------------+
+          v                              v
+AI-Futures-Trading-Master       AI-Trading-Market-Master
+Futures research/strategy,      Korean-equity regime/sector/stock
+risk/validation, daily runner,   analysis, local data/readiness,
+daily artifacts                  dashboard semantics
 ```
+
+For the authoritative capability-by-capability decision table, use
+[Gateway Operating Model](10_Ops/architecture/GATEWAY_OPERATING_MODEL.md).
+For shared session and controlled lifecycle rules, use
+[Shared Gateway Runtime Policy](01_Docs/SHARED_GATEWAY_RUNTIME_POLICY_v0.1.md).
 
 ## Platform strategy
 
