@@ -215,3 +215,12 @@ The normalizer fields are broadly compatible with the stock snapshot builder. Th
 3. On the actual Windows machine, compare extras 9081/1030/1031/1314–1316 against KOA Studio's **installed** `주식체결` real-time FID registry; update the FID audit with labels and observed API build/version. No stock subscription needed for this registry inspection if KOA Studio metadata is available offline.
 4. Re-run isolated .NET x86 publish/Self-Test using temp output paths only. Do not terminate PID 6200 or overwrite its executable.
 5. Only after local offline gates pass, create a reviewed, read-only preflight plan for a separate explicitly approved demo-market validation. No Production stock subscription or second Kiwoom session.
+
+## Checkpoint 5 — diagnostics contract and test expectations (2026-10-13)
+
+- Commit `93f758c129b4ad09dae3c3dc6f8c24ce4fcf6732` — `fix: make stock bridge errors observable and keep v0.1 event schema`.
+- The bridge no longer appends `bridge_diagnostics` to the frozen v0.1 canonical event. The ingress/upstream path is exposed through `OpenApiStockConsumerBridge.diagnostics()` instead, avoiding an unversioned canonical-schema extension.
+- Cursor initialization and direct polling failures now increment errors and record a structured `last_error`. The background loop does not double-count these exceptions.
+- The offline tests were adjusted to match the implementation: normalization and runtime-ingest exceptions are fail-closed (return zero accepted), leave the cursor unchanged, and record diagnostics; poll failures propagate to a direct caller while being recorded by the bridge.
+- Branch compare after this code update is **47 commits ahead, 0 behind** `main`. No PR, merge, Actions, live subscription, login, or process restart was performed.
+- Critical: revised code and additional tests have **not been executed** because the remote PC device remains offline. Previous 26-passed results apply only to the earlier version.
