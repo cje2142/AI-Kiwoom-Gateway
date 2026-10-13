@@ -64,12 +64,17 @@ def normalize_stock_adapter_event(
         ),
     }
 
+    # Candidate lineage keeps the raw source endpoint but reflects the actual
+    # path this bridge knows: Kiwoom OCX callback -> local Adapter HTTP queue.
+    # The v0.1 normalizers currently emit the historical KIWOOM_REST/WEBSOCKET
+    # identifiers. Do not silently rewrite frozen canonical fields until the
+    # source-channel/transport contract is versioned and reviewed.
     clock = normalized_at or datetime.now(timezone.utc)
     if source_endpoint == "0B":
         candidate = normalize_0b_record(record, normalized_at=clock)
         quality = evaluate_0b_candidate(
             candidate,
-            # Keep new Adapter wiring below VERIFIED until locally built and validated.
+            # Direct runtime proof is still pending; do not promote this path.
             source_verification="PENDING_DIRECT_RUNTIME",
             continuity_status=continuity_status,
         )
@@ -84,6 +89,12 @@ def normalize_stock_adapter_event(
     final_event = dict(candidate)
     final_event["data_quality"] = quality.data_quality
     final_event["quality_report"] = quality.quality_report
+    # Add non-contract diagnostics rather than changing frozen v0.1 fields.
+    final_event["bridge_diagnostics"] = {
+        "ingress": "WINDOWS_ADAPTER_LOCAL_HTTP",
+        "upstream": "KIWOOM_OPENAPI_PLUS_OCX",
+        "source_verification": "PENDING_DIRECT_RUNTIME",
+    }
     return final_event
 
 
@@ -103,17 +114,29 @@ class OpenApiStockConsumerBridge:
         poll_interval_sec: float = 0.20,
         fetch_timeout_sec: float = 2.0,
         fetch_json: Callable[[str, float], dict[str, Any]] = _fetch_json,
+        replay_retained_events: bool = False,
     ) -> None:
         self.runtime = runtime
         self.adapter_base_url = adapter_base_url.rstrip("/")
         self.poll_interval_sec = poll_interval_sec
         self.fetch_timeout_sec = fetch_timeout_sec
         self.fetch_json = fetch_json
+        # Preserve the earlier operational policy by default: new bridge
+        # starts at the current tip, intentionally not replaying retained events.
+        # Tests can opt into replay. The policy is explicit instead of implicit.
+        self.replay_retained_events = replay_retained_events
         self.cursor = 0
         self.running = False
         self.ingested = 0
         self.rejected = 0
         self.errors = 0
+        self.malformed = 0
+        self.last_error: str | None = None
+        self.continuity_status = "UNKNOWN"
+        self.last_overflow_detected = False
+        self.last_oldest_sequence: int | None = None
+        self.last_latest_sequence: int | None = None
+        self.last_poll_at: str | None = None
 
     async def initialize_cursor(self) -> None:
         payload = await asyncio.to_thread(
@@ -121,8 +144,44 @@ class OpenApiStockConsumerBridge:
             f"{self.adapter_base_url}/stocks/realtime/events?after_sequence=0&limit=1",
             self.fetch_timeout_sec,
         )
+        oldest = payload.get("oldest_sequence")
         latest = payload.get("latest_sequence")
-        self.cursor = int(latest or 0)
+        self.last_oldest_sequence = int(oldest) if oldest is not None else None
+        self.last_latest_sequence = int(latest) if latest is not None else None
+        self.last_overflow_detected = bool(payload.get("overflow_detected", False))
+        if self.replay_retained_events:
+            # The route marks overflow when after_sequence precedes the dropped
+            # boundary. Start at oldest-1 to read the retained portion; any
+            # earlier loss stays visible as RESET_REQUIRED during polling.
+            self.cursor = max(0, (self.last_oldest_sequence or 1) - 1)
+            self.continuity_status = (
+                "RESET_REQUIRED" if self.last_overflow_detected else "CONTIGUOUS"
+            )
+        else:
+            self.cursor = self.last_latest_sequence or 0
+            self.continuity_status = (
+                "RESET_REQUIRED" if self.last_overflow_detected else "CONTIGUOUS"
+            )
+        self.last_error = None
+
+    def diagnostics(self) -> dict[str, Any]:
+        return {
+            "cursor": self.cursor,
+            "ingested": self.ingested,
+            "rejected": self.rejected,
+            "errors": self.errors,
+            "malformed": self.malformed,
+            "continuity_status": self.continuity_status,
+            "overflow_detected": self.last_overflow_detected,
+            "oldest_sequence": self.last_oldest_sequence,
+            "latest_sequence": self.last_latest_sequence,
+            "last_error": self.last_error,
+            "last_poll_at": self.last_poll_at,
+            "replay_retained_events": self.replay_retained_events,
+            "source_verification": "PENDING_DIRECT_RUNTIME",
+            "read_only": True,
+            "execution_enabled": False,
+        }
 
     async def poll_once(self) -> int:
         params = urlencode({"after_sequence": self.cursor, "limit": 1000})
@@ -131,31 +190,76 @@ class OpenApiStockConsumerBridge:
             f"{self.adapter_base_url}/stocks/realtime/events?{params}",
             self.fetch_timeout_sec,
         )
-        continuity = (
-            "RESET_REQUIRED"
-            if bool(payload.get("overflow_detected", False))
-            else "CONTIGUOUS"
-        )
+        self.last_poll_at = datetime.now(timezone.utc).isoformat()
+        self.last_error = None
+        oldest = payload.get("oldest_sequence")
+        latest = payload.get("latest_sequence")
+        self.last_oldest_sequence = int(oldest) if oldest is not None else None
+        self.last_latest_sequence = int(latest) if latest is not None else None
+
+        overflow = bool(payload.get("overflow_detected", False))
+        self.last_overflow_detected = overflow
+        if overflow:
+            self.continuity_status = "RESET_REQUIRED"
+        elif self.continuity_status == "UNKNOWN":
+            self.continuity_status = "CONTIGUOUS"
+
         events = payload.get("events", [])
         if not isinstance(events, list):
             raise ValueError("Adapter stock events payload is invalid")
 
+        # If events were lost but none remain to carry the continuity marker,
+        # preserve the bridge-level diagnostic until a subsequent event carries
+        # RESET_REQUIRED. Do not fabricate a quote/trade event.
+        if overflow and not events:
+            self.continuity_status = "RESET_REQUIRED"
+            return 0
+
         accepted = 0
         for event in events:
             if not isinstance(event, Mapping):
+                self.malformed += 1
                 continue
-            sequence = int(event["AdapterSequence"])
-            final_event = normalize_stock_adapter_event(
-                event,
-                continuity_status=continuity,
-            )
-            ok = await self.runtime.ingest_event(final_event)
+            try:
+                sequence = int(event["AdapterSequence"])
+                if sequence <= self.cursor:
+                    # Duplicate or out-of-order records are never re-ingested.
+                    self.rejected += 1
+                    continue
+                final_event = normalize_stock_adapter_event(
+                    event,
+                    continuity_status=self.continuity_status,
+                )
+            except Exception as exc:
+                self.malformed += 1
+                self.errors += 1
+                self.last_error = f"event_normalization:{type(exc).__name__}"
+                # Do not advance over an event which failed normalizing; the
+                # next poll can retry and diagnostics retain the failure.
+                break
+
+            try:
+                ok = await self.runtime.ingest_event(final_event)
+            except Exception as exc:
+                self.errors += 1
+                self.last_error = f"runtime_ingest:{type(exc).__name__}"
+                # Preserve cursor for retry. Ingest may have side effects before
+                # raising, so the runtime is intentionally not restarted here.
+                break
+
             if ok:
                 accepted += 1
                 self.ingested += 1
             else:
                 self.rejected += 1
-            self.cursor = max(self.cursor, sequence)
+                # A clean False is a deterministic policy rejection; advancing
+                # avoids a hot loop. Counter and last sequence stay auditable.
+            self.cursor = sequence
+        if events and self.continuity_status == "RESET_REQUIRED":
+            # A RESET_REQUIRED event was offered to the DQ gate. The bridge
+            # cannot infer recovery merely from subsequent contiguous polls.
+            # Keep this latched until an explicit reset policy is implemented.
+            self.continuity_status = "RESET_REQUIRED"
         return accepted
 
     async def run(self) -> None:
@@ -167,16 +271,16 @@ class OpenApiStockConsumerBridge:
                     try:
                         await self.initialize_cursor()
                         initialized = True
-                    except Exception:
-                        # Older Adapter builds may not expose stock routes yet.
-                        # Keep the optional stock bridge alive without affecting futures.
+                    except Exception as exc:
                         self.errors += 1
+                        self.last_error = f"cursor_initialization:{type(exc).__name__}"
                         await asyncio.sleep(max(self.poll_interval_sec, 1.0))
                         continue
                 try:
                     await self.poll_once()
-                except Exception:
+                except Exception as exc:
                     self.errors += 1
+                    self.last_error = f"poll:{type(exc).__name__}"
                 await asyncio.sleep(self.poll_interval_sec)
         finally:
             self.running = False
