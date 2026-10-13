@@ -329,7 +329,7 @@ def test_stock_bridge_detects_sequence_gap_even_without_overflow_flag():
         event = stock_trade_event(2)
 
         def fetch(url: str, timeout: float) -> dict:
-            if "after_sequence=0&limit=1" in url:
+            if url.endswith("after_sequence=0&limit=1"):
                 return {"oldest_sequence": 2, "latest_sequence": 2,
                         "events": [], "overflow_detected": False}
             return {"oldest_sequence": 2, "latest_sequence": 2,
