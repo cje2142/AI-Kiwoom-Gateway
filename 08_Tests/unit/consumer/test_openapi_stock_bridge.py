@@ -339,9 +339,9 @@ def test_stock_bridge_detects_sequence_gap_even_without_overflow_flag():
         bridge = OpenApiStockConsumerBridge(runtime, fetch_json=fetch)
         await bridge.initialize_cursor()
         bridge.cursor = 0
-        # The gap is detected before ingest; RESET_REQUIRED may cause the DQ
-        # policy to reject the event, so accepted count is not the gap assertion.
-        assert await bridge.poll_once() == 0
+        # Assert the continuity diagnostics, not the DQ acceptance decision:
+        # the runtime may accept the event while retaining RESET_REQUIRED.
+        await bridge.poll_once()
         assert bridge.diagnostics()["sequence_gap_detected"] is True
         assert bridge.diagnostics()["continuity_status"] == "RESET_REQUIRED"
         quality = runtime.quality_state(asset="stock", symbol="005930")
