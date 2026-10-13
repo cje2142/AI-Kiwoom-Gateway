@@ -102,3 +102,33 @@ Implementation should be staged:
 - Added 08_Tests/unit/consumer/test_openapi_stock_bridge.py for synthetic normalization, snapshot ingestion, and overflow continuity behavior.
 - Updated run_consumer_api.py source to start/stop the stock bridge alongside the existing futures bridge. This is a source change only; the currently running Consumer process was not restarted.
 - Still unverified: Python tests have not been run against this new bridge; the Windows x86 Adapter has not been built or self-tested locally. Do not merge, deploy, restart the Consumer, or start Production stock subscriptions until the local test gate passes.
+
+
+## Checkpoint 3 — verified local build/tests and source-audit follow-up (2026-10-13)
+
+### Latest operator evidence
+- Branch `test/stock-ingestion-runtime-20261013`; local HEAD and `origin/test/stock-ingestion-runtime-20261013` both reported `429c14cb1486a829cc9dc3b7eb8583502838a7a0`; working tree clean.
+- Isolated .NET publish succeeded in `%TEMP%\AI-Kiwoom-Gateway-Adapter-buildcheck-20261013-v2\publish`; adapter `--self-test` printed `OPENAPI_ADAPTER_SELF_TEST_PASS`.
+- Focused Python regression suite: **26 passed, 1 StarletteDeprecationWarning in 0.54s** with session-only `PYTHONPATH` set to the active repository's `04_Core\src`.
+- UTF-8 inspection showed `주식체결` and `주식호가잔량` intact.
+- Existing Adapter PID 6200 was observed on normal `bin\Release` path using `--bind 127.0.0.1 --port 18765 --login --research-history-probe`; do not interfere with it.
+
+### New static findings
+- In `OpenApiHostForm.cs`, stock callbacks use `_stockRealtime.NextSequence()`, while futures callbacks use `_state.NextSequence()`. This source shape appears to separate the streams' sequence allocation. Do not infer live correctness from static evidence alone.
+- `StockRealtimeEventStore.QueryAfter()` correctly detects overflow using `afterSequence < _droppedThroughSequence`, where the dropped-through marker advances from actual records removed from the stock queue.
+- `OpenApiStockConsumerBridge.poll_once()` propagates `RESET_REQUIRED` only to events included in that response. If the Adapter says `overflow_detected=true` but returns an empty event list, Consumer quality state is not updated in that poll. This must be explicitly designed/tested.
+- `initialize_cursor()` sets cursor to the latest sequence returned from `?after_sequence=0&limit=1`; this deliberately skips retained events that predate bridge initialization. Record this as policy or change it only with tests/design decision.
+- The route returns both `oldest_sequence`, `latest_sequence`, and `overflow_detected`, but bridge initialization currently uses only `latest_sequence`; consider whether it should use oldest minus one to replay retained records and mark continuity if loss already occurred.
+- FID meanings are not independently confirmed from an authoritative Kiwoom OpenAPI+ reference. Current structural Self-Test validates registration-list presence, not actual native field semantics or real event values.
+- `StockRealtimeExtractor` raw events carry `SourceVerification="VERIFIED_DIRECT_FID_REGISTRY"`, while the Python bridge correctly overrides the DQ evaluator input to `PENDING_DIRECT_RUNTIME`. Search downstream for any consumer of the raw marker before considering it harmless.
+- Existing canonical normalizers identify `source_channel="KIWOOM_REST"` and `transport="WEBSOCKET"`. Current stock bridge ingests from local Adapter HTTP polling and upstream OCX callback; whether these field names describe upstream acquisition versus immediate bridge transport needs explicit lineage review, not an undocumented string rewrite.
+
+### Next tasks (priority)
+1. Resolve source and canonical lineage metadata semantics; make sure unverified raw marker cannot be mistaken for final direct-runtime verification.
+2. Add focused unit tests for: overflow=true + empty events; overflow reset on the next event; cursor initialization with retained events; adapter poll exception/retry; runtime ingest rejection/exception and cursor advancement; malformed event observability.
+3. Decide retention startup behavior: replay retained events from oldest-1 (mark RESET_REQUIRED if overflow history means a gap) versus start-at-latest with explicit intentional-drop policy. Keep choice documented and tested.
+4. Confirm every trade and 10-level orderbook FID from a trustworthy Kiwoom OpenAPI+ FID reference. Do not claim that mapping is validated until source reference and field meaning checks are recorded.
+5. Re-run the focused offline Python tests after any source change and update this handoff. Keep current Consumer and Adapter processes untouched.
+
+### Safety gate
+No Actions, PR, merge/main change, login, new stock subscription, production capture, process restart, or execution flag change. Preserve `read_only=true`, `execution_enabled=false`, `orders_authorized=false`. Live runtime verification must remain PENDING until explicitly approved.
