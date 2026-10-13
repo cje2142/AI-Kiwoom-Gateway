@@ -119,3 +119,23 @@ The normalizer fields are broadly compatible with the stock snapshot builder. Th
   ```
 - If isolated publish succeeds, the self-test remains an offline structural test and must not use `--login` or `--stock-symbols`. Do not test live stock registration yet.
 - No source fix is justified by the file-lock failure alone. No GitHub Actions, PR, merge, login, production capture, process restart, or execution-setting change occurred. Preserve `read_only=true`, `execution_enabled=false`, and `orders_authorized=false`.
+
+## Follow-up: first isolated build command had a property-isolation issue (2026-10-13)
+- Operator attempted to isolate both `BaseOutputPath` and `BaseIntermediateOutputPath` under the temp directory. Compilation then failed with duplicate `TargetFrameworkAttribute`, `AssemblyCompanyAttribute`, and related generated assembly attributes (`CS0579`).
+- This output does not establish a source-level compile bug. The previous command changed the intermediate path while the project still had its normal in-tree `obj` artifacts, which can result in generated source being included twice by default item globs.
+- Corrected next attempt: keep the project's normal intermediate path and override only `OutputPath` plus `PublishDir` so the existing running Adapter's normal `bin` executable is not overwritten. If this still fails, capture the first compiler error and stop; do not delete `obj` or terminate PID 6200.
+- Example from the adapter project directory:
+
+  ```powershell
+  $BuildRoot = Join-Path $env:TEMP "AI-Kiwoom-Gateway-Adapter-buildcheck-20261013-v2"
+  New-Item -ItemType Directory -Force -Path $BuildRoot | Out-Null
+  dotnet publish -c Release -r win-x86 --self-contained true `
+    "-p:OutputPath=$BuildRoot\bin\" `
+    "-p:PublishDir=$BuildRoot\publish\"
+  if ($LASTEXITCODE -ne 0) { throw "Isolated Adapter publish failed; do not start another Adapter." }
+  $Exe = Join-Path $BuildRoot "publish\AI.Kiwoom.OpenApi.WindowsAdapter.exe"
+  if (-not (Test-Path $Exe)) { throw "Published executable missing: $Exe" }
+  & $Exe --self-test
+  if ($LASTEXITCODE -ne 0) { throw "Isolated Adapter self-test failed." }
+  ```
+- The executable must be run only with `--self-test`; no `--login`, no stock symbol arguments, and no live session validation. This is still a pending operator-run step.
