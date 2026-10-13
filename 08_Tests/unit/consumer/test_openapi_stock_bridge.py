@@ -189,7 +189,12 @@ def test_stock_bridge_does_not_advance_cursor_when_normalization_fails():
         assert bridge.cursor == 0
         assert bridge.malformed == 1
         assert bridge.errors == 1
+        assert bridge.blocked_event is True
+        assert bridge.blocked_sequence == 1
         assert bridge.diagnostics()["last_error"] == "event_normalization:RealtimeNormalizationError"
+        assert await bridge.poll_once() == 0  # no hot retry loop
+        assert bridge.errors == 1
+        assert bridge.retry_blocked_event() == 1
 
     asyncio.run(scenario())
 
@@ -216,7 +221,12 @@ def test_stock_bridge_does_not_advance_cursor_when_runtime_ingest_raises():
         assert await bridge.poll_once() == 0
         assert bridge.cursor == 0
         assert bridge.errors == 1
+        assert bridge.blocked_event is True
+        assert bridge.blocked_sequence == 7
         assert bridge.diagnostics()["last_error"] == "runtime_ingest:RuntimeError"
+        assert await bridge.poll_once() == 0
+        assert bridge.errors == 1
+        assert bridge.retry_blocked_event() == 7
 
     asyncio.run(scenario())
 
@@ -306,5 +316,30 @@ def test_stock_bridge_cursor_initialization_preserves_overflow_warning():
         await bridge.initialize_cursor()
         assert bridge.cursor == 99
         assert bridge.continuity_status == "RESET_REQUIRED"
+
+    asyncio.run(scenario())
+
+
+
+def test_stock_bridge_detects_sequence_gap_even_without_overflow_flag():
+    async def scenario():
+        event = stock_trade_event(2)
+
+        def fetch(url: str, timeout: float) -> dict:
+            if "after_sequence=0&limit=1" in url:
+                return {"oldest_sequence": 2, "latest_sequence": 2,
+                        "events": [], "overflow_detected": False}
+            return {"oldest_sequence": 2, "latest_sequence": 2,
+                    "events": [event], "overflow_detected": False}
+
+        runtime = ConsumerRuntime()
+        bridge = OpenApiStockConsumerBridge(runtime, fetch_json=fetch)
+        await bridge.initialize_cursor()
+        bridge.cursor = 0
+        assert await bridge.poll_once() == 1
+        assert bridge.diagnostics()["sequence_gap_detected"] is True
+        assert bridge.diagnostics()["continuity_status"] == "RESET_REQUIRED"
+        quality = runtime.quality_state(asset="stock", symbol="005930")
+        assert quality["events"][0]["continuity_status"] == "RESET_REQUIRED"
 
     asyncio.run(scenario())

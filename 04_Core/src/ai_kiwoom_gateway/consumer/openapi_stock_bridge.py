@@ -129,6 +129,9 @@ class OpenApiStockConsumerBridge:
         self.last_error: str | None = None
         self.continuity_status = "UNKNOWN"
         self.last_overflow_detected = False
+        self.sequence_gap_detected = False
+        self.blocked_event = False
+        self.blocked_sequence: int | None = None
         self.last_oldest_sequence: int | None = None
         self.last_latest_sequence: int | None = None
         self.last_poll_at: str | None = None
@@ -175,6 +178,9 @@ class OpenApiStockConsumerBridge:
             "malformed": self.malformed,
             "continuity_status": self.continuity_status,
             "overflow_detected": self.last_overflow_detected,
+            "sequence_gap_detected": self.sequence_gap_detected,
+            "blocked_event": self.blocked_event,
+            "blocked_sequence": self.blocked_sequence,
             "oldest_sequence": self.last_oldest_sequence,
             "latest_sequence": self.last_latest_sequence,
             "last_error": self.last_error,
@@ -184,6 +190,13 @@ class OpenApiStockConsumerBridge:
             "read_only": True,
             "execution_enabled": False,
         }
+
+    def retry_blocked_event(self) -> int | None:
+        """Explicitly release a failed event for operator-directed retry."""
+        sequence = self.blocked_sequence
+        self.blocked_event = False
+        self.blocked_sequence = None
+        return sequence
 
     async def poll_once(self) -> int:
         try:
@@ -201,7 +214,6 @@ class OpenApiStockConsumerBridge:
             self.fetch_timeout_sec,
         )
         self.last_poll_at = datetime.now(timezone.utc).isoformat()
-        self.last_error = None
         oldest = payload.get("oldest_sequence")
         latest = payload.get("latest_sequence")
         self.last_oldest_sequence = int(oldest) if oldest is not None else None
@@ -223,19 +235,38 @@ class OpenApiStockConsumerBridge:
         # RESET_REQUIRED. Do not fabricate a quote/trade event.
         if overflow and not events:
             self.continuity_status = "RESET_REQUIRED"
+            if not self.blocked_event:
+                self.last_error = None
             return 0
+
+        # Do not hot-loop a known poison event or skip over it to process later
+        # sequences. Retry is an explicit operator action after inspecting the
+        # error in diagnostics.
+        if self.blocked_event:
+            return 0
+        self.last_error = None
 
         accepted = 0
         for event in events:
             if not isinstance(event, Mapping):
                 self.malformed += 1
-                continue
+                self.errors += 1
+                self.last_error = "event_shape:non_mapping"
+                self.blocked_event = True
+                self.blocked_sequence = None
+                break
+            sequence: int | None = None
             try:
                 sequence = int(event["AdapterSequence"])
                 if sequence <= self.cursor:
                     # Duplicate or out-of-order records are never re-ingested.
                     self.rejected += 1
                     continue
+                if sequence > self.cursor + 1:
+                    # The dedicated stock sequence should be contiguous. A jump
+                    # signals a gap even if the queue's overflow flag is false.
+                    self.sequence_gap_detected = True
+                    self.continuity_status = "RESET_REQUIRED"
                 final_event = normalize_stock_adapter_event(
                     event,
                     continuity_status=self.continuity_status,
@@ -244,8 +275,10 @@ class OpenApiStockConsumerBridge:
                 self.malformed += 1
                 self.errors += 1
                 self.last_error = f"event_normalization:{type(exc).__name__}"
-                # Do not advance over an event which failed normalizing; the
-                # next poll can retry and diagnostics retain the failure.
+                self.blocked_event = True
+                self.blocked_sequence = sequence
+                # Fail closed: preserve cursor, block this poison event and later
+                # events until an operator explicitly releases it for retry.
                 break
 
             try:
@@ -253,8 +286,9 @@ class OpenApiStockConsumerBridge:
             except Exception as exc:
                 self.errors += 1
                 self.last_error = f"runtime_ingest:{type(exc).__name__}"
-                # Preserve cursor for retry. Ingest may have side effects before
-                # raising, so the runtime is intentionally not restarted here.
+                self.blocked_event = True
+                self.blocked_sequence = sequence
+                # Do not retry automatically: ingest may have partial side effects.
                 break
 
             if ok:
