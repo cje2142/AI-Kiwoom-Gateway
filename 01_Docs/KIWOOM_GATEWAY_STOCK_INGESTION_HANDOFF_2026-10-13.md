@@ -265,3 +265,13 @@ The normalizer fields are broadly compatible with the stock snapshot builder. Th
 - Follow-up commit `0fcac36dcac201c4f100f5820654f9c2450ada01` removes the acceptance-count assumption. The test now checks the intended diagnostics and quality-state continuity marker independently of whether the DQ runtime accepts or rejects the event.
 - This latest test change has **not yet been run locally**. Re-pull and rerun the focused suite. If it passes, separately inspect whether the DQ contract intentionally permits an event marked `RESET_REQUIRED`; do not silently change production acceptance policy based only on this test.
 - No Actions, main branch, PR/merge, live Adapter process, Kiwoom login/subscription, or execution settings were changed.
+
+
+## Checkpoint 10 — focused Windows/Python suite passes (2026-10-13)
+
+- Operator pulled `7691a01` and reran the nine targeted test files on Windows / Python 3.13.
+- Result: **35 passed, 0 failed, 1 StarletteDeprecationWarning in 0.60s**.
+- The passing test run confirms the focused Python stock bridge, futures bridge regression checks, 0B/0D normalizers, realtime quality, stock ingestion integration, Consumer API, snapshot builders, and consumer runtime tests all pass for this checkout.
+- The warning is from FastAPI's test client importing Starlette's deprecated `httpx` integration; it did not fail the suite. Track separately; do not introduce an unrelated dependency change into this ingestion task without checking project dependency constraints.
+- Next validation gate: run the isolated Windows Adapter `dotnet publish` and `--self-test` command recorded in the handoff, using a separate temp output directory and **without** setting `BaseIntermediateOutputPath`. Do not start a second Adapter or touch the already-running process. If the isolated publish/self-test succeeds, record that as offline validation only; live OCX/market validation remains a separately approved step.
+- Safety unchanged: no GitHub Actions, no main/PR/merge, no Kiwoom login or stock subscription, no orders, and keep `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
