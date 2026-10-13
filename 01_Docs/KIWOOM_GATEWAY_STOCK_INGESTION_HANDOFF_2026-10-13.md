@@ -1322,3 +1322,42 @@ foreach ($ProcessId in $Pids) {
 - These checks do not cryptographically map the binary to a Git commit by themselves. They narrow provenance; only a known matching build record/hash can establish identity.
 - No code changes, local process control, build, login, stock subscription, market TR/capture, Actions, PR mutation, `main` update/merge, or execution setting change is authorized by this checkpoint.
 - Preserve `read_only=true`, `execution_enabled=false`, `orders_authorized=false`; preserve the four protected untracked directories.
+
+
+## Checkpoint 41 — listener owner is PID 4; executable provenance still unresolved (2026-10-13)
+
+### Operator-supplied local baseline
+From `D:\chatgpr\AI-Kiwoom-Gateway`:
+- Current local branch: `test/stock-ingestion-runtime-20261013`.
+- Local HEAD: `1d160db5a49a2b72d80594f64288fca86aa73fbd`.
+- `git diff --check` returned no errors.
+- `git status --short --branch` showed the tracked checkout with four preserved untracked directories:
+  - `AI-Kiwoom-Gateway-PR6-Validation-HEAD-20261012/`
+  - `AI-Kiwoom-Gateway-PR6-Validation/`
+  - `AI-Kiwoom-Gateway-local-preserve-20261013/`
+  - `_backups/`
+- The listener returned by `Get-NetTCPConnection -State Listen -LocalPort 18765` was `127.0.0.1:18765`, OwningProcess `4`.
+- `Get-CimInstance Win32_Process` for PID 4 returned no `ExecutablePath` or `CommandLine`; creation time was reported as 2026-10-13 09:24:37 local time. The guarded script correctly skipped executable metadata/hash because the path was unavailable.
+- No protected untracked directory was opened or modified; no process was controlled.
+
+### Interpretation
+- PID 4 is the Windows System process and can appear as the TCP listener owner when HTTP.sys kernel-mode HTTP handling is involved. This result does **not** identify which user-mode Adapter process or URL queue serves port 18765.
+- Therefore executable provenance remains unresolved. Do not conclude that PID 4 itself is the Adapter executable, and do not attempt to terminate it.
+- The branch-source/runtime route mismatch remains open: feature-branch source defines the three stock routes, while the operator's running server returned HTTP 404 for all three.
+
+### Next minimal read-only check
+Use HTTP.sys service-state output to discover which registered URL group/request queue is associated with the local port. This is an OS-level read-only inspection and does not touch project files or change runtime state:
+
+```powershell
+$ErrorActionPreference = "Continue"
+netsh http show servicestate view=requestq verbose=yes |
+    Select-String -Pattern "18765|AI.Kiwoom|WindowsAdapter|Request queue name|Process IDs" -Context 3,5
+```
+
+If the filtered output does not identify a matching request queue or user-mode process, stop and return the output rather than broadening to unrelated paths/processes. Do not change HTTP.sys URL reservations, ACLs, services, firewall rules, or listener configuration. Do not restart/relogin the Adapter or Consumer. Keep all checks read-only.
+
+### Branch synchronization note
+The local HEAD reported here predates the new documentation-only commits recorded in checkpoints 39–40. Before any future local edit, compare local HEAD to the remote feature branch and use only a strict fast-forward if the tracked worktree is unchanged. Do not pull or merge as part of this evidence check, and preserve the four untracked directories.
+
+### Invariants
+No local code or tests were changed/run in this checkpoint. No process control, build, Kiwoom login, stock subscription, TR request, production capture, GitHub Actions, PR mutation, `main` update/merge, or execution-setting change occurred. Preserve `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
