@@ -135,9 +135,11 @@ def test_stock_bridge_marks_overflow_as_reset_required():
     async def scenario():
         runtime = ConsumerRuntime()
         event = stock_trade_event(12)
+        calls = {"count": 0}
 
         def fetch(url: str, timeout: float) -> dict:
-            if "after_sequence=0" in url:
+            calls["count"] += 1
+            if calls["count"] == 1:
                 return {"latest_sequence": 0, "events": [], "overflow_detected": False}
             return {"latest_sequence": 12, "events": [event], "overflow_detected": True}
 
