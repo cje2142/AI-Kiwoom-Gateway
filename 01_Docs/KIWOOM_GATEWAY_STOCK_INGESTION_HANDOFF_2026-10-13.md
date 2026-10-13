@@ -583,3 +583,32 @@ The source makes the key gap visible to the feature engine, but there is no expl
 
 ### Scope
 This checkpoint is documentation-only. The 41-test result remains the last operator-provided executed suite; no new test run, code edit, PR write, main change, Actions run, process operation, login, subscription, order or execution-setting change was performed.
+
+
+## Checkpoint 22 — explicit continuity latch semantics and recovery test criteria (2026-10-13)
+
+### Source audit refinement
+- `FeatureEngine.ingest()` resets sequential accumulators when the event itself reports `RESET_REQUIRED` or `GAP_DETECTED`, and returns immediately without consuming that event into the sequential feature calculations.
+- For any later event that reports `CONTIGUOUS` and passes the feature gate, the current engine sets `SymbolFeatureState.continuity_status = "CONTIGUOUS"`. This is a source-level conditional, not proof that the required missing events were recovered.
+- The stock bridge separately keeps `continuity_status = "RESET_REQUIRED"` latched after a gap/overflow, so stock bridge-originated events should continue carrying that status. But the feature engine is also called by the shared ConsumerRuntime and can accept canonical events from other producers/tests. The latch therefore relies partly on producer contract, not solely on the engine.
+- When `gate_action == "BLOCK"`, `ConsumerRuntime.ingest_event()` records quality/generation diagnostics and returns before calling LatestEventState or FeatureEngine. A BLOCKed event carrying RESET_REQUIRED does not itself trigger sequential feature reset. This is a potential semantic choice that must be explicitly tested/documented, not silently altered.
+- `LatestEventState` compares `store_sequence` independently for each `(event_type, symbol)`; the bridge cursor is a separate adapter-wide stock event sequence. These counters should not be conflated in assertions.
+
+### Recommended test expectations (policy-neutral first)
+1. Feature engine direct test: seed trade imbalance and previous top-of-book, ingest a RESET_REQUIRED event, verify sequential accumulators/references reset and continuity is RESET_REQUIRED.
+2. Feature engine direct test: after step 1, feed a canonical event marked CONTIGUOUS and assert current behavior. Mark the case as an explicit recovery-policy decision point; do not blindly freeze this behavior unless the contract is approved.
+3. Runtime blocked gap: with a valid feature baseline, send a BLOCKed RESET_REQUIRED event. Verify quality row and generation counters, then verify feature state did not reset. Document whether this matches the intended gate semantics.
+4. Bridge-origin test: send a sequence gap, then return multiple contiguous Adapter sequences with no overflow. Verify all emitted normalized events retain RESET_REQUIRED and readiness cannot become READY from sequence continuity alone.
+5. Snapshot/readiness split: verify snapshot may stay available or update while bundle readiness is HOLD; test that no consumer contract equates HTTP 200 / snapshot presence with readiness.
+6. Counter assertions: `generation` counts ingestion attempts that reached the runtime's known-event path, while `snapshot_generation` increases only when a snapshot is built and stored. BLOCK may increment the former but not the latter.
+
+### Implementation gate
+- Tests 1, 3, 5, and 6 can characterize current code without changing policy.
+- Tests 2 and 4 identify whether an explicit recovery API/state machine is necessary. Do not implement auto-reset/reseed until recovery evidence is defined and reviewed.
+- Do not change shared quality policy, Runtime, FeatureEngine, HTTP responses, or snapshot contracts as part of this docs checkpoint.
+
+### Evidence classification
+- Static source audit only; this connector did not execute pytest or local tools.
+- Last operator-provided test evidence remains the focused ten-file suite: 41 passed, 0 failed, 1 StarletteDeprecationWarning.
+- No code edits, PR edits, main branch change, Actions execution, production process operation, login, market subscription, or order/execution change.
+- Safety flags required to remain `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
