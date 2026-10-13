@@ -694,3 +694,49 @@ Then re-run the focused ten-file suite if the targeted tests pass.
 - Feature branch only; no `main`, PR, or workflow changes.
 - No GitHub Actions, live Adapter/Consumer process operation, Kiwoom login/subscription, production capture, orders, or execution-setting changes.
 - Preserve `read_only=true`, `execution_enabled=false`, and `orders_authorized=false`.
+
+
+## Checkpoint 26 — local run gate after runtime characterization (2026-10-13)
+
+### Current remote state
+- Latest feature branch commit after this handoff update: `7bc93b7b98e9deaf9daf662e9d813ef5d5bd3946`.
+- The branch currently compares to `main` as **80 commits ahead, 0 behind** (base observed: `9e54f43635755af4313607a24f01db46265c1901`). This is an isolated comparison result, not a merge recommendation.
+- New test file: `08_Tests/integration/test_runtime_continuity_policy.py`; commit `195b4840e7177805d2246cf51f6bc8277356603e`; its presence and content were re-verified remotely.
+
+### Offline review observations
+- The latest-event state protects a monotonic sequence independently by event type and symbol.
+- The stock snapshot builder permits partial state from either a trade or book event; HTTP snapshot presence therefore does not establish continuity/readiness.
+- The adapter stock extractor writes `SourceVerification=VERIFIED_DIRECT_FID_REGISTRY`, while the stock bridge's quality evaluator currently forces `PENDING_DIRECT_RUNTIME`. The bridge path is still held at PARTIAL/DEGRADED; it must not be called direct-runtime verified based on raw extractor metadata.
+- The current stock FID audit marks extra trade FIDs 9081, 1030, 1031, and 1314–1316 for confirmation against the installed KOA Studio real-time type registry. Core trade and 10-level orderbook mappings are matched to the official manual, but native values/sign semantics for the new OCX route remain unverified.
+- A remaining policy issue is intentionally left unchanged: bridge continuity stays latched at RESET_REQUIRED, but FeatureEngine can clear its own state if a later accepted input is labelled CONTIGUOUS. An approved recovery/reseed contract is needed before changing this behavior.
+
+### Exact local validation command
+Run after pulling the branch to `7bc93b7b98e9deaf9daf662e9d813ef5d5bd3946` or later:
+
+```powershell
+Set-Location "D:\\chatgpr\\AI-Kiwoom-Gateway"
+git pull --ff-only origin test/stock-ingestion-runtime-20261013
+if ($LASTEXITCODE -ne 0) { throw "Git pull failed." }
+
+$env:PYTHONPATH = "$PWD\\04_Core\\src"
+python -m pytest -q "08_Tests\\integration\\test_runtime_continuity_policy.py"
+if ($LASTEXITCODE -ne 0) { throw "Runtime continuity policy tests failed." }
+
+python -m pytest -q `
+  "08_Tests\\integration\\test_stock_runtime_ingestion.py" `
+  "08_Tests\\unit\\features\\test_continuity_reset_contract.py" `
+  "08_Tests\\unit\\consumer\\test_openapi_stock_bridge_continuity.py"
+if ($LASTEXITCODE -ne 0) { throw "Stock continuity regression suite failed." }
+
+git diff --check
+git status --short --branch
+git rev-parse HEAD
+```
+
+- This is offline synthetic testing. Do not use `--login` or `--stock-symbols`; do not restart the existing Adapter/Consumer.
+- The GitHub connector has not run pytest, MSBuild, the Adapter self-test, or any live test for this checkpoint. New tests remain pending local execution.
+
+### Safety and scope
+- No source/runtime behavior was changed in Checkpoints 25–26; only one synthetic test file and handoff documentation were added.
+- No Actions, PR changes, main update, process restart, production capture, OCX login/subscription, order, or execution-setting modification.
+- Preserve `read_only=true`, `execution_enabled=false`, and `orders_authorized=false`.
