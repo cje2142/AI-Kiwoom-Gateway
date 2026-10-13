@@ -436,3 +436,29 @@ git diff --check
   git diff --check
   ```
 - No live processes, login, subscriptions, production capture, Actions, PR, or main writes were performed. Keep execution disabled/read-only invariants.
+
+
+## Checkpoint 17 — operator confirms expanded continuity regression suite (2026-10-13)
+
+### Confirmed local Windows results
+Operator pulled through commit `e4129df4e55fb864f11f08e4c9ee64cbece6653e` and executed:
+- `test_openapi_stock_bridge_continuity.py`: **4 passed in 0.10s**.
+- Expanded ten-file focused regression suite (stock bridge + continuity tests, futures bridge, 0B/0D normalizers, realtime quality, stock ingestion integration, Consumer API integration, snapshot builders, runtime): **41 passed, 0 failed, 1 StarletteDeprecationWarning in 0.58s**.
+- Previously run quality-only module: **8 passed in 0.05s**.
+- Previously run focused nine-file suite before adding continuity module: **37 passed, 0 failed, 1 StarletteDeprecationWarning in 0.55s**.
+- Local `git status --short --branch`: clean, tracking `origin/test/stock-ingestion-runtime-20261013`.
+- Local `git rev-parse HEAD`: `e4129df4e55fb864f11f08e4c9ee64cbece6653e`.
+- Local `git diff --check`: no output/errors.
+- These results were provided by the operator's PowerShell transcript; they were not run by the GitHub connector.
+
+### Interpretation
+- The four newly added synthetic continuity tests pass on the operator's Windows Python 3.13 environment.
+- The expanded offline suite is green. The single warning is Starlette's deprecation notice for using `httpx` with `starlette.testclient`; it did not fail the tests.
+- This does not validate a live Kiwoom OCX callback, login, market subscription, running Adapter/Consumer, or production deployment.
+- A passing test now explicitly records current policy: a sequence-gap event may advance a snapshot while its quality is `PARTIAL/DEGRADED`. Do not change that policy silently; a product decision is required if continuity loss should freeze snapshots or hard-block ingestion.
+
+### Next checkpoint
+1. Decide the expected product behavior for snapshots after `RESET_REQUIRED` / `GAP_DETECTED`: current degraded visibility vs freeze/block until explicit reset.
+2. If retaining current behavior, consider tests for persistent reset state across several contiguous events and explicit reset semantics; do not invent an automatic recovery rule.
+3. Review the stock-only diff against the agreed base before considering any PR/merge; the branch has 68 commits ahead of `main`, so do not merge it wholesale.
+4. Live OCX validation remains a separately approved future task. No Actions, PR write, main change, login/subscription, production restart, order, or execution setting change was performed. Preserve `read_only=true`, `execution_enabled=false`, and `orders_authorized=false`.
