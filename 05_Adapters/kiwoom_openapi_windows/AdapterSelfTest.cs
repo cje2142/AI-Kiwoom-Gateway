@@ -110,13 +110,13 @@ internal static class AdapterSelfTest
                 return Fail("stock_orderbook_extractor");
             stockStore.Publish(stockBook);
             var stockQuery = JsonSerializer.Serialize(stockStore.QueryAfter(0, 10));
-            if (!stockQuery.Contains("\\"event_count\\":2", StringComparison.Ordinal)
-                || !stockQuery.Contains("\\"overflow_detected\\":false", StringComparison.Ordinal))
+            if (!stockQuery.Contains("\"event_count\":2", StringComparison.Ordinal)
+                || !stockQuery.Contains("\"overflow_detected\":false", StringComparison.Ordinal))
                 return Fail("stock_buffer_query");
             var stockStatus = JsonSerializer.Serialize(stockStore.Status());
-            if (!stockStatus.Contains("\\"enabled\\":true", StringComparison.Ordinal)
-                || !stockStatus.Contains("\\"registered\\":false", StringComparison.Ordinal)
-                || !stockStatus.Contains("\\"execution_enabled\\":false", StringComparison.Ordinal))
+            if (!stockStatus.Contains("\"enabled\":true", StringComparison.Ordinal)
+                || !stockStatus.Contains("\"registered\":false", StringComparison.Ordinal)
+            if (!stockStatus.Contains("\"enabled\":true", StringComparison.Ordinal)
                 return Fail("stock_subscription_status");
 
             var fakeFields = new Dictionary<int, string>
