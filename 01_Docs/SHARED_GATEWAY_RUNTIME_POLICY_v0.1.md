@@ -122,20 +122,24 @@ Research hooks must be:
 ## 8. Project boundaries
 
 AI-Kiwoom-Gateway:
-- owns broker connectivity, OpenAPI+ session, runtime safety, normalization, DQ, shared localhost transport;
-- is the only project allowed to own lifecycle/restart policy.
+- owns the shared Kiwoom session/authentication-state observation, Adapter process and lifecycle, duplicate prevention, common localhost transport/API, event reception/buffering, infrastructure health and shared recovery policy;
+- is the only project allowed to own shared Adapter/OpenAPI+ lifecycle and restart/relogin policy;
+- does **not** own Futures or Market Master schedules, consumer-owned runners, strategy decisions, local analysis persistence, or dashboards.
 
 AI-Futures-Trading-Master:
-- consumes Gateway data;
-- may request read-only research TRs through approved Gateway hooks;
-- must not directly manage OpenAPI+ lifecycle except through Gateway Ops;
-- if Gateway is already READY/PRODUCTION, reuse that session.
+- owns futures research/strategy/risk/validation and its daily automation, Task Scheduler definition, daily runner, daily artifacts, and runner-specific logs;
+- consumes Gateway data and may request read-only research TRs through approved Gateway hooks;
+- must not directly manage shared OpenAPI+ lifecycle except through Gateway Ops;
+- if Gateway is already READY/PRODUCTION, reuse that session;
+- specifically, `AI-Kiwoom-Daily-Automation` is owned by this project, not by AI-Kiwoom-Gateway.
 
 AI-Trading-Market-Master:
+- owns Korean-equity market regime/sector/stock analysis, domain features, confidence/readiness gates, local persistence, and dashboard semantics;
 - consumes Gateway/Consumer outputs;
-- must not restart Gateway just to recover one missing feature/bundle;
-- should recover its own bridge/Consumer first;
+- must not restart Gateway just to recover one missing feature/bundle; recover its own downstream/Consumer state first;
 - scheduled intraday checkpoints are protected shared-runtime consumers.
+
+All consumer projects own their own symbol/event selection, ingestion, local storage/cache, domain mappings, freshness/quality/readiness decisions and output semantics. Shared-runtime coordination does not transfer that ownership to Gateway.
 
 ## 9. Safety invariants
 
@@ -259,3 +263,11 @@ Examples:
 Lifecycle actions are blocked when the healthy shared session should be reused. Protected-window lifecycle recovery requires explicit `-OperatorApproved`; the wrapper still records the reason and preserves manual OpenAPI+ login.
 
 The raw start/stop scripts remain separate low-level Ops primitives. Downstream projects should use the controlled wrapper for shared-runtime lifecycle work.
+
+
+## 16. Explicit owner boundary for scheduled jobs and consumer artifacts (2026-10-13)
+
+- Gateway owns only shared-runtime infrastructure and controlled Adapter/OpenAPI+ lifecycle. It does not own any child project's Task Scheduler entry, daily runner, research schedule, local output artifact, or dashboard.
+- `AI-Kiwoom-Daily-Automation`, `kiwoom_daily_automation_runner_v0_1.py`, and their run logs/artifacts belong to `AI-Futures-Trading-Master`. Gateway may provide read-only health and connection evidence; it must not be treated as the scheduler/runner owner.
+- AI-Futures-Trading-Master and AI-Trading-Market-Master each own their own consumer processes and analysis readiness. The phrase "Consumer process: owned by AI-Kiwoom-Gateway" means only the shared Gateway-provided Consumer API service/process where that is the deployed Gateway component; it does not grant Gateway ownership over a child repository's own consumer-side adapter, runner, persistence, or analysis process.
+- Where existing text conflicts, apply the canonical ownership table in [Gateway Operating Model](../10_Ops/architecture/GATEWAY_OPERATING_MODEL.md). Keep the shared lifecycle rules in this policy: no ad-hoc Adapter process control by consumers; use controlled Gateway Ops procedures with applicable approval.
