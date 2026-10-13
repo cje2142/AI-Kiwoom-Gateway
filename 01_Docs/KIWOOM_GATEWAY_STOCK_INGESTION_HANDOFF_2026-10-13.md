@@ -369,3 +369,34 @@ git status --short --branch
 git rev-parse HEAD
 git diff --check
 ```
+
+
+## Checkpoint 15 — source-level follow-up risks after operator regression pass (2026-10-13)
+
+### Operator verification received
+- Operator ran `08_Tests\\unit\\quality\\test_realtime_quality.py`: **8 passed in 0.05s**.
+- Operator ran the nine-file focused stock-ingestion regression group: **37 passed, 0 failed, 1 StarletteDeprecationWarning in 0.55s**.
+- Operator reported `git status --short --branch` as clean on `test/stock-ingestion-runtime-20261013...origin/test/stock-ingestion-runtime-20261013`, HEAD `2b07b47ebba9f6ed49c95b94d5754497ef6fc19d`, and `git diff --check` produced no errors.
+- These are operator-executed offline results. No new test process was launched from this source review.
+
+### Additional source-level observations (not live failures)
+1. **Degraded-event state advancement:** `ConsumerRuntime.ingest_event()` records quality/generation metadata before checking the gate; it blocks only when `gate_action == "BLOCK"`. Consequently `DEGRADED` events may reach LatestEventState/FeatureEngine and can advance stock snapshots. This matches the currently tested policy but should be an explicit product choice, not an accidental assumption.
+2. **Empty Adapter cursor initialization:** `StockRealtimeEventStore.QueryAfter()` reports `latest_sequence = null` when its retained queue is empty, while `OpenApiStockConsumerBridge.initialize_cursor()` converts a missing/null latest sequence to cursor 0. This looks harmless for a fresh store starting at sequence 0, but needs a test for queue-empty-after-overflow/restart and retained sequence boundaries before we call cursor recovery proven.
+3. **Replay policy and overflow marker:** on initial cursor setup, `replay_retained_events=False` starts at `latest_sequence` by design (skipping retained records); `overflow_detected` is calculated relative to `after_sequence` and the dropped boundary. The operational contract should explicitly state whether startup intentionally discards retained events and whether that should surface as a reset/continuity warning.
+4. **Source verification cap:** the bridge deliberately sets `source_verification="PENDING_DIRECT_RUNTIME"`, so its events should remain `PARTIAL/DEGRADED` until separately verified. No production or OCX proof exists from the self-test.
+5. **Integration boundary:** source confirms `run_consumer_api.py` constructs both futures and stock bridges for a newly launched Consumer process. This source change does not alter an already-running process; deploying it would require a separately approved operational plan, which is outside this checkpoint.
+
+### Next offline tests to add before operational approval
+- Empty event store: initialization with `latest_sequence=null`, then the first event arrives.
+- Existing retained events with default no-replay mode: assert cursor starts at tip and diagnostics make the intentional skip visible.
+- Retained events plus overflow: test `replay_retained_events=True`, `oldest_sequence`, `dropped_through_sequence`, first retained event, and persistent `RESET_REQUIRED`.
+- Sequence gap: assert whether runtime snapshot generation is expected to advance under current DEGRADED contract; keep policy assertion explicit.
+- Poison event/runtime exception: assert cursor remains unchanged and later sequences stay blocked until the explicit retry path.
+- Adapter sequence identity: prove stock sequence is independent from futures sequence and stock queue overflow cannot be inferred from futures traffic.
+- Keep common DQ policy unchanged until an explicit policy decision is recorded.
+
+### Safety and backup state
+- Feature branch remains separate from `main`; comparison at review time: **65 commits ahead, 0 behind**; merge base/main SHA `9e54f43635755af4313607a24f01db46265c1901`.
+- Do not merge the branch as a whole: extract and review the stock-specific delta against an agreed checkpoint first.
+- No GitHub Actions, PR write, `main` change, production capture, login/subscription, process restart, order, or execution setting change was performed.
+- Preserve `read_only=true`, `execution_enabled=false`, and `orders_authorized=false`.
