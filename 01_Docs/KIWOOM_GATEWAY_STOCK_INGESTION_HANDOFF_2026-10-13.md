@@ -1547,3 +1547,42 @@ The operator ran metadata/hash commands against the exact executable path previo
 
 ### Safety / validation
 This checkpoint records operator-supplied read-only metadata only. No local tests or build were run by the GitHub connector. No source code, executable, running process, HTTP.sys setting, Adapter/Consumer state, or Kiwoom session was changed. No GitHub Actions, PR mutation, main update/merge, login, subscription, TR/capture, order, or execution-setting change occurred. Preserve the four protected untracked directories and `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
+
+
+## Checkpoint 48 — resumed source review; next local regression gate (2026-10-13)
+
+### Source-level review completed through GitHub
+Reviewed current feature-branch contents for:
+- `04_Core/src/ai_kiwoom_gateway/consumer/openapi_stock_bridge.py`
+- `08_Tests/unit/consumer/test_openapi_stock_bridge.py`
+- `08_Tests/unit/consumer/test_openapi_stock_bridge_continuity.py`
+- `01_Docs/KIWOOM_GATEWAY_STOCK_CONTINUITY_POLICY_PROPOSAL_2026-10-13.md`
+- `01_Docs/KIWOOM_GATEWAY_STOCK_FID_AUDIT_2026-10-13.md`
+
+Source/tests characterize current behavior for:
+- start-at-latest default versus optional replay-from-oldest cursor initialization;
+- overflow with an empty event list preserving `RESET_REQUIRED` without fabricating a market event;
+- forward sequence gap detection even with no overflow flag;
+- malformed/poison event and runtime-ingest exception blocking cursor advancement until explicit operator retry;
+- duplicate/out-of-order event rejection; fetch error retaining cursor;
+- DEGRADED / RESET_REQUIRED event currently being accepted by runtime and updating the latest snapshot in at least the synthetic gap test.
+
+### Remaining policy-sensitive issue — intentionally not changed
+The existing continuity proposal still requires owner approval for:
+- Decision A: what explicit evidence clears the reset/reseed latch;
+- Decision B: whether degraded latest observations may advance the same snapshot consumed by sequential features or should be separated.
+The current implementation keeps the continuity latch and may still advance the latest stock snapshot for an event marked `RESET_REQUIRED` with gate action `DEGRADED`. This is a known policy risk documented by the existing characterization test, not a defect to silently “fix” without approval. The current canonical v0.1 contract and quality weights remain frozen.
+
+### Current local-test requirement
+No tests were executed by the GitHub connector. The tracked source and test files above include sequence-gap and continuity behavior whose most recent verification must be confirmed at the exact current local HEAD; the previously supplied 49-pass result is pinned to `852148928b239a24c457f1c4b771b8a39acab32a`, before later bridge source/test updates. Therefore:
+1. In `D:\\chatgpr\\AI-Kiwoom-Gateway` only, check branch/HEAD/status/diff-check. Preserve the four known untracked directories without opening them.
+2. Confirm local feature branch has the documentation commits and intended code/test changes before running tests. Do not use another checkout or temp directory.
+3. Run the exact 12-file focused suite in Checkpoint 30 at the resulting HEAD with session-only `PYTHONPATH=$PWD\\04_Core\\src`; record exact output.
+4. Only if Python passes, consider the previously documented isolated Windows x86 publish/self-test, with output under a fresh directory inside the authorized project root and no overwrite of the active Adapter output. The live Adapter remains untouched. If no safe isolated in-root output can be established without colliding with protected/untracked content, pause and ask before creating it.
+5. Do not run GitHub Actions. Do not enable `--stock-symbols`, restart/relogin, issue TRs, or capture Production data.
+
+### Adapter hash result carried forward
+The operator-supplied live binary hash remains `1D2B1757FE43A224DFAA35350371EE62B9E8EF8386E963530D62F0E85B75518A`; no matching trusted build hash has been found in this source review. Its file timestamp being earlier than the new routes suggests a possible stale binary, but source-to-binary identity is still UNPROVEN. No additional binary/path search was performed.
+
+### Safety / ownership
+This is an additive source-review checkpoint. No source code/test was changed by this checkpoint and no tests/build were run by the connector. No Actions, main update/merge/force-push, PR state mutation, process control, deployment, login, stock subscription, TR/capture, orders, or execution setting change occurred. Preserve `read_only=true`, `execution_enabled=false`, `orders_authorized=false` and the four protected untracked directories.
