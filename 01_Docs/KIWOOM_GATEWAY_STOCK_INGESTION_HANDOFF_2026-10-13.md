@@ -52,3 +52,11 @@ The normalizer fields are broadly compatible with the stock snapshot builder. Th
 - No code change or test execution was performed as part of writing this checkpoint.
 - No production HTTP/WebSocket capture, live session, process restart, or login was performed.
 - No claim is made that the live Consumer has been repaired.
+
+
+## Follow-up implementation checkpoint (2026-10-13)
+- Confirmed schema mismatch: the 0D normalizer emits best bid/ask prices under `payload.levels[level=1].bid/ask.price_native_signed_krw`; it does not populate the top-level summary keys `best_bid_native_signed_krw` / `best_ask_native_signed_krw` expected by the original stock snapshot builder.
+- On branch `test/stock-ingestion-runtime-20261013`, updated `snapshot/builders.py` to use summary best-bid/ask fields when present, falling back to level-1 bid/ask prices when those summary keys are absent. This preserves compatibility with either producer shape.
+- Added `08_Tests/integration/test_stock_runtime_ingestion.py` with synthetic, offline canonical events. It covers stock API 404-before-ingestion / 200-after-ingestion, normalized level-1 quote mapping, volume fields, read-only health flags, and BLOCK-gate non-overwrite behavior.
+- This change has not been executed in a local Python environment in this checkpoint. GitHub Actions were not run. The branch is not merged.
+- Next: run the new integration test and relevant existing builder/runtime tests locally, then review results. Keep the live Consumer/Adapter untouched and do not enable 0B/0D production endpoints.
