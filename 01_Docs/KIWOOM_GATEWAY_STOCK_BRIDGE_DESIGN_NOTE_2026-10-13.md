@@ -143,3 +143,9 @@ No Actions, PR, merge/main change, login, new stock subscription, production cap
 - Tests have been added but not run after this update. The prior `26 passed` result predates this new code.
 - Local PC verification is blocked because the Desktop Commander device currently reports offline (last seen 102 hours ago); no attempt was made to restart, login, register stocks, or otherwise touch the live Adapter.
 - Branch remains separate from `main`; current GitHub compare reports 44 commits ahead and zero behind. No PR, merge, Actions, production capture or execution settings changed.
+
+## Checkpoint 5 — source schema preserved and error counters aligned (2026-10-13)
+- Commit `93f758c129b4ad09dae3c3dc6f8c24ce4fcf6732` keeps canonical event v0.1 unchanged by removing the added `bridge_diagnostics` field; known ingress/upstream source path is now exposed only from the bridge diagnostics method.
+- The bridge records cursor initialization and poll failures in `errors`/ `last_error`; background polling avoids double-counting.
+- Tests now expect fail-closed errors to return 0 accepted and retain cursor for normalization/runtime failures, and expect direct polling errors to be observable.
+- Local tests have not been rerun after these updates. PC connection currently offline; do not describe them as passing.
