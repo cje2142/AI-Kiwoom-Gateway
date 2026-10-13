@@ -90,11 +90,6 @@ def normalize_stock_adapter_event(
     final_event["data_quality"] = quality.data_quality
     final_event["quality_report"] = quality.quality_report
     # Add non-contract diagnostics rather than changing frozen v0.1 fields.
-    final_event["bridge_diagnostics"] = {
-        "ingress": "WINDOWS_ADAPTER_LOCAL_HTTP",
-        "upstream": "KIWOOM_OPENAPI_PLUS_OCX",
-        "source_verification": "PENDING_DIRECT_RUNTIME",
-    }
     return final_event
 
 
@@ -139,11 +134,16 @@ class OpenApiStockConsumerBridge:
         self.last_poll_at: str | None = None
 
     async def initialize_cursor(self) -> None:
-        payload = await asyncio.to_thread(
-            self.fetch_json,
-            f"{self.adapter_base_url}/stocks/realtime/events?after_sequence=0&limit=1",
-            self.fetch_timeout_sec,
-        )
+        try:
+            payload = await asyncio.to_thread(
+                self.fetch_json,
+                f"{self.adapter_base_url}/stocks/realtime/events?after_sequence=0&limit=1",
+                self.fetch_timeout_sec,
+            )
+        except Exception as exc:
+            self.errors += 1
+            self.last_error = f"cursor_initialization:{type(exc).__name__}"
+            raise
         oldest = payload.get("oldest_sequence")
         latest = payload.get("latest_sequence")
         self.last_oldest_sequence = int(oldest) if oldest is not None else None
@@ -166,6 +166,8 @@ class OpenApiStockConsumerBridge:
 
     def diagnostics(self) -> dict[str, Any]:
         return {
+            "ingress": "WINDOWS_ADAPTER_LOCAL_HTTP",
+            "upstream": "KIWOOM_OPENAPI_PLUS_OCX",
             "cursor": self.cursor,
             "ingested": self.ingested,
             "rejected": self.rejected,
@@ -184,6 +186,14 @@ class OpenApiStockConsumerBridge:
         }
 
     async def poll_once(self) -> int:
+        try:
+            return await self._poll_once()
+        except Exception as exc:
+            self.errors += 1
+            self.last_error = f"poll:{type(exc).__name__}"
+            raise
+
+    async def _poll_once(self) -> int:
         params = urlencode({"after_sequence": self.cursor, "limit": 1000})
         payload = await asyncio.to_thread(
             self.fetch_json,
@@ -271,16 +281,14 @@ class OpenApiStockConsumerBridge:
                     try:
                         await self.initialize_cursor()
                         initialized = True
-                    except Exception as exc:
-                        self.errors += 1
-                        self.last_error = f"cursor_initialization:{type(exc).__name__}"
+                    except Exception:
                         await asyncio.sleep(max(self.poll_interval_sec, 1.0))
                         continue
                 try:
                     await self.poll_once()
-                except Exception as exc:
-                    self.errors += 1
-                    self.last_error = f"poll:{type(exc).__name__}"
+                except Exception:
+                    # poll_once records the error once and leaves the cursor intact.
+                    pass
                 await asyncio.sleep(self.poll_interval_sec)
         finally:
             self.running = False

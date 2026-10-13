@@ -63,7 +63,7 @@ def test_normalize_stock_adapter_events_preserves_pending_verification_gate():
     assert trade["payload"]["trade"]["current_price_krw"] == 20800
     assert trade["data_quality"] == "PARTIAL"
     assert trade["quality_report"]["gate_action"] == "DEGRADED"
-    assert trade["bridge_diagnostics"]["source_verification"] == "PENDING_DIRECT_RUNTIME"
+    assert trade["lineage"]["collector_id"] == "consumer-openapi-stock-bridge"
 
     assert book["event_type"] == "ORDERBOOK_SNAPSHOT"
     assert book["source_endpoint"] == "0D"
@@ -148,6 +148,8 @@ def test_stock_bridge_initialization_replay_policy_starts_at_oldest_minus_one():
         )
         await bridge.initialize_cursor()
         assert bridge.cursor == 4
+        assert bridge.diagnostics()["ingress"] == "WINDOWS_ADAPTER_LOCAL_HTTP"
+        assert bridge.diagnostics()["upstream"] == "KIWOOM_OPENAPI_PLUS_OCX"
         assert bridge.continuity_status == "CONTIGUOUS"
         assert bridge.diagnostics()["replay_retained_events"] is True
 
@@ -183,8 +185,7 @@ def test_stock_bridge_does_not_advance_cursor_when_normalization_fails():
 
         bridge = OpenApiStockConsumerBridge(ConsumerRuntime(), fetch_json=fetch)
         await bridge.initialize_cursor()
-        with pytest.raises(Exception):
-            await bridge.poll_once()
+        assert await bridge.poll_once() == 0
         assert bridge.cursor == 0
         assert bridge.malformed == 1
         assert bridge.errors == 1
@@ -212,8 +213,7 @@ def test_stock_bridge_does_not_advance_cursor_when_runtime_ingest_raises():
 
         bridge = OpenApiStockConsumerBridge(RaisingRuntime(), fetch_json=fetch)  # type: ignore[arg-type]
         await bridge.initialize_cursor()
-        with pytest.raises(RuntimeError, match="synthetic failure"):
-            await bridge.poll_once()
+        assert await bridge.poll_once() == 0
         assert bridge.cursor == 0
         assert bridge.errors == 1
         assert bridge.diagnostics()["last_error"] == "runtime_ingest:RuntimeError"
@@ -289,8 +289,8 @@ def test_stock_bridge_records_fetch_error_and_retains_cursor():
         with pytest.raises(OSError, match="synthetic adapter unavailable"):
             await bridge.poll_once()
         assert bridge.cursor == 0
-        assert bridge.errors == 0  # run() records errors; direct poll propagates
-        assert bridge.last_error is None
+        assert bridge.errors == 1
+        assert bridge.last_error == "poll:OSError"
 
     asyncio.run(scenario())
 
