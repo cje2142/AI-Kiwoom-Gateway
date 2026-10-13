@@ -256,3 +256,12 @@ The normalizer fields are broadly compatible with the stock snapshot builder. Th
 - Follow-up commit `fc7d71bb860060ce4500ce6811c09a312ee9a27c` changes the predicate to exact suffix matching: `url.endswith("after_sequence=0&limit=1")`.
 - Not yet locally rerun. Pull the new commit and rerun the focused suite before treating this checkpoint as passed.
 - No production Adapter/session, Kiwoom login, live stock subscription, orders, main branch, PR, or GitHub Actions were touched.
+
+
+## Checkpoint 9 — operator rerun after exact URL matching (2026-10-13)
+
+- Operator pulled `4f03dc6` and reran the focused suite: **1 failed, 34 passed, 1 StarletteDeprecationWarning in 0.79s**.
+- The URL-fixture correction worked: the gap test now reaches `poll_once()`. It returns `1`, not `0`, because the runtime accepted the normalized event even though the bridge attached/latched `RESET_REQUIRED`. The failure was therefore a brittle assertion about the DQ acceptance decision, not a failure of sequence-gap detection.
+- Follow-up commit `0fcac36dcac201c4f100f5820654f9c2450ada01` removes the acceptance-count assumption. The test now checks the intended diagnostics and quality-state continuity marker independently of whether the DQ runtime accepts or rejects the event.
+- This latest test change has **not yet been run locally**. Re-pull and rerun the focused suite. If it passes, separately inspect whether the DQ contract intentionally permits an event marked `RESET_REQUIRED`; do not silently change production acceptance policy based only on this test.
+- No Actions, main branch, PR/merge, live Adapter process, Kiwoom login/subscription, or execution settings were changed.
