@@ -783,3 +783,37 @@ The operator pulled the feature branch to local HEAD `9de61995c38c89b63450aa70fd
 - No Kiwoom login, market subscription, production capture, or orders.
 - Preserve `read_only=true`, `execution_enabled=false`, and `orders_authorized=false`.
 - Clearly distinguish remote source review from operator-executed local tests; the GitHub connector did not run pytest or Windows builds.
+
+
+## Checkpoint 28 — continuity test fixture timestamp correction (2026-10-13)
+
+### Source change
+- Branch: `test/stock-ingestion-runtime-20261013`.
+- Latest inspected pre-change checkpoint: operator-reported local HEAD `9de61995c38c89b63450aa70fd1ee14aa596d066`; the existing continuity test file blob was `f8ee17183a6ca167f229b32bdfde0e3532b72f95`.
+- Updated only `_trade()` in `08_Tests/integration/test_runtime_continuity_policy.py` to add `source_time: "2026-09-24T16:52:08+09:00"` and `received_at: "2026-09-24T16:52:09+09:00"`, matching the timestamp contract used by `test_stock_runtime_ingestion.py`.
+- Test-only commit created on the feature branch: `f5c3f9f97a25215734afba398e4d7560e95735d5` (`test: add timestamps to continuity trade fixture`). New test-file blob: `c2023da70b23fdb33fbf3607d5148777a82dde0f`.
+
+### Validation status
+- GitHub source read/write verified the two timestamp fields are present in `_trade()`.
+- Pytest has **not** been run by the GitHub connector. The two-test continuity file and adjacent regression suite remain pending local/offline execution; do not report them as passing based on this source edit.
+- Run locally after syncing this feature branch, with the repository source path configured as previously documented:
+  ```powershell
+  $env:PYTHONPATH = "$PWD\04_Core\src"
+  python -m pytest -q "08_Tests\integration\test_runtime_continuity_policy.py"
+  if ($LASTEXITCODE -ne 0) { throw "Runtime continuity policy tests failed." }
+  python -m pytest -q `
+    "08_Tests\integration\test_stock_runtime_ingestion.py" `
+    "08_Tests\unit\features\test_continuity_reset_contract.py" `
+    "08_Tests\unit\consumer\test_openapi_stock_bridge_continuity.py"
+  if ($LASTEXITCODE -ne 0) { throw "Adjacent continuity regression tests failed." }
+  git diff --check
+  git status --short --branch
+  git rev-parse HEAD
+  ```
+- Also rerun the previously defined focused ten-file regression suite if the targeted commands pass, and append the exact test counts/output and final HEAD here.
+
+### Scope and safety
+- No operational continuity policy, ConsumerRuntime, snapshot builder, quality policy, or production setting was changed.
+- No GitHub Actions, `main` change/merge, live Adapter/Consumer restart, Kiwoom login/subscription/capture, or order execution was performed.
+- Preserve `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
+
