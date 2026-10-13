@@ -88,18 +88,18 @@ internal static class AdapterSelfTest
                 [10] = "+20800",
                 [15] = "+3"
             };
+            var stockStore = new StockRealtimeEventStore(stockOptions.StockSymbols);
             var stockTrade = StockRealtimeExtractor.Extract(
                 "005930",
                 StockRealtimeSpec.TradeRealType,
                 fid => stockFields.TryGetValue(fid, out var value) ? value : "",
-                1);
+                stockStore.NextSequence());
             if (stockTrade is null
                 || stockTrade.EventType != "STOCK_TRADE_RAW"
                 || stockTrade.Fields["10"] != "+20800"
                 || stockTrade.ExecutionEnabled)
                 return Fail("stock_trade_extractor");
 
-            var stockStore = new StockRealtimeEventStore(stockOptions.StockSymbols);
             stockStore.Publish(stockTrade);
             var stockBook = StockRealtimeExtractor.Extract(
                 "005930",
