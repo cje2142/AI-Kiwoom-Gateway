@@ -171,7 +171,7 @@ class OpenApiStockConsumerBridge:
                         # Older Adapter builds may not expose stock routes yet.
                         # Keep the optional stock bridge alive without affecting futures.
                         self.errors += 1
-                        await asyncio.sleep(self.poll_interval_sec)
+                        await asyncio.sleep(max(self.poll_interval_sec, 1.0))
                         continue
                 try:
                     await self.poll_once()
