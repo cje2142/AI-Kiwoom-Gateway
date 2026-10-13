@@ -337,3 +337,35 @@ The normalizer fields are broadly compatible with the stock snapshot builder. Th
 - The test additions have **not yet been executed locally**. Pull the branch and run the relevant quality test module first, then re-run the focused nine-file suite. Do not claim this new commit passes until the operator provides test output.
 - This captures the current shared DQ contract without changing runtime behavior. Current behavior is intentionally `DEGRADED`, not `BLOCK`: runtime snapshot generation may advance with a degraded event. Whether continuity loss should freeze snapshots or hard-block events remains a product-policy decision and is not changed here.
 - No live requests, Adapter/Consumer restarts, login, stock subscription, Actions, main writes, PR mutation, or merge were performed.
+
+
+## Checkpoint 14 — operator rerun instructions for added quality tests (2026-10-13)
+
+New test file changes in commit `3d16d3f` were not locally executed at the time of the change. The complete command bundle below runs the quality module first, then all nine focused files, and records the user's local branch/working-tree identity and whitespace check. Do not claim the new tests pass before the operator returns actual output.
+
+```powershell
+Set-Location "D:\chatgpr\AI-Kiwoom-Gateway"
+
+git pull --ff-only origin test/stock-ingestion-runtime-20261013
+
+$env:PYTHONPATH = "$PWD\04_Core\src"
+
+python -m pytest -q "08_Tests\unit\quality\test_realtime_quality.py"
+if ($LASTEXITCODE -ne 0) { throw "Quality-policy regression tests failed." }
+
+python -m pytest -q `
+  "08_Tests\unit\consumer\test_openapi_stock_bridge.py" `
+  "08_Tests\unit\consumer\test_openapi_futures_bridge.py" `
+  "08_Tests\unit\normalizer\test_realtime_0b_normalizer.py" `
+  "08_Tests\unit\normalizer\test_realtime_0d_normalizer.py" `
+  "08_Tests\unit\quality\test_realtime_quality.py" `
+  "08_Tests\integration\test_stock_runtime_ingestion.py" `
+  "08_Tests\integration\test_consumer_api.py" `
+  "08_Tests\unit\snapshot\test_builders.py" `
+  "08_Tests\unit\consumer\test_runtime.py"
+if ($LASTEXITCODE -ne 0) { throw "Focused stock-ingestion regression suite failed." }
+
+git status --short --branch
+git rev-parse HEAD
+git diff --check
+```
