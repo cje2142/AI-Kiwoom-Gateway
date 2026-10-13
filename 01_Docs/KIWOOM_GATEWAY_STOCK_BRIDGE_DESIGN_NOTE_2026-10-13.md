@@ -149,3 +149,11 @@ No Actions, PR, merge/main change, login, new stock subscription, production cap
 - The bridge records cursor initialization and poll failures in `errors`/ `last_error`; background polling avoids double-counting.
 - Tests now expect fail-closed errors to return 0 accepted and retain cursor for normalization/runtime failures, and expect direct polling errors to be observable.
 - Local tests have not been rerun after these updates. PC connection currently offline; do not describe them as passing.
+
+
+## Checkpoint 6 — sequence-gap detection and poison-event policy (2026-10-13)
+- `OpenApiStockConsumerBridge` now treats any forward sequence jump on the dedicated stock stream as `RESET_REQUIRED`, even if the Adapter response omits an overflow flag.
+- Malformed event normalization and unexpected `ConsumerRuntime.ingest_event` exceptions latch a blocked event while preserving the cursor. The bridge does not automatically replay a known poison event every poll or progress silently past it. Diagnostics show `blocked_event`, `blocked_sequence`, `last_error`, and stream continuity.
+- `retry_blocked_event()` explicitly releases the block after operator review; it does not clear a prior continuity reset. A formal reset/resynchronization rule remains a separate design decision.
+- Unit tests now include a sequence gap without the overflow flag plus non-hot-loop blocked event behavior. They have not yet been run against the latest code; the PC agent is currently offline.
+- The FID audit now correlates the official Kiwoom manual with the repository's prior 2026-09-28 0B/0D direct-runtime evidence. Existing runtime proof is historical and must not be treated as validation of the new Windows OCX Adapter.
