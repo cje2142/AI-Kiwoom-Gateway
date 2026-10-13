@@ -60,3 +60,21 @@ The normalizer fields are broadly compatible with the stock snapshot builder. Th
 - Added `08_Tests/integration/test_stock_runtime_ingestion.py` with synthetic, offline canonical events. It covers stock API 404-before-ingestion / 200-after-ingestion, normalized level-1 quote mapping, volume fields, read-only health flags, and BLOCK-gate non-overwrite behavior.
 - This change has not been executed in a local Python environment in this checkpoint. GitHub Actions were not run. The branch is not merged.
 - Next: run the new integration test and relevant existing builder/runtime tests locally, then review results. Keep the live Consumer/Adapter untouched and do not enable 0B/0D production endpoints.
+
+
+## Offline test result and import-path diagnosis (2026-10-13, operator-run)
+- The first local test attempt reported 1 failure / 9 passes because the global Python environment imported a stale temporary checkout at `C:\\Users\\CJE\\AppData\\Local\\Temp\\AI-Kiwoom-Gateway-test-20261012-095022\\04_Core\\src\\...`.
+- Confirmed active branch: `test/stock-ingestion-runtime-20261013`; working tree was reported clean before this test rerun.
+- Set session-only `PYTHONPATH=D:\\chatgpr\\AI-Kiwoom-Gateway\\04_Core\\src`. Verified both package and builders module import from the active local checkout and `build_stock_snapshot` source included level-1 fallback logic.
+- Reran offline checks with `python -m pytest -q 08_Tests/integration/test_stock_runtime_ingestion.py 08_Tests/integration/test_consumer_api.py 08_Tests/unit/snapshot/test_builders.py 08_Tests/unit/consumer/test_runtime.py`.
+- Result reported by operator: **10 passed, 0 failed, 1 StarletteDeprecationWarning in 0.46s**.
+- Scope: synthetic/offline tests only. This does not prove the running Consumer receives real Kiwoom 0B/0D stock events.
+- Warning: Python was invoked with the current repository source via session-only `PYTHONPATH`; a newly opened PowerShell session may need the environment setting repeated. The temporary checkout remains on the import path only if another environment setting reorders the package path.
+- No GitHub Actions run, production capture, process restart, login, deployment, execution setting change, or merge was performed.
+
+## Next task — design-only integration investigation (no live source added yet)
+1. Inspect the exact Adapter local status/realtime route contract and the existing futures bridge's polling, cursor, reconnect and event-ingest patterns.
+2. Determine whether the shared Windows Adapter can safely expose stock 0B/0D events from its already-owned session, versus any alternative that would create a second Kiwoom production session. Do not start or enable a separate WebSocket runner.
+3. Design normalization and quality-gate placement from raw capture records to canonical `TRADE_PRINT` / `ORDERBOOK_SNAPSHOT` events, preserving symbol, source time, store sequence, freshness and lineage. Do not bypass `ConsumerRuntime.ingest_event()`.
+4. Add offline tests/design contract first; preserve v0.1 frozen boundaries and read-only controls. No runtime wiring or endpoint enablement until source/session ownership is established from evidence and reviewed.
+5. Reconfirm that `read_only=true`, `execution_enabled=false`, and `orders_authorized=false` remain invariant. Do not run GitHub Actions; do not merge to `main`.
