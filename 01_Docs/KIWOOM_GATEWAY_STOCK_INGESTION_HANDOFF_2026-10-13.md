@@ -98,3 +98,24 @@ The normalizer fields are broadly compatible with the stock snapshot builder. Th
 - Added synthetic bridge tests in 08_Tests/unit/consumer/test_openapi_stock_bridge.py and AdapterSelfTest assertions for symbol opt-in, FID registry, raw fields, independent stock sequence, and execution-disabled status.
 - No local Python tests or Windows x86 build/self-test have been run for this new implementation. GitHub Actions remain disabled. No PR, merge, production capture, login, process restart, or live stock subscription was performed.
 - Next mandatory operator gate: fetch the feature branch into the local checkout; inspect the diff; run the Windows Adapter x86 publish/self-test and Python bridge/integration tests with the local PYTHONPATH set. If failures occur, fix them before wiring/deployment claims. Do not pass `--login --stock-symbols` on Production as part of this test.
+
+## Operator validation checkpoint — isolated Windows build required (2026-10-13)
+- Operator fetched and fast-forwarded the local checkout from `4bc3ba6` to `429c14c` on `test/stock-ingestion-runtime-20261013`; the pull reported 16 files changed.
+- Offline Python regression command completed with **26 passed, 1 StarletteDeprecationWarning in 0.64s**. This covers the selected stock bridge, futures bridge, 0B/0D normalizer, realtime quality, stock ingestion integration, Consumer API, snapshot builder, and runtime tests.
+- Windows Adapter publish did **not** reach a source compilation verdict: MSBuild failed while copying the apphost because `AI.Kiwoom.OpenApi.WindowsAdapter.exe` was locked by existing process PID `6200` (MSB3027/MSB3021 after retries).
+- The subsequent `--self-test` command could not find the expected publish artifact because publish failed. It is not a self-test failure; the executable was absent at that path.
+- **Do not terminate/restart PID 6200** to free the file. The next validation step is a separate output/intermediate directory so the currently running Adapter and its files remain untouched. Example from the adapter project directory:
+
+  ```powershell
+  $BuildRoot = Join-Path $env:TEMP "AI-Kiwoom-Gateway-Adapter-buildcheck-20261013"
+  New-Item -ItemType Directory -Force -Path $BuildRoot | Out-Null
+  dotnet publish -c Release -r win-x86 --self-contained true `
+    "-p:BaseOutputPath=$BuildRoot\bin\" `
+    "-p:BaseIntermediateOutputPath=$BuildRoot\obj\" `
+    "-p:PublishDir=$BuildRoot\publish\"
+  if ($LASTEXITCODE -ne 0) { throw "Isolated Adapter publish failed." }
+  & (Join-Path $BuildRoot "publish\AI.Kiwoom.OpenApi.WindowsAdapter.exe") --self-test
+  if ($LASTEXITCODE -ne 0) { throw "Isolated Adapter self-test failed." }
+  ```
+- If isolated publish succeeds, the self-test remains an offline structural test and must not use `--login` or `--stock-symbols`. Do not test live stock registration yet.
+- No source fix is justified by the file-lock failure alone. No GitHub Actions, PR, merge, login, production capture, process restart, or execution-setting change occurred. Preserve `read_only=true`, `execution_enabled=false`, and `orders_authorized=false`.
