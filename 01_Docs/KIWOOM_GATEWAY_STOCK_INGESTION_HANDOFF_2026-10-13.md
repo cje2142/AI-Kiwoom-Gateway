@@ -1436,3 +1436,17 @@ After returning this output, compare only with an already recorded build artifac
 
 ### Safety
 No local filesystem/process command was executed by the GitHub connector. No local tests/build, runtime changes, GitHub Actions, PR mutation, main update/merge, login/subscription/TR/capture, order or execution change occurred. Preserve the four protected untracked directories and `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
+
+
+## Checkpoint 44 — binary provenance output requested; runtime unchanged (2026-10-13)
+
+The operator has been asked to run the metadata-only command in Checkpoint 43 against PID 3052 and the one expected in-root executable path. This is the immediate next gate; do not branch into other filesystem/process searches. Required output is the exact executable path/command line/creation time plus file length, last-write time, file/product version and SHA-256, or the command's explicit stop result.
+
+No corresponding local build record/hash has yet been supplied in this investigation. Therefore, even after the file hash is captured, binary-to-source identity must remain **UNPROVEN** unless it can be compared with an already documented, trustworthy artifact/hash for the same build. A hash by itself identifies file contents but does not identify which Git commit produced them.
+
+After operator output:
+- Confirm PID/path remains exactly the expected in-root target.
+- Record metadata and hash without scanning directories.
+- If no matching build identity exists, stop the provenance investigation and ask the operator to decide whether to authorize a separate isolated build/provenance capture. Do not launch or overwrite the active executable as part of this check.
+- Do not enable `--stock-symbols`, restart/relogin, initiate a Production subscription/capture/TR, alter HTTP.sys configuration, run Actions, or change Consumer behavior.
+- Because this is documentation-only, no local test rerun is required now.
