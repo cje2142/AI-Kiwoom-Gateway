@@ -128,3 +128,20 @@ Stop without retrying or altering processes if:
 This checklist is a procedure for an operator-run, current read-only observation. It has not itself been executed and makes no claim about the current Windows processes or live data. Once output is supplied, record the exact observation time and classify conclusions by evidence level.
 
 The stock continuity proposal remains unapproved. Do not use runtime/API observations as authorization to implement a recovery/reseed barrier or to change degraded snapshot advancement. Preserve the canonical event v0.1 contract and all safety invariants.
+
+
+## Checkpoint 2 — current Adapter binary and route discrepancy handoff (2026-10-13)
+
+Latest operator-supplied evidence, collected using read-only OS/file metadata commands:
+- HTTP.sys request queue maps registered URL `HTTP://127.0.0.1:18765:127.0.0.1/` to user-mode PID 3052 and the expected in-root executable `D:\\chatgpr\\AI-Kiwoom-Gateway\\05_Adapters\\kiwoom_openapi_windows\\bin\\Release\\net6.0-windows\\win-x86\\AI.Kiwoom.OpenApi.WindowsAdapter.exe`.
+- PID 3052 command line: `--bind 127.0.0.1 --port 18765 --login --research-history-probe`; no `--stock-symbols` argument appears.
+- File length 115,712 bytes; last-write time reported as 2026-10-02 03:56:50 UTC; FileVersion 1.0.0.0; ProductVersion 1.0.0; SHA-256 `1D2B1757FE43A224DFAA35350371EE62B9E8EF8386E963530D62F0E85B75518A`.
+- These are operator-supplied observations, not independently executed by GitHub. The hash has not been matched to a trusted build artifact. Source-to-binary identity remains **UNPROVEN**.
+- Source-defined stock routes in the current feature branch still conflict with the operator-observed HTTP 404 responses. The old file timestamp is consistent with a stale executable but is not conclusive. No binary was executed/replaced and the live Adapter was not restarted.
+
+### Next safe work unit
+A. Read-only review of the existing bridge continuity tests/source on the feature branch; identify any remaining characterization gaps and propose test-only changes if they do not change product behavior or unapproved policy.
+B. Continue to keep live stock callback/source verification PENDING until a separate, explicitly approved runtime validation.
+C. No local tests are required for this documentation-only update. If any Python/C# source or test files are changed, run the exact focused offline tests locally at the resulting HEAD and report the result before accepting the change.
+
+All prior constraints remain: only authorized local root `D:\\chatgpr\\AI-Kiwoom-Gateway`; preserve the four protected untracked directories; no Actions, main update/merge, PR state change, build-over-live-output, process control, Kiwoom login/subscription/TR/capture, or order execution; maintain `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
