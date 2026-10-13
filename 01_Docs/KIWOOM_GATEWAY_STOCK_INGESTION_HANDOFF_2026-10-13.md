@@ -1016,3 +1016,44 @@ The operator supplied screenshots of the installed KOA StudioSA ver 2.34 realtim
 
 ### Safety
 No login, realtime registration/subscription, market capture, process control, order, GitHub Actions, main mutation, or PR-state mutation was performed. Preserve `read_only=true`, `execution_enabled=false`, and `orders_authorized=false`.
+
+
+## Checkpoint 35 — next work review: continuity behavior and unresolved FIDs (2026-10-13)
+
+### Repository review scope
+Read-only GitHub source/test inspection on `test/stock-ingestion-runtime-20261013`. No local files or runtime processes were touched during this review.
+
+Files reviewed:
+- `01_Docs/KIWOOM_GATEWAY_STOCK_FID_AUDIT_2026-10-13.md`
+- `01_Docs/KIWOOM_GATEWAY_STOCK_BRIDGE_DESIGN_NOTE_2026-10-13.md`
+- `05_Adapters/kiwoom_openapi_windows/StockRealtimeSpec.cs`
+- `04_Core/src/ai_kiwoom_gateway/consumer/openapi_stock_bridge.py`
+- `08_Tests/unit/consumer/test_openapi_stock_bridge_continuity.py`
+- `08_Tests/integration/test_runtime_continuity_policy.py`
+- `08_Tests/integration/test_stock_runtime_ingestion.py`
+- `08_Tests/unit/features/test_continuity_reset_contract.py`
+
+### FID disposition
+- KOA StudioSA v2.34 screenshots supplied by the operator show FID 9081 as `거래소구분`, 1030 as `매도체결량`, and 1031 as `매수체결량`, all displayed under `주식체결`.
+- FIDs 1314, 1315, and 1316 display only `Extra Item`. Their semantics remain **unverified**. Do not infer, rename, add derived meaning, or remove them solely from their numeric identifiers.
+- The official manual section audited in `KIWOOM_GATEWAY_STOCK_FID_AUDIT_2026-10-13.md` did not list the six extra FIDs in its searched `주식체결` list. This is absence from that reference section, not proof they are invalid in the installed registry.
+- The Adapter currently includes 1314–1316 in `StockRealtimeSpec.TradeFids`. This audit does not change that source or its runtime behavior. The next approved source change, if later needed, should first clarify whether unresolved FIDs are simply passed through as opaque raw values or are required for normalization/quality/snapshot logic; do not create semantic mappings without reliable evidence.
+
+### Continuity findings from source and tests
+1. `OpenApiStockConsumerBridge._poll_once()` latches `RESET_REQUIRED` when overflow is reported or a sequence jump is observed. It does not clear this latch merely because later polls return contiguous sequences.
+2. Overflow with an empty event list leaves the cursor unchanged and does not fabricate a synthetic trade/quote event. A dedicated offline test covers this.
+3. A malformed/unsupported event blocks the cursor at the prior sequence and blocks later events until explicit retry. A dedicated offline test covers this.
+4. In the current behavior, a gap event can be quality-gated as `DEGRADED`, advance the bridge cursor, and update the latest stock snapshot. `test_gap_event_can_advance_snapshot_under_current_degraded_policy` documents this. This is a product-policy risk, not an accidental test failure, and must not be silently changed before policy approval.
+5. `FeatureEngine` resets sequential trade/OFI state when it sees `RESET_REQUIRED`, but an ordinary event marked `CONTIGUOUS` can currently clear its reset latch. The bridge currently keeps its own latch set, so normal bridge events should continue carrying `RESET_REQUIRED`; the standalone runtime test intentionally characterizes this boundary.
+6. `ConsumerRuntime` blocks snapshot advancement for `BLOCK` but current `DEGRADED` events can still advance published latest-observation snapshots. The policy proposal recommends separating latest observation from continuity-safe sequential features, but it remains **unapproved**.
+
+### Recommended next work (offline only; no code changes approved yet)
+- First, synchronize the authorized local checkout safely: only under `D:\\chatgpr\\AI-Kiwoom-Gateway`, inspect branch/status/HEAD, preserve all untracked directories, fetch the work branch, and fast-forward only if there are no local changes and the update is a strict fast-forward. Remote branch HEAD observed in this review: `69e412fea185aeec04589f0836871cee72194c89`; the last operator-reported local HEAD was `8c0c3b21470da1c2e8588e20996917221d434073`.
+- After sync, run the existing focused offline tests locally and record exact output. GitHub inspection did **not** run pytest or a Windows build.
+- If additional test work is authorized, add characterization tests only (no runtime behavior changes) for: (a) a gap followed by normal event remains reset-required on the bridge; (b) `DEGRADED` latest-observation versus trusted sequential feature semantics are explicit; (c) duplicate/out-of-order sequences do not advance feature state; and (d) overflow followed by empty then populated polls remains reset-required.
+- Do not implement a recovery/reseed barrier or change snapshot policy before the policy owner explicitly approves Decision A and Decision B in `KIWOOM_GATEWAY_STOCK_CONTINUITY_POLICY_PROPOSAL_2026-10-13.md`.
+
+### Safety / provenance
+- This is remote source review and documentation only. No local pytest, C# build, live OCX call, login, real-time subscription, market capture, process control, order, or GitHub Actions run occurred.
+- No source code, field map, frozen canonical v0.1 contract, quality weights, `main`, PR status, or execution configuration was changed.
+- Preserve `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
