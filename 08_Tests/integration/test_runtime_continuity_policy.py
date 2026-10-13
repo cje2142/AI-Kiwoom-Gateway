@@ -12,6 +12,8 @@ def _trade(*, seq: int, continuity: str, gate: str = "ACCEPT", quantity: int = 5
     return {
         "event_type": "TRADE_PRINT",
         "symbol": "005930",
+        "source_time": "2026-09-24T16:52:08+09:00",
+        "received_at": "2026-09-24T16:52:09+09:00",
         "data_quality": "VERIFIED" if gate == "ACCEPT" else "INVALID",
         "quality_report": {
             "gate_action": gate,
