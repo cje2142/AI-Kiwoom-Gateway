@@ -1505,3 +1505,22 @@ else {
 - No tests are needed for this documentation-only checkpoint.
 - Do not scan directories, inspect any of the four protected untracked directories, execute or overwrite the live binary, build, restart/relogin, change HTTP.sys, pass `--stock-symbols`, or initiate Kiwoom TR/subscription/capture.
 - No GitHub Actions, PR mutation, main update/merge, or execution-setting change occurred. Preserve `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
+
+
+## Checkpoint 46 — simplify operator command after repeated interactive PowerShell block errors (2026-10-13)
+
+The operator re-ran the process metadata commands, but again submitted the `if`, `elseif`, and `else` portions as separate interactive PowerShell submissions. The process metadata output still confirms PID 3052, the expected in-root Adapter executable path, command line `--bind 127.0.0.1 --port 18765 --login --research-history-probe`, and creation time `2026-10-13 22:40:39` local time. File metadata and SHA-256 remain uncollected.
+
+To avoid repeating the interactive-block parsing issue, next request only separate simple commands, no conditional blocks:
+```powershell
+$ExpectedExe = "D:\chatgpr\AI-Kiwoom-Gateway\05_Adapters\kiwoom_openapi_windows\bin\Release\net6.0-windows\win-x86\AI.Kiwoom.OpenApi.WindowsAdapter.exe"
+(Get-Item -LiteralPath $ExpectedExe).FullName
+(Get-Item -LiteralPath $ExpectedExe).Length
+(Get-Item -LiteralPath $ExpectedExe).LastWriteTimeUtc
+(Get-Item -LiteralPath $ExpectedExe).VersionInfo.FileVersion
+(Get-Item -LiteralPath $ExpectedExe).VersionInfo.ProductVersion
+Get-FileHash -LiteralPath $ExpectedExe -Algorithm SHA256 | Format-List
+```
+This reads only the exact expected executable under the authorized root; it does not verify the PID/path equality condition, so the operator should run it only because the immediately preceding output showed PID 3052's executable path matching this path. If PID 3052 changes or the path is no longer the same, stop and do not run it. No directory scan or other path access is allowed.
+
+No tests are needed for this documentation-only checkpoint. No source change, build, process control, login/subscription/capture, Actions, PR mutation, main update/merge, or execution setting change occurred. Preserve all four protected untracked directories and `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
