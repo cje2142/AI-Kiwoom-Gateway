@@ -1264,3 +1264,61 @@ Read-only GET requests were issued by the operator against the already-running A
 - This checkpoint records an operator-supplied observation and read-only GitHub source comparison. The GitHub connector did not inspect the local Windows process or run local tests/builds.
 - No source/runtime code changes were made by this checkpoint; no GitHub Actions, PR mutation, `main` update/merge, login, subscription, process control, deployment, order or execution change occurred.
 - Preserve `read_only=true`, `execution_enabled=false`, `orders_authorized=false`, and the four protected untracked directories.
+
+
+## Checkpoint 40 — follow-up provenance gate for Adapter 404 mismatch
+
+### Current finding
+- Checkpoint 39 records the operator's existing-process GET results showing `/status` HTTP 200 but all three source-defined stock routes returning HTTP 404.
+- Read-only inspection of the tracked `LocalStatusServer.cs` at the feature branch confirms the route switch maps `/stocks/realtime/status`, `/stocks/realtime/latest`, and `/stocks/realtime/events` to HTTP 200. `Program.cs` wires the stock event store into that server.
+- The GitHub repository branch is `test/stock-ingestion-runtime-20261013`; repository metadata confirms the project is private and the default branch is `main`. No `main` content was modified.
+- The source/runtime discrepancy is established; the actual cause is not yet established. GitHub source inspection cannot identify the local Windows process executable or prove its binary build revision.
+
+### Next local read-only evidence requested
+Run only within `D:\chatgpr\AI-Kiwoom-Gateway`. Do not access the four protected untracked directories. The commands below read process/listener and Git metadata only; they do not stop/start processes, touch the live executable, or make network requests to Kiwoom.
+
+```powershell
+$ErrorActionPreference = "Stop"
+Set-Location "D:\chatgpr\AI-Kiwoom-Gateway"
+
+Write-Output "===== GIT BASELINE ====="
+git branch --show-current
+git rev-parse HEAD
+git status --short --branch
+git diff --check
+
+Write-Output "===== PORT 18765 OWNER ====="
+$Listeners = Get-NetTCPConnection -State Listen -LocalPort 18765 -ErrorAction Stop |
+    Select-Object LocalAddress, LocalPort, OwningProcess
+$Listeners | Format-Table -AutoSize
+
+$Pids = $Listeners.OwningProcess | Sort-Object -Unique
+foreach ($ProcessId in $Pids) {
+    $P = Get-CimInstance Win32_Process -Filter "ProcessId = $ProcessId" |
+        Select-Object ProcessId, ExecutablePath, CommandLine, CreationDate
+    $P | Format-List
+
+    if ($P.ExecutablePath -and
+        $P.ExecutablePath.StartsWith("D:\chatgpr\AI-Kiwoom-Gateway\",
+          [System.StringComparison]::OrdinalIgnoreCase) -and
+        (Test-Path -LiteralPath $P.ExecutablePath -PathType Leaf)) {
+        Get-Item -LiteralPath $P.ExecutablePath |
+            Select-Object FullName, Length, LastWriteTimeUtc,
+              @{Name="FileVersion";Expression={$_.VersionInfo.FileVersion}} |
+            Format-List
+        Get-FileHash -LiteralPath $P.ExecutablePath -Algorithm SHA256 |
+            Format-List
+    }
+    else {
+        Write-Output "Executable is outside the authorized root or path unavailable; no file was inspected."
+    }
+}
+```
+
+### Interpretation and stop rules
+- If the port owner executable is outside the authorized root or cannot be identified, stop and report the path/metadata limitation; do not inspect the external file.
+- If the executable is inside the root, report only its exact path, creation time, file timestamp/version, and SHA-256. Do not execute it or overwrite it.
+- If current Git metadata is not on the expected feature branch or is dirty, stop before any pull/build.
+- These checks do not cryptographically map the binary to a Git commit by themselves. They narrow provenance; only a known matching build record/hash can establish identity.
+- No code changes, local process control, build, login, stock subscription, market TR/capture, Actions, PR mutation, `main` update/merge, or execution setting change is authorized by this checkpoint.
+- Preserve `read_only=true`, `execution_enabled=false`, `orders_authorized=false`; preserve the four protected untracked directories.
