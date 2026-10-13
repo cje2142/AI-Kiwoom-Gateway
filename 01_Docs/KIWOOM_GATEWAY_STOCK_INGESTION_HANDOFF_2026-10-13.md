@@ -521,3 +521,40 @@ After the product owner confirms the policy, add unit/integration tests for:
 - Branch remains isolated: no PR creation/update/merge, no changes to `main`, no GitHub Actions.
 - No local Windows test was run by this source-only audit; no Adapter/Consumer process or OCX runtime was touched.
 - Safety flags remain required: `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
+
+
+## Checkpoint 20 — regression-test matrix and API-consumer safety audit (2026-10-13)
+
+### Branch state rechecked
+- Repository: `cje2142/AI-Kiwoom-Gateway`
+- Work branch: `test/stock-ingestion-runtime-20261013`
+- Compare against `main`: 71 commits ahead, 0 behind.
+- Merge base reported by GitHub compare: `9e54f43635755af4313607a24f01db46265c1901`.
+- Latest operator-provided offline suite remains 41 passed, 0 failed, 1 non-failing StarletteDeprecationWarning. This checkpoint does not claim a new test run.
+
+### Additional read-only audit findings
+- The current continuity unit tests cover empty-store start, the default start-at-tip policy, replay retaining the overflow marker, and the fact that a gap event can move a stock snapshot under current DEGRADED policy.
+- The stock runtime integration tests cover API snapshot creation from synthetic trade/orderbook events and ensure a BLOCKed trade does not overwrite an existing snapshot.
+- The readiness function returns `HOLD` when its feature continuity field is `RESET_REQUIRED` or `GAP_DETECTED`, and emits a reason such as `CONTINUITY_RESET_REQUIRED`.
+- `quality_state()` selects the latest quality row for each event type, while the feature continuity value is obtained from the feature engine's orderbook feature snapshot. Therefore, a sequence gap first observed on a trade event must be explicitly tested against readiness: the gap status recorded on the trade row is not necessarily the feature snapshot's continuity status. Do not assume readiness HOLD is guaranteed for every gap shape without that test.
+- The API snapshot endpoint and consumer bundle are distinct consumption surfaces. Direct snapshot readers may not automatically enforce bundle readiness. Consumer safety therefore needs both contract documentation and a test asserting exact endpoint/bundle behavior when continuity is reset-required.
+- Existing test files and source were read through GitHub; no repository checkout, Windows PowerShell, pytest, runtime process, OCX, or market subscription was invoked during this review.
+
+### Proposed isolated regression matrix (test cases only; no policy change)
+1. Gap first occurs on a trade while no orderbook/feature snapshot exists: assert quality continuity, feature continuity, snapshot generation, and bundle readiness separately.
+2. Gap occurs on an orderbook event after a valid feature baseline exists: assert feature continuity, snapshot generation, readiness state, and readiness reason.
+3. Subsequent contiguous event(s) after a gap: continuity stays latched and readiness must not become READY merely because sequence IDs look contiguous.
+4. BLOCKed event after an existing snapshot: the snapshot payload and snapshot generation remain unchanged; quality row/generation diagnostics may advance according to existing contract.
+5. HTTP surface parity: compare `/v1/stocks/{symbol}/snapshot`, quality state, and bundle readiness under `RESET_REQUIRED`; establish what a client can observe and whether the contract warns that snapshot availability does not equal readiness.
+6. Replay mode after overflow with one or more retained events: no invented continuity restoration; all accepted events maintain diagnostics until an explicit reset/reseed contract exists.
+7. Keep existing futures and shared quality behavior unchanged unless a separately reviewed cross-consumer change is approved.
+
+### Gate for implementation
+- These tests can be implemented without selecting a new freeze/block policy if they first codify the current observed semantics.
+- Any test requiring the trade-gap scenario to force readiness `HOLD` may expose a policy/implementation mismatch. If so, record the mismatch and do not change runtime or shared quality code implicitly.
+- Until an explicit decision exists, no automatic reset/reseed API, frozen snapshot behavior, new hard gate, or downstream schema change is authorized by this checkpoint.
+
+### Safety
+- No code or runtime behavior was changed in this checkpoint; only this handoff document is updated.
+- No PR action, `main` change, Actions run, login/subscription, process restart, order, or execution setting change.
+- Preserve `read_only=true`, `execution_enabled=false`, and `orders_authorized=false`.
