@@ -1173,3 +1173,63 @@ A listener or HTTP 200 alone is not end-to-end data-flow evidence. If market ses
 
 ### Operator action needed
 The next required external gate is local: return the checkout status/HEAD/diff-check and run the full 12-file focused offline suite after confirming the branch is synced. If the exact current revision passes, then the isolated Windows x86 structural self-test can be reconfirmed. Actual Consumer API/event-flow proof needs a separate, current read-only operator observation.
+
+## Checkpoint 38 — latest operator regression result and large-work-unit plan (2026-10-13)
+
+### Operator-confirmed local verification
+The operator supplied a Windows PowerShell transcript from the authorized local checkout `D:\chatgpr\AI-Kiwoom-Gateway`:
+
+- Strict fast-forward pull updated local branch from `b050ec2` to `852148928b239a24c457f1c4b771b8a39acab32a`.
+- The 12-file focused offline regression suite reported **49 passed, 0 failed, 1 non-failing StarletteDeprecationWarning in 0.61s**.
+- `git diff --check` completed without errors.
+- Final HEAD was `852148928b239a24c457f1c4b771b8a39acab32a`.
+- `git status --short --branch` showed the branch tracking its upstream plus four preserved untracked directories: `AI-Kiwoom-Gateway-PR6-Validation-HEAD-20261012/`, `AI-Kiwoom-Gateway-PR6-Validation/`, `AI-Kiwoom-Gateway-local-preserve-20261013/`, and `_backups/`.
+- These four directories are preserved as opaque untracked entries. Do not enumerate, read, move, overwrite, or delete them without separate operator authorization.
+
+### Interpretation
+- This is fresh operator-run offline regression evidence pinned to commit `852148928b239a24c457f1c4b771b8a39acab32a`.
+- The only remote change pulled in that operation was a documentation checkpoint; no product source change was added by that fast-forward.
+- The single Starlette/httpx TestClient warning is non-failing.
+- No test run from GitHub itself is claimed. No live OCX callback, currently running Adapter/Consumer behavior, live data freshness, or production readiness is established.
+
+### Large work units — agreed execution order (offline-first)
+**A. Baseline and regression gate**
+1. Before further local work, recheck branch, HEAD, `git status --short --branch`, and `git diff --check` only inside the authorized root.
+2. Preserve the four untracked directories. Do not clean the tree or use a different checkout.
+3. Run the 12-file focused suite at the exact synced HEAD if code/tests have changed since the latest verified run; avoid needless repetition after documentation-only commits unless exact-head evidence is required.
+
+**B. Continuity contract**
+1. Keep `01_Docs/KIWOOM_GATEWAY_STOCK_CONTINUITY_POLICY_PROPOSAL_2026-10-13.md` as proposal-only until the owner approves Decision A and Decision B.
+2. Do not silently change shared quality gates, `ConsumerRuntime`, `FeatureEngine`, snapshot generation, or canonical v0.1 data contract.
+3. Continue only with characterization/documentation until the recovery/reseed and degraded snapshot policy are explicitly selected.
+
+**C. Read-only API/runtime evidence**
+1. Use the existing Adapter and Consumer only; never start, stop, restart, or log in again.
+2. Record current sanitized GET-only health/capability/quality/bundle responses, advertised route list, timestamps, event sequence, generation, snapshot generation, readiness, DQ, continuity, and usage class.
+3. Do not infer current health/data flow from historical PIDs, old HTTP results, listener state, or a synthetic test. No production capture/subscription is authorized by this checkpoint.
+
+**D. Persistence integrity**
+1. If needed, design a separate read-only canonical-hash verifier which compares to an already established manifest and never creates or extends the manifest.
+2. Do not execute any research runner or ledger function that can write, add entries, or alter stored artifacts.
+3. Keep raw-byte hashes distinct from canonical-JSON hashes.
+
+**E. Adapter structural gate and FID audit**
+1. If a rebuild is needed, publish/self-test only to an isolated output directory below the authorized project root; never overwrite or invoke the active Adapter binary.
+2. Structural self-test with `ocx_instantiated=false` is not evidence of actual OCX callbacks.
+3. FIDs 1314–1316 remain unknown because KOA Studio displayed `Extra Item`; do not assign semantics. No live registration/subscription without explicit separate approval.
+
+**F. Reviewable change boundary**
+1. The feature branch currently compares to `main` as 98 commits ahead, 0 behind at the time of this checkpoint.
+2. Do not merge the feature branch wholesale. Before any PR or merge discussion, identify a reviewed stock-specific diff against a designated base and separate unrelated accumulated commits.
+3. No PR state mutation, `main` update, merge, force-push, or GitHub Actions invocation.
+
+### Cross-repository evidence reuse
+- Market Master data contract v0.1 remains frozen and calls for explicit source/asset/symbol/session/timestamps/freshness/generation/readiness/DQ/continuity/usage class; missing/stale data must not be treated as current or zero-filled silently.
+- Futures Master canonical SHA-256 ledger pattern is useful only as a reference. Its `verify_and_record_complete_days()` function writes the ledger, so it must not be used for a read-only integrity check.
+- Historical status checks and synthetic tests are evidence for their precise scope only, not proof of current live data flow.
+
+### Safety invariants and local scope
+- Authorized local project root only: `D:\chatgpr\AI-Kiwoom-Gateway` and descendants. No other local path, old clone, sibling repo, or temporary workspace without explicit permission.
+- Preserve `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
+- No GitHub Actions, PR mutation, `main` change/merge, live process control, login, production subscription/capture, deployment, orders, or execution setting change.
+- Local tests remain required for any subsequent code/test changes. The latest test command was operator-run; GitHub connector did not execute tests.
