@@ -817,3 +817,26 @@ The operator pulled the feature branch to local HEAD `9de61995c38c89b63450aa70fd
 - No GitHub Actions, `main` change/merge, live Adapter/Consumer restart, Kiwoom login/subscription/capture, or order execution was performed.
 - Preserve `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
 
+
+
+## Checkpoint 29 — operator local validation after fixture correction (2026-10-13)
+
+### Operator-supplied PowerShell results
+- `git pull --ff-only origin test/stock-ingestion-runtime-20261013` succeeded and fast-forwarded from `9de6199` to `c2fa18566704d0a6430ae33cbf4426688582c3f7`.
+- With session-only `PYTHONPATH="$PWD\04_Core\src"`, `python -m pytest -q "08_Tests\integration\test_runtime_continuity_policy.py"`: **2 passed in 0.05s**.
+- Adjacent regression command covering `test_stock_runtime_ingestion.py`, `test_continuity_reset_contract.py`, and `test_openapi_stock_bridge_continuity.py`: **10 passed, 0 failed, 1 StarletteDeprecationWarning in 0.45s**.
+- `git diff --check` completed without output/errors.
+- `git status --short --branch` reported a clean worktree tracking `origin/test/stock-ingestion-runtime-20261013`.
+- Exact local HEAD: `c2fa18566704d0a6430ae33cbf4426688582c3f7`.
+
+### Interpretation / remaining validation
+- The fixture correction resolves the previously reported missing-`received_at` failure: both runtime continuity characterization tests now pass locally.
+- The adjacent 10-test continuity regression set also passes. The warning is a non-failing Starlette/httpx TestClient deprecation warning.
+- The broader previously defined focused ten-file regression suite has **not** been rerun in this checkpoint; do not describe it as verified by these results. Run it before treating this validation cycle as complete if requested/required.
+- These are operator-supplied local offline test results; no tests were executed by the GitHub connector.
+
+### Safety / scope
+- No operational continuity policy, ConsumerRuntime, snapshot builder, quality policy, or production setting was changed for this fix.
+- No GitHub Actions, `main` change/merge, live Adapter/Consumer restart, Kiwoom login/subscription/capture, or order execution occurred.
+- Preserve `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
+
