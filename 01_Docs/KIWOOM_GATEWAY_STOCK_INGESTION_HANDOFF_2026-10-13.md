@@ -1387,3 +1387,52 @@ The operator ran `netsh http show servicestate view=requestq verbose=yes`, filte
 - This checkpoint is based on operator-supplied OS output plus previously inspected GitHub source. The GitHub connector did not inspect the Windows process or execute local commands.
 - No local code/tests, running processes, URL reservations, ACLs, services, firewall rules, Adapter/Consumer settings, or Kiwoom sessions were changed. No GitHub Actions, PR state mutation, main update/merge, deployment, login, subscription, TR/capture, orders, or execution-setting change occurred.
 - Preserve `read_only=true`, `execution_enabled=false`, `orders_authorized=false`, and the four protected untracked directories.
+
+
+## Checkpoint 43 — source route contract reviewed; next binary-only inspection (2026-10-13)
+
+### Tracked branch source review
+The feature branch source was read through GitHub:
+- `05_Adapters/kiwoom_openapi_windows/LocalStatusServer.cs` defines the stock status/latest/events routes and gives each HTTP 200 in the explicit route allowlist.
+- `05_Adapters/kiwoom_openapi_windows/Program.cs` constructs `StockRealtimeEventStore(options.StockSymbols)` and injects it into `LocalStatusServer`.
+- `05_Adapters/kiwoom_openapi_windows/AdapterOptions.cs` defaults `StockSymbols` to an empty array. Stock-symbol registration requires explicit `--stock-symbols` configuration.
+- Current GitHub branch source file blob IDs: LocalStatusServer.cs `957a0eee9910f67fd3c403f987939eb02a07603b`; Program.cs `22ffe881aa13980a96851dcec73e73a6fc22b8e3`; AdapterOptions.cs `e8d66eeecb5060d76b7c7b9098152186a1cce1c7`.
+
+### Consequence for investigation
+The three HTTP 404 results are not explained by the currently inspected route switch, but the route definitions alone do not prove that the running executable was built from this source or that a stock symbol was configured. Preserve these as two distinct questions:
+1. **Route provenance:** does the live binary contain the current branch routes?
+2. **Stock registration/data:** was an explicit stock symbol configured, and is any stock data being received?
+The first can be narrowed with read-only file/process metadata. The second cannot be answered by path/hash alone and must not trigger a subscription or new production session.
+
+### Next operator command — metadata only, exact PID/path
+Run from `D:\\chatgpr\\AI-Kiwoom-Gateway`. This command reads PID 3052 metadata and hashes only the executable at the exact authorized path; it does not execute or modify it. Do not inspect other paths or any protected untracked directory.
+
+```powershell
+$ErrorActionPreference = "Stop"
+Set-Location "D:\chatgpr\AI-Kiwoom-Gateway"
+$ExpectedExe = "D:\chatgpr\AI-Kiwoom-Gateway\05_Adapters\kiwoom_openapi_windows\bin\Release\net6.0-windows\win-x86\AI.Kiwoom.OpenApi.WindowsAdapter.exe"
+
+$P = Get-CimInstance Win32_Process -Filter "ProcessId = 3052" |
+    Select-Object ProcessId, ExecutablePath, CommandLine, CreationDate
+$P | Format-List
+
+if (-not $P -or -not $P.ExecutablePath) {
+    Write-Output "STOP: PID 3052 or its executable path is no longer available."
+} elseif (-not [string]::Equals(
+    $P.ExecutablePath, $ExpectedExe,
+    [System.StringComparison]::OrdinalIgnoreCase)) {
+    Write-Output "STOP: PID 3052 executable path does not match the expected in-root path; do not inspect another path."
+} else {
+    Get-Item -LiteralPath $ExpectedExe |
+        Select-Object FullName, Length, LastWriteTimeUtc,
+          @{Name="FileVersion";Expression={$_.VersionInfo.FileVersion}},
+          @{Name="ProductVersion";Expression={$_.VersionInfo.ProductVersion}} |
+        Format-List
+    Get-FileHash -LiteralPath $ExpectedExe -Algorithm SHA256 | Format-List
+}
+```
+
+After returning this output, compare only with an already recorded build artifact/hash if one is available within the authorized root and has already been documented. Do not scan directories or search for binaries. If no matching build identity exists, mark binary-to-source identity as unproven and request operator review. No local tests are required for this documentation-only checkpoint. Do not pull/build, execute the live binary, restart processes, alter URL reservations, log into Kiwoom, enable stock symbols, or capture production data.
+
+### Safety
+No local filesystem/process command was executed by the GitHub connector. No local tests/build, runtime changes, GitHub Actions, PR mutation, main update/merge, login/subscription/TR/capture, order or execution change occurred. Preserve the four protected untracked directories and `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
