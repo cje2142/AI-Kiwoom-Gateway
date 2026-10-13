@@ -84,3 +84,13 @@ Implementation should be staged:
 - No change to current `SetRealReg` behavior, no 0B/0D registration, no new route, and no Consumer runtime wiring in this documentation-only audit.
 - No production request, second WebSocket connection, login, process restart, scheduler change, order or execution.
 - Frozen v0.1 contract and all execution flags remain unchanged.
+
+## Implementation checkpoint — Adapter stock raw stream (2026-10-13, not locally validated)
+- Added StockRealtimeSpec, StockRealtimeEvent, StockRealtimeExtractor, and StockRealtimeEventStore in the Windows Adapter.
+- Added explicit `--stock-symbols` parsing (1-100 unique six-digit numeric codes). Empty/default configuration leaves stock registration disabled; login is still separately opt-in with `--login`.
+- Added localhost GET routes `/stocks/realtime/status`, `/stocks/realtime/latest`, and `/stocks/realtime/events?after_sequence=N&limit=...`.
+- OpenApiHostForm now dispatches stock native real types through a stock-specific extractor and a separate stock event sequence/queue, while preserving the existing futures event store and futures route.
+- Added synthetic checks to AdapterSelfTest for opt-in parsing, invalid symbol rejection, FID registry presence, raw field preservation, independent stock sequence, and execution-disabled status.
+- Important: these changes are remote branch source edits only. The Windows x86 build and `--self-test` have **not** been run locally. No GitHub Actions were used.
+- Consumer bridge/normalization/DQ integration is not implemented yet. The new Adapter route returns raw FID strings, not canonical stock events; the live Consumer API is not repaired by this checkpoint.
+- Do not start/restart the Adapter or pass `--login --stock-symbols` on Production. First fetch this branch into the local checkout, inspect the diff, run the Windows x86 build and structural self-test, and run Python offline tests. Only after those pass should the stock-specific Consumer bridge be added/tested; market-time subscription remains a separately approved action.
