@@ -159,3 +159,92 @@ def test_gap_event_can_advance_snapshot_under_current_degraded_policy():
         assert quality["events"][0]["continuity_status"] == "RESET_REQUIRED"
 
     asyncio.run(scenario())
+
+def test_overflow_with_empty_poll_latches_reset_without_fabricating_event():
+    async def scenario():
+        calls = {"count": 0}
+
+        def fetch(url: str, timeout: float) -> dict:
+            calls["count"] += 1
+            if calls["count"] == 1:
+                return {
+                    "oldest_sequence": None,
+                    "latest_sequence": None,
+                    "events": [],
+                    "overflow_detected": False,
+                }
+            return {
+                "oldest_sequence": None,
+                "latest_sequence": 5,
+                "events": [],
+                "overflow_detected": True,
+            }
+
+        runtime = ConsumerRuntime()
+        bridge = OpenApiStockConsumerBridge(runtime, fetch_json=fetch)
+        await bridge.initialize_cursor()
+        assert await bridge.poll_once() == 0
+        assert bridge.cursor == 0
+        assert bridge.continuity_status == "RESET_REQUIRED"
+        assert bridge.diagnostics()["overflow_detected"] is True
+        assert bridge.last_error is None
+        assert runtime.stock_snapshot("005930") is None
+        assert runtime.quality_state(asset="stock", symbol="005930")["events"] == []
+
+    asyncio.run(scenario())
+
+
+def test_poison_event_blocks_cursor_and_later_events_until_explicit_retry():
+    async def scenario():
+        calls = {"count": 0}
+
+        def fetch(url: str, timeout: float) -> dict:
+            calls["count"] += 1
+            if calls["count"] == 1:
+                return {
+                    "oldest_sequence": None,
+                    "latest_sequence": None,
+                    "events": [],
+                    "overflow_detected": False,
+                }
+            if calls["count"] == 2:
+                poison = _event(1)
+                poison["RealType"] = "unexpected-real-type"
+                return {
+                    "oldest_sequence": 1,
+                    "latest_sequence": 2,
+                    "events": [poison, _event(2)],
+                    "overflow_detected": False,
+                }
+            return {
+                "oldest_sequence": 1,
+                "latest_sequence": 2,
+                "events": [_event(1), _event(2)],
+                "overflow_detected": False,
+            }
+
+        runtime = ConsumerRuntime()
+        bridge = OpenApiStockConsumerBridge(runtime, fetch_json=fetch)
+        await bridge.initialize_cursor()
+
+        assert await bridge.poll_once() == 0
+        assert bridge.cursor == 0
+        assert bridge.blocked_event is True
+        assert bridge.blocked_sequence == 1
+        assert runtime.stock_snapshot("005930") is None
+
+        # A later valid response cannot silently skip the poison sequence.
+        assert await bridge.poll_once() == 0
+        assert bridge.cursor == 0
+        assert bridge.blocked_event is True
+        assert runtime.stock_snapshot("005930") is None
+
+        assert bridge.retry_blocked_event() == 1
+        assert bridge.blocked_event is False
+        assert await bridge.poll_once() == 2
+        assert bridge.cursor == 2
+        assert bridge.ingested == 2
+        assert runtime.stock_snapshot("005930") is not None
+
+    asyncio.run(scenario())
+
