@@ -296,3 +296,34 @@ The normalizer fields are broadly compatible with the stock snapshot builder. Th
 - Next safe checks: record exact local HEAD and working-tree state; inspect stock DQ contract around `RESET_REQUIRED` and whether an event can be accepted while continuity remains latched. Keep any change test-only unless policy/code evidence shows a production fix is required.
 - Do not launch the isolated binary in interactive mode, restart or interfere with the already-running Adapter, enable stock symbols, or perform live subscription without separate approval.
 - No GitHub Actions, main branch, PR/merge, or execution authorization changes. Preserve `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
+
+
+## Checkpoint 12 — full branch review after offline gates passed (2026-10-13)
+
+### Repository and safety state
+- Observed `main` HEAD: `9e54f43635755af4313607a24f01db46265c1901` (`docs: back up stock ingestion investigation checkpoint`).
+- Observed stock-ingestion feature branch HEAD before this checkpoint: `6a1f3e5ada46d245a8bda88cbd87920c4bdc872f`.
+- Feature branch comparison: **61 commits ahead, 0 behind** main. The branch contains the documented stock bridge implementation and prior branch history; do not merge it wholesale without a separate review of all accumulated commits.
+- Existing Draft PRs #1, #2, #3, #5, #6, #7 were visible in repo-level open PR results. This checkpoint does not update or merge them; they cover independent market/sector bundle contract work.
+- Operator locally reported nine targeted Python test files: **35 passed, 0 failed, 1 StarletteDeprecationWarning in 0.60s**; isolated win-x86 .NET publish succeeded and `--self-test` reported `OPENAPI_ADAPTER_SELF_TEST_PASS`. These are operator-run results, not executions initiated by this checkpoint.
+- Keep the Adapter's already-running production process untouched. No Actions, branch merge, PR mutation, Kiwoom login/subscription, or order/execution change.
+
+### Source-level data quality finding
+- `quality/realtime_common.py` accepts `RESET_REQUIRED` as a valid continuity status and emits anomaly `SEQUENTIAL_FEATURE_RESET_REQUIRED` with WARNING severity. Unless another invalid/missing/stale condition applies, gate action is `DEGRADED`, rather than `BLOCK`.
+- The stock bridge intentionally sends its normalized event to `ConsumerRuntime.ingest_event()` with that continuity marker, and the runtime rejects events only when `quality_report.gate_action == "BLOCK"`. Therefore a sequence-gap event being accepted while marked `RESET_REQUIRED` is consistent with the current shared DQ policy, and `snapshot_generation`/stock snapshot may advance from that degraded event. This is a source-level contract observation, not live market validation.
+- Do not silently redefine the shared DQ policy: doing so could alter existing 0B/0D behavior beyond this stock bridge. A policy decision should explicitly choose whether continuity loss must be BLOCK, degraded-but-observable, or accepted only into diagnostics with snapshots frozen.
+- Stock bridge diagnostics latch `continuity_status="RESET_REQUIRED"` after a gap/overflow; later events retain the marker until an explicit reset procedure exists. The gap detector checks `AdapterSequence > cursor + 1`; the Adapter store's stock sequence is separate from futures and bounded to 4096 retained events.
+
+### Remaining risks and bounded next steps
+1. **Continuity policy decision:** keep current shared behavior unchanged until an explicit contract is approved. Add a regression test that proves `RESET_REQUIRED` maps to the expected DQ action and documents whether runtime snapshots may advance.
+2. **Adapter source audit:** the source shows stock `SetRealReg` occurs only when explicit symbols are supplied; self-test did not instantiate OCX. Keep opt-in disabled by default.
+3. **Local repo state:** have operator capture `git status --short --branch`, `git rev-parse HEAD`, and `git diff --check` to verify exact local checkout and whitespace checks. Do not presume the PC is at remote HEAD solely because tests passed.
+4. **Run broader offline regressions only if time/resources allow:** after local sync, run the focused group and additional relevant normalizer/quality/snapshot/runtime tests with session-only `PYTHONPATH`. Do not use GitHub Actions.
+5. **Live validation remains gated:** no direct OCX callback or live stock subscription has been verified. A future read-only demo validation needs explicit operator approval and a bounded plan, and must not start a second Adapter or Consumer, log in again, or request `--stock-symbols` on Production.
+6. **Integration/review:** preserve the separate feature branch; do not merge its 61-commit history as an undifferentiated unit. Extract/review the stock-specific change set relative to the appropriate verified checkpoint before any PR/merge.
+
+### Validation evidence
+- Python focused suite: operator-run result, 35 passed / 0 failed / 1 warning, 0.60s.
+- Isolated Adapter publish: operator-run successful output.
+- Adapter `--self-test`: operator-run `OPENAPI_ADAPTER_SELF_TEST_PASS`, `ocx_instantiated=false`.
+- No claim of live OCX runtime verification or market subscription validation.
