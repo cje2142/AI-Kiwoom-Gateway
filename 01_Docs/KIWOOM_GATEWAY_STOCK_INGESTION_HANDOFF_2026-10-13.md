@@ -182,3 +182,36 @@ The normalizer fields are broadly compatible with the stock snapshot builder. Th
   - `5f4ffba6be6bd6cdb8016a71954267244794edec` — source-audit notes and next steps in design note.
 - Feature branch compare checked after the documentation updates: `test/stock-ingestion-runtime-20261013` is **42 commits ahead, 0 behind** `main`. This is not a PR or merge; the feature branch remains separate.
 - Latest test evidence remains operator-provided: isolated Adapter build/self-test pass and 26 Python tests passed with one deprecation warning. No new test execution occurred from the GitHub documentation updates.
+
+
+## Checkpoint 4 — bridge continuity hardening and official FID audit (2026-10-13)
+
+### Code committed to feature branch
+- Commit: `9b628c5f6581bb83f459526da645e7df090126f3` — `fix: harden stock bridge continuity and add FID audit`.
+- Hardened `OpenApiStockConsumerBridge` with an explicit `replay_retained_events` option (default remains false/start-at-latest for compatibility), a diagnostics snapshot, oldest/latest/overflow tracking, an overflow latch, sequence duplicate/order checks, and structured error counters.
+- If overflow is reported with an empty event list, the bridge now keeps `continuity_status=RESET_REQUIRED` in its diagnostics and does not invent a fake trade/quote event.
+- Normalization/runtime-ingest exceptions now preserve the cursor for retry and record error diagnostics. Deterministic runtime `False` outcomes are counted as rejections and advance the cursor to avoid retry loops.
+- Canonical v0.1 `source_channel`/ `transport` strings were not silently rewritten. A separate `bridge_diagnostics` field notes the known path (Windows Adapter local HTTP, upstream Kiwoom OCX, verification still pending).
+- Added focused offline bridge tests for empty overflow responses, overflow latching into the next event, replay/start-at-latest cursor policies, normalizer failure, runtime exception, deterministic rejection, duplicate sequence, and poll failure.
+- Added `01_Docs/KIWOOM_GATEWAY_STOCK_FID_AUDIT_2026-10-13.md` with official field references and unresolved IDs.
+
+### Official source audit
+- Official Kiwoom OpenAPI+ developer manual: https://download.kiwoom.com/web/openapi/oapimanual.pdf, sections 5.2 (주식체결) and 5.4 (주식호가잔량).
+- Core trade FIDs (20, 10, 11, 12, 27, 28, 15, 13, 14, 16, 17, 18, 25, 228, 290) match the official manual.
+- The 10-level orderbook mapping formulas (ask price 41–50, ask qty 61–70, ask delta 81–90, bid price 51–60, bid qty 71–80, bid delta 91–100; time 21; totals 121/122/125/126; 23/24, 128/129, 138/139, volume 13) match the official manual.
+- Extra trade FIDs 9081, 1030, 1031, 1314, 1315, 1316 were **not found in the inspected official manual's stock trade section**. They were not auto-removed; the actual installed KOA Studio real-time registry must be consulted before claiming these values are supported by the installed build.
+- Official manual's 311 (market capitalization) and 691 (special accessibility field) were not in current list; they are optional and not used by current normalizer. Add only if a product requirement needs them.
+- This reference check is not a live OCX field-value test.
+
+### Verification status / caveat
+- The previous operator-run local evidence remains: isolated Adapter publish/self-test pass, and 26 Python tests passed with one Starlette deprecation warning. These checks occurred before this code update.
+- This GitHub commit does not contain new local test output; the new tests and revised bridge require execution in the Windows PC checkout.
+- Feature branch compare after this commit: 44 commits ahead, 0 behind `main`. No PR or merge was made.
+- The direct PC connection is currently unavailable: Desktop Commander reported the only device `DESKTOP-OP59I5G` offline, last seen 102 hours ago. This blocks direct local file/build/test verification until the agent device reconnects.
+
+### Next tasks
+1. Run focused Python tests (stock bridge, futures bridge, normalizers, quality, Consumer runtime/API) locally with the active repo `PYTHONPATH`; expect new tests may expose test harness/policy adjustments.
+2. Review the new bridge carefully around the semantics of a latched `RESET_REQUIRED` and the policy for deterministic `ingest_event(False)`. Do not silently clear the reset flag on a clean poll; a separately specified resynchronization rule should be implemented/tested before clearing.
+3. On the actual Windows machine, compare extras 9081/1030/1031/1314–1316 against KOA Studio's **installed** `주식체결` real-time FID registry; update the FID audit with labels and observed API build/version. No stock subscription needed for this registry inspection if KOA Studio metadata is available offline.
+4. Re-run isolated .NET x86 publish/Self-Test using temp output paths only. Do not terminate PID 6200 or overwrite its executable.
+5. Only after local offline gates pass, create a reviewed, read-only preflight plan for a separate explicitly approved demo-market validation. No Production stock subscription or second Kiwoom session.
