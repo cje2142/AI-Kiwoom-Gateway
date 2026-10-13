@@ -132,3 +132,14 @@ Implementation should be staged:
 
 ### Safety gate
 No Actions, PR, merge/main change, login, new stock subscription, production capture, process restart, or execution flag change. Preserve `read_only=true`, `execution_enabled=false`, `orders_authorized=false`. Live runtime verification must remain PENDING until explicitly approved.
+
+
+## Checkpoint 4 — implementation and local verification gate (2026-10-13)
+- Feature commit `9b628c5f6581bb83f459526da645e7df090126f3` hardens the stock bridge cursor/continuity/error diagnostics and adds tests for empty overflow, cursor policies, normalization/runtime errors, rejection and duplicate sequences.
+- Startup behavior is now explicit: `replay_retained_events=False` preserves start-at-latest compatibility; `True` starts from oldest retained sequence minus one. Both are explicit options, and cursor initialization preserves RESET_REQUIRED if Adapter reports prior overflow. The deployment/default choice still needs operator acceptance and local review.
+- A poll reporting overflow with an empty events list keeps an observable bridge-level RESET_REQUIRED state; it does not synthesize a fictitious market event. RESET_REQUIRED remains latched; an explicit reset/resynchronization policy is still required before safely clearing it.
+- Canonical contract fields `source_channel` and `transport` were intentionally not rewritten. The bridge adds `bridge_diagnostics` to distinguish local Adapter HTTP ingress and Kiwoom OCX upstream while keeping `PENDING_DIRECT_RUNTIME`.
+- Official field source audit created `01_Docs/KIWOOM_GATEWAY_STOCK_FID_AUDIT_2026-10-13.md`. Core stock trade and orderbook level mappings match the official Kiwoom OpenAPI+ developer manual sections 5.2/5.4. Extra trade FIDs 9081/1030/1031/1314/1315/1316 need comparison with installed KOA Studio metadata.
+- Tests have been added but not run after this update. The prior `26 passed` result predates this new code.
+- Local PC verification is blocked because the Desktop Commander device currently reports offline (last seen 102 hours ago); no attempt was made to restart, login, register stocks, or otherwise touch the live Adapter.
+- Branch remains separate from `main`; current GitHub compare reports 44 commits ahead and zero behind. No PR, merge, Actions, production capture or execution settings changed.
