@@ -224,3 +224,13 @@ The normalizer fields are broadly compatible with the stock snapshot builder. Th
 - The offline tests were adjusted to match the implementation: normalization and runtime-ingest exceptions are fail-closed (return zero accepted), leave the cursor unchanged, and record diagnostics; poll failures propagate to a direct caller while being recorded by the bridge.
 - Branch compare after this code update is **47 commits ahead, 0 behind** `main`. No PR, merge, Actions, live subscription, login, or process restart was performed.
 - Critical: revised code and additional tests have **not been executed** because the remote PC device remains offline. Previous 26-passed results apply only to the earlier version.
+
+
+## Checkpoint 6 — continuity gaps and poison-event handling (2026-10-13)
+
+- Commit `748a408dbb2e6ba991102035b3c8d47e40389ed7` adds per-stream sequence-gap detection even when Adapter `overflow_detected` is false. Any forward sequence jump sets `continuity_status=RESET_REQUIRED` and exposes `sequence_gap_detected=true`; it is never silently treated as contiguous.
+- A malformed event or Consumer ingest exception now latches `blocked_event` and retains the cursor. The bridge will not hot-loop the same bad event or skip later events. Diagnostics expose the blocked sequence. `retry_blocked_event()` is an explicit release hook for an operator after reviewing the failure; it does not advance the cursor or clear RESET_REQUIRED.
+- Added a synthetic sequence-gap test and updated normalization/runtime exception tests to assert blocked-event behavior.
+- Updated the FID audit after reviewing existing Gateway evidence: `NATIVE_FIELD_MAPPING_v0.1.md` and `REALTIME_0B0D_PRODUCTION_DIRECT_RUNTIME_2026-09-28.md` document historical 0B/0D direct-runtime evidence, including 23 trade events and 10 orderbook snapshots. That historical evidence supports the existing FID map but does not verify the new Windows OCX bridge or the current PC's installed KOA Studio.
+- Latest feature branch comparison before this checkpoint was 50 commits ahead / 0 behind. This update remains documentation/code on the feature branch only.
+- No local test has run against the latest code because the Remote Desktop Commander device is offline. The prior 26-pass suite predates the changes in commits `9b628c5`, `93f758c`, and `748a408`; do not present the newer code/tests as locally passing until rerun.
