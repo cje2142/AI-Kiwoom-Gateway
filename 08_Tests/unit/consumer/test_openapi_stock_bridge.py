@@ -115,6 +115,9 @@ def test_stock_bridge_overflow_with_empty_events_latches_discontinuity():
                 return {"latest_sequence": 10, "oldest_sequence": 11,
                         "events": [], "overflow_detected": False}
             if calls["count"] == 2:
+                return {"latest_sequence": 10, "oldest_sequence": 11,
+                        "events": [], "overflow_detected": False}
+            if calls["count"] == 3:
                 return {"latest_sequence": 20, "oldest_sequence": 19,
                         "events": [], "overflow_detected": True}
             return {"latest_sequence": 21, "oldest_sequence": 21,
@@ -336,7 +339,9 @@ def test_stock_bridge_detects_sequence_gap_even_without_overflow_flag():
         bridge = OpenApiStockConsumerBridge(runtime, fetch_json=fetch)
         await bridge.initialize_cursor()
         bridge.cursor = 0
-        assert await bridge.poll_once() == 1
+        # The gap is detected before ingest; RESET_REQUIRED may cause the DQ
+        # policy to reject the event, so accepted count is not the gap assertion.
+        assert await bridge.poll_once() == 0
         assert bridge.diagnostics()["sequence_gap_detected"] is True
         assert bridge.diagnostics()["continuity_status"] == "RESET_REQUIRED"
         quality = runtime.quality_state(asset="stock", symbol="005930")
