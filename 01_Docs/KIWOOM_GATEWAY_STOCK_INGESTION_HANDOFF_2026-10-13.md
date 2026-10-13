@@ -840,3 +840,52 @@ The operator pulled the feature branch to local HEAD `9de61995c38c89b63450aa70fd
 - No GitHub Actions, `main` change/merge, live Adapter/Consumer restart, Kiwoom login/subscription/capture, or order execution occurred.
 - Preserve `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
 
+## Checkpoint 30 — empty-overflow and poison-event cursor tests added (2026-10-13)
+
+### Test-only change
+- Added two offline synthetic tests to `08_Tests/unit/consumer/test_openapi_stock_bridge_continuity.py`:
+  1. `test_overflow_with_empty_poll_latches_reset_without_fabricating_event`: when the Adapter reports overflow but no events remain, the bridge retains `RESET_REQUIRED`, does not move its cursor, does not fabricate a market event, and leaves stock runtime state empty.
+  2. `test_poison_event_blocks_cursor_and_later_events_until_explicit_retry`: an unsupported raw real-type blocks at sequence 1; a later response cannot skip it while blocked; after explicit retry release and a valid response, sequences 1 and 2 are ingested.
+- Commit: `f4bad1db74dc101309650d064414f42bc10d9ff5` (`test: cover empty overflow and poison event recovery`).
+- New test-file blob: `1fe74b2397170127ce5ff49da1c6093509148d9c`.
+- The source implementation was not changed. These tests encode the existing fail-closed cursor and overflow diagnostic behavior.
+
+### Validation status and next local gate
+- The GitHub connector can read/write source but does not execute pytest. The two new tests are **not yet locally verified**.
+- First sync the feature branch and run the continuity tests:
+  ```powershell
+  Set-Location "D:\\chatgpr\\AI-Kiwoom-Gateway"
+  git pull --ff-only origin test/stock-ingestion-runtime-20261013
+  if ($LASTEXITCODE -ne 0) { throw "Git pull failed." }
+  $env:PYTHONPATH = "$PWD\\04_Core\\src"
+  python -m pytest -q "08_Tests\\unit\\consumer\\test_openapi_stock_bridge_continuity.py"
+  if ($LASTEXITCODE -ne 0) { throw "Stock bridge continuity tests failed." }
+  ```
+- If that passes, run the expanded 12-file offline regression set (the previous ten-file set plus the two newer continuity-contract files):
+  ```powershell
+  python -m pytest -q `
+    "08_Tests\\unit\\consumer\\test_openapi_stock_bridge.py" `
+    "08_Tests\\unit\\consumer\\test_openapi_stock_bridge_continuity.py" `
+    "08_Tests\\unit\\consumer\\test_openapi_futures_bridge.py" `
+    "08_Tests\\unit\\normalizer\\test_realtime_0b_normalizer.py" `
+    "08_Tests\\unit\\normalizer\\test_realtime_0d_normalizer.py" `
+    "08_Tests\\unit\\quality\\test_realtime_quality.py" `
+    "08_Tests\\integration\\test_stock_runtime_ingestion.py" `
+    "08_Tests\\integration\\test_consumer_api.py" `
+    "08_Tests\\unit\\snapshot\\test_builders.py" `
+    "08_Tests\\unit\\consumer\\test_runtime.py" `
+    "08_Tests\\unit\\features\\test_continuity_reset_contract.py" `
+    "08_Tests\\integration\\test_runtime_continuity_policy.py"
+  if ($LASTEXITCODE -ne 0) { throw "Expanded continuity regression suite failed." }
+  git diff --check
+  git status --short --branch
+  git rev-parse HEAD
+  ```
+- Report exact local output and HEAD before claiming the new tests pass. No GitHub Actions were run.
+
+### Remaining design/policy issues (unchanged)
+- The FeatureEngine can currently clear its own reset latch on a later accepted event labelled `CONTIGUOUS`; the bridge's own latch remains reset-required. Do not change this behavior without an approved recovery/reseed contract.
+- Under current shared quality policy, `DEGRADED` continuity-loss events may still advance snapshots. This remains an explicit policy decision, not changed by these tests.
+- Keep startup default `replay_retained_events=False` until replay semantics are separately approved.
+- Preserve `read_only=true`, `execution_enabled=false`, and `orders_authorized=false`. No Actions, `main` update/merge, PR mutation, live process operation, Kiwoom login/subscription/capture, or orders.
+
