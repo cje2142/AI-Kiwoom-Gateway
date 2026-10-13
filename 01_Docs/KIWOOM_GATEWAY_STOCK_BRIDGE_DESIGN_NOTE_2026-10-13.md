@@ -7,8 +7,8 @@ Plan a safe future connection from the existing shared Adapter to the already-ru
 - Repo: `cje2142/AI-Kiwoom-Gateway`
 - Branch: `test/stock-ingestion-runtime-20261013`
 - Test result reported by operator after fixing Python import precedence: 10 passed, 0 failed, 1 StarletteDeprecationWarning.
-- The handoff document was updated in commit `1b180f7048ab82b7e2a842d8a879737323f76b3b`.
-- Feature branch remains three commits ahead of `main` at the comparison checkpoint; no PR or merge was created.
+- The handoff document was updated in commit `1b180f7048ab82b7e2a842d8a879737323f76b3b`; this design note was committed as `c986876cf7efebf8f01ed8d3ec681643de58ca1a`.
+- Latest compare after both documentation commits: feature branch is five commits ahead of `main`, zero commits behind; no PR or merge was created.
 
 ## Existing source patterns
 - `09_Validation/tools/run_consumer_api.py` starts one `ConsumerRuntime` and only `OpenApiFuturesConsumerBridge`.
@@ -45,3 +45,12 @@ Plan a safe future connection from the existing shared Adapter to the already-ru
 - Do not start a standalone runner, add a second Kiwoom login/session, restart or relogin the shared Adapter/Consumer, or change schedules.
 - Do not invoke GitHub Actions; usage is exhausted.
 - Do not change frozen v0.1 data contracts or merge to `main` without a separate reviewed checkpoint.
+
+
+## Additional source confirmation (2026-10-13)
+- Existing 0B normalizer `normalize_0b_record` requires a raw-capture record whose `source_endpoint` is `0B` and whose raw WebSocket entry has type `0B`. It produces canonical `TRADE_PRINT`, a candidate schema (not final event by itself), timestamp and lineage fields.
+- Existing 0D normalizer `normalize_0d_record` similarly requires a raw-capture record with endpoint/type `0D`, and produces candidate `ORDERBOOK_SNAPSHOT` data with explicit level-1 quote values.
+- Existing quality evaluators `evaluate_0b_candidate` and `evaluate_0d_candidate` apply live-trade/orderbook freshness profiles and pass through source verification and continuity status. 0D is configured with stricter stale/block thresholds than 0B.
+- The current futures bridge's `normalize_adapter_event` path is not drop-in reusable for stock: it builds a futures raw record using `OpenApiFuturesRawBuilder`, switches on futures source endpoints, and uses futures quality evaluators. A stock bridge must not simply relabel an adapter frame; it needs the right raw builder/capture contract, normalizer, and quality evaluator, then convert a candidate + evaluation into the final event schema accepted by `ConsumerRuntime`.
+- The normalizer `lineage(record)` requires `capture_id`, `collector_id`, `collector_sequence`, and `store_sequence`. The proposed adapter-facing contract must produce these fields or explicitly adapt the storage-backed capture record without weakening lineage.
+- Adapter stock event-route presence remains **unverified** in this connector-only source check. Static evidence confirms the Consumer entrypoint only starts the futures bridge, but the specific Adapter route contract and current process state need further local read-only inspection before implementation.
