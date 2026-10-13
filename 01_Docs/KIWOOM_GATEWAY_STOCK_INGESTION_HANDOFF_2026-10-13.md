@@ -139,3 +139,37 @@ The normalizer fields are broadly compatible with the stock snapshot builder. Th
   if ($LASTEXITCODE -ne 0) { throw "Isolated Adapter self-test failed." }
   ```
 - The executable must be run only with `--self-test`; no `--login`, no stock symbol arguments, and no live session validation. This is still a pending operator-run step.
+
+
+## Operator validation checkpoint — build and Python regression passed (2026-10-13, checkpoint 3)
+
+### Verified operator-run results
+- Local branch: `test/stock-ingestion-runtime-20261013`.
+- HEAD and upstream were both reported as `429c14cb1486a829cc9dc3b7eb8583502838a7a0`; `git status -sb` showed a clean worktree.
+- Isolated Adapter publish succeeded using temporary `OutputPath` and `PublishDir` while leaving the normal intermediate path unchanged. Output was under `%TEMP%\AI-Kiwoom-Gateway-Adapter-buildcheck-20261013-v2\publish`.
+- Isolated executable `--self-test` printed `OPENAPI_ADAPTER_SELF_TEST_PASS`; checks included `execution_enabled=false`, `localhost_only=true`, `entrypoint_sta=true`, `ocx_instantiated=false`, futures registry/extractor/buffer, stock FID registry, stock realtime opt-in, and stock event buffer.
+- Python regression command ran against current repo source with session-only `PYTHONPATH=D:\chatgpr\AI-Kiwoom-Gateway\04_Core\src`: **26 passed, 1 StarletteDeprecationWarning in 0.54s**. Covered stock/futures bridges, 0B/0D normalizers, quality, stock runtime ingestion, Consumer API, snapshot builders and runtime.
+- UTF-8 source inspection confirmed the real-type strings are intact: `주식체결` and `주식호가잔량`. Earlier garbled display was caused by terminal encoding/display, not confirmed source corruption.
+- Adapter PID 6200 remains the existing process at the normal `bin\Release` path with command line `--bind 127.0.0.1 --port 18765 --login --research-history-probe`. Do not kill/restart it; do not launch another adapter.
+
+### Static review findings / unresolved
+1. `OpenApiStockConsumerBridge.initialize_cursor()` sets its cursor to `latest_sequence`, so events already in the event queue at bridge startup are deliberately skipped. This should be documented as a known startup policy or changed in a separately tested patch if startup replay is required.
+2. `poll_once()` only forwards `overflow_detected` to each event processed in the response. If `overflow_detected=true` but `events=[]`, no Consumer event receives `RESET_REQUIRED`; the discontinuity may therefore not be reflected in Consumer quality state until a later event arrives. Add an offline test and design a safe way to surface persistent stream discontinuity without fabricating a market event.
+3. The stock event store correctly tracks `dropped_through_sequence` using the sequence of events actually removed from its own queue. Confirm the Adapter sequence allocator used for stock is independent from futures; an independent stock cursor must not consume gaps from unrelated futures events.
+4. Normalizers still label the canonical `source_channel` as `KIWOOM_REST` and `transport` as `WEBSOCKET`; the new bridge reads local Adapter HTTP routes over loopback, whose upstream events originate in the Kiwoom OpenAPI+ OCX callback. Review the semantics and lineage policy before altering these fields; no change has been made.
+5. FID lists and native field semantics have not yet been checked against an authoritative Kiwoom OpenAPI+ field reference. Self-test only confirms registry structure; it does not validate actual FID meanings/values.
+6. `StockRealtimeExtractor` currently labels extracted stock fields `SourceVerification="VERIFIED_DIRECT_FID_REGISTRY"`; bridge DQ deliberately overrides downstream quality evaluation with `PENDING_DIRECT_RUNTIME`. Confirm this raw metadata is not treated elsewhere as a verified production source.
+7. The shared Adapter is structurally integrated, but `--self-test` reports `ocx_instantiated=false`; there is no evidence from this test that the OCX callback, live stock registration or consumer end-to-end path works.
+
+### Safety / scope maintained
+- No GitHub Actions were run. No PR was created, no merge or `main` update occurred.
+- No login, production capture, stock subscription, process restart, or order/execution was initiated during this checkpoint.
+- Keep `read_only=true`, `execution_enabled=false`, `orders_authorized=false`; no endpoint defaults or execution controls changed.
+- Runtime FID/live market validation remains an explicit later approval gate, not part of offline checks.
+
+### Next tasks (ordered)
+1. Review authoritative Kiwoom FID mappings for all trade and ten-level orderbook fields and identify any wrong/duplicate/missing IDs before asserting correctness.
+2. Add offline tests for overflow response with empty event list, recovery/continuity transitions, initialization cursor semantics, and repeated fetch/runtime exceptions. Decide whether startup should start from latest or replay retained events.
+3. Review the quality report shape and source-channel/transport lineage for Adapter-originated OCX records. Keep `PENDING_DIRECT_RUNTIME` until direct runtime validation.
+4. Run the focused Python tests after any local fix; publish/self-test only in a separate temporary output path. Do not use live session arguments.
+5. Append final test results and chosen continuity/cursor policy to this handoff. Only after static audit and explicit operator approval consider any live market-time validation; do not deploy/restart the current Consumer as part of this offline phase.
