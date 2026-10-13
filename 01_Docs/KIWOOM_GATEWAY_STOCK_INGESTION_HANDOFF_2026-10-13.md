@@ -612,3 +612,28 @@ This checkpoint is documentation-only. The 41-test result remains the last opera
 - Last operator-provided test evidence remains the focused ten-file suite: 41 passed, 0 failed, 1 StarletteDeprecationWarning.
 - No code edits, PR edits, main branch change, Actions execution, production process operation, login, market subscription, or order/execution change.
 - Safety flags required to remain `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
+
+
+## Checkpoint 23 — added isolated FeatureEngine continuity characterization tests (2026-10-13)
+
+### Change
+- Added `08_Tests/unit/features/test_continuity_reset_contract.py` on the isolated stock-ingestion feature branch.
+- The new test file characterizes current behavior only; it makes no runtime or shared-quality changes:
+  1. `RESET_REQUIRED` clears sequential trade imbalance and previous top-of-book/OFI baseline.
+  2. A later canonical event marked `CONTIGUOUS` currently clears the engine's reset latch; the test explicitly labels this as a policy-review case rather than endorsing it.
+  3. A BLOCK event handled by ConsumerRuntime does not reach FeatureEngine; the third case is a narrow engine-state assertion documenting the no-call behavior. Runtime-level BLOCK sequencing remains a separate follow-up test.
+- New file commit confirmed remotely: `af549d19b630dca7ef5a850a75bff2464ea4da0d`; file blob verified after creation as `cb115a5dbe984d061161562b06f374e571f43600`.
+
+### Validation status
+- GitHub source was re-read after commit and the test file content is present.
+- The GitHub connector cannot execute the local pytest suite. These three tests have **not** been run in this environment; do not claim they pass.
+- The previously operator-reported ten-file suite (41 passed, 0 failed, 1 StarletteDeprecationWarning) predates this new test file.
+- Next local command on Windows after syncing the latest branch:
+  `python -m pytest -q "08_Tests\\unit\\features\\test_continuity_reset_contract.py"`
+  followed by the previous ten-file focused suite.
+
+### Cautions / next review
+- The third test is intentionally a lightweight characterization of the contract that ConsumerRuntime blocks before calling FeatureEngine; add a direct Runtime test to assert it with a BLOCKed `RESET_REQUIRED` event and check quality/generation/snapshot behavior.
+- If the current automatic latch-clear behavior is not desired, do not revise the expected test result alone. Define recovery evidence/state-machine semantics first, then change code and tests together.
+- No GitHub Actions, PR changes, `main` changes, live process operations, OCX login, market subscription, orders, or execution-setting updates.
+- Safety constraints remain `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
