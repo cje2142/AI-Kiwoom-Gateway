@@ -491,3 +491,33 @@ These alternatives have different data contracts. Do not implement B or C by cha
 - Keep the feature work isolated and perform a file-by-file diff review; do not merge the branch wholesale.
 - No Actions, PR changes, `main` edits, live Adapter/Consumer restart, production login/subscription, market data capture, orders, or execution-setting change was performed.
 - Preserve `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
+
+
+## Checkpoint 19 — readiness/quality cross-check and review boundaries (2026-10-13)
+
+### Additional static-source findings
+Reviewed the current branch copies of `consumer/runtime.py`, `consumer/readiness.py`, and `quality/realtime_common.py`.
+
+1. `ConsumerRuntime.ingest_event()` persists the latest quality row and increments the per-symbol generation before checking `gate_action == "BLOCK"`. A BLOCK returns `False` and does not pass the event to LatestEventState / FeatureEngine or rebuild the canonical stock snapshot.
+2. For an ACCEPT or DEGRADED report, the stock event proceeds to LatestEventState / FeatureEngine; if state accepts it, snapshot generation may advance. Therefore a `RESET_REQUIRED` quality report with `DEGRADED` is diagnostically visible but is not an ingestion freeze.
+3. `evaluate_readiness()` checks continuity from the *feature snapshot* and turns `RESET_REQUIRED` / `GAP_DETECTED` into `HOLD`. That gives a meaningful separation: existing snapshot can remain readable while bundle readiness is HOLD. This does **not** prevent consumers from ignoring readiness and using the snapshot directly.
+4. Current bridge latches `RESET_REQUIRED` after queue overflow or a sequence jump; subsequent contiguous sequence IDs do not prove the missing data was reconstructed. The bridge has `retry_blocked_event()` for a poison event only; that is not a continuity reset/reseed operation.
+5. `_generation` increments even for a BLOCKed event; `_snapshot_generation` increments only when the relevant snapshot is actually rebuilt/published. Tests should assert both counters separately to preserve their differing semantics.
+
+### Review interpretation
+- Source inspection supports **A (continue snapshot updates under DEGRADED, while readiness remains HOLD)** as the current implementation's behavior; it does not establish that this is the desired product policy.
+- Do not describe A as safe for every downstream consumer. A consumer must check bundle readiness/quality, or a future policy may freeze snapshot/features while retaining diagnostics.
+- No shared 0B/0D quality evaluator, readiness algorithm, runtime ingestion logic, or snapshot contract was changed in this checkpoint.
+- No tests were run from this connector. The previously reported local 41-test result remains the last operator-provided test execution evidence.
+
+### Next safe offline checks
+After the product owner confirms the policy, add unit/integration tests for:
+- `RESET_REQUIRED + DEGRADED`: snapshot remains available, readiness reports `HOLD`, and consumer guidance is explicit (Policy A) OR the snapshot and feature generations remain fixed (Policy B/C).
+- `BLOCK`: quality/generation diagnostics may update but LatestEventState, FeatureEngine, and snapshot generation do not advance.
+- Further contiguous events do not clear the reset latch without a defined reset/reseed procedure.
+- A future explicit reset must validate the recovery evidence and ensure readiness cannot become `READY` merely because a contiguous sequence resumed.
+
+### Operational state
+- Branch remains isolated: no PR creation/update/merge, no changes to `main`, no GitHub Actions.
+- No local Windows test was run by this source-only audit; no Adapter/Consumer process or OCX runtime was touched.
+- Safety flags remain required: `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
