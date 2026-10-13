@@ -160,9 +160,19 @@ class OpenApiStockConsumerBridge:
 
     async def run(self) -> None:
         self.running = True
+        initialized = False
         try:
-            await self.initialize_cursor()
             while self.running:
+                if not initialized:
+                    try:
+                        await self.initialize_cursor()
+                        initialized = True
+                    except Exception:
+                        # Older Adapter builds may not expose stock routes yet.
+                        # Keep the optional stock bridge alive without affecting futures.
+                        self.errors += 1
+                        await asyncio.sleep(self.poll_interval_sec)
+                        continue
                 try:
                     await self.poll_once()
                 except Exception:
