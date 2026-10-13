@@ -56,3 +56,35 @@ Adopt a hub-and-spoke responsibility model:
 ## Child-project contract reference
 - AI-Futures-Trading-Master current handoff: https://github.com/cje2142/AI-Futures-Trading-Master/blob/main/docs/integrations/KIWOOM_GATEWAY_STATUS_2026-10-12.md
 - AI-Trading-Market-Master current handoff: https://github.com/cje2142/AI-Trading-Market-Master/blob/main/docs/integrations/KIWOOM_GATEWAY_STATUS_2026-10-12.md
+
+
+## Canonical project ownership boundaries (clarified 2026-10-13)
+
+This section is the authoritative ownership boundary for all three repositories. If an older README, checkpoint, runbook, or consumer handoff uses broader or conflicting wording, follow this section and update the stale reference before relying on it operationally.
+
+| Capability / artifact | Owning project | Consumer-project boundary |
+|---|---|---|
+| Shared Kiwoom REST/OpenAPI+ connectivity and session/login-state observation | AI-Kiwoom-Gateway | Consumers inspect status through supported read-only contracts; they do not own shared credentials, login automation, or the shared session. |
+| Shared OpenAPI+ Adapter process, lifecycle, duplicate prevention, ports, shared localhost API, health, raw event reception/buffering/sequence/overflow, common event contract, and infrastructure diagnostics | AI-Kiwoom-Gateway | Consumers must not independently start/stop/replace/deploy the shared Adapter or perform ad-hoc process control. Lifecycle actions go through Gateway Ops controlled procedures and require their applicable approval. |
+| Common transport/normalization and infrastructure-level data-quality/continuity metadata | AI-Kiwoom-Gateway | Gateway reports source/event/time/sequence/transport facts and common contract validity. It does not decide whether a consumer's domain-specific analysis is ready. |
+| Futures research, paper reproduction, strategy signals, risk/sizing, validation/replay and Futures-specific readiness | AI-Futures-Trading-Master | This project owns its strategy policies and derived outputs; it consumes Gateway contracts rather than owning shared Adapter lifecycle. |
+| Futures daily schedule, Task Scheduler definition, daily runner, daily artifacts, runner diagnostics/logging and end-of-day workflow | AI-Futures-Trading-Master | In particular, `AI-Kiwoom-Daily-Automation` is **not a Gateway-owned job**. Gateway may supply connectivity status and diagnostic evidence, but it does not own that job's schedule, runner, output, or recovery policy. |
+| Korean-equity regime/sector/stock analysis, market-specific features and confidence/readiness rules, local persistence and dashboard semantics | AI-Trading-Market-Master | This project owns Market Master analysis and presentation; it must not treat Gateway health as equivalent to its own data or decision readiness. |
+| Per-project symbol/event selection, consumer-side ingestion/storage/cache, domain feature calculation, freshness/quality thresholds and analysis readiness | Each consuming project | Each Consumer must fail closed for missing/stale/malformed data and preserve nulls unless its own explicit contract says otherwise. |
+| Shared runtime recovery coordination and Adapter/OpenAPI+ lifecycle procedures | AI-Kiwoom-Gateway | A consumer may request recovery or reconnect its own downstream component; it may not bypass Gateway lifecycle ownership. Recover the lowest failed layer first. |
+
+### Decision rule for ambiguous work
+
+1. If the work changes the shared login/session, Adapter lifecycle, shared transport/API, common event contract, or shared runtime diagnostics, it belongs to **AI-Kiwoom-Gateway**.
+2. If it changes Futures strategy/research, Futures daily automation, or Futures-owned artifacts, it belongs to **AI-Futures-Trading-Master**.
+3. If it changes Korean-equity Market Master analysis, market features, confidence rules, or dashboard semantics, it belongs to **AI-Trading-Market-Master**.
+4. If it changes only a consumer's ingestion, persistence, data selection, or readiness gate, it belongs to that consumer repository, even though it uses Gateway data.
+5. Cross-project coordination does not transfer ownership. Gateway's ability to diagnose the shared service does not make it the owner of a consumer's scheduled job or analysis workflow.
+
+### Cross-repository references and enforcement
+
+- [AI-Futures-Trading-Master Gateway handoff](https://github.com/cje2142/AI-Futures-Trading-Master/blob/main/docs/integrations/KIWOOM_GATEWAY_STATUS_2026-10-12.md) documents the Futures consumer's responsibilities and explicitly forbids consumer-owned Adapter lifecycle control.
+- [AI-Trading-Market-Master Gateway handoff](https://github.com/cje2142/AI-Trading-Market-Master/blob/main/docs/integrations/KIWOOM_GATEWAY_STATUS_2026-10-12.md) documents Market Master ownership and forbids consumer-owned Adapter lifecycle control.
+- [AI-Futures-Trading-Master daily automation setup](https://github.com/cje2142/AI-Futures-Trading-Master/blob/main/10_Ops/KIWOOM_DAILY_AUTOMATION_SETUP_v0.1.md) is the owner-side documentation for `AI-Kiwoom-Daily-Automation`.
+
+The child repositories were inspected read-only during this clarification. This change updates Gateway's canonical policy only; it does not silently change files or runtime behavior in either child repository.
