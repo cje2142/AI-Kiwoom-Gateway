@@ -327,3 +327,13 @@ The normalizer fields are broadly compatible with the stock snapshot builder. Th
 - Isolated Adapter publish: operator-run successful output.
 - Adapter `--self-test`: operator-run `OPENAPI_ADAPTER_SELF_TEST_PASS`, `ocx_instantiated=false`.
 - No claim of live OCX runtime verification or market subscription validation.
+
+
+## Checkpoint 13 — explicit regression coverage for continuity quality policy (2026-10-13)
+
+- Source review found an existing regression test for `RESET_REQUIRED`, but the surrounding policy is important enough to make both `RESET_REQUIRED` and `GAP_DETECTED` explicit: with otherwise complete, fresh input and `DIRECT_RUNTIME` verification, neither continuity state may yield `ACCEPT`; both must stay `PARTIAL/DEGRADED` with the continuity marker retained.
+- Added two synthetic-only tests to `08_Tests/unit/quality/test_realtime_quality.py`: direct-verified 0B + `RESET_REQUIRED`, and direct-verified 0D + `GAP_DETECTED`. The tests assert the quality report's continuity status, gate action, and warning anomaly where applicable.
+- Commit: `3d16d3f7f169761f29d7eb08d7cc9c38d61ce85f`.
+- The test additions have **not yet been executed locally**. Pull the branch and run the relevant quality test module first, then re-run the focused nine-file suite. Do not claim this new commit passes until the operator provides test output.
+- This captures the current shared DQ contract without changing runtime behavior. Current behavior is intentionally `DEGRADED`, not `BLOCK`: runtime snapshot generation may advance with a degraded event. Whether continuity loss should freeze snapshots or hard-block events remains a product-policy decision and is not changed here.
+- No live requests, Adapter/Consumer restarts, login, stock subscription, Actions, main writes, PR mutation, or merge were performed.
