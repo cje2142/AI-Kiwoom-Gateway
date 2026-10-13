@@ -1586,3 +1586,41 @@ The operator-supplied live binary hash remains `1D2B1757FE43A224DFAA35350371EE62
 
 ### Safety / ownership
 This is an additive source-review checkpoint. No source code/test was changed by this checkpoint and no tests/build were run by the connector. No Actions, main update/merge/force-push, PR state mutation, process control, deployment, login, stock subscription, TR/capture, orders, or execution setting change occurred. Preserve `read_only=true`, `execution_enabled=false`, `orders_authorized=false` and the four protected untracked directories.
+
+
+## Checkpoint 49 — current branch review complete; local verification required before further source work (2026-10-13)
+
+### Current findings
+- Current feature-branch bridge/tests explicitly characterize startup cursor behavior, optional retained-event replay, empty-overflow continuity latching, sequence-gap detection, duplicate rejection, poison-event blocking, and fetch/runtime errors.
+- The current bridge keeps its own `RESET_REQUIRED` after continuity loss, while shared downstream FeatureEngine/runtime policy can still treat some `DEGRADED` events as accepted and advance the latest stock snapshot. This is documented by the test `test_gap_event_can_advance_snapshot_under_current_degraded_policy`.
+- Decisions about recovery/reseed evidence and whether to separate latest observation from continuity-safe feature state are still proposal-only. No implementation change is approved by this review.
+- Current process evidence: Adapter PID 3052, in-root executable last written 2026-10-02, SHA-256 `1D2B1757FE43A224DFAA35350371EE62B9E8EF8386E963530D62F0E85B75518A`, command line without `--stock-symbols`. No recorded build hash matched; live binary-to-source identity and stock route 404 root cause remain UNPROVEN.
+
+### Next local action — operator gate
+Before any further code change, run the baseline and regression commands locally only in `D:\\chatgpr\\AI-Kiwoom-Gateway`. The GitHub connector did not execute these commands.
+
+First inspect only tracked Git metadata and root status:
+```powershell
+Set-Location "D:\chatgpr\AI-Kiwoom-Gateway"
+git branch --show-current
+git rev-parse HEAD
+git status --short --branch
+git diff --check
+```
+Preserve and do not open, enumerate, move or delete these four known untracked directories:
+`AI-Kiwoom-Gateway-PR6-Validation-HEAD-20261012/`,
+`AI-Kiwoom-Gateway-PR6-Validation/`,
+`AI-Kiwoom-Gateway-local-preserve-20261013/`,
+`_backups/`.
+
+If branch/tracked working tree is as expected and there are no tracked modifications, synchronize the existing checkout only with strict fast-forward after checking that remote changes will not overwrite local tracked work. Then set the session import path and run the 12-file suite documented in Checkpoint 30, capturing HEAD before/after and exact test totals. Do not use another clone or a temp directory. If any tracked modifications exist, stop and report before pull or test.
+
+After Python passes, a Windows x86 structural publish/self-test is optional but useful only if its output is strictly isolated inside the authorized repository and does not collide with the active Adapter output or any protected/untracked content. Do not rerun or replace the active binary; do not use `--login` or `--stock-symbols`. If an isolated in-root output path cannot safely be created without risk, ask before proceeding.
+
+### No automatic behavior changes
+Do not change v0.1 contract, quality weights, continuity latch/reset policy, snapshot advancement, Consumer entrypoint, stock subscription defaults, unknown FID 1314–1316 semantics, or the active processes. No Actions, PR mutation, main update/merge, deployment, login, subscription/TR/production capture or orders. Preserve `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
+
+### Validation status
+- GitHub documentation backup: completed in this checkpoint.
+- GitHub source review: completed for the current bridge, continuity tests, policy proposal, FID audit, and runtime evidence checklist.
+- Local tests/build: **not run by this checkpoint**; operator execution is required because results must be tied to the authorized Windows checkout and exact HEAD.
