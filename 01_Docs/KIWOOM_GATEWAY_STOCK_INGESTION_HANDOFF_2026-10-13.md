@@ -1524,3 +1524,26 @@ Get-FileHash -LiteralPath $ExpectedExe -Algorithm SHA256 | Format-List
 This reads only the exact expected executable under the authorized root; it does not verify the PID/path equality condition, so the operator should run it only because the immediately preceding output showed PID 3052's executable path matching this path. If PID 3052 changes or the path is no longer the same, stop and do not run it. No directory scan or other path access is allowed.
 
 No tests are needed for this documentation-only checkpoint. No source change, build, process control, login/subscription/capture, Actions, PR mutation, main update/merge, or execution setting change occurred. Preserve all four protected untracked directories and `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
+
+
+## Checkpoint 47 — live Adapter executable metadata and SHA-256 captured (2026-10-13)
+
+### Operator-supplied read-only file evidence
+The operator ran metadata/hash commands against the exact executable path previously reported by PID 3052:
+- Path: `D:\\chatgpr\\AI-Kiwoom-Gateway\\05_Adapters\\kiwoom_openapi_windows\\bin\\Release\\net6.0-windows\\win-x86\\AI.Kiwoom.OpenApi.WindowsAdapter.exe`
+- Length: `115,712` bytes.
+- `LastWriteTimeUtc` displayed by PowerShell: `2026-10-02 03:56:50 UTC` (localized display: 2026-10-02 Friday 03:56:50).
+- FileVersion: `1.0.0.0`.
+- ProductVersion: `1.0.0`.
+- SHA-256: `1D2B1757FE43A224DFAA35350371EE62B9E8EF8386E963530D62F0E85B75518A`.
+- Earlier operator process metadata for PID 3052 showed the same path, command line `--bind 127.0.0.1 --port 18765 --login --research-history-probe`, creation time `2026-10-13 22:40:39` local time, and no `--stock-symbols` argument.
+
+### Interpretation and limits
+- The metadata and hash are now captured for the exact in-root executable that the operator associated with PID 3052.
+- Its file timestamp predates the October 2026 feature-branch stock-route implementation work recorded in this handoff, so the timestamp is consistent with (but does not prove) a stale executable. The generic file/product version fields do not identify a Git commit.
+- No trusted build manifest or previously recorded matching SHA-256 for this exact binary has been supplied in the handoff. Thus **binary-to-source identity remains UNPROVEN**; do not claim that the binary definitely lacks the routes solely from its timestamp.
+- The missing `--stock-symbols` argument is consistent with the code's default empty stock-symbol configuration. Do not change the active process or enable subscriptions as a diagnostic workaround.
+- Route 404 versus source-defined 200 remains unresolved. A safe next step is to compare this SHA-256 only with an already documented build hash if one exists; no directory scan, binary execution, build, or replacement is authorized as part of this checkpoint. If no recorded matching build hash exists, stop and ask for explicit approval before any isolated build/provenance workflow.
+
+### Safety / validation
+This checkpoint records operator-supplied read-only metadata only. No local tests or build were run by the GitHub connector. No source code, executable, running process, HTTP.sys setting, Adapter/Consumer state, or Kiwoom session was changed. No GitHub Actions, PR mutation, main update/merge, login, subscription, TR/capture, order, or execution-setting change occurred. Preserve the four protected untracked directories and `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
