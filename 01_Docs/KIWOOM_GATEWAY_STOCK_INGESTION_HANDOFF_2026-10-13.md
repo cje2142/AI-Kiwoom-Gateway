@@ -699,7 +699,7 @@ Then re-run the focused ten-file suite if the targeted tests pass.
 ## Checkpoint 26 — local run gate after runtime characterization (2026-10-13)
 
 ### Current remote state
-- Latest feature branch commit after this handoff update: `7bc93b7b98e9deaf9daf662e9d813ef5d5bd3946`.
+- Latest feature branch commit after this handoff update: `0bfebcb47f21f2782e09ea106f0dc95ec243a9b2`.
 - The branch currently compares to `main` as **80 commits ahead, 0 behind** (base observed: `9e54f43635755af4313607a24f01db46265c1901`). This is an isolated comparison result, not a merge recommendation.
 - New test file: `08_Tests/integration/test_runtime_continuity_policy.py`; commit `195b4840e7177805d2246cf51f6bc8277356603e`; its presence and content were re-verified remotely.
 
@@ -711,7 +711,7 @@ Then re-run the focused ten-file suite if the targeted tests pass.
 - A remaining policy issue is intentionally left unchanged: bridge continuity stays latched at RESET_REQUIRED, but FeatureEngine can clear its own state if a later accepted input is labelled CONTIGUOUS. An approved recovery/reseed contract is needed before changing this behavior.
 
 ### Exact local validation command
-Run after pulling the branch to `7bc93b7b98e9deaf9daf662e9d813ef5d5bd3946` or later:
+Run after pulling the branch to `0bfebcb47f21f2782e09ea106f0dc95ec243a9b2` or later:
 
 ```powershell
 Set-Location "D:\\chatgpr\\AI-Kiwoom-Gateway"
