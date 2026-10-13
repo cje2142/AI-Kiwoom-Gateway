@@ -145,6 +145,13 @@ internal static class AdapterSelfTest
                 || !queryJson.Contains("\"overflow_detected\":false", StringComparison.Ordinal))
                 return Fail("realtime_buffer_query");
 
+            var gappedSequenceStore = new FuturesRealtimeEventStore();
+            gappedSequenceStore.Publish(rawTrade with { AdapterSequence = 100 });
+            gappedSequenceStore.Publish(rawTrade with { AdapterSequence = 103 });
+            var gappedSequenceJson = JsonSerializer.Serialize(gappedSequenceStore.QueryAfter(50, 10));
+            if (!gappedSequenceJson.Contains("\"overflow_detected\":false", StringComparison.Ordinal))
+                return Fail("futures_sequence_gap_is_not_overflow");
+
             var envelope = AdapterEnvelope.Create(
                 "ADAPTER_SELF_TEST",
                 state.NextSequence(),
