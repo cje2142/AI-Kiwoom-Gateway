@@ -1450,3 +1450,58 @@ After operator output:
 - If no matching build identity exists, stop the provenance investigation and ask the operator to decide whether to authorize a separate isolated build/provenance capture. Do not launch or overwrite the active executable as part of this check.
 - Do not enable `--stock-symbols`, restart/relogin, initiate a Production subscription/capture/TR, alter HTTP.sys configuration, run Actions, or change Consumer behavior.
 - Because this is documentation-only, no local test rerun is required now.
+
+
+## Checkpoint 45 — PID 3052 identity confirmed; metadata/hash command needs block execution (2026-10-13)
+
+### Operator-supplied process evidence
+From the authorized root `D:\\chatgpr\\AI-Kiwoom-Gateway`, the operator supplied:
+- PID: `3052`.
+- Executable path: `D:\\chatgpr\\AI-Kiwoom-Gateway\\05_Adapters\\kiwoom_openapi_windows\\bin\\Release\\net6.0-windows\\win-x86\\AI.Kiwoom.OpenApi.WindowsAdapter.exe`.
+- Command line: executable launched with `--bind 127.0.0.1 --port 18765 --login --research-history-probe`; no `--stock-symbols` argument appears in the reported command line.
+- Process creation time: `2026-10-13 22:40:39` local time (PowerShell display: 오후 10:40:39).
+- The expected executable path matched the reported process path as displayed; the metadata/hash section did not execute because the multi-line `if / elseif / else` was entered as separate interactive PowerShell submissions. PowerShell treated `elseif` and `else` as standalone commands.
+
+### Interpretation
+- The process/path relationship is now confirmed by the operator's process metadata output.
+- The absence of `--stock-symbols` in the displayed command line is consistent with the source default of an empty stock-symbol list. Do not infer stock registration from the presence of `RealtimeRegistered=true`, because the reported active contract is futures and the option was not supplied.
+- Executable length, last-write time, file/product version, and SHA-256 remain **NOT COLLECTED**. Binary-to-source identity remains **UNPROVEN**.
+- The PowerShell errors were command-entry/interactive block syntax errors, not evidence of a project defect. No process/file change is reported.
+
+### Next operator step — execute as one complete block
+Paste and execute the whole block below in one submission, not line-by-line. It reads only PID 3052 and the exact expected executable within the authorized root; it does not execute or modify the binary.
+
+```powershell
+$ErrorActionPreference = "Stop"
+Set-Location "D:\chatgpr\AI-Kiwoom-Gateway"
+$ExpectedExe = "D:\chatgpr\AI-Kiwoom-Gateway\05_Adapters\kiwoom_openapi_windows\bin\Release\net6.0-windows\win-x86\AI.Kiwoom.OpenApi.WindowsAdapter.exe"
+
+$P = Get-CimInstance Win32_Process -Filter "ProcessId = 3052" |
+    Select-Object ProcessId, ExecutablePath, CommandLine, CreationDate
+$P | Format-List
+
+if (-not $P -or -not $P.ExecutablePath) {
+    Write-Output "STOP: PID 3052 or executable path unavailable."
+}
+elseif (-not [string]::Equals(
+    $P.ExecutablePath, $ExpectedExe,
+    [System.StringComparison]::OrdinalIgnoreCase
+)) {
+    Write-Output "STOP: PID 3052 path mismatch; do not inspect another path."
+}
+else {
+    Get-Item -LiteralPath $ExpectedExe |
+        Select-Object FullName, Length, LastWriteTimeUtc,
+            @{Name="FileVersion";Expression={$_.VersionInfo.FileVersion}},
+            @{Name="ProductVersion";Expression={$_.VersionInfo.ProductVersion}} |
+        Format-List
+
+    Get-FileHash -LiteralPath $ExpectedExe -Algorithm SHA256 |
+        Format-List
+}
+```
+
+### Safety / validation
+- No tests are needed for this documentation-only checkpoint.
+- Do not scan directories, inspect any of the four protected untracked directories, execute or overwrite the live binary, build, restart/relogin, change HTTP.sys, pass `--stock-symbols`, or initiate Kiwoom TR/subscription/capture.
+- No GitHub Actions, PR mutation, main update/merge, or execution-setting change occurred. Preserve `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
