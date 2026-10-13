@@ -10,6 +10,7 @@ from fastapi import FastAPI
 
 from ai_kiwoom_gateway.consumer.app import create_app
 from ai_kiwoom_gateway.consumer.openapi_futures_bridge import OpenApiFuturesConsumerBridge
+from ai_kiwoom_gateway.consumer.openapi_stock_bridge import OpenApiStockConsumerBridge
 from ai_kiwoom_gateway.consumer.runtime import ConsumerRuntime
 
 
@@ -37,17 +38,26 @@ def main() -> int:
         runtime,
         adapter_base_url=args.adapter_base_url,
     )
+    stock_bridge = OpenApiStockConsumerBridge(
+        runtime,
+        adapter_base_url=args.adapter_base_url,
+    )
 
     @app.on_event("startup")
     async def _start_bridge() -> None:
         app.state.openapi_futures_bridge_task = asyncio.create_task(bridge.run())
+        app.state.openapi_stock_bridge_task = asyncio.create_task(stock_bridge.run())
 
     @app.on_event("shutdown")
     async def _stop_bridge() -> None:
         bridge.stop()
-        task = getattr(app.state, "openapi_futures_bridge_task", None)
-        if task is not None:
-            await task
+        stock_bridge.stop()
+        futures_task = getattr(app.state, "openapi_futures_bridge_task", None)
+        stock_task = getattr(app.state, "openapi_stock_bridge_task", None)
+        if futures_task is not None:
+            await futures_task
+        if stock_task is not None:
+            await stock_task
 
     uvicorn.run(
         app,
