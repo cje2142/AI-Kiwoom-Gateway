@@ -275,3 +275,24 @@ The normalizer fields are broadly compatible with the stock snapshot builder. Th
 - The warning is from FastAPI's test client importing Starlette's deprecated `httpx` integration; it did not fail the suite. Track separately; do not introduce an unrelated dependency change into this ingestion task without checking project dependency constraints.
 - Next validation gate: run the isolated Windows Adapter `dotnet publish` and `--self-test` command recorded in the handoff, using a separate temp output directory and **without** setting `BaseIntermediateOutputPath`. Do not start a second Adapter or touch the already-running process. If the isolated publish/self-test succeeds, record that as offline validation only; live OCX/market validation remains a separately approved step.
 - Safety unchanged: no GitHub Actions, no main/PR/merge, no Kiwoom login or stock subscription, no orders, and keep `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
+
+
+## Checkpoint 11 — focused Python suite and isolated Adapter self-test pass (2026-10-13)
+
+- Operator confirmed the nine targeted Python test files pass on Windows / Python 3.13: **35 passed, 0 failed, 1 StarletteDeprecationWarning in 0.60s**.
+- Operator then ran an isolated .NET publish using temporary `OutputPath` and `PublishDir` (without overriding `BaseIntermediateOutputPath`). Publish completed successfully.
+- The isolated executable reported `OPENAPI_ADAPTER_SELF_TEST_PASS` and:
+  - `execution_enabled=false`
+  - `localhost_only=true`
+  - `entrypoint_sta=true`
+  - `ocx_instantiated=false`
+  - `futures_fid_registry=true`
+  - `realtime_extractor=true`
+  - `realtime_buffer=true`
+  - `stock_fid_registry=true`
+  - `stock_realtime_opt_in=true`
+  - `stock_event_buffer=true`
+- This establishes offline compile/publish and self-test success for the isolated binary, not live OCX, Kiwoom login, or market subscription validation. `ocx_instantiated=false` is expected for this self-test.
+- Next safe checks: record exact local HEAD and working-tree state; inspect stock DQ contract around `RESET_REQUIRED` and whether an event can be accepted while continuity remains latched. Keep any change test-only unless policy/code evidence shows a production fix is required.
+- Do not launch the isolated binary in interactive mode, restart or interfere with the already-running Adapter, enable stock symbols, or perform live subscription without separate approval.
+- No GitHub Actions, main branch, PR/merge, or execution authorization changes. Preserve `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
