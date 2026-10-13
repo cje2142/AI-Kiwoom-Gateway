@@ -59,5 +59,5 @@ FID 9201 is a screen number in this Adapter, not a data FID. It is not included 
 
 ## Status
 - Core trade / ten-level orderbook field formulas: **matched to the official manual**.
-- Extra trade FIDs (9081, 1030, 1031, 1314–1316): **not confirmed by the examined official manual section**; inspect live local KOA Studio metadata before claiming validated.
+- Extra trade FIDs (9081, 1030, 1031, 1314–1316) are absent from the examined official manual section. However, the repository maps them in `01_Docs/NATIVE_FIELD_MAPPING_v0.1.md`, and `09_Validation/REALTIME_0B0D_PRODUCTION_DIRECT_RUNTIME_2026-09-28.md` records successful historical direct-runtime validation (23 0B events / 10 0D snapshots for 005930, including FID27/FID28 vs level-1 book cross-checks). That historical evidence supports the field mapping, but does not live-validate the new Windows OCX bridge or confirm the current installed KOA Studio build. Inspect the local KOA Studio field registry before claiming the current OCX mapping is verified.
 - Live values/sign semantics: **not validated**; the Adapter self-test does not instantiate OCX.
