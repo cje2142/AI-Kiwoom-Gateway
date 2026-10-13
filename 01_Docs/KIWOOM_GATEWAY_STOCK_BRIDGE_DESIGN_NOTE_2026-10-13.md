@@ -54,3 +54,33 @@ Plan a safe future connection from the existing shared Adapter to the already-ru
 - The current futures bridge's `normalize_adapter_event` path is not drop-in reusable for stock: it builds a futures raw record using `OpenApiFuturesRawBuilder`, switches on futures source endpoints, and uses futures quality evaluators. A stock bridge must not simply relabel an adapter frame; it needs the right raw builder/capture contract, normalizer, and quality evaluator, then convert a candidate + evaluation into the final event schema accepted by `ConsumerRuntime`.
 - The normalizer `lineage(record)` requires `capture_id`, `collector_id`, `collector_sequence`, and `store_sequence`. The proposed adapter-facing contract must produce these fields or explicitly adapt the storage-backed capture record without weakening lineage.
 - Adapter stock event-route presence remains **unverified** in this connector-only source check. Static evidence confirms the Consumer entrypoint only starts the futures bridge, but the specific Adapter route contract and current process state need further local read-only inspection before implementation.
+
+
+## Adapter source audit — concrete result (2026-10-13)
+Reviewed `05_Adapters/kiwoom_openapi_windows/Program.cs`, `OpenApiHostForm.cs`, `FuturesRealtimeExtractor.cs`, `FuturesRealtimeEventStore.cs`, and `LocalStatusServer.cs` on this branch.
+
+### Confirmed current behavior
+- `Program.cs` creates only `FuturesRealtimeEventStore` and passes it to `LocalStatusServer` and `OpenApiHostForm`.
+- `OpenApiHostForm.OnShown()` registers only the front futures contract using `FuturesRealtimeSpec` and one `SetRealReg` call. The current callback always calls `FuturesRealtimeExtractor.Extract`.
+- `FuturesRealtimeExtractor` classifies only `FuturesRealtimeSpec` types; unsupported real types return null. It emits only `FUTURES_TRADE_RAW` and `FUTURES_ORDERBOOK_RAW`.
+- `FuturesRealtimeEventStore` is typed as futures events and holds a bounded 4096-event FIFO. Its cursor and overflow response is scoped to that futures-only queue.
+- `LocalStatusServer` exposes `/futures/realtime/latest` and `/futures/realtime/events`, but no stock realtime route.
+- Thus the current shared Adapter does **not** expose stock 0B/0D events through its existing localhost API. The standalone Python `RealtimeSubscriptionRunner` is a different transport/session path; starting it is not an acceptable workaround because it may create a second production WebSocket session.
+- Adapter callback sequence is currently allocated once per raw callback by `AdapterStateStore.NextSequence()`, before futures extraction. Reusing this global sequence in a separate stock-only queue could create misleading gaps because unrelated event types consume sequence numbers.
+
+### Safest architectural direction (design decision, not implemented)
+Extend the existing Windows Adapter and its already-owned Kiwoom OCX session, rather than starting a second realtime runner. Keep stock subscription opt-in and explicitly configured; do not hard-code a production stock symbol list or enable 0B/0D by default.
+
+Implementation should be staged:
+1. **Adapter event contract first:** add typed stock raw event model/extractor for verified Kiwoom real types and FIDs; add an explicit stock subscription configuration/opt-in; keep current futures subscription behavior unchanged.
+2. **Sequence/cursor isolation:** preserve the existing futures queue and cursor contract unchanged. Give stock events their own monotonic stock-stream sequence (or another formally specified per-stream cursor) so unrelated futures callbacks cannot be misread as missing stock events. Expose a dedicated localhost-only GET route such as `/stocks/realtime/events?after_sequence=N&limit=...` with the same bounded-buffer and explicit overflow semantics. The route name is a proposal until contract tests pin it.
+3. **Consumer bridge:** add a stock-specific polling bridge with an independent cursor. Convert adapter fields into the exact raw-capture record required by `normalize_0b_record` / `normalize_0d_record`, run `evaluate_0b_candidate` / `evaluate_0d_candidate`, and pass only the final quality-enriched event to `ConsumerRuntime.ingest_event()`.
+4. **Continuity and safety:** define what overflow/reconnect does to continuity status and ensure a gap causes quality to reject/block or explicitly mark data unusable; do not advance a cursor past an event that failed normalization without recording a rejection/error and preserving the ability to diagnose it.
+5. **Offline-first tests:** C# structural self-test for extractor classification and subscription guard; Python fake-adapter bridge tests for cursor, overflow, normalization, quality BLOCK, and API snapshot; regression tests proving futures cursor/event contract remains unchanged.
+6. **Local compile/test gate:** because GitHub Actions is unavailable, the operator must run the Windows x86 Adapter structural self-test/build and Python offline tests locally before any live subscription is considered.
+7. Only after these gates pass should any operator-approved market-time validation be planned. Do not perform it as part of this work.
+
+### Explicitly out of scope
+- No change to current `SetRealReg` behavior, no 0B/0D registration, no new route, and no Consumer runtime wiring in this documentation-only audit.
+- No production request, second WebSocket connection, login, process restart, scheduler change, order or execution.
+- Frozen v0.1 contract and all execution flags remain unchanged.
