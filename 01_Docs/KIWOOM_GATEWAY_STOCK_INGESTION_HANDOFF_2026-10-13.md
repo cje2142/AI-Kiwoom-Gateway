@@ -462,3 +462,32 @@ Operator pulled through commit `e4129df4e55fb864f11f08e4c9ee64cbece6653e` and ex
 2. If retaining current behavior, consider tests for persistent reset state across several contiguous events and explicit reset semantics; do not invent an automatic recovery rule.
 3. Review the stock-only diff against the agreed base before considering any PR/merge; the branch has 68 commits ahead of `main`, so do not merge it wholesale.
 4. Live OCX validation remains a separately approved future task. No Actions, PR write, main change, login/subscription, production restart, order, or execution setting change was performed. Preserve `read_only=true`, `execution_enabled=false`, and `orders_authorized=false`.
+
+
+## Checkpoint 18 — next-policy review and verification boundary (2026-10-13)
+
+### Current verified baseline
+- Operator confirmed the new continuity tests: **4 passed in 0.10s**.
+- Operator confirmed the expanded ten-file focused suite: **41 passed, 0 failed, 1 StarletteDeprecationWarning in 0.58s**.
+- Operator reported clean local tree and HEAD `e4129df4e55fb864f8f0e4c9ee64cbece6653e` was not assumed; the exact reported SHA remains `e4129df4e55fb864f11f08e4c9ee64cbece6653e`. No local command was run by the GitHub connector.
+- Latest docs-only backup after that local test run is tracked remotely in the next handoff commit; after pulling it, the operator should recheck local HEAD/tree before further local actions.
+
+### Policy alternatives — no silent change made
+A sequence gap or store overflow currently latches `RESET_REQUIRED`, but quality gate action remains `DEGRADED` for otherwise valid input. `ConsumerRuntime` therefore may update state/features/snapshot under this condition. The project owner must choose a policy explicitly:
+- **A — Observable degraded operation:** continue updating snapshots but mark quality/degraded readiness and forbid any consumer that requires continuous features from treating them as fully valid.
+- **B — Freeze snapshot/feature updates:** keep diagnostic quality/generation metadata visible but do not advance canonical stock snapshots or sequential features until an explicit reset/reseed succeeds.
+- **C — Hard block ingestion:** the event cannot affect runtime state while continuity is broken, with an explicit mechanism to restore continuity.
+These alternatives have different data contracts. Do not implement B or C by changing the shared 0B/0D DQ policy without checking other consumers. No option is selected by this checkpoint.
+
+### Tests recommended once policy is selected
+- Start from a valid trade + orderbook snapshot; inject a sequence gap; assert policy-specific snapshot generation, feature state, quality state, and bundle readiness.
+- Feed further contiguous events while reset is latched; assert there is no implicit recovery.
+- Exercise an explicit reset/reseed action (not yet implemented) and assert what evidence is required before continuity can return to `CONTIGUOUS`.
+- Inject an adapter fetch interruption after overflow and ensure diagnostics persist until reset policy executes.
+- Verify independent stock sequence semantics remain unaffected by futures traffic.
+
+### Guardrails
+- The feature branch comparison is 69 commits ahead of `main`, 0 behind; merge base/main was `9e54f43635755af4313607a24f01db46265c1901`.
+- Keep the feature work isolated and perform a file-by-file diff review; do not merge the branch wholesale.
+- No Actions, PR changes, `main` edits, live Adapter/Consumer restart, production login/subscription, market data capture, orders, or execution-setting change was performed.
+- Preserve `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
