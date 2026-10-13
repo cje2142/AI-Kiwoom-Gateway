@@ -173,3 +173,12 @@ The normalizer fields are broadly compatible with the stock snapshot builder. Th
 3. Review the quality report shape and source-channel/transport lineage for Adapter-originated OCX records. Keep `PENDING_DIRECT_RUNTIME` until direct runtime validation.
 4. Run the focused Python tests after any local fix; publish/self-test only in a separate temporary output path. Do not use live session arguments.
 5. Append final test results and chosen continuity/cursor policy to this handoff. Only after static audit and explicit operator approval consider any live market-time validation; do not deploy/restart the current Consumer as part of this offline phase.
+
+
+## Backup index update (2026-10-13)
+- Most recent validation / risk log is also recorded in `01_Docs/KIWOOM_GATEWAY_STOCK_BRIDGE_DESIGN_NOTE_2026-10-13.md`, append checkpoint 3.
+- Documentation commits this turn:
+  - `d8f050685fc8b346019b9aa4a1a05caf7e6df546` — backup test/build results and remaining risks in this handoff.
+  - `5f4ffba6be6bd6cdb8016a71954267244794edec` — source-audit notes and next steps in design note.
+- Feature branch compare checked after the documentation updates: `test/stock-ingestion-runtime-20261013` is **42 commits ahead, 0 behind** `main`. This is not a PR or merge; the feature branch remains separate.
+- Latest test evidence remains operator-provided: isolated Adapter build/self-test pass and 26 Python tests passed with one deprecation warning. No new test execution occurred from the GitHub documentation updates.
