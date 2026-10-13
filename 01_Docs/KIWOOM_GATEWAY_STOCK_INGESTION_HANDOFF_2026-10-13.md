@@ -1361,3 +1361,29 @@ The local HEAD reported here predates the new documentation-only commits recorde
 
 ### Invariants
 No local code or tests were changed/run in this checkpoint. No process control, build, Kiwoom login, stock subscription, TR request, production capture, GitHub Actions, PR mutation, `main` update/merge, or execution-setting change occurred. Preserve `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
+
+
+## Checkpoint 42 — HTTP.sys request queue identifies Adapter executable (2026-10-13)
+
+### Operator-supplied read-only output
+The operator ran `netsh http show servicestate view=requestq verbose=yes`, filtered to port 18765 and Adapter-related text, from the authorized project shell. Output identified:
+- User-mode process ID: `3052`.
+- Executable: `D:\\chatgpr\\AI-Kiwoom-Gateway\\05_Adapters\\kiwoom_openapi_windows\\bin\\Release\\net6.0-windows\\win-x86\\AI.Kiwoom.OpenApi.WindowsAdapter.exe`.
+- Active URL group registration: `HTTP://127.0.0.1:18765:127.0.0.1/`.
+- The output also showed an active server session and registered URL group.
+
+### Interpretation
+- This strongly links the HTTP.sys URL registration for port 18765 to the expected Windows Adapter executable located within the authorized project root, resolving the prior ambiguity where the TCP listener appeared as PID 4 (System).
+- This does **not** prove that the running executable matches the current feature-branch source revision, nor that the running binary includes/serves the three stock routes. Those routes still returned HTTP 404 in the earlier operator-supplied GET observations despite being present in the inspected feature-branch source.
+- Exact executable file metadata, SHA-256, and a trustworthy matching build record have not yet been supplied. Do not infer source/build identity from the path alone.
+
+### Next work unit — read-only binary provenance
+1. Within `D:\\chatgpr\\AI-Kiwoom-Gateway` only, use process metadata for PID 3052 to confirm its executable path and command line, and read file metadata/hash for that exact executable path only.
+2. Read only tracked Git metadata (branch, HEAD, status, `git diff --check`) in the authorized root. Do not inspect any protected untracked directory.
+3. Compare the local HEAD with the remote feature branch before any future local edit; the previously reported local HEAD predates later documentation-only remote commits. Do not pull/build as part of this provenance check. A strict fast-forward may be considered only after confirming tracked worktree state is unchanged and only if needed for a subsequent approved work unit.
+4. If no recorded build identity/hash exists, report provenance as narrowed but not proven and stop for operator review. Do not execute or overwrite the live executable, build over the active output, start a second Adapter, or change HTTP.sys configuration.
+
+### Invariants
+- This checkpoint is based on operator-supplied OS output plus previously inspected GitHub source. The GitHub connector did not inspect the Windows process or execute local commands.
+- No local code/tests, running processes, URL reservations, ACLs, services, firewall rules, Adapter/Consumer settings, or Kiwoom sessions were changed. No GitHub Actions, PR state mutation, main update/merge, deployment, login, subscription, TR/capture, orders, or execution-setting change occurred.
+- Preserve `read_only=true`, `execution_enabled=false`, `orders_authorized=false`, and the four protected untracked directories.
