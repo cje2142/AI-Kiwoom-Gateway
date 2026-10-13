@@ -991,3 +991,28 @@ These are operator-executed offline tests; the GitHub connector did not run pyte
 - Do not restart/stop/modify live Adapter/Consumer processes.
 - No Kiwoom login, live subscriptions/capture, or order execution.
 - Preserve `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
+
+
+## Checkpoint 34 — KOA Studio FID registry screenshots supplied by operator (2026-10-13)
+
+### Evidence scope
+The operator supplied screenshots of the installed KOA StudioSA ver 2.34 realtime list. No login or realtime subscription was initiated for this inspection. Findings below transcribe the visible labels only; they do not claim validation against live callbacks.
+
+| FID | Visible field label | Visible real-time type | Assessment |
+|---:|---|---|---|
+| 9081 | 거래소구분 | 주식체결 | Visible label confirmed in screenshot |
+| 1030 | 매도체결량 | 주식체결 | Visible label confirmed in screenshot |
+| 1031 | 매수체결량 | 주식체결 | Visible label confirmed in screenshot |
+| 1314 | Extra Item | 주식체결 | Numeric entry/type visible; semantic field label unresolved |
+| 1315 | Extra Item | 주식체결 | Numeric entry/type visible; semantic field label unresolved |
+| 1316 | Extra Item | 주식체결 | Numeric entry/type visible; semantic field label unresolved |
+
+### Interpretation and follow-up
+- Screenshots show all six entries under `Real Type: 주식체결`.
+- For FIDs 9081, 1030, and 1031, the displayed Korean field names are recorded verbatim.
+- For FIDs 1314, 1315, and 1316, KOA Studio displays the generic label `Extra Item`. Do not infer their meaning from the FID number. Keep semantic mapping unverified until a reliable installed/manual source explicitly maps them.
+- These screenshots establish only what the installed KOA Studio UI displayed. They do not establish that these FIDs are emitted in a callback, that a live subscription is active, or that the adapter extracts them correctly.
+- No runtime code, FID mapping, canonical event contract, quality weights, or execution settings were changed.
+
+### Safety
+No login, realtime registration/subscription, market capture, process control, order, GitHub Actions, main mutation, or PR-state mutation was performed. Preserve `read_only=true`, `execution_enabled=false`, and `orders_authorized=false`.
