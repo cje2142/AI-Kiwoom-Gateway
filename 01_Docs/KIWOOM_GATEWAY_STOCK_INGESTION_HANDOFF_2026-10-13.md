@@ -78,3 +78,14 @@ The normalizer fields are broadly compatible with the stock snapshot builder. Th
 3. Design normalization and quality-gate placement from raw capture records to canonical `TRADE_PRINT` / `ORDERBOOK_SNAPSHOT` events, preserving symbol, source time, store sequence, freshness and lineage. Do not bypass `ConsumerRuntime.ingest_event()`.
 4. Add offline tests/design contract first; preserve v0.1 frozen boundaries and read-only controls. No runtime wiring or endpoint enablement until source/session ownership is established from evidence and reviewed.
 5. Reconfirm that `read_only=true`, `execution_enabled=false`, and `orders_authorized=false` remain invariant. Do not run GitHub Actions; do not merge to `main`.
+
+
+## Shared Windows Adapter source audit (2026-10-13)
+- Static source inspection confirms Program.cs constructs only FuturesRealtimeEventStore; OpenApiHostForm.OnShown() registers only the front futures contract and its callback always uses FuturesRealtimeExtractor.
+- FuturesRealtimeExtractor recognizes only futures trade/orderbook real types; unsupported real types are dropped from the normalized event stream.
+- LocalStatusServer.cs has routes for health/status/futures front/futures latest/futures events/research futures history; no stock realtime event route exists in the current source.
+- Therefore the existing shared Adapter currently has no 0B/0D stock event queue or HTTP route. The standalone Python 0B/0D collector uses its own Kiwoom WebSocket transport and must not be started as a workaround because that may create a second production session.
+- Important sequence finding: current callback sequence is allocated globally before futures classification. If stock records are added to a separate stream, reusing global sequence values with a stock-only bounded queue can make unrelated futures events look like stock sequence gaps. Specify and test per-stream cursor/overflow semantics before wiring.
+- The detailed design note was updated to reflect these source findings and a staged implementation direction: extend the existing Windows Adapter/session with explicit opt-in stock subscriptions; add a stock-specific event model/extractor and bounded queue/localhost route; add a stock Consumer bridge that performs 0B/0D normalization and DQ before ConsumerRuntime.ingest_event; keep the existing futures route/cursor contract unchanged.
+- No Adapter C# source, runtime route, subscription setting, endpoint registry enablement, or Consumer entrypoint was changed in this step. This is a source audit and design checkpoint only.
+- Next action is implementation of the opt-in Adapter stock stream behind an explicit symbol configuration, followed by the Windows x86 structural self-test/build and Python offline bridge tests. Do not run live subscription until local build/tests pass and the operator explicitly approves market-time validation.
