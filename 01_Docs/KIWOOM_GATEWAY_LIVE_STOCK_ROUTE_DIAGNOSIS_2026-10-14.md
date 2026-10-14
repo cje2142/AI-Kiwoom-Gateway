@@ -1,0 +1,116 @@
+# AI-Kiwoom-Gateway — Live Stock Route Diagnosis Handoff (2026-10-14)
+
+## Scope and safety
+Docs-only checkpoint based on operator-provided PowerShell output. No source files or runtime files were changed by these checks. No Adapter/Consumer restart, stock registration, live order, GitHub Actions run, merge, force-push, or main-branch update was performed.
+
+- Repository: `cje2142/AI-Kiwoom-Gateway`
+- Branch: `test/stock-ingestion-runtime-20261013`
+- Local HEAD reported by operator: `7f06cb324ce380bafabf06acd5d5a69c77827191`
+- Remote branch HEAD observed before this backup: `749aa7dda41d22d1762e63402be69262b056924e`
+- Local and remote HEADs differ. Do not pull, reset, checkout, or push until history and local uncommitted changes are deliberately reconciled.
+- Authorized local root only: `D:\\chatgpr\\AI-Kiwoom-Gateway`.
+- Preserve all local untracked validation/backup paths; do not inspect protected directories, delete artifacts, or overwrite the operational Adapter.
+- Maintain read-only safety: `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
+
+## Confirmed live process
+Operator ran a read-only CIM process query.
+
+- PID: `10532`
+- Executable: `D:\\chatgpr\\AI-Kiwoom-Gateway\\05_Adapters\\kiwoom_openapi_windows\\bin\\Release\\net6.0-windows\\win-x86\\AI.Kiwoom.OpenApi.WindowsAdapter.exe`
+- Arguments: `--bind 127.0.0.1 --port 18765 --login --research-history-probe`
+- `--stock-symbols` is absent. This means the current process was not given the explicit stock-symbol list; it does not by itself explain HTTP 404 responses.
+- Operational EXE: 115,712 bytes; SHA-256 `1D2B1757FE43A224DFAA35350371EE62B9E8EF8386E963530D62F0E85B75518A`.
+- Isolated publish EXE previously had the same SHA-256 and length. This establishes byte identity of those EXE files only, not the source commit or DLL identity.
+
+## Operational managed-file metadata
+Read-only hash query returned:
+
+| File | Length | SHA-256 | LastWriteTimeUtc shown |
+|---|---:|---|---|
+| `AI.Kiwoom.OpenApi.WindowsAdapter.dll` | 66,560 | `4B4C3DE063A14258E85A769A4C05CD142F1595427D3C4734A47E69163430CC27` | 2026-10-10 03:51:56 |
+| `AI.Kiwoom.OpenApi.WindowsAdapter.deps.json` | 42,536 | `CF3FF4E71CA3F464B363FCB2740E5B211E7CCA72E9DFB64A777C5290C48AE7F4` | 2026-09-24 11:42:49 |
+| `AI.Kiwoom.OpenApi.WindowsAdapter.runtimeconfig.json` | 382 | `A4D5322718EE83E4D6401FB0CC5D8ECFE04335ABBBA1A8412FFD7342460873E0` | 2026-10-02 04:01:29 |
+
+Timestamps alone do not prove a binary mismatch. The operational DLL has not yet been compared with the DLL in the known isolated publish directory.
+
+## Live GET-only endpoint observations
+Most recent operator-provided GET results:
+
+- Adapter `GET /status`: HTTP 200, state READY, OCX created, connected, execution disabled. Futures real-time callbacks were active (counter 27,385 in that snapshot); last callback type was futures order-book data. This does not prove stock subscription.
+- Adapter `GET /stocks/realtime/status`: HTTP 404.
+- Adapter `GET /stocks/realtime/latest`: HTTP 404.
+- Adapter `GET /stocks/realtime/events?after_sequence=0&limit=5`: HTTP 404.
+- Consumer `GET /health`: HTTP 200, `read_only=true`, `execution_enabled=false`, `raw_market_stream_exposed=false`, `feature_usage_class=RESEARCH`.
+- Consumer `GET /v1/quality/stock/005930`: HTTP 200, `events=[]`, `continuity_status=UNKNOWN`, no computed microstructure values.
+- Consumer `GET /v1/bundle/stock/005930`: HTTP 404.
+
+## Source evidence from local checkout
+Operator used `Select-String` on tracked source files:
+
+- `LocalStatusServer.cs` defines dispatch entries for `/stocks/realtime/status`, `/stocks/realtime/latest`, and `/stocks/realtime/events`, with explicit known-path handling for those routes.
+- `AdapterOptions.cs` parses `--stock-symbols`; default list is empty.
+- `OpenApiHostForm.cs` calls stock `SetRealReg` only when `_options.StockSymbols.Length > 0`; futures registration is a separate path.
+- `Program.cs` constructs `StockRealtimeEventStore(options.StockSymbols)` and passes it to `LocalStatusServer`.
+- `git status --short -- <four source files>` returned no changes.
+- `git log -5 -- LocalStatusServer.cs` shows `f450bdd feat(adapter): expose localhost stock realtime routes` at `2026-10-13T14:50:54+09:00`.
+- Local HEAD reported: `7f06cb324ce380bafabf06acd5d5a69c77827191`.
+
+## Isolated build and self-test already completed
+A prior operator-run isolated x86 publish using .NET SDK `6.0.417` succeeded with exit code 0. The isolated executable's `--self-test` passed with exit code 0 and reported:
+```text
+OPENAPI_ADAPTER_SELF_TEST_PASS
+execution_enabled=false
+localhost_only=true
+entrypoint_sta=true
+ocx_instantiated=false
+futures_fid_registry=true
+realtime_extractor=true
+realtime_buffer=true
+stock_fid_registry=true
+stock_realtime_opt_in=true
+stock_event_buffer=true
+```
+This is a structural self-test only. Actual OCX login, stock subscription, stock callbacks, live stock routes, Consumer ingestion and stock bundle remain unverified.
+
+## Current diagnosis
+Two separate issues must not be conflated:
+
+1. **Stock registration is not configured in the running process** because `--stock-symbols` is absent. That is consistent with the empty Consumer stock stream.
+2. **HTTP route behavior differs from the checked source**: the source defines stock routes, but the running process returns 404. The EXE hash match does not establish the loaded DLL's source provenance. DLL identity remains the next discriminating check.
+
+No definitive root cause is established yet. Do not restart the running Adapter or add `--stock-symbols` as a diagnostic shortcut.
+
+## Next step — compare the known isolated DLL to the operational DLL
+Use only the two explicit file paths below; do not enumerate or inspect any other validation/backup directories. This is a read-only hash check and does not execute either file.
+
+```powershell
+$ErrorActionPreference = "Stop"
+$Operational = "D:\\chatgpr\\AI-Kiwoom-Gateway\\05_Adapters\\kiwoom_openapi_windows\\bin\\Release\\net6.0-windows\\win-x86\\AI.Kiwoom.OpenApi.WindowsAdapter.dll"
+$Isolated = "D:\\chatgpr\\AI-Kiwoom-Gateway\\09_Validation\\adapter-isolated-cs0579-20261014-a\\publish\\AI.Kiwoom.OpenApi.WindowsAdapter.dll"
+
+foreach ($Path in @($Operational, $Isolated)) {
+    if (!(Test-Path -LiteralPath $Path -PathType Leaf)) {
+        Write-Output "NOT FOUND: $Path"
+        continue
+    }
+
+    $File = Get-Item -LiteralPath $Path
+    [PSCustomObject]@{
+        Path = $Path
+        Length = $File.Length
+        LastWriteTimeUtc = $File.LastWriteTimeUtc
+        SHA256 = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
+    } | Format-List
+}
+```
+
+Interpretation:
+- Different DLL hashes prove the managed binaries differ; next compare the isolated DLL against the local source revision and keep live deployment untouched.
+- Matching DLL hashes prove file identity only; the HTTP 404 still needs a safe explanation, and the live process still lacks the stock-symbol option.
+- Missing isolated DLL means stop and report it; do not search through or enumerate other validation folders.
+
+## Do not do yet
+- Do not modify tracked product source or `10_Ops/scripts/start_gateway.ps1`.
+- Do not commit local uncommitted edits or try to reconcile local/remote histories without explicit review.
+- Do not overwrite the live EXE/DLL, restart Adapter/Consumer, or run with `--login --stock-symbols`.
+- Do not use GitHub Actions; quota was previously exhausted.
