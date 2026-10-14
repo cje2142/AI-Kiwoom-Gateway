@@ -168,8 +168,11 @@ if ($null -eq $pythonCommand) {
         $project = Join-Path $RepoRoot "05_Adapters\kiwoom_openapi_windows\KiwoomOpenApiWindowsAdapter.csproj"
         $adapterOut = Join-Path $RunDir "adapter-publish"
         $adapterObj = Join-Path $RunDir "adapter-obj"
-        New-Item -ItemType Directory -Path $adapterOut,$adapterObj -Force | Out-Null
-        $publishArgs = @("publish",$project,"-c","Release","-r","win-x86","--self-contained","true","-o",$adapterOut,"-p:BaseIntermediateOutputPath=$adapterObj\","-p:MSBuildProjectExtensionsPath=$adapterObj\")
+        $adapterBin = Join-Path $RunDir "adapter-bin"
+        New-Item -ItemType Directory -Path $adapterOut,$adapterObj,$adapterBin -Force | Out-Null
+        # Isolate both intermediates and default build outputs. -o alone only redirects publish output;
+        # MSBuild may otherwise write apphost/exe under the project's shared bin directory.
+        $publishArgs = @("publish",$project,"-c","Release","-r","win-x86","--self-contained","true","-o",$adapterOut,"-p:BaseIntermediateOutputPath=$adapterObj\","-p:MSBuildProjectExtensionsPath=$adapterObj\","-p:BaseOutputPath=$adapterBin\","-p:OutputPath=$adapterBin\Release\")
         $publishStatus = Invoke-LoggedCommand -Name "adapter_x86_isolated_publish" -Executable $dotnetCommand.Source -Arguments $publishArgs
         $selfTestExe = Join-Path $adapterOut "AI.Kiwoom.OpenApi.WindowsAdapter.exe"
         if ($publishStatus -eq "PASS" -and (Test-Path $selfTestExe)) {
