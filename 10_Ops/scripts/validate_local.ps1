@@ -255,7 +255,3 @@ exit 0
         }
     }
 }
-$overallResult = Write-RunReport
-if ($overallResult -eq "BLOCKED") { exit 2 }
-if ($overallResult -eq "FAIL") { exit 1 }
-exit 0
