@@ -129,3 +129,13 @@ Interpretation:
 - Do not commit local uncommitted edits or try to reconcile local/remote histories without explicit review.
 - Do not overwrite the live EXE/DLL, restart Adapter/Consumer, or run with `--login --stock-symbols`.
 - Do not use GitHub Actions; quota was previously exhausted.
+
+
+## Follow-up chronology confirmed by operator (2026-10-14)
+
+- Exact route implementation commit: `f450bdd6dc49c0769014b8d0a0b1970f729af670`, dated `2026-10-13T14:50:54+09:00`; `LocalStatusServer.cs` last changed in that commit.
+- The tracked project file `KiwoomOpenApiWindowsAdapter.csproj` last changed at commit `386f3f7` dated `2026-09-24T20:40:25+09:00`; project targets `net6.0-windows`, `win-x86`, self-contained.
+- Operator's file timestamps: `LocalStatusServer.cs` 2026-10-13 05:58:31 UTC; operational EXE 2026-10-02 03:56:50 UTC; operational DLL 2026-10-10 03:51:56 UTC; deps file 2026-09-24 11:42:49 UTC.
+- The launch script `10_Ops/scripts/start_gateway.ps1` constructs adapter arguments and records the process, but the selected grep output did not show a literal executable path, explicit `--stock-symbols`, or build/publish command. This limited grep is not proof that the script cannot resolve the path indirectly.
+- Together with the prior hash and route-string scan, the evidence strongly supports the operational EXE/DLL output being stale relative to the route implementation committed on Oct 13. Do not overwrite runtime files yet; first inspect the launch script's path resolution and define a controlled deployment/rollback plan.
+- Local HEAD remains `7f06cb324ce380bafabf06acd5d5a69c77827191`; local modifications and all untracked validation/backup paths remain untouched. No Actions, restart, registration, source change, or deployment was performed.
