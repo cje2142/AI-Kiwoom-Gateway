@@ -152,6 +152,77 @@ if ($null -eq $pythonCommand) {
     Add-Result -Name "Python availability" -Status "BLOCKED" -ExitCode 2 -LogPath "" -Detail "python was not found on PATH."
     $script:Blocked = $true
 } else {
+    # Static contract checks for the explicit, default-off stock subscription opt-in.
+    # Guardrail only; it does not replace behavioral PowerShell tests.
+    try {
+        $opsConfig = Get-Content -Raw -Path $configPath | ConvertFrom-Json
+        $symbolsProperty = $opsConfig.adapter.PSObject.Properties["stock_symbols"]
+        if ($null -eq $symbolsProperty -or $symbolsProperty.Value -isnot [System.Array] -or $symbolsProperty.Value.Count -ne 0) {
+            throw "adapter.stock_symbols must exist as an empty array by default."
+        }
+        if ($opsConfig.mode -ne "READ_ONLY" -or $opsConfig.auto_start -ne $false -or $opsConfig.safety.execution_enabled -ne $false -or $opsConfig.safety.orders_authorized -ne $false) {
+            throw "Stock opt-in contract changed a read-only safety invariant."
+        }
+        $launcherPath = Join-Path $RepoRoot "10_Ops\scripts\start_gateway.ps1"
+        $launcherText = Get-Content -Raw -Path $launcherPath
+        foreach ($requiredPattern in @(
+            'PSObject\.Properties\["stock_symbols"\]',
+            'must be an array',
+            'cannot contain more than 100 symbols',
+            '\^\[0-9\]\{6\}\ -Executable $gitCommand.Source -Arguments @("-C",$RepoRoot,"diff","--check"))
+    [void](Invoke-LoggedCommand -Name "git_cached_diff_check" -Executable $gitCommand.Source -Arguments @("-C",$RepoRoot,"diff","--cached","--check"))
+    $focusedSymbolTest = Join-Path $RepoRoot "08_Tests\unit\ops\test_start_gateway_stock_symbols.py"
+    if (Test-Path $focusedSymbolTest) {
+        [void](Invoke-LoggedCommand -Name "stock_symbol_launcher_tests" -Executable $pythonCommand.Source -Arguments @("-m","pytest","-q",$focusedSymbolTest))
+    } else {
+        Add-Skipped -Name "stock_symbol_launcher_tests" -Detail "NOT_VERIFIED: focused launcher test is not tracked in this checkout. The stock opt-in static contract check ran separately; no test file was generated or modified."
+    }
+    [void](Invoke-LoggedCommand -Name "focused_stock_regression" -Executable $pythonCommand.Source -Arguments @("-m","pytest","-q","08_Tests/integration/test_stock_runtime_ingestion.py","08_Tests/unit/openapi_windows/test_client.py"))
+    [void](Invoke-LoggedCommand -Name "full_python_test_suite" -Executable $pythonCommand.Source -Arguments @("-m","pytest","-q","08_Tests"))
+    if ($null -eq $dotnetCommand) {
+        Add-Skipped -Name "adapter_x86_publish_and_self_test" -Detail "dotnet SDK not found on PATH."
+    } else {
+        $project = Join-Path $RepoRoot "05_Adapters\kiwoom_openapi_windows\KiwoomOpenApiWindowsAdapter.csproj"
+        $adapterOut = Join-Path $RunDir "adapter-publish"
+        $adapterObj = Join-Path $RunDir "adapter-obj"
+        $adapterBin = Join-Path $RunDir "adapter-bin"
+        New-Item -ItemType Directory -Path $adapterOut,$adapterObj,$adapterBin -Force | Out-Null
+        # Isolate both intermediates and default build outputs. -o alone only redirects publish output;
+        # MSBuild may otherwise write apphost/exe under the project's shared bin directory.
+        $publishArgs = @("publish",$project,"-c","Release","-r","win-x86","--self-contained","true","-o",$adapterOut,"-p:BaseIntermediateOutputPath=$adapterObj\","-p:MSBuildProjectExtensionsPath=$adapterObj\","-p:BaseOutputPath=$adapterBin\","-p:OutputPath=$adapterBin\Release\")
+        $publishStatus = Invoke-LoggedCommand -Name "adapter_x86_isolated_publish" -Executable $dotnetCommand.Source -Arguments $publishArgs
+        $selfTestExe = Join-Path $adapterOut "AI.Kiwoom.OpenApi.WindowsAdapter.exe"
+        if ($publishStatus -eq "PASS" -and (Test-Path $selfTestExe)) {
+            [void](Invoke-LoggedCommand -Name "adapter_structural_self_test" -Executable $selfTestExe -Arguments @("--self-test"))
+        } elseif ($publishStatus -eq "PASS") {
+            Add-Result -Name "adapter_structural_self_test" -Status "FAIL" -ExitCode 2 -LogPath "" -Detail "Publish passed but expected self-test executable was not found."
+        } else {
+            Add-Skipped -Name "adapter_structural_self_test" -Detail "Isolated publish did not pass; self-test was not run."
+        }
+    }
+}
+$overallResult = Write-RunReport
+if ($overallResult -eq "BLOCKED") { exit 2 }
+if ($overallResult -eq "FAIL") { exit 1 }
+exit 0
+,
+            'Duplicate stock symbol',
+            '\$stockSymbols\.Count -gt 0',
+            '"--stock-symbols"',
+            'request_login_on_start',
+            '\$NoLoginRequest',
+            '127\.0\.0\.1'
+        )) {
+            if ($launcherText -notmatch $requiredPattern) {
+                throw "Stock opt-in launcher contract pattern missing: $requiredPattern"
+            }
+        }
+        Add-Result -Name "stock_optin_static_contract" -Status "PASS" -ExitCode 0 -LogPath "" -Detail "Default-empty symbols, validation gates, conditional flag, login-independence hooks, localhost pattern, and read-only safety flags are present."
+    } catch {
+        Add-Result -Name "stock_optin_static_contract" -Status "FAIL" -ExitCode 1 -LogPath "" -Detail $_.Exception.Message
+        Write-Host ("[FAIL] stock_optin_static_contract - " + $_.Exception.Message)
+    }
+
     [void](Invoke-LoggedCommand -Name "git_diff_check" -Executable $gitCommand.Source -Arguments @("-C",$RepoRoot,"diff","--check"))
     [void](Invoke-LoggedCommand -Name "git_cached_diff_check" -Executable $gitCommand.Source -Arguments @("-C",$RepoRoot,"diff","--cached","--check"))
     $focusedSymbolTest = Join-Path $RepoRoot "08_Tests\unit\ops\test_start_gateway_stock_symbols.py"
