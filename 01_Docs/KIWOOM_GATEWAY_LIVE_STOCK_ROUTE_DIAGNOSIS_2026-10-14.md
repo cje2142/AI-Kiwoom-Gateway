@@ -156,3 +156,12 @@ The launch script also includes a session-scoped `PYTHONPATH` adjustment for Con
 - The tracked config at local HEAD sets `adapter.exe_relative_path` to `05_Adapters/kiwoom_openapi_windows/bin/Release/net6.0-windows/win-x86/AI.Kiwoom.OpenApi.WindowsAdapter.exe`, the same operational executable path already reported by PID 10532.
 - The launcher starts a new Adapter only if its managed process state is not RUNNING and the port is not already occupied; it does not build or publish the Adapter in the shown start path. This explains how a previously built artifact can remain in service, but does not alone establish when or how the current artifact was built.
 - Next local check should read only the current working-tree `adapter.exe_relative_path` value and confirm its resolved path, then inspect any tracked build/publish automation references without running them. Do not display other config values, change config, overwrite binaries, restart services, or touch untracked validation/backup directories.
+
+
+## Follow-up: configured runtime path and tracked build automation (operator-provided, 2026-10-14)
+
+- Current working-tree `10_Ops/config/ops_config_v0.1.json` resolves `adapter.exe_relative_path` to `D:\\chatgpr\\AI-Kiwoom-Gateway\\05_Adapters\\kiwoom_openapi_windows\\bin\\Release\\net6.0-windows\\win-x86\\AI.Kiwoom.OpenApi.WindowsAdapter.exe`; `Test-Path` returned true.
+- `git diff -- 10_Ops/config/ops_config_v0.1.json` was empty, so this tracked config has no working-tree diff.
+- Tracked `HEAD` grep found `dotnet publish` instructions in the Adapter README and historical handoff documentation, but no separate tracked `.ps1`, `.yml`, `.yaml`, or `.json` build/publish automation reference from the specified search. This bounded search does not prove no other untracked/private build mechanism exists.
+- The current launch script does not publish/build the Adapter in its shown startup flow. It resolves and launches the configured existing EXE. Existing process PID 10532 was already running; do not relaunch or restart it as part of this investigation.
+- Next discriminating read-only check: compare hashes/lengths of only the known named runtime companion files (EXE, DLL, `.deps.json`, `.runtimeconfig.json`) between the operational output directory and the exact isolated publish directory. Do not enumerate either directory, inspect other untracked paths, copy files, build, or restart.
