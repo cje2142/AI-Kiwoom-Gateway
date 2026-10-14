@@ -100,3 +100,45 @@ Maintain all safety invariants:
 
 ## Evidence classification
 The results above are operator-provided PowerShell outputs summarized in this handoff. GitHub connector operations here changed only the backup documentation branch and Issue #9 discussion. No local filesystem was accessed or changed by this update.
+
+
+## Follow-up local validation (operator-provided output, 2026-10-14)
+### Offline stock-symbol block tests
+The operator executed an offline harness that extracted the stock opt-in block from `10_Ops/scripts/start_gateway.ps1` and tested the block without launching Adapter or Consumer:
+- Missing property: PASS
+- Empty array/default-off: PASS
+- One valid symbol: PASS
+- Multiple valid symbols: PASS
+- Wrong property type: PASS
+- Invalid symbol format: PASS
+- Duplicate symbols: PASS
+- More than 100 symbols: PASS
+- Total: `OFFLINE_TESTS_PASSED=8`, `OFFLINE_TESTS_FAILED=0`, `STOCK_OPT_IN_OFFLINE_TESTS_PASS`
+
+This was a local extracted-block harness, not a persistent repository test suite. It does not prove the full production launcher process lifecycle or live stock ingestion.
+
+### Final read-only safety and existing-flag checks
+The operator reported:
+- `READ_ONLY mode`: PASS
+- `auto_start disabled`: PASS
+- `MANUAL_INTERACTIVE login`: PASS
+- `execution disabled`: PASS
+- `orders unauthorized`: PASS
+- Adapter localhost bind: PASS
+- Consumer localhost bind: PASS
+- Stock symbols default empty: PASS
+- Existing login gate unchanged: PASS
+- Existing research-history gate unchanged: PASS
+- Consumer `PYTHONPATH` fix retained: PASS
+- `SAFETY_FAILURES=0`
+- `LAUNCHER_CHECK_FAILURES=0`
+- `FINAL_READ_ONLY_CHECKS_PASS`
+
+### Diff review and line endings
+The operator ran `git diff --check`; it exited without a reported error. Git emitted LF-to-CRLF normalization warnings for the two modified files. Diff summary remained limited to:
+- `10_Ops/config/ops_config_v0.1.json`: 1 insertion (`adapter.stock_symbols: []`)
+- `10_Ops/scripts/start_gateway.ps1`: stock opt-in validation/argument construction plus the pre-existing Consumer `PYTHONPATH` change; 46 insertions and 1 deletion total.
+The local working tree remains modified/untracked as previously listed. Do not infer that these local changes have been committed or pushed.
+
+## Updated next-step recommendation
+The isolated build, self-test, config parse, launcher syntax parse, extracted-block offline tests, safety checks, and diff whitespace check have been reported as passing. Avoid repeating them unless the code changes. The next meaningful work is a careful backup/commit preparation of the local two-file diff while preserving the existing `PYTHONPATH` change and all untracked validation/backup artifacts. Do not commit or push without separate authorization. No live subscription, process restart, deployment, Actions, merge, or `main` change is authorized.
