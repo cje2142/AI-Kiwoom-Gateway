@@ -246,3 +246,17 @@ The three tests cover: building a Consumer stock snapshot from synthetic normali
 This confirms the Consumer's offline synthetic-event ingestion/snapshot path passes its current tests. It does **not** prove live Adapter callbacks are being delivered to Consumer, that the live stock subscription is enabled, or that a live `005930` snapshot can be built. The previously observed live Adapter status still showed stock registration disabled, empty symbols, and zero stock events; do not infer that this changed from the offline test.
 
 No live services were restarted, no stock registration was enabled, no runtime binary was changed by this test, and no GitHub Actions run was used. The next safe step is a read-only hash check of the operational DLL and its exact named backup, followed by deciding whether a controlled stock-opt-in test is appropriate. Do not replace binaries or change launch arguments without a reviewed plan.
+
+
+## Operational DLL and backup rechecked; stock opt-in syntax confirmed (operator/source, 2026-10-14)
+
+The operator's latest read-only hash check reports:
+
+- Operational DLL exists and has candidate SHA-256 `26B768B08109BE02DDFB6CE2B72BEF4DC1CE4503789952975EB03584E526A185`.
+- Named backup `AI.Kiwoom.OpenApi.WindowsAdapter.dll.pre-route-fix-20261014.bak` exists and retains original SHA-256 `4B4C3DE063A14258DFAA35350371EE62B9E8EF8386E963530D62F0E85B75518A`.
+
+The current operational binary is the candidate and the original backup remains intact according to these hashes.
+
+Source inspection on the remote branch confirms `AdapterOptions.ParseStockSymbols` accepts 1–100 unique six-digit numeric symbols separated by commas; it rejects duplicates and invalid codes. `OpenApiHostForm.OnShown` calls `SetRealReg` for stock symbols only when `StockSymbols.Length > 0`, using stock screen `9201`, the stock FID list, and registration mode `0`. The source comment explicitly keeps stock real-time disabled unless an explicit symbol list is supplied. The existing invocation has not yet been shown to include `--stock-symbols`.
+
+This confirms the mechanism to opt in, but does not authorize or prove the end-to-end Consumer ingestion route. Before any controlled opt-in test, confirm the intended target symbol(s) with the operator and inspect how the running Consumer obtains Adapter stock events; the Adapter's stock HTTP routes are read-only GET endpoints, and the offline test only exercised synthetic in-process events. Keep order execution disabled and Consumer read-only. No process was restarted and no launch arguments were changed during this inspection.
