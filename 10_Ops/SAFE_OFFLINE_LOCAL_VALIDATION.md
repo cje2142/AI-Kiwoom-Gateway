@@ -21,7 +21,7 @@ Run from a checked-out isolated non-main branch. The runner blocks if it detects
 1. Git branch/HEAD and tracked worktree safety preflight.
 2. Ops config safety invariant check (READ_ONLY, auto_start=false, execution_enabled=false, orders_authorized=false).
 3. git diff --check and git diff --cached --check.
-4. 08_Tests\unit\ops\test_start_gateway_stock_symbols.py if that local test file exists; otherwise it records SKIP without generating or modifying the test.
+4. Static stock opt-in contract check: confirms default-empty `adapter.stock_symbols`, safety flags, launcher validation gates, conditional `--stock-symbols`, login-independence hooks, and localhost binding patterns. Then runs `08_Tests\unit\ops\test_start_gateway_stock_symbols.py` if present; otherwise the report explicitly records `NOT_VERIFIED` in the SKIP detail without generating or modifying a test.
 5. Focused stock runtime ingestion and Windows adapter client tests.
 6. Full Python suite under 08_Tests.
 7. If dotnet is available, an isolated self-contained win-x86 Adapter publish to the timestamped run folder, followed by --self-test. Build intermediates and output are directed under the run folder rather than the Adapter's normal bin/obj output.
@@ -49,4 +49,4 @@ Exit code:
 
 ## Important current limitation
 
-test_start_gateway_stock_symbols.py has been observed as a local untracked test file in the development worktree, but it was not found in the remote feature branch at the time this runner was prepared. The runner deliberately does not create or replace it. Keep the existing local file; after the runner is checked out, it will execute if the file remains present. For a fresh clone, the report will mark that specific check as skipped until the test is reviewed and committed separately.
+For a fresh clone, the focused Python launcher test remains `NOT_VERIFIED` until that test is reviewed and committed separately. The built-in static contract check is a guardrail, not a substitute for behavioral PowerShell tests.
