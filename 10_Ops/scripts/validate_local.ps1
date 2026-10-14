@@ -216,6 +216,13 @@ exit 0
             if ($launcherText -notmatch $requiredPattern) {
                 throw "Stock opt-in launcher contract pattern missing: $requiredPattern"
             }
+        }
+        Add-Result -Name "stock_optin_static_contract" -Status "PASS" -ExitCode 0 -LogPath "" -Detail "Default-empty symbols, validation gates, conditional flag, login-independence hooks, localhost pattern, and read-only safety flags are present."
+    } catch {
+        Add-Result -Name "stock_optin_static_contract" -Status "FAIL" -ExitCode 1 -LogPath "" -Detail $_.Exception.Message
+        Write-Host ("[FAIL] stock_optin_static_contract - " + $_.Exception.Message)
+    }
+
     [void](Invoke-LoggedCommand -Name "git_diff_check" -Executable $gitCommand.Source -Arguments @("-C",$RepoRoot,"diff","--check"))
     [void](Invoke-LoggedCommand -Name "git_cached_diff_check" -Executable $gitCommand.Source -Arguments @("-C",$RepoRoot,"diff","--cached","--check"))
     $focusedSymbolTest = Join-Path $RepoRoot "08_Tests\unit\ops\test_start_gateway_stock_symbols.py"
