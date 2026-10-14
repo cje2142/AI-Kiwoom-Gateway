@@ -227,3 +227,22 @@ All three stock routes return HTTP 200, but the payloads show that stock real-ti
 - Consumer `/health`: `status=READY`, `read_only=true`, `execution_enabled=false`, `raw_market_stream_exposed=false`, `feature_usage_class=RESEARCH`.
 
 Conclusion: the candidate DLL fixed route availability, and the Adapter login/futures feed are healthy. Actual stock subscription/event flow is not enabled. The current launch arguments still omit `--stock-symbols`; do not enable stock registration blindly. Next safe step is to inspect the existing source/config/Consumer ingestion contract and determine the intended explicit stock opt-in plus verification endpoint. Keep execution disabled and Consumer read-only.
+
+
+
+## Offline Consumer stock-ingestion integration test (operator-provided, 2026-10-14)
+
+The operator ran the existing test file `08_Tests/integration/test_stock_runtime_ingestion.py` with `PYTHONPATH=04_Core/src` and a new, previously absent test temporary directory under the approved repository root.
+
+Result:
+
+```text
+3 passed, 1 warning in 0.60s
+STOCK_INGESTION_TEST_EXIT_CODE=0
+```
+
+The three tests cover: building a Consumer stock snapshot from synthetic normalized trade/order-book events; rejecting a blocked trade without overwriting the existing snapshot; and keeping snapshot/features unchanged for a blocked reset-required trade while retaining quality diagnostics. The only warning was a Starlette deprecation warning concerning `httpx` and `starlette.testclient`; it did not fail the tests.
+
+This confirms the Consumer's offline synthetic-event ingestion/snapshot path passes its current tests. It does **not** prove live Adapter callbacks are being delivered to Consumer, that the live stock subscription is enabled, or that a live `005930` snapshot can be built. The previously observed live Adapter status still showed stock registration disabled, empty symbols, and zero stock events; do not infer that this changed from the offline test.
+
+No live services were restarted, no stock registration was enabled, no runtime binary was changed by this test, and no GitHub Actions run was used. The next safe step is a read-only hash check of the operational DLL and its exact named backup, followed by deciding whether a controlled stock-opt-in test is appropriate. Do not replace binaries or change launch arguments without a reviewed plan.
