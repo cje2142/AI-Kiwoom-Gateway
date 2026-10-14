@@ -1,0 +1,52 @@
+# SafeOffline Local Validation
+
+## Purpose
+
+Run the Gateway's repeatable offline checks in one invocation on the Windows development PC. This is a local PowerShell runner, not GitHub Actions and not live Gateway validation.
+
+## One-click run
+
+From File Explorer, double-click:
+
+**10_Ops\scripts\run_safe_offline_validation.cmd**
+
+Or from PowerShell:
+
+**powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\validate_local.ps1 -Profile SafeOffline**
+
+Run from a checked-out isolated non-main branch. The runner blocks if it detects tracked/staged changes, a detached HEAD, the main/master branch, or an unsafe Ops safety configuration. Untracked paths are listed and preserved; the runner never uses git clean, reset, stash, staging, commit, or push.
+
+## What it runs
+
+1. Git branch/HEAD and tracked worktree safety preflight.
+2. Ops config safety invariant check (READ_ONLY, auto_start=false, execution_enabled=false, orders_authorized=false).
+3. git diff --check and git diff --cached --check.
+4. 08_Tests\unit\ops\test_start_gateway_stock_symbols.py if that local test file exists; otherwise it records SKIP without generating or modifying the test.
+5. Focused stock runtime ingestion and Windows adapter client tests.
+6. Full Python suite under 08_Tests.
+7. If dotnet is available, an isolated self-contained win-x86 Adapter publish to the timestamped run folder, followed by --self-test. Build intermediates and output are directed under the run folder rather than the Adapter's normal bin/obj output.
+
+Independent checks continue after a test failure so the final report collects the failures together.
+
+## Output
+
+Each run creates runtime_data\validation\local-runner\<timestamp>\ with per-command logs, results.json, summary.md, and (if publish is attempted) isolated Adapter output. runtime_data/ is git-ignored. Review summary.md first and inspect the named log for details.
+
+Exit code:
+- 0: all executed checks passed; skipped optional checks are called out in the report.
+- 1: at least one executed check failed.
+- 2: preflight blocked execution.
+
+## Safety boundary
+
+- No GitHub Actions are triggered.
+- No Gateway/Adapter/Consumer process is started or restarted.
+- No Kiwoom login, live OCX instantiation, stock realtime subscription, REST capture, or live market request is attempted.
+- The Adapter --self-test is structural/synthetic only and should report ocx_instantiated=false.
+- No DLL/EXE is deployed to the normal runtime output directory.
+- Orders and execution remain disabled.
+- This does not prove a live market-time OCX connection or end-to-end stock event freshness. That requires a separately approved live-session validation.
+
+## Important current limitation
+
+test_start_gateway_stock_symbols.py has been observed as a local untracked test file in the development worktree, but it was not found in the remote feature branch at the time this runner was prepared. The runner deliberately does not create or replace it. Keep the existing local file; after the runner is checked out, it will execute if the file remains present. For a fresh clone, the report will mark that specific check as skipped until the test is reviewed and committed separately.
