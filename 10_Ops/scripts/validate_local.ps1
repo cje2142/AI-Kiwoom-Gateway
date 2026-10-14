@@ -4,6 +4,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
 $RepoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\.."))
+Set-Location $RepoRoot
 $RunStamp = Get-Date -Format "yyyyMMdd_HHmmss"
 $RunDir = Join-Path $RepoRoot ("runtime_data\validation\local-runner\" + $RunStamp)
 New-Item -ItemType Directory -Path $RunDir -Force | Out-Null
