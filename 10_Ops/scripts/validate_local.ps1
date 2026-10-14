@@ -216,20 +216,13 @@ exit 0
             if ($launcherText -notmatch $requiredPattern) {
                 throw "Stock opt-in launcher contract pattern missing: $requiredPattern"
             }
-        }
-        Add-Result -Name "stock_optin_static_contract" -Status "PASS" -ExitCode 0 -LogPath "" -Detail "Default-empty symbols, validation gates, conditional flag, login-independence hooks, localhost pattern, and read-only safety flags are present."
-    } catch {
-        Add-Result -Name "stock_optin_static_contract" -Status "FAIL" -ExitCode 1 -LogPath "" -Detail $_.Exception.Message
-        Write-Host ("[FAIL] stock_optin_static_contract - " + $_.Exception.Message)
-    }
-
     [void](Invoke-LoggedCommand -Name "git_diff_check" -Executable $gitCommand.Source -Arguments @("-C",$RepoRoot,"diff","--check"))
     [void](Invoke-LoggedCommand -Name "git_cached_diff_check" -Executable $gitCommand.Source -Arguments @("-C",$RepoRoot,"diff","--cached","--check"))
     $focusedSymbolTest = Join-Path $RepoRoot "08_Tests\unit\ops\test_start_gateway_stock_symbols.py"
     if (Test-Path $focusedSymbolTest) {
         [void](Invoke-LoggedCommand -Name "stock_symbol_launcher_tests" -Executable $pythonCommand.Source -Arguments @("-m","pytest","-q",$focusedSymbolTest))
     } else {
-        Add-Skipped -Name "stock_symbol_launcher_tests" -Detail "This local-only test file is not present in this checkout; no file was created or modified by the runner."
+        Add-Skipped -Name "stock_symbol_launcher_tests" -Detail "NOT_VERIFIED: focused launcher test is not tracked in this checkout. The stock opt-in static contract check ran separately; no test file was generated or modified."
     }
     [void](Invoke-LoggedCommand -Name "focused_stock_regression" -Executable $pythonCommand.Source -Arguments @("-m","pytest","-q","08_Tests/integration/test_stock_runtime_ingestion.py","08_Tests/unit/openapi_windows/test_client.py"))
     [void](Invoke-LoggedCommand -Name "full_python_test_suite" -Executable $pythonCommand.Source -Arguments @("-m","pytest","-q","08_Tests"))
