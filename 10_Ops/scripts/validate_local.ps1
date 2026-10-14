@@ -29,9 +29,9 @@ function Invoke-LoggedCommand {
     $logPath = Join-Path $RunDir ($safeName + ".log")
     $status = "FAIL"; $code = 9009; $detail = ""
     try {
-        $global:LASTEXITCODE = 0
+        $LASTEXITCODE = 0
         & $Executable @Arguments *> $logPath
-        $code = [int]$global:LASTEXITCODE
+        $code = [int]$LASTEXITCODE
         if ($code -eq 0) { $status = "PASS"; $detail = "Command completed." }
         else { $detail = "Command returned exit code $code." }
     } catch {
