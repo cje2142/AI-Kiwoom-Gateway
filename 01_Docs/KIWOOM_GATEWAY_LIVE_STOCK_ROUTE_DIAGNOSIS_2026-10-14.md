@@ -165,3 +165,19 @@ The launch script also includes a session-scoped `PYTHONPATH` adjustment for Con
 - Tracked `HEAD` grep found `dotnet publish` instructions in the Adapter README and historical handoff documentation, but no separate tracked `.ps1`, `.yml`, `.yaml`, or `.json` build/publish automation reference from the specified search. This bounded search does not prove no other untracked/private build mechanism exists.
 - The current launch script does not publish/build the Adapter in its shown startup flow. It resolves and launches the configured existing EXE. Existing process PID 10532 was already running; do not relaunch or restart it as part of this investigation.
 - Next discriminating read-only check: compare hashes/lengths of only the known named runtime companion files (EXE, DLL, `.deps.json`, `.runtimeconfig.json`) between the operational output directory and the exact isolated publish directory. Do not enumerate either directory, inspect other untracked paths, copy files, build, or restart.
+
+
+## Final four-artifact comparison (operator-provided, 2026-10-14)
+
+The operator compared only the four named files in the operational output directory and the known isolated publish directory:
+
+| Artifact | Operational | Isolated | Result |
+|---|---|---|---|
+| `AI.Kiwoom.OpenApi.WindowsAdapter.exe` | 115,712 bytes; SHA-256 `1D2B1757FE43A224DFAA35350371EE62B9E8EF8386E963530D62F0E85B75518A` | same size and SHA-256 | Byte-identical |
+| `AI.Kiwoom.OpenApi.WindowsAdapter.dll` | 66,560 bytes; SHA-256 `4B4C3DE063A14258E85A769A4C05CD142F1595427D3C4734A47E69163430CC27` | 79,360 bytes; SHA-256 `26B768B08109BE02DDFB6CE2B72BEF4DC1CE4503789952975EB03584E526A185` | Different; only artifact among these four that differs |
+| `AI.Kiwoom.OpenApi.WindowsAdapter.deps.json` | 42,536 bytes; SHA-256 `CF3FF4E71CA3F464B363FCB2740E5B211E7CCA72E9DFB64A777C5290C48AE7F4` | same size and SHA-256 | Byte-identical |
+| `AI.Kiwoom.OpenApi.WindowsAdapter.runtimeconfig.json` | 382 bytes; SHA-256 `A4D5322718EE83E4D6401FB0CC5D8ECFE04335ABBBA1A8412FFD7342460873E0` | same size and SHA-256 | Byte-identical |
+
+Combined with the earlier route-literal scan, the evidence now isolates the known artifact mismatch to the main managed Adapter DLL: the operational DLL lacks all three stock route literals, while the isolated DLL contains them. The executable host, dependency manifest and runtime config are byte-identical between the two output directories. This strongly supports the stale main DLL as the cause of the route mismatch, but does not alone establish that replacing the DLL is operationally safe or prove the runtime's loaded image.
+
+**Do not copy the isolated DLL over the live file yet.** PID `10532` is running, and Windows may lock loaded assemblies; replacement would also require a controlled restart to take effect. The next phase must be an explicit deployment-preflight/rollback plan, a backup of the exact operational DLL in an approved location, and approval before any live replacement or restart. Preserve the operational state and all untracked directories; no source/runtime files were changed during this comparison.
