@@ -173,5 +173,6 @@ if ($null -eq $pythonCommand) {
     }
 }
 $overallResult = Write-RunReport
-if ($overallResult -eq "FAIL" -or $overallResult -eq "BLOCKED") { exit 1 }
+if ($overallResult -eq "BLOCKED") { exit 2 }
+if ($overallResult -eq "FAIL") { exit 1 }
 exit 0
