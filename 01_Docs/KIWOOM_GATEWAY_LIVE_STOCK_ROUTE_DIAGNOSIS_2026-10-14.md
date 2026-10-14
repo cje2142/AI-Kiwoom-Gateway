@@ -181,3 +181,14 @@ The operator compared only the four named files in the operational output direct
 Combined with the earlier route-literal scan, the evidence now isolates the known artifact mismatch to the main managed Adapter DLL: the operational DLL lacks all three stock route literals, while the isolated DLL contains them. The executable host, dependency manifest and runtime config are byte-identical between the two output directories. This strongly supports the stale main DLL as the cause of the route mismatch, but does not alone establish that replacing the DLL is operationally safe or prove the runtime's loaded image.
 
 **Do not copy the isolated DLL over the live file yet.** PID `10532` is running, and Windows may lock loaded assemblies; replacement would also require a controlled restart to take effect. The next phase must be an explicit deployment-preflight/rollback plan, a backup of the exact operational DLL in an approved location, and approval before any live replacement or restart. Preserve the operational state and all untracked directories; no source/runtime files were changed during this comparison.
+
+
+## Deployment preflight hashes verified (operator-provided, 2026-10-14)
+
+The read-only three-file preflight completed successfully:
+
+- Operational DLL: 66,560 bytes; SHA-256 `4B4C3DE063A14258E85A769A4C05CD142F1595427D3C4734A47E69163430CC27`.
+- Backup DLL: 66,560 bytes; the same SHA-256 as the operational DLL, confirming byte-identical backup.
+- Isolated candidate DLL: 79,360 bytes; SHA-256 `26B768B08109BE02DDFB6CE2B72BEF4DC1CE4503789952975EB03584E526A185`.
+
+This confirms the backup and candidate hashes match the previously recorded values. It does not authorize deployment or prove the candidate has been validated against a live OCX/login/stock subscription/Consumer-ingestion flow. The Adapter process remains PID `10532` with `--bind 127.0.0.1 --port 18765 --login --research-history-probe`. No DLL replacement or restart was performed. Await explicit user authorization and a planned maintenance window before any live deployment.
