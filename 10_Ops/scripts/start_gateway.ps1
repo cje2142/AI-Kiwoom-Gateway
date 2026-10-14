@@ -24,6 +24,35 @@ if ($adapterState.State -ne "RUNNING" -and $config.adapter.enabled) {
     $exe = Resolve-RepoRelativePath $repo ([string]$config.adapter.exe_relative_path)
     if (-not (Test-Path $exe)) { throw "Adapter executable missing: $exe" }
     $args = @("--bind", [string]$config.adapter.bind_host, "--port", [string]$config.adapter.port)
+
+    # Stock realtime subscriptions are explicit opt-in.
+    $stockSymbolsProperty = $config.adapter.PSObject.Properties["stock_symbols"]
+    $stockSymbols = @()
+
+    if ($null -ne $stockSymbolsProperty) {
+        $configuredSymbols = $stockSymbolsProperty.Value
+        if ($configuredSymbols -isnot [System.Array]) {
+            throw "adapter.stock_symbols must be an array"
+        }
+        if ($configuredSymbols.Count -gt 100) {
+            throw "adapter.stock_symbols cannot contain more than 100 symbols"
+        }
+
+        $seenSymbols = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
+        foreach ($symbol in $configuredSymbols) {
+            if ($symbol -isnot [string] -or $symbol -cnotmatch '^[0-9]{6}$') {
+                throw "Invalid stock symbol; expected exactly six numeric digits"
+            }
+            if (-not $seenSymbols.Add($symbol)) {
+                throw "Duplicate stock symbol: $symbol"
+            }
+            $stockSymbols += $symbol
+        }
+    }
+
+    if ($stockSymbols.Count -gt 0) {
+        $args += @("--stock-symbols", ($stockSymbols -join ","))
+    }
     if ($config.adapter.request_login_on_start -and -not $NoLoginRequest) { $args += "--login" }
     $researchProbeEnabled = ([bool]$config.adapter.research_history_probe_enabled) -or $ResearchHistoryProbe
     if ($researchProbeEnabled) { $args += "--research-history-probe" }
@@ -61,7 +90,22 @@ if ($consumerState.State -ne "RUNNING" -and $config.consumer.enabled) {
     $stdout = Join-Path $paths.Logs ("consumer_" + $stamp + "_stdout.log")
     $stderr = Join-Path $paths.Logs ("consumer_" + $stamp + "_stderr.log")
     $args = @($runner, "--bind", [string]$config.consumer.bind_host, "--port", [string]$config.consumer.port)
-    $consumer = Start-Process -FilePath $python -ArgumentList $args -WorkingDirectory $repo -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+    $coreSrc = Join-Path $repo "04_Core\src"
+    $previousPythonPath = $env:PYTHONPATH
+    $env:PYTHONPATH = if ([string]::IsNullOrWhiteSpace($previousPythonPath)) {
+        $coreSrc
+    } else {
+        $coreSrc + [IO.Path]::PathSeparator + $previousPythonPath
+    }
+    try {
+        $consumer = Start-Process -FilePath $python -ArgumentList $args -WorkingDirectory $repo -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+    } finally {
+        if ($null -eq $previousPythonPath) {
+            Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue
+        } else {
+            $env:PYTHONPATH = $previousPythonPath
+        }
+    }
     Start-Sleep -Milliseconds 700
     if ($consumer.HasExited) { throw "Consumer exited during startup with code $($consumer.ExitCode)" }
     Save-ManagedProcess $paths "consumer" $consumer "run_consumer_api.py"
