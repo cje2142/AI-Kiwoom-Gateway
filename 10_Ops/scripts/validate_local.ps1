@@ -93,6 +93,15 @@ Write-Host "This runner never starts/restarts the live Gateway or enables OCX su
 $gitCommand = Get-Command git -ErrorAction SilentlyContinue
 $pythonCommand = Get-Command python -ErrorAction SilentlyContinue
 $dotnetCommand = Get-Command dotnet -ErrorAction SilentlyContinue
+
+# Prefer this checkout's source package over any stale globally installed copy.
+$sourceRoot = Join-Path $RepoRoot "04_Core\src"
+$previousPythonPath = $env:PYTHONPATH
+if ([string]::IsNullOrWhiteSpace($previousPythonPath)) {
+    $env:PYTHONPATH = $sourceRoot
+} else {
+    $env:PYTHONPATH = $sourceRoot + [IO.Path]::PathSeparator + $previousPythonPath
+}
 if ($env:OS -ne "Windows_NT") {
     Add-Result -Name "Windows host" -Status "BLOCKED" -ExitCode 2 -LogPath "" -Detail "SafeOffline is designed for Windows PowerShell."
     $script:Blocked = $true
