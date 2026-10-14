@@ -139,3 +139,12 @@ Interpretation:
 - The launch script `10_Ops/scripts/start_gateway.ps1` constructs adapter arguments and records the process, but the selected grep output did not show a literal executable path, explicit `--stock-symbols`, or build/publish command. This limited grep is not proof that the script cannot resolve the path indirectly.
 - Together with the prior hash and route-string scan, the evidence strongly supports the operational EXE/DLL output being stale relative to the route implementation committed on Oct 13. Do not overwrite runtime files yet; first inspect the launch script's path resolution and define a controlled deployment/rollback plan.
 - Local HEAD remains `7f06cb324ce380bafabf06acd5d5a69c77827191`; local modifications and all untracked validation/backup paths remain untouched. No Actions, restart, registration, source change, or deployment was performed.
+
+
+## Follow-up launcher path resolution (operator-provided, 2026-10-14)
+
+The operator read lines 1-100 of `10_Ops/scripts/start_gateway.ps1`. The launcher obtains `$repo` from `Get-OpsRepoRoot`, loads `$config` via `Get-OpsConfig $repo`, then resolves the executable from `$config.adapter.exe_relative_path` using `Resolve-RepoRelativePath`. It starts the Adapter only if managed-process state is not RUNNING and the configured port is not already occupied. The current process was independently confirmed running, so this launcher path has not been shown to be the source of the existing PID's executable path.
+
+The launch script contains no literal Adapter EXE path in the shown excerpt; therefore next read-only check should inspect only the resolver and config-loading function definitions in `10_Ops/scripts/Ops.Common.ps1`, and the specific `adapter.exe_relative_path` value from the tracked ops config. Do not output credentials/secrets, mutate configuration, or restart the process.
+
+The launch script also includes a session-scoped `PYTHONPATH` adjustment for Consumer startup, restoring the previous environment value in a `finally` block; preserve the existing local modification. Local HEAD and all untracked validation/backup paths remain untouched.
