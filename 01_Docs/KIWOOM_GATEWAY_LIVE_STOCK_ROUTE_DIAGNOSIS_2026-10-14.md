@@ -72,6 +72,21 @@ stock_event_buffer=true
 ```
 This is a structural self-test only. Actual OCX login, stock subscription, stock callbacks, live stock routes, Consumer ingestion and stock bundle remain unverified.
 
+## Follow-up evidence (2026-10-14, operator-provided)
+
+After the preceding checkpoint, the operator compared the exact operational and isolated managed DLL files and checked their path strings.
+
+| File | Length | SHA-256 |
+|---|---:|---|
+| Operational DLL (`05_Adapters/.../bin/Release/.../AI.Kiwoom.OpenApi.WindowsAdapter.dll`) | 66,560 | `4B4C3DE063A14258E85A769A4C05CD142F1595427D3C4734A47E69163430CC27` |
+| Isolated publish DLL (`09_Validation/adapter-isolated-cs0579-20261014-a/publish/AI.Kiwoom.OpenApi.WindowsAdapter.dll`) | 79,360 | `26B768B08109BE02DDFB6CE2B72BEF4DC1CE4503789952975EB03584E526A185` |
+
+A byte-string scan showed all three route literals (`/stocks/realtime/status`, `/stocks/realtime/latest`, `/stocks/realtime/events`) absent from the operational DLL under both UTF-8 and UTF-16 scanning, while present in the isolated DLL under UTF-16 scanning. This is direct evidence that these managed binaries differ and that the isolated DLL contains the route literals while the operational DLL does not. String presence alone does not prove that a route is registered at runtime.
+
+A read-only process query again identified PID `10532`, created `2026-10-14 12:02:21`, running the operational EXE with `--bind 127.0.0.1 --port 18765 --login --research-history-probe`; `--stock-symbols` remains absent. `Get-Process -Module` did not list `AI.Kiwoom.OpenApi.WindowsAdapter.dll`. This is inconclusive for a managed .NET assembly and does not establish that the DLL is unloaded.
+
+No operational files were modified and no process was restarted. Do not replace the operational DLL or restart the service until the deployment/build source is reconciled.
+
 ## Current diagnosis
 Two separate issues must not be conflated:
 
