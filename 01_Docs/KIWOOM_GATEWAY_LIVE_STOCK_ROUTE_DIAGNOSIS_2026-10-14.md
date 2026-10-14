@@ -148,3 +148,11 @@ The operator read lines 1-100 of `10_Ops/scripts/start_gateway.ps1`. The launche
 The launch script contains no literal Adapter EXE path in the shown excerpt; therefore next read-only check should inspect only the resolver and config-loading function definitions in `10_Ops/scripts/Ops.Common.ps1`, and the specific `adapter.exe_relative_path` value from the tracked ops config. Do not output credentials/secrets, mutate configuration, or restart the process.
 
 The launch script also includes a session-scoped `PYTHONPATH` adjustment for Consumer startup, restoring the previous environment value in a `finally` block; preserve the existing local modification. Local HEAD and all untracked validation/backup paths remain untouched.
+
+
+## Follow-up configuration/path result (operator-provided, 2026-10-14)
+
+- `Get-OpsRepoRoot` resolves the repository root from the scripts folder. `Get-OpsConfig` reads `10_Ops/config/ops_config_v0.1.json`. `Resolve-RepoRelativePath` joins `adapter.exe_relative_path` to that root.
+- The tracked config at local HEAD sets `adapter.exe_relative_path` to `05_Adapters/kiwoom_openapi_windows/bin/Release/net6.0-windows/win-x86/AI.Kiwoom.OpenApi.WindowsAdapter.exe`, the same operational executable path already reported by PID 10532.
+- The launcher starts a new Adapter only if its managed process state is not RUNNING and the port is not already occupied; it does not build or publish the Adapter in the shown start path. This explains how a previously built artifact can remain in service, but does not alone establish when or how the current artifact was built.
+- Next local check should read only the current working-tree `adapter.exe_relative_path` value and confirm its resolved path, then inspect any tracked build/publish automation references without running them. Do not display other config values, change config, overwrite binaries, restart services, or touch untracked validation/backup directories.
