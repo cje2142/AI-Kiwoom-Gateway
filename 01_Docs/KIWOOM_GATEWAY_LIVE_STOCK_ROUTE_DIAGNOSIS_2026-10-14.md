@@ -260,3 +260,29 @@ The current operational binary is the candidate and the original backup remains 
 Source inspection on the remote branch confirms `AdapterOptions.ParseStockSymbols` accepts 1–100 unique six-digit numeric symbols separated by commas; it rejects duplicates and invalid codes. `OpenApiHostForm.OnShown` calls `SetRealReg` for stock symbols only when `StockSymbols.Length > 0`, using stock screen `9201`, the stock FID list, and registration mode `0`. The source comment explicitly keeps stock real-time disabled unless an explicit symbol list is supplied. The existing invocation has not yet been shown to include `--stock-symbols`.
 
 This confirms the mechanism to opt in, but does not authorize or prove the end-to-end Consumer ingestion route. Before any controlled opt-in test, confirm the intended target symbol(s) with the operator and inspect how the running Consumer obtains Adapter stock events; the Adapter's stock HTTP routes are read-only GET endpoints, and the offline test only exercised synthetic in-process events. Keep order execution disabled and Consumer read-only. No process was restarted and no launch arguments were changed during this inspection.
+
+
+## Follow-up: startup configuration review and safe next-step (2026-10-14)
+
+Read-only review of the current branch's tracked startup/config/source:
+
+- `10_Ops/scripts/start_gateway.ps1` constructs Adapter arguments from the configured bind host and port and conditionally adds `--login` and `--research-history-probe`. It does **not** add `--stock-symbols`, and the tracked `10_Ops/config/ops_config_v0.1.json` currently has no stock-symbol opt-in field. The launcher starts the existing configured binary; its shown path does not build/publish the Adapter.
+- `05_Adapters/kiwoom_openapi_windows/README.md` explicitly describes stock realtime as opt-in, disabled by default, and not yet validated against live OCX. It warns against launching with `--login --stock-symbols` on Production until the operator reviews the branch and local x86 build/self-test passes.
+- `09_Validation/tools/run_consumer_api.py` constructs both the futures and stock Consumer bridges, then schedules both at FastAPI startup; the current live process command line shows this runner. Consumer `/health` does not expose bridge diagnostics, so successful bridge polling is still not directly confirmed through the health endpoint.
+- Latest live evidence from the operator: Adapter PID `6360`, connected READY; futures callbacks active (`RawRealtimeCallbackCount=111313`, latest raw type `선물이론가`, key `A016C000`); `ExecutionEnabled=false`; launch arguments omit `--stock-symbols`. Stock status remains `enabled=false`, `registered=false`, empty `symbols`, `event_count=0`, and no sequence. Stock events endpoint returns an empty array. Consumer PID `21220` is READY and read-only; quality for `005930` has no events and `continuity_status=UNKNOWN`; its bundle endpoint returns HTTP 404 because no bundle is present.
+
+### Current decision
+
+Do not change live process arguments or restart either service as part of this checkpoint. The most likely immediate cause of the empty stock stream is the explicit stock subscription being disabled by omission of `--stock-symbols`; this is supported by the source's opt-in behavior and current process command line. The stock bridge's startup wiring exists in the checked runner source, but live bridge execution/polling has not been independently verified. No live 005930 ingestion has passed yet.
+
+### Safe next implementation gate
+
+Before altering startup code/config, review and document the exact proposed contract:
+
+1. Keep the default empty stock-symbol list so existing production behavior is unchanged.
+2. If a future opt-in config is implemented, require a deliberately populated, validated list of unique six-digit numeric symbols (the Adapter parser already defines the bounds/format), and make the generated command line visibly reflect the explicit opt-in. Never infer a symbol from the current consumer query.
+3. Keep stock realtime registration separate from trading permissions; retain `read_only=true`, `execution_enabled=false`, and `orders_authorized=false`.
+4. Before any live run, confirm the operator-authorized symbol(s), build/publish and run the structural self-test in an isolated output, verify hashes and a reversible backup, then obtain a controlled deployment/restart decision. The candidate DLL currently in the operational output is recorded as SHA-256 `26B768B08109BE02DDFB6CE2B72BEF4DC1CE4503789952975EB03584E526A185`; the named original DLL backup is recorded as SHA-256 `4B4C3DE063A14258DFAA35350371EE62B9E8EF8386E963530D62F0E85B75518A`. Recheck both before any later replacement/rollback.
+5. Define pass criteria: Adapter stock status shows enabled/registered and the intended symbol list; adapter event cursor advances with trade/orderbook events; Consumer quality gets events with an explicitly reviewed continuity status; a Consumer bundle is produced; all read-only/execution flags remain safe. HTTP 200 route checks alone are insufficient.
+
+No source/config files, processes, or runtime binaries were changed as part of this checkpoint. No orders, stock registration, restart, GitHub Actions run, `main` update, merge, or local history reconciliation was performed.
