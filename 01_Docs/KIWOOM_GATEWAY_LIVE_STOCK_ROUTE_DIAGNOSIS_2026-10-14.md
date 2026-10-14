@@ -192,3 +192,10 @@ The read-only three-file preflight completed successfully:
 - Isolated candidate DLL: 79,360 bytes; SHA-256 `26B768B08109BE02DDFB6CE2B72BEF4DC1CE4503789952975EB03584E526A185`.
 
 This confirms the backup and candidate hashes match the previously recorded values. It does not authorize deployment or prove the candidate has been validated against a live OCX/login/stock subscription/Consumer-ingestion flow. The Adapter process remains PID `10532` with `--bind 127.0.0.1 --port 18765 --login --research-history-probe`. No DLL replacement or restart was performed. Await explicit user authorization and a planned maintenance window before any live deployment.
+
+
+## Post-recovery runtime status (operator-provided, 2026-10-14)
+
+After the failed candidate deployment/restart attempt, the operator confirmed the operational DLL and backup both had the original SHA-256 `4B4C3DE063A14258E85A769A4C05CD142F1595427D3C4734A47E69163430CC27`, and the Adapter process list was empty. The original executable was then started using a corrected argument variable. Its subsequent `/status` response showed `State=READY`, `OcxCreated=true`, `Connected=true`, `ExecutionEnabled=false`, `BindHost=127.0.0.1`, `Port=18765`, `ServerType=PRODUCTION`, `RealtimeRegistered=true`, `SetRealRegReturnCode=0`, `RawRealtimeCallbackCount=619`, last callback type `선물호가잔량`, and `LastError=null`. Consumer `/health` returned `status=READY`, `read_only=true`, `execution_enabled=false`, `raw_market_stream_exposed=false`, and `feature_usage_class=RESEARCH`.
+
+The stock-route check was not executed because the PowerShell loop was piped directly to `Out-String`, causing a parser error. Therefore stock route HTTP status and actual stock-event ingestion remain unverified. This record does not claim stock functionality is restored.
