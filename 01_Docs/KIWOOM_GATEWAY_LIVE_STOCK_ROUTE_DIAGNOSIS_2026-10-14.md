@@ -213,3 +213,17 @@ The operator's latest run installed the isolated candidate DLL with SHA-256 `26B
 Important: the final Adapter status in that run was still `State=LOGIN_REQUESTED`, `OcxCreated=true`, `Connected=false`, `RealtimeRegistered=false`, `RawRealtimeCallbackCount=0`, `ExecutionEnabled=false`, and `LastError=null`. The UI screenshot shows the Kiwoom login dialog. Thus HTTP route availability is repaired, but login, real-time callback flow, and actual stock data ingestion are not yet verified.
 
 **Guard anomaly:** the transcript shows the old operational DLL hash guard and backup DLL hash guard each emitted a terminating error, yet the operator continued entering later script blocks interactively, and the candidate deployment proceeded. Treat the current operational DLL as the candidate, and do not assume the backup file still contains the original DLL without rechecking its hash. Do not rerun the deployment script. After login completes, inspect `/status`, the three stock route payloads, and Consumer health. Confirm or repair the original backup separately before any future rollback is needed.
+
+
+## Post-login stock-route payload and Consumer health (operator-provided, 2026-10-14)
+
+After login, Adapter `/status` reported `State=READY`, `OcxCreated=true`, `Connected=true`, `ExecutionEnabled=false`, `ServerType=PRODUCTION`, futures `RealtimeRegistered=true`, callback count `659`, latest callback `선물호가잔량`, and `LastError=null`.
+
+All three stock routes return HTTP 200, but the payloads show that stock real-time registration is **disabled and no stock data has been ingested**:
+
+- `/stocks/realtime/status`: `enabled=false`, `registered=false`, `symbols=[]`, `event_count=0`, `latest_sequence=null`, `execution_enabled=false`.
+- `/stocks/realtime/latest`: `trade=null`, `orderbook=null`.
+- `/stocks/realtime/events?after_sequence=0&limit=5`: `event_count=0`, `events=[]`, no sequence range, `overflow_detected=false`.
+- Consumer `/health`: `status=READY`, `read_only=true`, `execution_enabled=false`, `raw_market_stream_exposed=false`, `feature_usage_class=RESEARCH`.
+
+Conclusion: the candidate DLL fixed route availability, and the Adapter login/futures feed are healthy. Actual stock subscription/event flow is not enabled. The current launch arguments still omit `--stock-symbols`; do not enable stock registration blindly. Next safe step is to inspect the existing source/config/Consumer ingestion contract and determine the intended explicit stock opt-in plus verification endpoint. Keep execution disabled and Consumer read-only.
