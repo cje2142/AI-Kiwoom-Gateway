@@ -29,9 +29,9 @@ function Invoke-LoggedCommand {
     $logPath = Join-Path $RunDir ($safeName + ".log")
     $status = "FAIL"; $code = 9009; $detail = ""
     try {
-        $LASTEXITCODE = 0
+        $global:LASTEXITCODE = 0
         & $Executable @Arguments *> $logPath
-        $code = [int]$LASTEXITCODE
+        $code = [int]$global:LASTEXITCODE
         if ($code -eq 0) { $status = "PASS"; $detail = "Command completed." }
         else { $detail = "Command returned exit code $code." }
     } catch {
@@ -40,7 +40,7 @@ function Invoke-LoggedCommand {
     }
     Add-Result -Name $Name -Status $status -ExitCode $code -LogPath $logPath -Detail $detail
     Write-Host ("[" + $status + "] " + $Name + " (exit " + $code + ")")
-    if (Test-Path $logPath) { Get-Content -Path $logPath -Tail 8 | ForEach-Object { Write-Host ("  " + $_) } }
+    if (Test-Path $logPath) { Get-Content -Path $logPath -Tail 20 | ForEach-Object { Write-Host ("  " + $_) } }
     return $status
 }
 function Write-RunReport {
