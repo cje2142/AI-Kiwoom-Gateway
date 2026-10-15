@@ -30,7 +30,7 @@ Independent checks continue after a test failure so the final report collects th
 
 ## Output
 
-Each run creates runtime_data\validation\local-runner\<timestamp>\ with per-command logs, results.json, summary.md, and (if publish is attempted) isolated Adapter output. runtime_data/ is git-ignored. Review summary.md first and inspect the named log for details.
+After branch, tracked-worktree, and Ops safety preflight passes, each run creates a unique folder under runtime_data\\validation\\local-runner\\ using a millisecond timestamp plus a GUID. The folder is created without `-Force`; an existing run directory is never reused. A blocked preflight exits without creating a validation output folder. Successful runs contain per-command logs, results.json, summary.md, and (if publish is attempted) isolated Adapter output. runtime_data/ is git-ignored. Review summary.md first and inspect the named log for details.
 
 Exit code:
 - 0: all executed checks passed; skipped optional checks are called out in the report.
