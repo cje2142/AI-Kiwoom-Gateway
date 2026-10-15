@@ -5,9 +5,8 @@ $ErrorActionPreference = "Stop"
 
 $RepoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\.."))
 Set-Location $RepoRoot
-$RunStamp = Get-Date -Format "yyyyMMdd_HHmmss"
-$RunDir = Join-Path $RepoRoot ("runtime_data\validation\local-runner\" + $RunStamp)
-New-Item -ItemType Directory -Path $RunDir -Force | Out-Null
+$RunStamp = $null
+$RunDir = $null
 $script:Results = New-Object 'System.Collections.Generic.List[object]'
 $script:UntrackedPaths = @()
 $script:Branch = "UNKNOWN"
@@ -146,7 +145,20 @@ if (-not $script:Blocked) {
         $script:Blocked = $true
     }
 }
-if ($script:Blocked) { [void](Write-RunReport); exit 2 }
+if ($script:Blocked) {
+    foreach ($item in $script:Results) {
+        Write-Host ("[" + $item.status + "] " + $item.name + " - " + $item.detail)
+    }
+    Write-Host "OVERALL: BLOCKED" -ForegroundColor Red
+    Write-Host "Preflight blocked execution; no validation output directory was created."
+    exit 2
+}
+
+# Create the output directory only after branch, worktree, and Ops safety preflight pass.
+# A unique run ID and omission of -Force prevent a second invocation from reusing prior evidence.
+$RunStamp = (Get-Date -Format "yyyyMMdd_HHmmss_fff") + "_" + [guid]::NewGuid().ToString("N")
+$RunDir = Join-Path $RepoRoot ("runtime_data\validation\local-runner\" + $RunStamp)
+New-Item -ItemType Directory -Path $RunDir -ErrorAction Stop | Out-Null
 
 if ($null -eq $pythonCommand) {
     Add-Result -Name "Python availability" -Status "BLOCKED" -ExitCode 2 -LogPath "" -Detail "python was not found on PATH."
