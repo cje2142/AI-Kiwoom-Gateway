@@ -37,7 +37,7 @@ User-reported Windows SafeOffline run on combined PR #13 tree at `db3fead209b6e5
 - Isolated win-x86 Adapter publish passed; structural self-test reported `OPENAPI_ADAPTER_SELF_TEST_PASS`.
 - Safety evidence: `execution_enabled=false`, `localhost_only=true`, `ocx_instantiated=false`; stock/futures registry and buffering checks true.
 - One non-blocking Starlette/httpx deprecation warning.
-- Summary: `D:\\chatgpr\\AI-Kiwoom-Gateway-foundation-test-20261015\\runtime_data\\validation\\local-runner\\20261016_142343_981_32a8410f66b2461495e6380a204d8138\\summary.md`
+- Summary: `D:\chatgpr\AI-Kiwoom-Gateway-foundation-test-20261015\runtime_data\validation\local-runner\20261016_142343_981_32a8410f66b2461495e6380a204d8138\summary.md`
 - Adjacent `results.json` was reported in the same output folder.
 - This is a user-reported local result for the combined tree, not GitHub Actions status and not an independent exact-head pass for PR #10 or #12. Commit status APIs showed no status entries; do not label CI as passing.
 
