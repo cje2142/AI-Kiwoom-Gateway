@@ -8,20 +8,20 @@ Run the Gateway's repeatable offline checks in one invocation on the Windows dev
 
 From File Explorer, double-click:
 
-**10_Ops\scripts\run_safe_offline_validation.cmd**
+**10_Ops\\scripts\\run_safe_offline_validation.cmd**
 
 Or from PowerShell:
 
-**powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\10_Ops\scripts\validate_local.ps1 -Profile SafeOffline**
+**powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\\10_Ops\\scripts\\validate_local.ps1 -Profile SafeOffline**
 
 Run from a checked-out isolated non-main branch. The runner blocks if it detects tracked/staged changes, a detached HEAD, the main/master branch, or an unsafe Ops safety configuration. Untracked paths are listed and preserved; the runner never uses git clean, reset, stash, staging, commit, or push.
 
 ## What it runs
 
-1. Git branch/HEAD and tracked worktree safety preflight.
+1. Git branch/HEAD and tracked-worktree safety preflight.
 2. Ops config safety invariant check (READ_ONLY, auto_start=false, execution_enabled=false, orders_authorized=false).
 3. git diff --check and git diff --cached --check.
-4. Static stock opt-in contract check: confirms default-empty `adapter.stock_symbols`, safety flags, launcher validation gates, conditional `--stock-symbols`, login-independence hooks, and localhost binding patterns. Then runs `08_Tests\unit\ops\test_start_gateway_stock_symbols.py` if present; otherwise the report explicitly records `NOT_VERIFIED` in the SKIP detail without generating or modifying a test.
+4. Static stock opt-in contract check: confirms default-empty `adapter.stock_symbols`, safety flags, launcher validation gates, conditional `--stock-symbols`, login-independence hooks, and localhost binding patterns. Then runs `08_Tests\\unit\\ops\\test_start_gateway_stock_symbols.py` if present; otherwise the report explicitly records `NOT_VERIFIED` in the SKIP detail without generating or modifying a test.
 5. Focused stock runtime ingestion and Windows adapter client tests.
 6. Full Python suite under 08_Tests.
 7. If dotnet is available, an isolated self-contained win-x86 Adapter publish to the timestamped run folder, followed by --self-test. Build intermediates and output are directed under the run folder rather than the Adapter's normal bin/obj output.
@@ -49,4 +49,4 @@ Exit code:
 
 ## Important current limitation
 
-For a fresh clone, the focused Python launcher test remains `NOT_VERIFIED` until that test is reviewed and committed separately. The built-in static contract check is a guardrail, not a substitute for behavioral PowerShell tests.
+The runner executes `08_Tests\\unit\\ops\\test_start_gateway_stock_symbols.py` when that test file is present in the checkout. If the file is absent, the run report explicitly records `NOT_VERIFIED` for that check; the runner does not create the test file. The built-in static contract check is a guardrail, not a substitute for behavioral PowerShell tests.
