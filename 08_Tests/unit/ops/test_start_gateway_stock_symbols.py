@@ -305,8 +305,10 @@ def test_consumer_pythonpath_restoration_remains_in_launcher():
     assert "finally {" in source
     assert "$env:PYTHONPATH = $previousPythonPath" in source
 
-def test_runner_pythonpath_restoration_is_scoped_to_child_commands():
-    """The runner's invocation wrapper must preserve caller PYTHONPATH state."""
+
+@pytest.mark.parametrize("had_pythonpath", [False, True])
+def test_runner_pythonpath_restoration_is_scoped_to_child_commands(tmp_path, had_pythonpath):
+    """Use a harmless child process to exercise Invoke-LoggedCommand's finally."""
     source = (REPO_ROOT / "10_Ops" / "scripts" / "validate_local.ps1").read_text(
         encoding="utf-8-sig"
     )
@@ -315,16 +317,72 @@ def test_runner_pythonpath_restoration_is_scoped_to_child_commands():
     assert start >= 0 and end > start, "Invoke-LoggedCommand block not found"
     function_body = source[start:end]
 
-    assert "$hadPythonPath = Test-Path Env:PYTHONPATH" in function_body
-    assert "$previousPythonPath = $env:PYTHONPATH" in function_body
-    assert "finally {" in function_body
-    assert "$env:PYTHONPATH = $previousPythonPath" in function_body
-    assert "Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue" in function_body
+    powershell = _powershell()
+    ps_module = tmp_path / "runner-function.ps1"
+    runner_harness = r'''
+$ErrorActionPreference = "Stop"
+$RunDir = $env:RUNNER_TEST_LOG_DIR
+$script:Results = New-Object 'System.Collections.Generic.List[object]'
+$script:SourceRoot = "C:\safeoffline-test-source"
+function Add-Result {
+    param([string]$Name,[string]$Status,[int]$ExitCode,[string]$LogPath,[string]$Detail)
+    $script:Results.Add([pscustomobject]@{name=$Name;status=$Status;exit_code=$ExitCode;log=$LogPath;detail=$Detail}) | Out-Null
+}
+__FUNCTION_BODY__
+$beforeHad = Test-Path Env:PYTHONPATH
+$beforeValue = $env:PYTHONPATH
+if ($env:RUNNER_TEST_HAD_PYTHONPATH -eq "false") {
+    Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue
+    $beforeHad = $false
+    $beforeValue = $null
+} else {
+    $env:PYTHONPATH = "C:\existing-python-path"
+    $beforeHad = $true
+    $beforeValue = $env:PYTHONPATH
+}
+$expectedHad = $beforeHad
+$expectedValue = $beforeValue
+$exitArg = [int]$env:RUNNER_TEST_CHILD_EXIT
+$childPath = Join-Path $RunDir "child.ps1"
+"exit $exitArg" | Set-Content -LiteralPath $childPath -Encoding ASCII
+Invoke-LoggedCommand -Name "env_restore_test" -Executable "powershell.exe" -Arguments @("-NoProfile","-NonInteractive","-File",$childPath) | Out-Null
+$afterHad = Test-Path Env:PYTHONPATH
+$afterValue = $env:PYTHONPATH
+$result = @{
+  before_had = $expectedHad
+  after_had = $afterHad
+  before_value = $expectedValue
+  after_value = $afterValue
+  runner_status = $script:Results[0].status
+  runner_exit = $script:Results[0].exit_code
+}
+Write-Output ("@@RESULT@@" + ($result | ConvertTo-Json -Compress))
+'''
+    runner_harness = runner_harness.replace("__FUNCTION_BODY__", function_body)
+    ps_module.write_text(runner_harness, encoding="utf-8-sig")
+
+    log_dir = tmp_path / "logs"
+    log_dir.mkdir()
+    env = os.environ.copy()
+    env["RUNNER_TEST_LOG_DIR"] = str(log_dir)
+    env["RUNNER_TEST_HAD_PYTHONPATH"] = "true" if had_pythonpath else "false"
+    env["RUNNER_TEST_CHILD_EXIT"] = "0"
+    completed = subprocess.run(
+        [powershell, "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(ps_module)],
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20, env=env, check=False
+    )
+    marker = [line[len("@@RESULT@@"):] for line in completed.stdout.splitlines() if line.startswith("@@RESULT@@")]
+    assert len(marker) == 1, f"exit={completed.returncode}\nstdout={completed.stdout}\nstderr={completed.stderr}"
+    result = json.loads(marker[0])
+    assert result["after_had"] is result["before_had"]
+    assert result["after_value"] == result["before_value"]
+    assert result["runner_status"] == "PASS"
+    assert result["runner_exit"] == 0
 
 
-@pytest.mark.parametrize("child_exit", [0, 7])
-def test_runner_pythonpath_restore_contract_is_present_for_child_exit_codes(child_exit):
-    """Contract guard for both successful and non-zero child process outcomes."""
+@pytest.mark.parametrize("had_pythonpath", [False, True])
+def test_runner_pythonpath_is_restored_after_child_failure(tmp_path, had_pythonpath):
+    """A non-zero child exit must not skip Invoke-LoggedCommand cleanup."""
     source = (REPO_ROOT / "10_Ops" / "scripts" / "validate_local.ps1").read_text(
         encoding="utf-8-sig"
     )
@@ -332,12 +390,60 @@ def test_runner_pythonpath_restore_contract_is_present_for_child_exit_codes(chil
     end = source.find("\nfunction Write-RunReport", start)
     assert start >= 0 and end > start, "Invoke-LoggedCommand block not found"
     function_body = source[start:end]
+    powershell = _powershell()
+    ps_module = tmp_path / "runner-failure-function.ps1"
+    runner_harness = r'''
+$ErrorActionPreference = "Stop"
+$RunDir = $env:RUNNER_TEST_LOG_DIR
+$script:Results = New-Object 'System.Collections.Generic.List[object]'
+$script:SourceRoot = "C:\safeoffline-test-source"
+function Add-Result {
+    param([string]$Name,[string]$Status,[int]$ExitCode,[string]$LogPath,[string]$Detail)
+    $script:Results.Add([pscustomobject]@{name=$Name;status=$Status;exit_code=$ExitCode;log=$LogPath;detail=$Detail}) | Out-Null
+}
+__FUNCTION_BODY__
+if ($env:RUNNER_TEST_HAD_PYTHONPATH -eq "false") {
+    Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue
+    $beforeHad = $false
+    $beforeValue = $null
+} else {
+    $env:PYTHONPATH = "C:\existing-python-path"
+    $beforeHad = $true
+    $beforeValue = $env:PYTHONPATH
+}
+$exitArg = [int]$env:RUNNER_TEST_CHILD_EXIT
+$childPath = Join-Path $RunDir "child.ps1"
+"exit $exitArg" | Set-Content -LiteralPath $childPath -Encoding ASCII
+Invoke-LoggedCommand -Name "env_restore_test" -Executable "powershell.exe" -Arguments @("-NoProfile","-NonInteractive","-File",$childPath) | Out-Null
+$afterHad = Test-Path Env:PYTHONPATH
+$afterValue = $env:PYTHONPATH
+$result = @{
+  before_had = $beforeHad
+  after_had = $afterHad
+  before_value = $beforeValue
+  after_value = $afterValue
+  runner_status = $script:Results[0].status
+  runner_exit = $script:Results[0].exit_code
+}
+Write-Output ("@@RESULT@@" + ($result | ConvertTo-Json -Compress))
+'''
+    runner_harness = runner_harness.replace("__FUNCTION_BODY__", function_body)
+    ps_module.write_text(runner_harness, encoding="utf-8-sig")
 
-    assert "$global:LASTEXITCODE = 0" in function_body
-    assert "$code = [int]$global:LASTEXITCODE" in function_body
-    assert "if ($code -eq 0)" in function_body
-    assert "else { $detail = \"Command returned exit code $code.\" }" in function_body
-    # This is a static guard, not an execution of PowerShell. Behavioral testing
-    # still requires the user's Windows PowerShell environment.
-    assert child_exit in (0, 7)
-
+    log_dir = tmp_path / "logs"
+    log_dir.mkdir()
+    env = os.environ.copy()
+    env["RUNNER_TEST_LOG_DIR"] = str(log_dir)
+    env["RUNNER_TEST_HAD_PYTHONPATH"] = "true" if had_pythonpath else "false"
+    env["RUNNER_TEST_CHILD_EXIT"] = "7"
+    completed = subprocess.run(
+        [powershell, "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(ps_module)],
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20, env=env, check=False
+    )
+    marker = [line[len("@@RESULT@@"):] for line in completed.stdout.splitlines() if line.startswith("@@RESULT@@")]
+    assert len(marker) == 1, f"exit={completed.returncode}\nstdout={completed.stdout}\nstderr={completed.stderr}"
+    result = json.loads(marker[0])
+    assert result["after_had"] is result["before_had"]
+    assert result["after_value"] == result["before_value"]
+    assert result["runner_status"] == "FAIL"
+    assert result["runner_exit"] == 7
