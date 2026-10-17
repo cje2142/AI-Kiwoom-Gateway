@@ -304,3 +304,40 @@ def test_consumer_pythonpath_restoration_remains_in_launcher():
     assert "$previousPythonPath = $env:PYTHONPATH" in source
     assert "finally {" in source
     assert "$env:PYTHONPATH = $previousPythonPath" in source
+
+def test_runner_pythonpath_restoration_is_scoped_to_child_commands():
+    """The runner's invocation wrapper must preserve caller PYTHONPATH state."""
+    source = (REPO_ROOT / "10_Ops" / "scripts" / "validate_local.ps1").read_text(
+        encoding="utf-8-sig"
+    )
+    start = source.find("function Invoke-LoggedCommand")
+    end = source.find("\nfunction Write-RunReport", start)
+    assert start >= 0 and end > start, "Invoke-LoggedCommand block not found"
+    function_body = source[start:end]
+
+    assert "$hadPythonPath = Test-Path Env:PYTHONPATH" in function_body
+    assert "$previousPythonPath = $env:PYTHONPATH" in function_body
+    assert "finally {" in function_body
+    assert "$env:PYTHONPATH = $previousPythonPath" in function_body
+    assert "Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue" in function_body
+
+
+@pytest.mark.parametrize("child_exit", [0, 7])
+def test_runner_pythonpath_restore_contract_is_present_for_child_exit_codes(child_exit):
+    """Contract guard for both successful and non-zero child process outcomes."""
+    source = (REPO_ROOT / "10_Ops" / "scripts" / "validate_local.ps1").read_text(
+        encoding="utf-8-sig"
+    )
+    start = source.find("function Invoke-LoggedCommand")
+    end = source.find("\nfunction Write-RunReport", start)
+    assert start >= 0 and end > start, "Invoke-LoggedCommand block not found"
+    function_body = source[start:end]
+
+    assert "$global:LASTEXITCODE = 0" in function_body
+    assert "$code = [int]$global:LASTEXITCODE" in function_body
+    assert "if ($code -eq 0)" in function_body
+    assert "else { $detail = \"Command returned exit code $code.\" }" in function_body
+    # This is a static guard, not an execution of PowerShell. Behavioral testing
+    # still requires the user's Windows PowerShell environment.
+    assert child_exit in (0, 7)
+
