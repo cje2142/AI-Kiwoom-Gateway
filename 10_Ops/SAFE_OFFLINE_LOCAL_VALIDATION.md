@@ -47,6 +47,6 @@ Exit code:
 - Orders and execution remain disabled.
 - This does not prove a live market-time OCX connection or end-to-end stock event freshness. That requires a separately approved live-session validation.
 
-## Important current limitation
+## Current test coverage
 
-For a fresh clone, the focused Python launcher test remains `NOT_VERIFIED` until that test is reviewed and committed separately. The built-in static contract check is a guardrail, not a substitute for behavioral PowerShell tests.
+The `08_Tests/unit/ops/test_start_gateway_stock_symbols.py` file is included in this PR branch, and the SafeOffline runner executes it when present. If the file is absent from a checkout, the runner records the check as `SKIP` with `NOT_VERIFIED` in the details. The static contract check is a guardrail and does not replace behavioral PowerShell tests.
