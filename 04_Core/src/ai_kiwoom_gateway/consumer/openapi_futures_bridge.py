@@ -119,7 +119,7 @@ class OpenApiFuturesConsumerBridge:
     async def initialize_cursor(self) -> None:
         payload = await asyncio.to_thread(
             self.fetch_json,
-            f"{self.adapter_base_url}/futures/realtime/events?after=0&limit=1",
+            f"{self.adapter_base_url}/futures/realtime/events?after_sequence=0&limit=1",
             self.fetch_timeout_sec,
         )
         latest = payload.get("latest_sequence")
