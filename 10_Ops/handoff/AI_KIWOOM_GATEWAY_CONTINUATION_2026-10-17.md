@@ -85,3 +85,16 @@ User-reported Windows SafeOffline run on combined PR #13 tree `db3fead209b6e55ed
 ## New chat starter
 
 “AI-Kiwoom-Gateway continuation from 2026-10-17 handoff. First re-query GitHub PR #10/#12/#13/#14 and verify local worktree branch/HEAD/status read-only. Continue only the minimal Futures Bridge initialization query fix and regression test in the clean `validation/pr10-safeoffline-20261015` worktree. Do not touch main checkout or other worktrees, do not commit/push/create PR or change PR metadata without authorization, do not run GitHub Actions, and do not start any live Gateway/Adapter/Consumer/Kiwoom components.”
+
+## Final stacked HEAD SafeOffline verification — 2026-10-18 (latest checkpoint)
+
+User supplied the complete run log for a fresh SafeOffline pass on the final official PR #15 HEAD `290f1dbe292c430eb816b8d618d327d53e51247a` using the isolated worktree `D:\chatgpr\AI-Kiwoom-Gateway-final-head-verify-20261018`.
+
+- Outcome: **OVERALL PASS / exit 0**.
+- Focused runner test: 27 passed; focused stock regression: 5 passed; full Python suite: 413 passed.
+- Isolated Adapter x86 publish and structural self-test passed.
+- Summary file: `runtime_data/validation/local-runner/20261018_090136_073_29b1a2920f574d44aafcf3c0017074d9/summary.md`.
+- Reported safety values: `execution_enabled=false`, `localhost_only=true`, `ocx_instantiated=false`; no GitHub Actions, live component start, Kiwoom login/OCX subscription, deployment, or orders.
+- One non-blocking Starlette/httpx deprecation warning remains.
+- An interactive-console `else` parser error occurred after the runner had printed its PASS report because the `else` clause was pasted as a separate command. The runner summary and its recorded exit code remain PASS/0. The original repository root-check section also printed an error in the transcript, but execution later verified the expected fetched commit SHA, created the isolated worktree at that exact HEAD, checked clean status, and completed the SafeOffline runner.
+- Treat this as user-run local verification, not GitHub Actions/CI status or live market validation.
