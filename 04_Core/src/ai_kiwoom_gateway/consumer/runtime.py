@@ -126,6 +126,7 @@ class ConsumerRuntime:
             market_key = (event_type, symbol)
             previous = self._market_event.get(market_key)
             if previous is not None and not _is_newer_market_event(event, previous):
+                await self._publish_bundle(asset=asset, symbol=symbol)
                 return False
             self._market_event[market_key] = dict(event)
             snapshot = build_market_snapshot(
@@ -151,6 +152,7 @@ class ConsumerRuntime:
             sector_event_key = (event_type, sector_key)
             previous = self._sector_event.get(sector_event_key)
             if previous is not None and not _is_newer_market_event(event, previous):
+                await self._publish_bundle(asset=asset, symbol=symbol)
                 return False
             self._sector_event[sector_event_key] = dict(event)
             market_name, sector_code = _split_sector_key(sector_key)
