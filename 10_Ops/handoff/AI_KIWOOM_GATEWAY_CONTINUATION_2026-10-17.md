@@ -98,3 +98,11 @@ User supplied the complete run log for a fresh SafeOffline pass on the final off
 - One non-blocking Starlette/httpx deprecation warning remains.
 - An interactive-console `else` parser error occurred after the runner had printed its PASS report because the `else` clause was pasted as a separate command. The runner summary and its recorded exit code remain PASS/0. The original repository root-check section also printed an error in the transcript, but execution later verified the expected fetched commit SHA, created the isolated worktree at that exact HEAD, checked clean status, and completed the SafeOffline runner.
 - Treat this as user-run local verification, not GitHub Actions/CI status or live market validation.
+
+## PowerShell transcript note for the final verification — 2026-10-18
+
+The user-provided terminal transcript showed two console-level issues around the successful SafeOffline run:
+- The initial `git rev-parse --show-toplevel` check printed an error, although later commands in the same transcript fetched the expected remote SHA, verified `FETCH_HEAD`, created the isolated worktree at the exact final HEAD, checked its clean state, and the validation runner itself completed with `OVERALL: PASS` and exit code `0`.
+- The trailing `else` clauses were pasted as separate interactive commands and generated PowerShell parser errors after the runner report had already completed. These were not reported as validation-runner failures.
+
+The result remains user-run SafeOffline evidence, not CI and not live Gateway/OCX validation. For the next local invocation, run the entire script as one block or a saved `.ps1`, keep `if/else` in the same parsed block, and check each Git command immediately before running another command that can overwrite `$LASTEXITCODE`. Do not delete the existing isolated worktree or its run artifacts.
