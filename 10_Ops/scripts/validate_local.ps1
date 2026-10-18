@@ -4,6 +4,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
 $RepoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\.."))
+$script:SourceRoot = Join-Path $RepoRoot "04_Core\src"
 Set-Location $RepoRoot
 $RunStamp = $null
 $RunDir = $null
@@ -27,7 +28,15 @@ function Invoke-LoggedCommand {
     $safeName = $Name -replace '[^A-Za-z0-9_.-]', '_'
     $logPath = Join-Path $RunDir ($safeName + ".log")
     $status = "FAIL"; $code = 9009; $detail = ""
+    $hadPythonPath = Test-Path Env:PYTHONPATH
+    $previousPythonPath = $env:PYTHONPATH
     try {
+        # Scope the source override to this child command; never leak it into the caller.
+        if ([string]::IsNullOrWhiteSpace($previousPythonPath)) {
+            $env:PYTHONPATH = $script:SourceRoot
+        } else {
+            $env:PYTHONPATH = $script:SourceRoot + [IO.Path]::PathSeparator + $previousPythonPath
+        }
         $global:LASTEXITCODE = 0
         & $Executable @Arguments *> $logPath
         $code = [int]$global:LASTEXITCODE
@@ -36,6 +45,12 @@ function Invoke-LoggedCommand {
     } catch {
         $code = 9009; $detail = $_.Exception.Message
         Add-Content -Path $logPath -Value ([Environment]::NewLine + "RUNNER_EXCEPTION: " + $detail)
+    } finally {
+        if ($hadPythonPath) {
+            $env:PYTHONPATH = $previousPythonPath
+        } else {
+            Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue
+        }
     }
     Add-Result -Name $Name -Status $status -ExitCode $code -LogPath $logPath -Detail $detail
     Write-Host ("[" + $status + "] " + $Name + " (exit " + $code + ")")
@@ -93,14 +108,7 @@ $gitCommand = Get-Command git -ErrorAction SilentlyContinue
 $pythonCommand = Get-Command python -ErrorAction SilentlyContinue
 $dotnetCommand = Get-Command dotnet -ErrorAction SilentlyContinue
 
-# Prefer this checkout's source package over any stale globally installed copy.
-$sourceRoot = Join-Path $RepoRoot "04_Core\src"
-$previousPythonPath = $env:PYTHONPATH
-if ([string]::IsNullOrWhiteSpace($previousPythonPath)) {
-    $env:PYTHONPATH = $sourceRoot
-} else {
-    $env:PYTHONPATH = $sourceRoot + [IO.Path]::PathSeparator + $previousPythonPath
-}
+# Source package path is scoped and restored inside Invoke-LoggedCommand.
 if ($env:OS -ne "Windows_NT") {
     Add-Result -Name "Windows host" -Status "BLOCKED" -ExitCode 2 -LogPath "" -Detail "SafeOffline is designed for Windows PowerShell."
     $script:Blocked = $true

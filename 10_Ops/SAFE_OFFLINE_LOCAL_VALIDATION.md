@@ -30,7 +30,7 @@ Independent checks continue after a test failure so the final report collects th
 
 ## Output
 
-After branch, tracked-worktree, and Ops safety preflight passes, each run creates a unique folder under runtime_data\\validation\\local-runner\\ using a millisecond timestamp plus a GUID. The folder is created without `-Force`; an existing run directory is never reused. A blocked preflight exits without creating a validation output folder. Successful runs contain per-command logs, results.json, summary.md, and (if publish is attempted) isolated Adapter output. runtime_data/ is git-ignored. Review summary.md first and inspect the named log for details.
+After branch, tracked-worktree, and Ops safety preflight passes, each run creates a unique folder under runtime_data\validation\local-runner\ using a millisecond timestamp plus a GUID. The folder is created without `-Force`; an existing run directory is never reused. A blocked preflight exits without creating a validation output folder. Successful runs contain per-command logs, results.json, summary.md, and (if publish is attempted) isolated Adapter output. runtime_data/ is git-ignored. Review summary.md first and inspect the named log for details.
 
 Exit code:
 - 0: all executed checks passed; skipped optional checks are called out in the report.
@@ -50,3 +50,19 @@ Exit code:
 ## Current test coverage
 
 The `08_Tests/unit/ops/test_start_gateway_stock_symbols.py` file is included in this PR branch, and the SafeOffline runner executes it when present. If the file is absent from a checkout, the runner records the check as `SKIP` with `NOT_VERIFIED` in the details. The static contract check is a guardrail and does not replace behavioral PowerShell tests.
+
+## Latest verified official stacked HEAD — 2026-10-18
+
+User-run SafeOffline validation was repeated after the final PR #12/#13/#14/#15 restack in the isolated worktree `D:\chatgpr\AI-Kiwoom-Gateway-final-head-verify-20261018`.
+
+- Exact official PR #15 HEAD tested: `290f1dbe292c430eb816b8d618d327d53e51247a`.
+- Overall result: **PASS**, process exit code `0`.
+- Stock launcher tests: 27 passed.
+- Focused stock regression: 5 passed.
+- Full Python suite: 413 passed.
+- Isolated Adapter win-x86 publish: PASS.
+- Structural Adapter self-test: PASS; `execution_enabled=false`, `localhost_only=true`, `ocx_instantiated=false`.
+- Summary: `runtime_data/validation/local-runner/20261018_090136_073_29b1a2920f574d44aafcf3c0017074d9/summary.md`; detailed results are in the adjacent `results.json`.
+- One non-blocking Starlette/httpx deprecation warning remains.
+- This is user-run local evidence. GitHub Actions was not used; live Gateway/Adapter/Consumer start, Kiwoom login, OCX subscriptions, deployment and orders were not performed.
+- Final official PR #15 HEAD now has an exact-head SafeOffline PASS record. The report is not a GitHub CI status, and does not prove live market-time OCX behavior.

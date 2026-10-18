@@ -54,8 +54,10 @@ def test_bridge_ingests_events_into_consumer():
     async def scenario():
         runtime = ConsumerRuntime()
         calls = {"n": 0}
+        urls = []
 
         def fetch(url, timeout):
+            urls.append(url)
             calls["n"] += 1
             if calls["n"] == 1:
                 return {"latest_sequence": 0, "events": [], "overflow_detected": False}
@@ -67,6 +69,7 @@ def test_bridge_ingests_events_into_consumer():
 
         bridge = OpenApiFuturesConsumerBridge(runtime, fetch_json=fetch)
         await bridge.initialize_cursor()
+        assert urls[0] == "http://127.0.0.1:18765/futures/realtime/events?after_sequence=0&limit=1"
         accepted = await bridge.poll_once()
         assert accepted >= 1
         assert runtime.futures_context("A016C000") is not None
