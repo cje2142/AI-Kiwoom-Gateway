@@ -53,7 +53,7 @@ The `08_Tests/unit/ops/test_start_gateway_stock_symbols.py` file is part of this
 
 ## Latest verified main-delivery tree — 2026-10-18
 
-User-run Windows SafeOffline validation completed on the exact PR #16 candidate commit `3b999f69afe88f50685c07087da5138f8b8daa08` in the isolated worktree `D:\\chatgpr\\AI-Kiwoom-Gateway-main-delivery-verify-20261018`.
+User-run Windows SafeOffline validation completed on the exact PR #16 candidate commit `3b999f69afe88f50685c07087da5138f8b8daa08` in the isolated worktree `D:\chatgpr\AI-Kiwoom-Gateway-main-delivery-verify-20261018`.
 
 - Candidate parent / pre-merge `main`: `9e54f43635755af4313607a24f01db46265c1901`.
 - Tested candidate HEAD: `3b999f69afe88f50685c07087da5138f8b8daa08`.
@@ -68,7 +68,7 @@ User-run Windows SafeOffline validation completed on the exact PR #16 candidate 
 - Branch/HEAD safety, clean tracked worktree, READ_ONLY config invariants, static stock opt-in contract, and both Git diff checks: PASS.
 - Optional checks skipped: none.
 - One non-blocking Starlette/httpx deprecation warning remains.
-- Summary: `D:\\chatgpr\\AI-Kiwoom-Gateway-main-delivery-verify-20261018\\runtime_data\\validation\\local-runner\\20261018_123448_525_fa2e7ba638214c42a50552b600e29796\\summary.md`; adjacent `results.json` contains per-check detail.
+- Summary: `D:\chatgpr\AI-Kiwoom-Gateway-main-delivery-verify-20261018\runtime_data\validation\local-runner\20261018_123448_525_fa2e7ba638214c42a50552b600e29796\summary.md`; adjacent `results.json` contains per-check detail.
 
 The runner intentionally blocks execution directly on `main`; validation was performed on an isolated non-main worktree at the candidate commit. The identical post-merge Git tree confirms the merged contents match that exact tested tree.
 
