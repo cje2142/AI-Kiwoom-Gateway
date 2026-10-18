@@ -49,20 +49,31 @@ Exit code:
 
 ## Current test coverage
 
-The `08_Tests/unit/ops/test_start_gateway_stock_symbols.py` file is included in this PR branch, and the SafeOffline runner executes it when present. If the file is absent from a checkout, the runner records the check as `SKIP` with `NOT_VERIFIED` in the details. The static contract check is a guardrail and does not replace behavioral PowerShell tests.
+The `08_Tests/unit/ops/test_start_gateway_stock_symbols.py` file is part of this repository, and the SafeOffline runner executes it when present. If the file is absent from a checkout, the runner records the check as `SKIP` with `NOT_VERIFIED` in the details. The static contract check is a guardrail and does not replace behavioral PowerShell tests.
 
-## Latest verified official stacked HEAD — 2026-10-18
+## Latest verified main-delivery tree — 2026-10-18
 
-User-run SafeOffline validation was repeated after the final PR #12/#13/#14/#15 restack in the isolated worktree `D:\chatgpr\AI-Kiwoom-Gateway-final-head-verify-20261018`.
+User-run Windows SafeOffline validation completed on the exact PR #16 candidate commit `3b999f69afe88f50685c07087da5138f8b8daa08` in the isolated worktree `D:\\chatgpr\\AI-Kiwoom-Gateway-main-delivery-verify-20261018`.
 
-- Exact official PR #15 HEAD tested: `290f1dbe292c430eb816b8d618d327d53e51247a`.
-- Overall result: **PASS**, process exit code `0`.
+- Candidate parent / pre-merge `main`: `9e54f43635755af4313607a24f01db46265c1901`.
+- Tested candidate HEAD: `3b999f69afe88f50685c07087da5138f8b8daa08`.
+- Squash merge commit and current `main` HEAD: `4fa7be5ba623c63dbc80773ba953090573d82a6d`.
+- Candidate tree and post-merge `main` tree are identical: `7b701597bdf1b4e307e58750fe6818623d88660d`.
+- Overall result: **PASS**, runner exit code `0`.
 - Stock launcher tests: 27 passed.
 - Focused stock regression: 5 passed.
 - Full Python suite: 413 passed.
 - Isolated Adapter win-x86 publish: PASS.
 - Structural Adapter self-test: PASS; `execution_enabled=false`, `localhost_only=true`, `ocx_instantiated=false`.
-- Summary: `runtime_data/validation/local-runner/20261018_090136_073_29b1a2920f574d44aafcf3c0017074d9/summary.md`; detailed results are in the adjacent `results.json`.
+- Branch/HEAD safety, clean tracked worktree, READ_ONLY config invariants, static stock opt-in contract, and both Git diff checks: PASS.
+- Optional checks skipped: none.
 - One non-blocking Starlette/httpx deprecation warning remains.
-- This is user-run local evidence. GitHub Actions was not used; live Gateway/Adapter/Consumer start, Kiwoom login, OCX subscriptions, deployment and orders were not performed.
-- Final official PR #15 HEAD now has an exact-head SafeOffline PASS record. The report is not a GitHub CI status, and does not prove live market-time OCX behavior.
+- Summary: `D:\\chatgpr\\AI-Kiwoom-Gateway-main-delivery-verify-20261018\\runtime_data\\validation\\local-runner\\20261018_123448_525_fa2e7ba638214c42a50552b600e29796\\summary.md`; adjacent `results.json` contains per-check detail.
+
+The runner intentionally blocks execution directly on `main`; validation was performed on an isolated non-main worktree at the candidate commit. The identical post-merge Git tree confirms the merged contents match that exact tested tree.
+
+This is user-run Windows local evidence, not GitHub Actions/CI and not live Gateway/OCX validation. GitHub Actions was not used; live Gateway/Adapter/Consumer starts, Kiwoom login, OCX subscriptions, deployment, live market requests and orders were not performed. Actual live stock event freshness remains a separate acceptance gate requiring explicit authorization.
+
+### Previous candidate evidence
+
+An earlier SafeOffline run on PR #15 HEAD `290f1dbe292c430eb816b8d618d327d53e51247a` also passed. It is retained in the repository history as prior evidence; the PR #16 candidate tree record above is the latest verification relevant to the current `main`.
