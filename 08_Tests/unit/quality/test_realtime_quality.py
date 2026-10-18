@@ -98,3 +98,40 @@ def test_reset_required_prevents_direct_verified_accept() -> None:
     )
     assert result.data_quality == "PARTIAL"
     assert result.quality_report["gate_action"] == "DEGRADED"
+
+
+def test_reset_required_degrades_even_when_source_is_direct_runtime_verified() -> None:
+    c = _candidate(
+        "0B", "TRADE_PRINT",
+        source_time="2026-09-24T10:00:00+09:00",
+        received_at="2026-09-24T10:00:01+09:00",
+    )
+    c["payload"]["price_sign_semantics"] = "VERIFIED_DIRECTION_PREFIX"
+    result = evaluate_0b_candidate(
+        c,
+        source_verification="DIRECT_RUNTIME",
+        continuity_status="RESET_REQUIRED",
+    )
+    assert result.data_quality == "PARTIAL"
+    assert result.quality_report["gate_action"] == "DEGRADED"
+    assert {
+        "code": "SEQUENTIAL_FEATURE_RESET_REQUIRED",
+        "severity": "WARNING",
+    } in result.quality_report["anomalies"]
+
+
+def test_sequence_gap_does_not_allow_direct_verified_accept() -> None:
+    c = _candidate(
+        "0D", "ORDERBOOK_SNAPSHOT",
+        source_time="2026-09-24T10:00:00+09:00",
+        received_at="2026-09-24T10:00:01+09:00",
+    )
+    c["payload"]["price_sign_semantics"] = "VERIFIED_DIRECTION_PREFIX"
+    result = evaluate_0d_candidate(
+        c,
+        source_verification="DIRECT_RUNTIME",
+        continuity_status="GAP_DETECTED",
+    )
+    assert result.data_quality == "PARTIAL"
+    assert result.quality_report["gate_action"] == "DEGRADED"
+    assert result.quality_report["continuity_status"] == "GAP_DETECTED"

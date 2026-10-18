@@ -9,6 +9,7 @@
   },
   "adapter": {
     "enabled": true,
+    "stock_symbols": [],
     "bind_host": "127.0.0.1",
     "port": 18765,
     "request_login_on_start": true,

@@ -9,6 +9,7 @@ internal sealed class FuturesRealtimeEventStore
     private readonly Queue<FuturesRealtimeEvent> _events = new();
     private FuturesRealtimeEvent? _trade;
     private FuturesRealtimeEvent? _orderbook;
+    private long _droppedThroughSequence;
 
     public void Publish(FuturesRealtimeEvent value)
     {
@@ -21,7 +22,10 @@ internal sealed class FuturesRealtimeEventStore
         {
             _events.Enqueue(value);
             while (_events.Count > Capacity)
-                _events.Dequeue();
+            {
+                var dropped = _events.Dequeue();
+                _droppedThroughSequence = Math.Max(_droppedThroughSequence, dropped.AdapterSequence);
+            }
         }
     }
 
@@ -40,9 +44,7 @@ internal sealed class FuturesRealtimeEventStore
         {
             long? oldest = _events.Count == 0 ? null : _events.Peek().AdapterSequence;
             long? latest = _events.Count == 0 ? null : _events.Last().AdapterSequence;
-            bool overflow = oldest.HasValue
-                && afterSequence > 0
-                && afterSequence < oldest.Value - 1;
+            bool overflow = afterSequence < _droppedThroughSequence;
 
             var values = _events
                 .Where(x => x.AdapterSequence > afterSequence)

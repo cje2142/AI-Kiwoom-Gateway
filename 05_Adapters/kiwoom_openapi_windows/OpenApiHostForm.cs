@@ -7,6 +7,7 @@ internal sealed class OpenApiHostForm : Form
     private readonly AdapterOptions _options;
     private readonly AdapterStateStore _state;
     private readonly FuturesRealtimeEventStore _realtime;
+    private readonly StockRealtimeEventStore _stockRealtime;
     private readonly ResearchHistoryProbeBridge _research;
     private AxKHOpenAPI? _api;
     private readonly Label _label = new()
@@ -20,11 +21,13 @@ internal sealed class OpenApiHostForm : Form
         AdapterOptions options,
         AdapterStateStore state,
         FuturesRealtimeEventStore realtime,
+        StockRealtimeEventStore stockRealtime,
         ResearchHistoryProbeBridge research)
     {
         _options = options;
         _state = state;
         _realtime = realtime;
+        _stockRealtime = stockRealtime;
         _research = research;
         Text = "AI Kiwoom OpenAPI+ Windows Adapter v0.1";
         Width = 640;
@@ -91,7 +94,18 @@ internal sealed class OpenApiHostForm : Form
                     frontCode,
                     FuturesRealtimeSpec.AllFidsCsv,
                     "0");
-                realtimeRegistered = true;
+                realtimeRegistered = setRealRegReturnCode == 0;
+            }
+
+            // Stock realtime remains disabled unless an explicit symbol list is supplied.
+            if (_options.StockSymbols.Length > 0)
+            {
+                var stockReturnCode = _api.SetRealReg(
+                    StockRealtimeSpec.ScreenNo,
+                    string.Join(";", _options.StockSymbols),
+                    StockRealtimeSpec.AllFidsCsv,
+                    "0");
+                _stockRealtime.SetRegistrationResult(stockReturnCode);
             }
 
             _state.Update(s => s with
@@ -163,9 +177,28 @@ internal sealed class OpenApiHostForm : Form
         if (api is null)
             return;
 
-        var sequence = _state.NextSequence();
         _state.RecordRawRealtimeCallback(e.sRealType, e.sRealKey);
 
+        if (StockRealtimeSpec.Classify(e.sRealType) != "UNSUPPORTED")
+        {
+            var stockValue = StockRealtimeExtractor.Extract(
+                e.sRealKey,
+                e.sRealType,
+                fid => api.GetCommRealData(e.sRealKey, fid),
+                _stockRealtime.NextSequence());
+            if (stockValue is not null)
+            {
+                _stockRealtime.Publish(stockValue);
+                _state.Update(s => s with
+                {
+                    LastRealtimeAt = stockValue.ReceivedAt,
+                    LastError = null
+                });
+            }
+            return;
+        }
+
+        var sequence = _state.NextSequence();
         var value = FuturesRealtimeExtractor.Extract(
             e.sRealKey,
             e.sRealType,
@@ -201,6 +234,8 @@ internal sealed class OpenApiHostForm : Form
             {
                 _api.OnReceiveRealData -= Api_OnReceiveRealData;
                 _api.SetRealRemove(FuturesRealtimeSpec.ScreenNo, "ALL");
+                if (_options.StockSymbols.Length > 0)
+                    _api.SetRealRemove(StockRealtimeSpec.ScreenNo, "ALL");
             }
             catch
             {

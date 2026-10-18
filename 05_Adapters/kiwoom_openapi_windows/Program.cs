@@ -22,8 +22,9 @@ internal static class Program
         ApplicationConfiguration.Initialize();
         var state = new AdapterStateStore(options);
         var realtime = new FuturesRealtimeEventStore();
+        var stockRealtime = new StockRealtimeEventStore(options.StockSymbols);
         var research = new ResearchHistoryProbeBridge();
-        var server = new LocalStatusServer(options, state, realtime, research);
+        var server = new LocalStatusServer(options, state, realtime, stockRealtime, research);
 
         try
         {
@@ -38,7 +39,7 @@ internal static class Program
             }
 
             state.Update(s => s with { State = "LOCAL_BRIDGE_READY" });
-            Application.Run(new OpenApiHostForm(options, state, realtime, research));
+            Application.Run(new OpenApiHostForm(options, state, realtime, stockRealtime, research));
             return 0;
         }
         finally
