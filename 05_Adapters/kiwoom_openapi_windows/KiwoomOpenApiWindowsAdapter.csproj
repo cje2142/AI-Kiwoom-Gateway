@@ -14,5 +14,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="KHOpenApi.NET" Version="1.5.8" />
+    <!-- Local validation/build artifacts are not source files. Exclude them from SDK default Compile globs. -->
+    <Compile Remove="**/_validation/**/*.cs;**/obj/**/*.cs;**/bin/**/*.cs" />
   </ItemGroup>
 </Project>
