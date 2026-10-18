@@ -57,7 +57,7 @@ User-run Windows SafeOffline validation completed on the exact PR #16 candidate 
 
 - Candidate parent / pre-merge `main`: `9e54f43635755af4313607a24f01db46265c1901`.
 - Tested candidate HEAD: `3b999f69afe88f50685c07087da5138f8b8daa08`.
-- Squash merge commit and current `main` HEAD: `4fa7be5ba623c63dbc80773ba953090573d82a6d`.
+- PR #16 code-delivery squash merge commit (the `main` HEAD at that delivery checkpoint): `4fa7be5ba623c63dbc80773ba953090573d82a6d`.
 - Candidate tree and post-merge `main` tree are identical: `7b701597bdf1b4e307e58750fe6818623d88660d`.
 - Overall result: **PASS**, runner exit code `0`.
 - Stock launcher tests: 27 passed.
