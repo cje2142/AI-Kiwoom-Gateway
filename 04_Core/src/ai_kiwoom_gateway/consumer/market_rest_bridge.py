@@ -8,6 +8,8 @@ it reaches ConsumerRuntime.
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import math
 import sqlite3
 from datetime import datetime, timezone
@@ -217,7 +219,9 @@ class SQLiteMarketCapturePoller:
         self.running = False
         self.rows_seen = 0
         self.rows_rejected_stale = 0
+        self.duplicate_captures = 0
         self.integrity_failures = 0
+        self._seen_capture_fingerprints: set[str] = set()
         self.read_errors = 0
         self.last_error: str | None = None
         self._database_uri = self.database_path.as_uri() + "?mode=ro"
@@ -274,6 +278,7 @@ class SQLiteMarketCapturePoller:
             "cursor": self.cursor,
             "rows_seen": self.rows_seen,
             "rows_rejected_stale": self.rows_rejected_stale,
+            "duplicate_captures": self.duplicate_captures,
             "integrity_failures": self.integrity_failures,
             "read_errors": self.read_errors,
             "last_error": self.last_error,
@@ -307,6 +312,32 @@ class SQLiteMarketCapturePoller:
         finally:
             conn.close()
 
+    @staticmethod
+    def _capture_fingerprint(record: Mapping[str, Any]) -> str:
+        request_context = record.get("request_context_json")
+        if isinstance(request_context, str):
+            try:
+                parsed_context = json.loads(request_context)
+                context_text = json.dumps(
+                    parsed_context, sort_keys=True, separators=(",", ":")
+                )
+            except json.JSONDecodeError:
+                context_text = request_context
+        else:
+            context_text = json.dumps(
+                request_context, sort_keys=True, separators=(",", ":")
+            )
+        material = "\\x1f".join(
+            (
+                str(record.get("source_endpoint", "")),
+                str(record.get("request_id") or ""),
+                context_text,
+                str(record.get("payload_sha256", "")),
+                str(record.get("payload_size_bytes", "")),
+            )
+        )
+        return hashlib.sha256(material.encode("utf-8")).hexdigest()
+
     async def poll_once(self) -> int:
         rows = await asyncio.to_thread(self._read_batch)
         ingested = 0
@@ -325,6 +356,11 @@ class SQLiteMarketCapturePoller:
                     expected_sha256=str(row.get("payload_sha256", "")),
                     expected_size_bytes=int(row.get("payload_size_bytes", -1)),
                 )
+                fingerprint = self._capture_fingerprint(row)
+                if fingerprint in self._seen_capture_fingerprints:
+                    self.duplicate_captures += 1
+                    continue
+                self._seen_capture_fingerprints.add(fingerprint)
                 count = await self.ingestor.ingest_capture(row)
                 ingested += count
                 self.last_error = None
