@@ -7,7 +7,7 @@ Date: 2026-10-19 (KST)
 This document closes the GitHub-only preparation portion of Big Stage 9. It defines one bounded local test batch to validate the Issue #22 market REST capture bridge. It is **not** evidence that tests ran or passed. The current branch remains unmerged and Issue #22 remains open until real local output and authorized runtime evidence are recorded.
 
 Branch: `issue22-market-bridge-stage5`
-Expected source head at preparation: `fab260ae99bb6b5986b166af80b677638b6369cc`
+Expected source head after static fixture correction: `2034de50baae78532da48803380066139d787549`
 Base: `main` at `9dc297d2691d4f394fbefbc2167c9f7687827a7b`
 
 ## One local validation batch
@@ -67,6 +67,7 @@ A zero exit code means this selected local test batch passed for that checkout o
 - Content-only fingerprint suppression was removed so distinct captures are not silently collapsed.
 - Freshness is explicitly reported as `RECEIVED_AT_AGE_ONLY`; provider/source freshness remains unverified.
 - Synthetic tests cover market/endpoint mapping, missing timestamps, invalid lineage/provider response, freshness rejection, Raw payload integrity, explicit sequence selection, and distinct observations.
+- Follow-up static review found and corrected the test fixture's `capture_session` insert arity and required `gateway_version` value to match `schema_v0.1.sql` (six inserted columns; non-null gateway version). This is a source-level correction only; it has not been executed.
 - Static review does not replace executable tests.
 
 ## Pass/fail and next gate
@@ -86,6 +87,6 @@ After implementation tests pass, obtain approved read-only evidence from the alr
 
 ## Stage 9 status
 
-**GitHub preparation complete; local tests NOT RUN; validation NOT VERIFIED; merge BLOCKED.**
+**GitHub static correction and validation-plan update complete; local tests NOT RUN; validation NOT VERIFIED; merge BLOCKED.**
 
-The only next engineering action is to run the one local batch above and record its real output. Do not create another design substage before that result exists.
+The only next engineering action is to run the one local batch above from this exact branch head and record its real output. Do not create another design substage before that result exists.
