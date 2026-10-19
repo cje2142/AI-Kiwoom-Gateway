@@ -280,6 +280,13 @@ internal static class BoundedHistoryPager
             || repeatedPage.UniqueRowCount != 1)
             return false;
 
+        var noProgressPage = Collect(prev => Task.FromResult(
+            prev == 0
+                ? Page("2", new SampleRow("A", "A"))
+                : Page("2", new SampleRow("A", "A"))));
+        if (noProgressPage.Complete || noProgressPage.ErrorCode != "no_progress_page")
+            return false;
+
         var rowLimit = Collect(
             _ => Task.FromResult(Page("0", new SampleRow("A", "A"), new SampleRow("B", "B"))),
             maxRowsPerPage: 1);
