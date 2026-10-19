@@ -1,7 +1,7 @@
 # Issue #23 — Continuation API Contract and Completion Gate
 
 Date: 2026-10-19
-Status: CONTRACT PROPOSAL / IMPLEMENTATION NOT COMPLETE
+Status: IMPLEMENTATION CANDIDATE ON DRAFT PR / LOCAL SAFE-OFFLINE VALIDATION PENDING
 Repository: cje2142/AI-Kiwoom-Gateway
 Base reviewed: 682a77ebdfabeca0c488904df0d76a854f5306f0
 Current main observed after subsequent docs-only commit: 9dc297d2691d4f394fbefbc2167c9f7687827a7b
@@ -44,7 +44,7 @@ a fully merged result only when all pages are proven complete. A page-wise
 consumer contract is not preferred because it would require consumer-side
 pagination lifecycle changes and a separately versioned contract.
 
-The response must carry truthful metadata at the TR-result level:
+The implementation candidate provides the response metadata at the TR-result level:
 - `complete`: true only when a valid terminal page is received and every page
   was successfully validated; false otherwise.
 - `status`: explicit success / incomplete / error state; exact enum names are
@@ -90,27 +90,31 @@ row count (100/900) as proof of completion.
 
 ## 4. Blocking decisions to resolve before source changes
 
-- The operator-provided KOA StudioSA v2.34 screenshots establish the displayed
-  `opt50011` and `opt50029` time-unit options and the `opt50029` per-query
-  ceiling of 900 rows (Section 1.1). Do not treat this as verification of
-  aggregate pagination limits.
-- Confirm the exact terminal `sPrevNext` representation for these TRs, row
-  ordering, field meanings and request pacing/timeout constraints. Generic
-  OpenAPI+ examples describe `"2"` as “more pages”; the terminal state must
-  be handled conservatively until behavior is established for the adapter.
-- Choose finite maximum-page and aggregate-row bounds that are configurable and
-  fail closed. The 900-row per-response ceiling does not determine a safe
-  aggregate-row limit by itself.
-- Choose the exact completion/error field names in a version-compatible response
-  schema. If breaking schema change is unavoidable, version and document it.
-- Confirm compatibility expectations for existing consumers and include
-  consumer-side acceptance conditions in Issue #23.
+- Operator-provided KOA StudioSA v2.34 screenshots establish the displayed
+  input values and per-response cap (Section 1.1). The implementation candidate
+  accepts terminal continuation token `"0"` and nonterminal token `"2"`;
+  every other value fails closed. This is aligned with generic OpenAPI+ examples,
+  but must be confirmed by the final local SafeOffline runtime-free tests and
+  remains explicitly not a live TR behavior test.
+- The implementation candidate uses safety bounds of 10 pages and 10,000
+  aggregate raw rows per TR, with a 1,000 ms delay between continuation calls.
+  These are local fail-closed policy bounds, not vendor limits. `opt50029`
+  additionally rejects a page exceeding the screenshot's 900-row limit.
+- The additive response contract is `gateway-research-history-probe-0.2` and
+  includes `complete`, `status`, `error_code`, page/row/duplicate counts,
+  and `continuation_remaining`. The collector must reject missing/old metadata.
+- `time_search` remains in the URL for compatibility but is explicitly not
+  sent as an `opt50011` input; the consumer uses it to select a row by
+  `호가시간` and fails closed if the exact target row is absent or ambiguous.
+- `opt50029` remains explicitly set to `chart_time_unit=5` by the daily
+  Collector because its required timestamps are five-minute boundaries. The
+  query input is now explicit and supports all values listed by KOA Studio.
 - Confirm that no shared Adapter lifecycle or existing request scheduling
   contract is bypassed.
 
 These are explicit gates, not details to guess in code.
 
-## 5. Deterministic test matrix required for the implementation PR
+## 5. Deterministic test matrix included in the implementation candidate
 
 Tests should run without a live OCX/Gateway and assert at least:
 
@@ -170,9 +174,27 @@ This stage is complete only after all of the following:
 
 Until then, Issue #23 remains OPEN and the consumer remains fail-closed.
 
-## 8. Current status at this proposal
+## 8. Stage 3 implementation candidate checkpoint (2026-10-19)
 
-- Source and Issue #23 records reviewed on GitHub.
-- Proposal document only; no production code changed by this document.
-- No local commands, live OpenAPI+ requests, build, deployment, restart/login,
-  Task Scheduler change, or GitHub Actions were run.
+Implemented in this PR candidate:
+- bounded serial continuation for both TRs, using `prevNext=0` then `2`;
+- accepted terminal token `"0"`; unknown/blank token, missing callback,
+  nonzero return, timeout, malformed row, conflicting duplicate, empty
+  nonterminal page, no-progress page, page cap, and total-row cap fail closed;
+- exact duplicate accounting and per-TR time-key conflict handling;
+- explicit actual `opt50029` interval and `opt50011` unsupported-time-search
+  metadata; the URL's `time_search` is now a consumer-side target selector;
+- full-probe serialization through the existing bridge semaphore to protect
+  shared OCX input state; no second process/login and no parallel OCX requests;
+- runtime-free pager cases exercised by the Adapter's structural `--self-test`.
+
+Not yet proven:
+- Windows x86 build and exact-SHA SafeOffline result (must be run locally by
+  the operator; GitHub Actions are not used);
+- the deployed OCX's observed terminal token and end-to-end callback behavior.
+  No live TR, restart, login, deployment, scheduler operation, or order call
+  was performed by this PR candidate.
+
+Issue #23 stays OPEN; the Futures Master Collector continues to fail closed
+until its companion acceptance guard and the exact candidate's final local
+validation pass are verified.

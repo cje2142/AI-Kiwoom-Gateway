@@ -4,54 +4,109 @@ namespace AI.Kiwoom.OpenApi.WindowsAdapter;
 
 internal static class ResearchHistoryProbe
 {
+    private const int MaxOpt50029RowsPerPage = 900;
+    private const int MaxCapturedOpt50011RowsPerPage = BoundedHistoryPager.MaximumTotalRows;
+
     internal static async Task<object> RunAsync(
         AxKHOpenAPI api,
         string symbol,
         string timeUnit,
-        string timeSearch)
+        string timeSearch,
+        string chartTimeUnit)
     {
         if (api.GetConnectState() != 1)
             return new { error = "openapi_not_connected" };
 
-        var orderbook = await RunOpt50011Async(api, symbol, timeUnit, timeSearch);
-        await Task.Delay(1000);
-        var minute = await RunOpt50029Async(api, symbol);
+        var orderbook = await RunOpt50011Async(api, symbol, timeUnit);
+        if (!orderbook.Complete)
+        {
+            return new
+            {
+                schema_version = "gateway-research-history-probe-0.2",
+                symbol,
+                time_unit = timeUnit,
+                time_search = timeSearch,
+                time_search_applied = false,
+                minute_chart_time_unit = chartTimeUnit,
+                orderbook = ToTrResponse("opt50011", timeUnit, orderbook),
+                minute_chart = SkippedOpt50029(chartTimeUnit),
+                complete = false,
+                status = "INCOMPLETE",
+                read_only = true,
+                execution_enabled = false
+            };
+        }
+
+        // Preserve the existing inter-TR pause and serialize the entire probe in the bridge.
+        await Task.Delay(BoundedHistoryPager.MinimumPageDelayMilliseconds);
+        var minute = await RunOpt50029Async(api, symbol, chartTimeUnit);
+        var complete = orderbook.Complete && minute.Complete;
 
         return new
         {
-            schema_version = "gateway-research-history-probe-0.1",
+            schema_version = "gateway-research-history-probe-0.2",
             symbol,
             time_unit = timeUnit,
             time_search = timeSearch,
-            orderbook,
-            minute_chart = minute,
+            // KOA Studio marks opt50011's 시간검색 input unsupported/blank.
+            // time_search is retained as a consumer-side target selector only.
+            time_search_applied = false,
+            minute_chart_time_unit = chartTimeUnit,
+            orderbook = ToTrResponse("opt50011", timeUnit, orderbook),
+            minute_chart = ToTrResponse("opt50029", chartTimeUnit, minute),
+            complete,
+            status = complete ? "COMPLETE" : "INCOMPLETE",
             read_only = true,
             execution_enabled = false
         };
     }
 
-    private static async Task<object> RunOpt50011Async(
+    private static async Task<HistoryPageCollection<Dictionary<string, string>>> RunOpt50011Async(
         AxKHOpenAPI api,
         string symbol,
-        string timeUnit,
-        string timeSearch)
+        string timeUnit)
     {
         api.SetInputValue("종목코드", symbol);
         api.SetInputValue("시간단위", timeUnit);
-        api.SetInputValue("시간검색", timeSearch);
+        // Do not set opt50011 "시간검색": KOA StudioSA 2.34 marks it unsupported/blank.
 
+        return await BoundedHistoryPager.CollectAsync(
+            prevNext => FetchOpt50011PageAsync(api, prevNext, MaxCapturedOpt50011RowsPerPage),
+            row => timeUnit + "\u001f" + row["호가시간"],
+            Fingerprint,
+            ValidateOrderbookRow,
+            MaxCapturedOpt50011RowsPerPage);
+    }
+
+    private static async Task<HistoryRequestPage<Dictionary<string, string>>> FetchOpt50011PageAsync(
+        AxKHOpenAPI api,
+        int prevNext,
+        int maxCaptureRows)
+    {
         var rows = new List<Dictionary<string, string>>();
-        string continuation = "";
+        var continuation = "";
+        var callbackReceived = false;
+        string? pageError = null;
         var (ret, msg) = await api.CommRqDataAsync(
             "RESEARCH_OPT50011",
             "opt50011",
-            0,
+            prevNext,
             "5911",
             e =>
             {
+                callbackReceived = true;
                 continuation = e.sPrevNext ?? "";
-                int count = api.GetRepeatCnt(e.sTrCode, e.sRQName);
-                for (int i = 0; i < count; i++)
+                var count = api.GetRepeatCnt(e.sTrCode, e.sRQName);
+                if (count < 0)
+                {
+                    pageError = "invalid_repeat_count";
+                    return;
+                }
+
+                // Capture at most cap+1 rows; cap+1 lets the pager reject overflow
+                // without materializing an unbounded callback result.
+                var captureCount = Math.Min(count, maxCaptureRows + 1);
+                for (var i = 0; i < captureCount; i++)
                 {
                     rows.Add(new Dictionary<string, string>
                     {
@@ -68,34 +123,53 @@ internal static class ResearchHistoryProbe
                 }
             });
 
-        return new
-        {
-            tr_code = "opt50011",
-            request_ret = ret,
-            request_message = msg,
-            continuation,
-            row_count = rows.Count,
-            rows
-        };
+        return new HistoryRequestPage<Dictionary<string, string>>(
+            ret, msg, callbackReceived, continuation, rows, pageError);
     }
 
-    private static async Task<object> RunOpt50029Async(AxKHOpenAPI api, string symbol)
+    private static async Task<HistoryPageCollection<Dictionary<string, string>>> RunOpt50029Async(
+        AxKHOpenAPI api,
+        string symbol,
+        string chartTimeUnit)
     {
         api.SetInputValue("종목코드", symbol);
-        api.SetInputValue("시간단위", "5");
+        api.SetInputValue("시간단위", chartTimeUnit);
 
+        return await BoundedHistoryPager.CollectAsync(
+            prevNext => FetchOpt50029PageAsync(api, prevNext, MaxOpt50029RowsPerPage),
+            row => chartTimeUnit + "\u001f" + row["체결시간"],
+            Fingerprint,
+            ValidateMinuteRow,
+            MaxOpt50029RowsPerPage);
+    }
+
+    private static async Task<HistoryRequestPage<Dictionary<string, string>>> FetchOpt50029PageAsync(
+        AxKHOpenAPI api,
+        int prevNext,
+        int maxCaptureRows)
+    {
         var rows = new List<Dictionary<string, string>>();
-        string continuation = "";
+        var continuation = "";
+        var callbackReceived = false;
+        string? pageError = null;
         var (ret, msg) = await api.CommRqDataAsync(
             "RESEARCH_OPT50029",
             "opt50029",
-            0,
+            prevNext,
             "5929",
             e =>
             {
+                callbackReceived = true;
                 continuation = e.sPrevNext ?? "";
-                int count = api.GetRepeatCnt(e.sTrCode, e.sRQName);
-                for (int i = 0; i < count; i++)
+                var count = api.GetRepeatCnt(e.sTrCode, e.sRQName);
+                if (count < 0)
+                {
+                    pageError = "invalid_repeat_count";
+                    return;
+                }
+
+                var captureCount = Math.Min(count, maxCaptureRows + 1);
+                for (var i = 0; i < captureCount; i++)
                 {
                     rows.Add(new Dictionary<string, string>
                     {
@@ -110,15 +184,77 @@ internal static class ResearchHistoryProbe
                 }
             });
 
-        return new
+        return new HistoryRequestPage<Dictionary<string, string>>(
+            ret, msg, callbackReceived, continuation, rows, pageError);
+    }
+
+    private static object ToTrResponse(
+        string trCode,
+        string timeUnit,
+        HistoryPageCollection<Dictionary<string, string>> result) =>
+        new
         {
-            tr_code = "opt50029",
-            request_ret = ret,
-            request_message = msg,
-            continuation,
-            row_count = rows.Count,
-            rows
+            tr_code = trCode,
+            time_unit = timeUnit,
+            request_ret = result.RequestReturnCode,
+            request_message = result.RequestMessage,
+            continuation = result.Continuation,
+            row_count = result.Complete ? result.Rows.Count : 0,
+            rows = result.Complete ? result.Rows : Array.Empty<Dictionary<string, string>>(),
+            complete = result.Complete,
+            status = result.Status,
+            error_code = result.ErrorCode,
+            pages_fetched = result.PagesFetched,
+            raw_row_count = result.RawRowCount,
+            unique_row_count = result.UniqueRowCount,
+            duplicate_row_count = result.DuplicateRowCount,
+            conflicting_duplicate_count = result.ConflictingDuplicateCount,
+            continuation_remaining = result.Complete ? "0" : result.Continuation
         };
+
+    private static object SkippedOpt50029(string timeUnit) => new
+    {
+        tr_code = "opt50029",
+        time_unit = timeUnit,
+        request_ret = -1,
+        request_message = "Not requested because opt50011 did not complete.",
+        continuation = "",
+        row_count = 0,
+        rows = Array.Empty<Dictionary<string, string>>(),
+        complete = false,
+        status = "ERROR",
+        error_code = "skipped_after_orderbook_incomplete",
+        pages_fetched = 0,
+        raw_row_count = 0,
+        unique_row_count = 0,
+        duplicate_row_count = 0,
+        conflicting_duplicate_count = 0,
+        continuation_remaining = "unknown"
+    };
+
+    private static string Fingerprint(Dictionary<string, string> row) =>
+        string.Join("\u001f", row
+            .OrderBy(pair => pair.Key, StringComparer.Ordinal)
+            .Select(pair => pair.Key + "\u001e" + pair.Value));
+
+    private static string? ValidateOrderbookRow(Dictionary<string, string> row)
+    {
+        if (!row.TryGetValue("호가시간", out var time) || string.IsNullOrWhiteSpace(time))
+            return "missing_호가시간";
+        if (!row.TryGetValue("매도호가총잔량", out var ask) || string.IsNullOrWhiteSpace(ask))
+            return "missing_매도호가총잔량";
+        if (!row.TryGetValue("매수호가총잔량", out var bid) || string.IsNullOrWhiteSpace(bid))
+            return "missing_매수호가총잔량";
+        return null;
+    }
+
+    private static string? ValidateMinuteRow(Dictionary<string, string> row)
+    {
+        if (!row.TryGetValue("체결시간", out var time) || string.IsNullOrWhiteSpace(time))
+            return "missing_체결시간";
+        if (!row.TryGetValue("현재가", out var price) || string.IsNullOrWhiteSpace(price))
+            return "missing_현재가";
+        return null;
     }
 
     private static string Get(
