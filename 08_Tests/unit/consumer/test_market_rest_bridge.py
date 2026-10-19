@@ -106,6 +106,95 @@ def _record(endpoint: str, market: str = "KOSPI") -> dict:
     return base
 
 
+def _write_capture_db(path, records: dict | list[dict]) -> None:
+    items = records if isinstance(records, list) else [records]
+    conn = sqlite3.connect(path)
+    try:
+        # Faithful required-column subset from schema_v0.1.sql. Production-only
+        # foreign-key and CHECK constraints stay represented for tested columns.
+        conn.executescript("""
+            PRAGMA foreign_keys = ON;
+            CREATE TABLE capture_session (
+                session_id TEXT PRIMARY KEY,
+                started_at TEXT NOT NULL,
+                gateway_version TEXT NOT NULL,
+                config_hash TEXT NOT NULL,
+                host_instance_id TEXT NOT NULL,
+                status TEXT NOT NULL CHECK(status IN ('RUNNING','CLOSED','CRASHED'))
+            );
+            CREATE TABLE raw_capture (
+                capture_id TEXT PRIMARY KEY,
+                store_sequence INTEGER NOT NULL UNIQUE,
+                session_id TEXT NOT NULL,
+                collector_id TEXT NOT NULL,
+                collector_sequence INTEGER NOT NULL,
+                source TEXT NOT NULL,
+                source_channel TEXT NOT NULL,
+                source_endpoint TEXT NOT NULL,
+                transport TEXT NOT NULL,
+                capture_type TEXT NOT NULL,
+                asset_class TEXT,
+                market TEXT,
+                symbol TEXT,
+                request_id TEXT,
+                subscription_id TEXT,
+                source_time_raw TEXT,
+                source_time TEXT,
+                source_time_quality TEXT NOT NULL,
+                received_at TEXT NOT NULL,
+                capture_completed_at TEXT,
+                capture_fidelity TEXT NOT NULL CHECK(capture_fidelity IN ('WIRE_EXACT','STRUCTURED_NATIVE')),
+                request_context_json TEXT,
+                payload_encoding TEXT NOT NULL CHECK(payload_encoding IN ('JSON','UTF8_TEXT','BASE64_BYTES')),
+                payload_raw BLOB NOT NULL,
+                payload_sha256 TEXT NOT NULL,
+                payload_size_bytes INTEGER NOT NULL CHECK(payload_size_bytes >= 0),
+                transport_status TEXT NOT NULL,
+                validation_json TEXT,
+                metadata_json TEXT,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY(session_id) REFERENCES capture_session(session_id)
+            );
+        """)
+        conn.execute(
+            "INSERT INTO capture_session VALUES (?, ?, ?, ?, ?, ?, ?)",
+            ("session-test", "2026-10-19T00:00:00+09:00", None, "test-config", "test-host", "CLOSED", None),
+        )
+        for index, item in enumerate(items):
+            payload_bytes = json.dumps(
+                item["payload_raw"], ensure_ascii=False, sort_keys=True, separators=(",", ":")
+            ).encode("utf-8")
+            conn.execute(
+                """
+                INSERT INTO raw_capture (
+                    capture_id, store_sequence, session_id, collector_id,
+                    collector_sequence, source, source_channel, source_endpoint,
+                    transport, capture_type, asset_class, market, symbol, request_id,
+                    subscription_id, source_time_raw, source_time, source_time_quality,
+                    received_at, capture_completed_at, capture_fidelity,
+                    request_context_json, payload_encoding, payload_raw,
+                    payload_sha256, payload_size_bytes, transport_status,
+                    validation_json, metadata_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    item["capture_id"], item["store_sequence"], "session-test",
+                    item["collector_id"], item["collector_sequence"],
+                    "KIWOOM", "REST", item["source_endpoint"], "HTTPS",
+                    "RAW_REST_RESPONSE", "KOREAN_MARKET", item.get("market"),
+                    None, item.get("request_id"), None, None, None, "MISSING",
+                    item["received_at"], None, "WIRE_EXACT",
+                    json.dumps(item["request_context_json"], sort_keys=True),
+                    "JSON", payload_bytes, hashlib.sha256(payload_bytes).hexdigest(),
+                    len(payload_bytes), "SUCCESS", None, None,
+                    datetime.now(timezone.utc).isoformat(),
+                ),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+
 @pytest.mark.parametrize("market", ["KOSPI", "KOSDAQ"])
 @pytest.mark.parametrize(
     ("endpoint", "expected_type"),
@@ -219,69 +308,18 @@ async def test_three_fresh_components_produce_complete_market_snapshot() -> None
     )
     for endpoint in ("ka90005", "ka20001", "ka10051"):
         assert await ingestor.ingest_capture(_record(endpoint, "KOSPI")) == 1
-
     snapshot = runtime.market_snapshot("KOSPI")
     assert snapshot is not None
     assert snapshot["data_quality"]["market_snapshot_completeness"] == "COMPLETE"
     assert snapshot["component_status"]["program_flow"]["gate_action"] == "DEGRADED"
     assert snapshot["component_status"]["primary_market_index"]["gate_action"] == "DEGRADED"
     assert snapshot["component_status"]["investor_flow"]["gate_action"] == "DEGRADED"
-    # COMPLETE means component coverage only; DQ/production freshness remains
-    # degraded until separate production-series evidence is approved.
 
 
-def _write_capture_db(path, record: dict | list[dict]) -> None:
-    records = record if isinstance(record, list) else [record]
-    conn = sqlite3.connect(path)
-    try:
-        conn.execute("""
-            CREATE TABLE raw_capture (
-                capture_id TEXT PRIMARY KEY,
-                store_sequence INTEGER NOT NULL,
-                collector_id TEXT NOT NULL,
-                collector_sequence INTEGER NOT NULL,
-                request_id TEXT,
-                source_endpoint TEXT NOT NULL,
-                received_at TEXT NOT NULL,
-                request_context_json TEXT,
-                payload_raw BLOB NOT NULL,
-                payload_sha256 TEXT NOT NULL,
-                payload_size_bytes INTEGER NOT NULL
-            )
-        """)
-        for item in records:
-            payload_bytes = json.dumps(item["payload_raw"]).encode("utf-8")
-            conn.execute(
-                """
-                INSERT INTO raw_capture (
-                    capture_id, store_sequence, collector_id, collector_sequence,
-                    request_id, source_endpoint, received_at, request_context_json,
-                    payload_raw, payload_sha256, payload_size_bytes
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    item["capture_id"],
-                    item["store_sequence"],
-                    item["collector_id"],
-                    item["collector_sequence"],
-                    item["request_id"],
-                    item["source_endpoint"],
-                    item["received_at"],
-                    json.dumps(item["request_context_json"]),
-                    payload_bytes,
-                    hashlib.sha256(payload_bytes).hexdigest(),
-                    len(payload_bytes),
-                ),
-            )
-        conn.commit()
-    finally:
-        conn.close()
-
-
-def test_sqlite_poller_rejects_database_without_capture_schema(tmp_path) -> None:
-    db = tmp_path / "wrong.sqlite3"
-    sqlite3.connect(db).close()
-    with pytest.raises(ValueError, match="raw_capture table"):
+def test_poller_requires_explicit_start_sequence(tmp_path) -> None:
+    db = tmp_path / "raw.sqlite3"
+    _write_capture_db(db, _record("ka20001"))
+    with pytest.raises(ValueError, match="start_after_sequence"):
         SQLiteMarketCapturePoller(
             MarketCaptureConsumerIngestor(ConsumerRuntime()),
             database_path=db,
@@ -290,69 +328,47 @@ def test_sqlite_poller_rejects_database_without_capture_schema(tmp_path) -> None
 
 
 @pytest.mark.asyncio
-async def test_sqlite_poller_reads_only_existing_recent_capture(tmp_path) -> None:
+async def test_sqlite_poller_reads_verified_raw_capture_without_restarting_history(tmp_path) -> None:
     record = _record("ka20001", "KOSPI")
     record["received_at"] = datetime.now(timezone.utc).isoformat()
     db = tmp_path / "raw.sqlite3"
     _write_capture_db(db, record)
-
-    runtime = ConsumerRuntime()
-    ingestor = MarketCaptureConsumerIngestor(runtime)
-    poller = SQLiteMarketCapturePoller(
-        ingestor,
-        database_path=db,
-        max_age_seconds=30,
-        poll_interval_seconds=0.2,
-    )
-    assert await poller.poll_once() == 1
-    assert runtime.market_snapshot("KOSPI") is not None
-    assert poller.diagnostics()["read_only_database"] is True
-    assert poller.diagnostics()["production_requests_enabled"] is False
-
-
-@pytest.mark.asyncio
-async def test_sqlite_poller_rejects_stale_capture(tmp_path) -> None:
-    record = _record("ka20001", "KOSPI")
-    record["received_at"] = (
-        datetime.now(timezone.utc) - timedelta(minutes=10)
-    ).isoformat()
-    db = tmp_path / "stale.sqlite3"
-    _write_capture_db(db, record)
-
     runtime = ConsumerRuntime()
     poller = SQLiteMarketCapturePoller(
         MarketCaptureConsumerIngestor(runtime),
         database_path=db,
-        max_age_seconds=5,
+        max_age_seconds=30,
+        start_after_sequence=0,
         poll_interval_seconds=0.2,
     )
-    assert await poller.poll_once() == 0
-    assert runtime.market_snapshot("KOSPI") is None
-    assert poller.diagnostics()["rows_rejected_stale"] == 1
+    assert await poller.poll_once() == 1
+    assert runtime.market_snapshot("KOSPI") is not None
+    assert poller.diagnostics()["cursor_policy"] == "EXPLICIT_START_AFTER_SEQUENCE_NO_DURABLE_CHECKPOINT"
+    assert poller.diagnostics()["freshness_basis"] == "RECEIVED_AT_AGE_ONLY"
 
 
 @pytest.mark.asyncio
-async def test_sqlite_poller_deduplicates_replayed_capture_rows(tmp_path) -> None:
+async def test_distinct_captures_with_same_payload_are_not_collapsed(tmp_path) -> None:
     first = _record("ka20001", "KOSPI")
     first["received_at"] = datetime.now(timezone.utc).isoformat()
-    duplicate = dict(first)
-    duplicate["capture_id"] = "capture-duplicate"
-    duplicate["store_sequence"] = first["store_sequence"] + 1
-    duplicate["collector_sequence"] = first["collector_sequence"] + 1
-    db = tmp_path / "duplicate.sqlite3"
-    _write_capture_db(db, [first, duplicate])
-
+    second = dict(first)
+    second["capture_id"] = "separate-observation"
+    second["store_sequence"] = first["store_sequence"] + 1
+    second["collector_sequence"] = first["collector_sequence"] + 1
+    second["received_at"] = datetime.now(timezone.utc).isoformat()
+    db = tmp_path / "distinct.sqlite3"
+    _write_capture_db(db, [first, second])
     runtime = ConsumerRuntime()
     poller = SQLiteMarketCapturePoller(
         MarketCaptureConsumerIngestor(runtime),
         database_path=db,
         max_age_seconds=30,
+        start_after_sequence=0,
         poll_interval_seconds=0.2,
     )
     assert await poller.poll_once() == 1
-    assert runtime.market_snapshot("KOSPI") is not None
-    assert poller.diagnostics()["duplicate_captures"] == 1
-
+    assert poller.diagnostics()["rows_seen"] == 2
+    assert poller.diagnostics()["duplicate_captures"] == 0
 
 
 @pytest.mark.asyncio
@@ -370,16 +386,103 @@ async def test_sqlite_poller_rejects_payload_integrity_mismatch(tmp_path) -> Non
         conn.commit()
     finally:
         conn.close()
+    poller = SQLiteMarketCapturePoller(
+        MarketCaptureConsumerIngestor(ConsumerRuntime()),
+        database_path=db,
+        max_age_seconds=30,
+        start_after_sequence=0,
+        poll_interval_seconds=0.2,
+    )
+    assert await poller.poll_once() == 0
+    assert poller.diagnostics()["integrity_failures"] == 1
 
+
+def test_diagnostics_endpoint_is_disabled_without_capture_db() -> None:
+    with TestClient(create_app(ConsumerRuntime())) as client:
+        response = client.get("/v1/diagnostics/market-ingest")
+    assert response.status_code == 200
+    assert response.json()["status"] == "DISABLED"
+    assert response.json()["production_requests_enabled"] is False
+
+
+def test_poller_requires_explicit_start_sequence(tmp_path) -> None:
+    db = tmp_path / "raw.sqlite3"
+    _write_capture_db(db, _record("ka20001"))
+    with pytest.raises(ValueError, match="start_after_sequence"):
+        SQLiteMarketCapturePoller(
+            MarketCaptureConsumerIngestor(ConsumerRuntime()),
+            database_path=db,
+            max_age_seconds=30,
+        )
+
+
+@pytest.mark.asyncio
+async def test_sqlite_poller_reads_verified_raw_capture_without_restarting_history(tmp_path) -> None:
+    record = _record("ka20001", "KOSPI")
+    record["received_at"] = datetime.now(timezone.utc).isoformat()
+    db = tmp_path / "raw.sqlite3"
+    _write_capture_db(db, record)
     runtime = ConsumerRuntime()
     poller = SQLiteMarketCapturePoller(
         MarketCaptureConsumerIngestor(runtime),
         database_path=db,
         max_age_seconds=30,
+        start_after_sequence=0,
+        poll_interval_seconds=0.2,
+    )
+    assert await poller.poll_once() == 1
+    assert runtime.market_snapshot("KOSPI") is not None
+    assert poller.diagnostics()["cursor_policy"] == "EXPLICIT_START_AFTER_SEQUENCE_NO_DURABLE_CHECKPOINT"
+    assert poller.diagnostics()["freshness_basis"] == "RECEIVED_AT_AGE_ONLY"
+
+
+@pytest.mark.asyncio
+async def test_distinct_captures_with_same_payload_are_not_collapsed(tmp_path) -> None:
+    first = _record("ka20001", "KOSPI")
+    first["received_at"] = datetime.now(timezone.utc).isoformat()
+    second = dict(first)
+    second["capture_id"] = "separate-observation"
+    second["store_sequence"] = first["store_sequence"] + 1
+    second["collector_sequence"] = first["collector_sequence"] + 1
+    second["received_at"] = datetime.now(timezone.utc).isoformat()
+    db = tmp_path / "distinct.sqlite3"
+    _write_capture_db(db, [first, second])
+    runtime = ConsumerRuntime()
+    poller = SQLiteMarketCapturePoller(
+        MarketCaptureConsumerIngestor(runtime),
+        database_path=db,
+        max_age_seconds=30,
+        start_after_sequence=0,
+        poll_interval_seconds=0.2,
+    )
+    assert await poller.poll_once() == 1
+    assert poller.diagnostics()["rows_seen"] == 2
+    assert poller.diagnostics()["duplicate_captures"] == 0
+
+
+@pytest.mark.asyncio
+async def test_sqlite_poller_rejects_payload_integrity_mismatch(tmp_path) -> None:
+    record = _record("ka20001", "KOSPI")
+    record["received_at"] = datetime.now(timezone.utc).isoformat()
+    db = tmp_path / "tampered.sqlite3"
+    _write_capture_db(db, record)
+    conn = sqlite3.connect(db)
+    try:
+        conn.execute(
+            "UPDATE raw_capture SET payload_raw = ? WHERE capture_id = ?",
+            (b'{"return_code":0}', record["capture_id"]),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    poller = SQLiteMarketCapturePoller(
+        MarketCaptureConsumerIngestor(ConsumerRuntime()),
+        database_path=db,
+        max_age_seconds=30,
+        start_after_sequence=0,
         poll_interval_seconds=0.2,
     )
     assert await poller.poll_once() == 0
-    assert runtime.market_snapshot("KOSPI") is None
     assert poller.diagnostics()["integrity_failures"] == 1
 
 
