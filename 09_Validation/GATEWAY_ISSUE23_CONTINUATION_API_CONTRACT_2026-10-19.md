@@ -21,6 +21,18 @@ cross-page merge/deduplication, or explicit completion boolean is present.
 - Thus request-level `time_unit=1` does not currently request one-minute bars
   from `opt50029`; the two intervals must not be represented as one shared
   interval until a separately named API contract is decided.
+
+
+## 1.1 KOA StudioSA 2.34 input specifications confirmed from operator-provided screenshots
+
+Evidence reviewed: two screenshots supplied on 2026-10-19 from KOA StudioSA v2.34 (OpenAPI reference program). The screenshots are operator-provided evidence; they are not a live query test and are not embedded in this repository.
+
+- `opt50011` (`선옵호가잔량추이요청`) `시간단위` options shown: `00` = tick, `1` = 1 minute, `5` = 5 minutes, `10` = 10 minutes, `15` = 15 minutes, `30` = 30 minutes, `0` = daily. Preserve the distinct string values `"00"` and `"0"`; do not normalize them into the same value.
+- The `opt50011` `시간검색` input is described in the screenshot as unsupported / blank. The current source sets `시간검색` from `timeSearch`; therefore the API must not claim that `time_search` actually filters this TR. Removing, ignoring, or deprecating that public query parameter requires an explicit compatibility decision.
+- `opt50029` (`선물분차트요청`) `시간단위` options shown: `1`, `3`, `5`, `10`, `15`, `30`, `60`, and `120` minutes. The current source's hard-coded `"5"` is valid, but it does not honor a caller intending 1-minute bars.
+- The `opt50029` sample says row count cannot be specified and one query returns at most 900 rows, depending on available data. Treat 900 as a per-response ceiling for this TR, not as proof of a maximum across all continuation pages or a safe aggregate-result limit.
+- These screenshots establish input options and the stated per-query row limit only. They do not establish exact terminal `sPrevNext` values for these TRs, ordering guarantees, request pacing, callback timeout behavior, or safe total-page/total-row limits.
+
 - Operator-provided runtime evidence on 2026-10-19 showed continuation `"2"`
   on both TR responses and a consumer-side fail-closed error. This is not a
   live re-test performed by this document.
@@ -78,10 +90,17 @@ row count (100/900) as proof of completion.
 
 ## 4. Blocking decisions to resolve before source changes
 
-- Confirm from installed KOA Studio/TR specifications the continuation terminal
-  token(s), allowed `opt50029` time-unit values, row ordering, field meanings,
-  and request pacing/timeout constraints.
-- Decide the numeric maximum-page and total-row bounds only after that evidence.
+- The operator-provided KOA StudioSA v2.34 screenshots establish the displayed
+  `opt50011` and `opt50029` time-unit options and the `opt50029` per-query
+  ceiling of 900 rows (Section 1.1). Do not treat this as verification of
+  aggregate pagination limits.
+- Confirm the exact terminal `sPrevNext` representation for these TRs, row
+  ordering, field meanings and request pacing/timeout constraints. Generic
+  OpenAPI+ examples describe `"2"` as “more pages”; the terminal state must
+  be handled conservatively until behavior is established for the adapter.
+- Choose finite maximum-page and aggregate-row bounds that are configurable and
+  fail closed. The 900-row per-response ceiling does not determine a safe
+  aggregate-row limit by itself.
 - Choose the exact completion/error field names in a version-compatible response
   schema. If breaking schema change is unavoidable, version and document it.
 - Confirm compatibility expectations for existing consumers and include
@@ -108,7 +127,13 @@ Tests should run without a live OCX/Gateway and assert at least:
 11. Unknown continuation token or malformed required fields => incomplete.
 12. Cancellation or late callback does not contaminate another TR request.
 13. `opt50011` input interval and `opt50029` actual chart interval are reported
-    separately and target-time matching uses the declared actual interval.
+    separately; all screenshot-listed values are handled without conflating
+    `opt50011` `"00"` (tick) with `"0"` (daily); `opt50011` does not claim
+    `time_search` filtering because KOA Studio marks that input unsupported.
+    Target-time matching uses the declared actual `opt50029` interval.
+14. `opt50029` handles the documented per-response maximum of 900 rows and
+    continuation beyond one response without truncating or treating 900 as the
+    aggregate result cap.
 14. Existing public response fields remain compatible or schema version is
     incremented and compatibility consequences documented.
 
