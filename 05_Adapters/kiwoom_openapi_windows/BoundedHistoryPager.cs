@@ -120,6 +120,8 @@ internal static class BoundedHistoryPager
                 return Fail("INCOMPLETE", "page_row_limit_exceeded");
             if (rawRowCount > MaximumTotalRows)
                 return Fail("INCOMPLETE", "total_row_limit_exceeded");
+            if (reportedCount != page.Rows.Count)
+                return Fail("INCOMPLETE", "captured_row_count_mismatch");
 
             if (continuation == "2" && page.Rows.Count == 0)
                 return Fail("INCOMPLETE", "empty_non_terminal_page");
@@ -381,7 +383,18 @@ internal static class BoundedHistoryPager
             || reportedOverflow.RawRowCount != 20)
             return false;
 
-        // Exact OPT50029 per-page ceiling: 900 is accepted only when reported count <= 900.
+        // Exact OPT50029 per-page boundary: 900 captured rows may complete.
+        var rowsAtOpt50029Ceiling = Enumerable.Range(0, 900)
+            .Select(index => new SampleRow("T" + index, "V" + index))
+            .ToArray();
+        var opt50029AtCeiling = Collect(_ => Task.FromResult(
+            new HistoryRequestPage<SampleRow>(0, "synthetic", true, "0",
+                rowsAtOpt50029Ceiling, ReportedRowCount: 900)), maxRowsPerPage: 900);
+        if (!opt50029AtCeiling.Complete || opt50029AtCeiling.PagesFetched != 1
+            || opt50029AtCeiling.RawRowCount != 900 || opt50029AtCeiling.UniqueRowCount != 900)
+            return false;
+
+        // Any report above the OPT50029 per-response cap must fail closed.
         var opt50029PageCeiling = Collect(_ => Task.FromResult(
             new HistoryRequestPage<SampleRow>(0, "synthetic", true, "0",
                 new[] { new SampleRow("20261019090500", "synthetic") },
