@@ -73,7 +73,8 @@ internal static class ResearchHistoryProbe
 
         return await BoundedHistoryPager.CollectAsync(
             prevNext => FetchOpt50011PageAsync(api, prevNext, MaxCapturedOpt50011RowsPerPage),
-            // Quote timestamps may repeat for distinct states; deduplicate only exact full-row repeats until KOA proves a stable row identity.\n            row => Fingerprint(row),
+            // Quote timestamps may repeat for distinct states; deduplicate only exact full-row repeats until KOA proves a stable row identity.
+            row => Fingerprint(row),
             Fingerprint,
             ValidateOrderbookRow,
             MaxCapturedOpt50011RowsPerPage);
@@ -87,6 +88,7 @@ internal static class ResearchHistoryProbe
         var rows = new List<Dictionary<string, string>>();
         var continuation = "";
         var callbackReceived = false;
+        var reportedRowCount = 0;
         string? pageError = null;
         var requestName = NextRequestName("R50011");
         var (ret, msg) = await api.CommRqDataAsync(
@@ -105,6 +107,7 @@ internal static class ResearchHistoryProbe
                 }
                 continuation = e.sPrevNext ?? "";
                 var count = api.GetRepeatCnt(e.sTrCode, e.sRQName);
+                reportedRowCount = count;
                 if (count < 0)
                 {
                     pageError = "invalid_repeat_count";
@@ -159,6 +162,7 @@ internal static class ResearchHistoryProbe
         var rows = new List<Dictionary<string, string>>();
         var continuation = "";
         var callbackReceived = false;
+        var reportedRowCount = 0;
         string? pageError = null;
         var requestName = NextRequestName("R50029");
         var (ret, msg) = await api.CommRqDataAsync(
@@ -177,6 +181,7 @@ internal static class ResearchHistoryProbe
                 }
                 continuation = e.sPrevNext ?? "";
                 var count = api.GetRepeatCnt(e.sTrCode, e.sRQName);
+                reportedRowCount = count;
                 if (count < 0)
                 {
                     pageError = "invalid_repeat_count";
