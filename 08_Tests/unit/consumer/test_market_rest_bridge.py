@@ -209,6 +209,26 @@ def test_ingestor_has_no_production_request_capability() -> None:
     assert diag["execution_enabled"] is False
 
 
+@pytest.mark.asyncio
+async def test_three_fresh_components_produce_complete_market_snapshot() -> None:
+    runtime = ConsumerRuntime()
+    ingestor = MarketCaptureConsumerIngestor(
+        runtime,
+        freshness_gate=lambda record, events: True,
+    )
+    for endpoint in ("ka90005", "ka20001", "ka10051"):
+        assert await ingestor.ingest_capture(_record(endpoint, "KOSPI")) == 1
+
+    snapshot = runtime.market_snapshot("KOSPI")
+    assert snapshot is not None
+    assert snapshot["data_quality"]["market_snapshot_completeness"] == "COMPLETE"
+    assert snapshot["component_status"]["program_flow"]["gate_action"] == "DEGRADED"
+    assert snapshot["component_status"]["primary_market_index"]["gate_action"] == "DEGRADED"
+    assert snapshot["component_status"]["investor_flow"]["gate_action"] == "DEGRADED"
+    # COMPLETE means component coverage only; DQ/production freshness remains
+    # degraded until separate production-series evidence is approved.
+
+
 def _write_capture_db(path, record: dict) -> None:
     conn = sqlite3.connect(path)
     try:
