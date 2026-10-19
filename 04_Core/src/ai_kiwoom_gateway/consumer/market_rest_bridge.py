@@ -23,6 +23,7 @@ from ai_kiwoom_gateway.quality.market_rest import (
     evaluate_ka10051_market_candidate,
     evaluate_ka20001_candidate,
 )
+from ai_kiwoom_gateway.replay.raw_integrity import verify_raw_payload
 
 _NORMALIZERS = {
     "ka90005": normalize_ka90005_capture,
@@ -216,6 +217,7 @@ class SQLiteMarketCapturePoller:
         self.running = False
         self.rows_seen = 0
         self.rows_rejected_stale = 0
+        self.integrity_failures = 0
         self.read_errors = 0
         self.last_error: str | None = None
         self._database_uri = self.database_path.as_uri() + "?mode=ro"
@@ -227,7 +229,8 @@ class SQLiteMarketCapturePoller:
         required = {
             "capture_id", "store_sequence", "collector_id", "collector_sequence",
             "request_id", "source_endpoint", "received_at",
-            "request_context_json", "payload_raw",
+            "request_context_json", "payload_raw", "payload_sha256",
+            "payload_size_bytes",
         }
         conn = sqlite3.connect(self._database_uri, uri=True, timeout=1.0)
         try:
@@ -271,6 +274,7 @@ class SQLiteMarketCapturePoller:
             "cursor": self.cursor,
             "rows_seen": self.rows_seen,
             "rows_rejected_stale": self.rows_rejected_stale,
+            "integrity_failures": self.integrity_failures,
             "read_errors": self.read_errors,
             "last_error": self.last_error,
             "max_age_seconds": self.max_age_seconds,
@@ -289,7 +293,8 @@ class SQLiteMarketCapturePoller:
                 """
                 SELECT capture_id, store_sequence, collector_id,
                        collector_sequence, request_id, source_endpoint,
-                       received_at, request_context_json, payload_raw
+                       received_at, request_context_json, payload_raw,
+                       payload_sha256, payload_size_bytes
                 FROM raw_capture
                 WHERE source_endpoint IN ('ka90005', 'ka20001', 'ka10051')
                   AND store_sequence > ?
@@ -308,11 +313,28 @@ class SQLiteMarketCapturePoller:
         for row in rows:
             sequence = int(row["store_sequence"])
             try:
+                payload_raw = row.get("payload_raw")
+                if isinstance(payload_raw, memoryview):
+                    payload_raw = payload_raw.tobytes()
+                if isinstance(payload_raw, bytearray):
+                    payload_raw = bytes(payload_raw)
+                if not isinstance(payload_raw, bytes):
+                    raise ValueError("raw payload is not stored as bytes")
+                verify_raw_payload(
+                    payload_raw=payload_raw,
+                    expected_sha256=str(row.get("payload_sha256", "")),
+                    expected_size_bytes=int(row.get("payload_size_bytes", -1)),
+                )
                 count = await self.ingestor.ingest_capture(row)
                 ingested += count
+                self.last_error = None
             except MarketCaptureIngestionError as exc:
                 if "freshness gate rejected" in str(exc):
                     self.rows_rejected_stale += 1
+                self.last_error = type(exc).__name__
+            except (ValueError, TypeError) as exc:
+                # Integrity or decode failures never reach the normalizer.
+                self.integrity_failures += 1
                 self.last_error = type(exc).__name__
             finally:
                 # Skip poison/stale rows after recording a bounded diagnostic;
