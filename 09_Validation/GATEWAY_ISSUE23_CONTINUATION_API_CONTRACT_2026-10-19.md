@@ -135,15 +135,16 @@ are **source-added but not executed** on this exact Windows x86 candidate:
   and distinct OPT50011 quote rows that share a timestamp;
 - terminal-empty, nonterminal-empty and nonterminal no-progress behavior;
 - timeout, cancellation, ordinary exception, nonzero return and missing callback;
-- malformed required fields, unknown continuation, reported/page/aggregate row
-  caps and maximum-page cap.
+- malformed required fields, unknown continuation, captured-vs-reported row
+  count mismatch, reported/page/aggregate row caps and maximum-page cap;
+- OPT50029's exact synthetic boundary: 900 reported/captured rows accepted,
+  901 reported rows rejected, subject to the overall aggregate cap.
 
 Remaining post-build acceptance checks:
 1. C# compilation and execution of the structural self-test.
 2. Python consumer unit tests and the applicable regression suite at the exact
    Futures PR head.
-3. A specific synthetic 900-row boundary and multi-page OPT50029 regression
-   test that matches the production interval/timestamp identity.
+3. Execute the now source-added synthetic OPT50029 900-row accepted / 901-row rejected boundary cases and multi-page regression at this exact candidate SHA, matching the production interval/timestamp identity.
 4. Route-level tests for all KOA time-unit inputs, including preserving
    `opt50011` `"00"` (tick) distinct from `"0"` (daily).
 5. Late/misrouted callback isolation and actual source-order behavior; RQName
