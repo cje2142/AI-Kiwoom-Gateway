@@ -73,7 +73,7 @@ internal static class ResearchHistoryProbe
 
         return await BoundedHistoryPager.CollectAsync(
             prevNext => FetchOpt50011PageAsync(api, prevNext, MaxCapturedOpt50011RowsPerPage),
-            row => timeUnit + "\u001f" + row["호가시간"],
+            // Quote timestamps may repeat for distinct states; deduplicate only exact full-row repeats until KOA proves a stable row identity.\n            row => Fingerprint(row),
             Fingerprint,
             ValidateOrderbookRow,
             MaxCapturedOpt50011RowsPerPage);
@@ -132,7 +132,7 @@ internal static class ResearchHistoryProbe
             });
 
         return new HistoryRequestPage<Dictionary<string, string>>(
-            ret, msg, callbackReceived, continuation, rows, pageError);
+            ret, msg, callbackReceived, continuation, rows, pageError, count);
     }
 
     private static async Task<HistoryPageCollection<Dictionary<string, string>>> RunOpt50029Async(
