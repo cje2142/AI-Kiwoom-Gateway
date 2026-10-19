@@ -71,12 +71,10 @@ internal static class ResearchHistoryProbe
         string symbol,
         string timeUnit)
     {
-        api.SetInputValue("종목코드", symbol);
-        api.SetInputValue("시간단위", timeUnit);
+        // Every page re-applies identical query inputs immediately before CommRqDataAsync.
         // Do not set opt50011 "시간검색": KOA StudioSA 2.34 marks it unsupported/blank.
-
         return await BoundedHistoryPager.CollectAsync(
-            prevNext => FetchOpt50011PageAsync(api, prevNext, MaxCapturedOpt50011RowsPerPage),
+            prevNext => FetchOpt50011PageAsync(api, symbol, timeUnit, prevNext, MaxCapturedOpt50011RowsPerPage),
             // Quote timestamps may repeat for distinct states; deduplicate only exact full-row repeats until KOA proves a stable row identity.
             row => Fingerprint(row),
             Fingerprint,
@@ -86,9 +84,13 @@ internal static class ResearchHistoryProbe
 
     private static async Task<HistoryRequestPage<Dictionary<string, string>>> FetchOpt50011PageAsync(
         AxKHOpenAPI api,
+        string symbol,
+        string timeUnit,
         int prevNext,
         int maxCaptureRows)
     {
+        api.SetInputValue("종목코드", symbol);
+        api.SetInputValue("시간단위", timeUnit);
         var rows = new List<Dictionary<string, string>>();
         var continuation = "";
         var callbackReceived = false;
@@ -147,11 +149,8 @@ internal static class ResearchHistoryProbe
         string symbol,
         string chartTimeUnit)
     {
-        api.SetInputValue("종목코드", symbol);
-        api.SetInputValue("시간단위", chartTimeUnit);
-
         return await BoundedHistoryPager.CollectAsync(
-            prevNext => FetchOpt50029PageAsync(api, prevNext, MaxOpt50029RowsPerPage),
+            prevNext => FetchOpt50029PageAsync(api, symbol, chartTimeUnit, prevNext, MaxOpt50029RowsPerPage),
             row => chartTimeUnit + "\u001f" + row["체결시간"],
             Fingerprint,
             ValidateMinuteRow,
@@ -160,9 +159,13 @@ internal static class ResearchHistoryProbe
 
     private static async Task<HistoryRequestPage<Dictionary<string, string>>> FetchOpt50029PageAsync(
         AxKHOpenAPI api,
+        string symbol,
+        string chartTimeUnit,
         int prevNext,
         int maxCaptureRows)
     {
+        api.SetInputValue("종목코드", symbol);
+        api.SetInputValue("시간단위", chartTimeUnit);
         var rows = new List<Dictionary<string, string>>();
         var continuation = "";
         var callbackReceived = false;
@@ -224,7 +227,9 @@ internal static class ResearchHistoryProbe
             request_message = result.RequestMessage,
             continuation = result.Continuation,
             row_count = result.Complete ? result.Rows.Count : 0,
-            rows = result.Complete ? result.Rows : Array.Empty<Dictionary<string, string>>(),
+            rows = result.Complete
+                ? result.Rows.ToArray()
+                : Array.Empty<Dictionary<string, string>>(),
             complete = result.Complete,
             status = result.Status,
             error_code = result.ErrorCode,
