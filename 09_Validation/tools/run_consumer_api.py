@@ -31,7 +31,16 @@ def parse_args() -> argparse.Namespace:
         "--market-capture-max-age-sec",
         type=float,
         default=None,
-        help="Required positive freshness bound when --market-capture-db is supplied.",
+        help="Required positive received_at age bound when --market-capture-db is supplied.",
+    )
+    parser.add_argument(
+        "--market-capture-start-after-sequence",
+        type=int,
+        default=None,
+        help=(
+            "Required non-negative store_sequence cursor when --market-capture-db "
+            "is supplied. No automatic historical backfill or durable checkpoint."
+        ),
     )
     parser.add_argument(
         "--market-capture-poll-sec",
@@ -55,10 +64,20 @@ def main() -> int:
             raise SystemExit(
                 "--market-capture-max-age-sec must be positive with --market-capture-db"
             )
+        if args.market_capture_start_after_sequence is None or args.market_capture_start_after_sequence < 0:
+            raise SystemExit(
+                "--market-capture-start-after-sequence must be non-negative with --market-capture-db"
+            )
         if args.market_capture_poll_sec < 0.2:
             raise SystemExit("--market-capture-poll-sec must be at least 0.2")
-    elif args.market_capture_max_age_sec is not None:
-        raise SystemExit("--market-capture-max-age-sec requires --market-capture-db")
+    elif (
+        args.market_capture_max_age_sec is not None
+        or args.market_capture_start_after_sequence is not None
+    ):
+        raise SystemExit(
+            "--market-capture-max-age-sec and --market-capture-start-after-sequence "
+            "require --market-capture-db"
+        )
 
     runtime = ConsumerRuntime()
     app = create_app(runtime)
@@ -77,6 +96,7 @@ def main() -> int:
             market_ingestor,
             database_path=args.market_capture_db,
             max_age_seconds=args.market_capture_max_age_sec,
+            start_after_sequence=args.market_capture_start_after_sequence,
             poll_interval_seconds=args.market_capture_poll_sec,
         )
         app.state.market_capture_ingestor = market_ingestor
