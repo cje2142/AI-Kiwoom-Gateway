@@ -1,7 +1,7 @@
 # Issue #23 — Continuation API Contract and Completion Gate
 
 Date: 2026-10-19
-Status: IMPLEMENTATION CANDIDATE UPDATED / SOURCE REVIEW AND LOCAL SAFE-OFFLINE VALIDATION PENDING
+Status: STAGE 3 SOURCE CANDIDATE PREPARED / EXACT-SHA WINDOWS SAFE-OFFLINE VALIDATION PENDING
 Repository: cje2142/AI-Kiwoom-Gateway
 Base reviewed: 682a77ebdfabeca0c488904df0d76a854f5306f0
 Current main observed after subsequent docs-only commit: 9dc297d2691d4f394fbefbc2167c9f7687827a7b
@@ -193,7 +193,8 @@ Implemented in this PR candidate:
   metadata; the URL's `time_search` is now a consumer-side target selector;
 - full-probe serialization through the existing bridge semaphore to protect
   shared OCX input state; no second process/login and no parallel OCX requests;
-- runtime-free pager cases exercised by the Adapter's structural `--self-test`.
+- runtime-free pager cases wired into the Adapter's structural `--self-test`, including 3-page merge/order retention, exact duplicate handling, conflicting minute-bar identities, distinct quote states sharing a timestamp, cancellation, true wait timeout, page and aggregate row caps, unknown tokens, empty pages, request failures, missing callbacks, and malformed required rows;
+- each page reapplies its same TR inputs immediately before its request, with a unique RQName and callback identity check; `ReportedRowCount` is kept separate from the bounded number of captured row payloads.
 
 Not yet proven:
 - Windows x86 build and exact-SHA SafeOffline result (must be run locally by
@@ -205,3 +206,22 @@ Not yet proven:
 Issue #23 stays OPEN; the Futures Master Collector continues to fail closed
 until its companion acceptance guard and the exact candidate's final local
 validation pass are verified.
+
+
+## 9. Stage 3 source-work completion record (2026-10-19)
+
+The GitHub source candidate for the bounded continuation implementation is assembled in Draft PR #24. The authoring and source-review phase includes both TRs, response completion metadata, isolated runtime-free checks wired to the existing Adapter self-test, and this contract record. No direct `main` edit was made.
+
+Important downstream compatibility point: the existing Futures Master collector selects `orderbook.rows[0]` and does not yet explicitly require top-level `complete=true` and each nested TR's completion metadata. The consumer must not be treated as compatible merely because the Gateway PR is open. A separate consumer integration stage must select the exact `호가시간` requested by `time_search`, require unique exact target evidence and complete responses, and keep rejecting absent, ambiguous, stale, or incomplete evidence. Do not merge or deploy this Gateway candidate alone.
+
+Source-review changes made before handoff:
+- Added bounded page waits and cancellation/aggregate-cap checks to the deterministic self-test cases.
+- Kept distinct opt50011 quote states that share a timestamp by identifying only exact full-row repeats for de-duplication.
+- Kept conflicting same-identity opt50029 bars fail-closed.
+- Made top-level probe status preserve ERROR versus INCOMPLETE.
+
+Evidence status:
+- Candidate code and self-test cases have been authored and fetched back from GitHub.
+- These are source-level checks only. The self-test, compile, win-x86 publish, and full SafeOffline runner have **not** been executed on this candidate SHA.
+- No GitHub Actions or local commands were run; no live TR, restart/relogin, deployment, Task Scheduler edit, or order operation occurred.
+- PR #24 remains Draft and Issue #23 remains OPEN. The consumer fail-closed guard stays in place.
