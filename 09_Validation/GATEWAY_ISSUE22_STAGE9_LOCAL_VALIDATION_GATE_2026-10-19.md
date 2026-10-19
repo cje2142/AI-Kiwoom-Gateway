@@ -7,7 +7,7 @@ Date: 2026-10-19 (KST)
 This document closes the GitHub-only preparation portion of Big Stage 9. It defines one bounded local test batch to validate the Issue #22 market REST capture bridge. It is **not** evidence that tests ran or passed. The current branch remains unmerged and Issue #22 remains open until real local output and authorized runtime evidence are recorded.
 
 Branch: `issue22-market-bridge-stage5`
-Expected source head after static fixture correction: `2034de50baae78532da48803380066139d787549`
+Fixture correction commit: `2034de50baae78532da48803380066139d787549`; run validation at the latest `issue22-market-bridge-stage5` HEAD that is fetched immediately before execution.
 Base: `main` at `9dc297d2691d4f394fbefbc2167c9f7687827a7b`
 
 ## One local validation batch
