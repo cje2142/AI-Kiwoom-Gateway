@@ -1,7 +1,7 @@
 # Issue #23 — Continuation API Contract and Completion Gate
 
 Date: 2026-10-19
-Status: IMPLEMENTATION CANDIDATE ON DRAFT PR / LOCAL SAFE-OFFLINE VALIDATION PENDING
+Status: IMPLEMENTATION CANDIDATE UPDATED / SOURCE REVIEW AND LOCAL SAFE-OFFLINE VALIDATION PENDING
 Repository: cje2142/AI-Kiwoom-Gateway
 Base reviewed: 682a77ebdfabeca0c488904df0d76a854f5306f0
 Current main observed after subsequent docs-only commit: 9dc297d2691d4f394fbefbc2167c9f7687827a7b
@@ -79,9 +79,9 @@ row count (100/900) as proof of completion.
 8. Maintain per-TR row identity. For `opt50029`, candidate identity is symbol +
    actual bar interval + `체결시간`; exact duplicate payloads may be dropped,
    while conflicting payloads for the same identity must surface as a data
-   conflict/incomplete result. For `opt50011`, timestamp-only identity is
-   insufficient unless the KOA field semantics prove it unique; specify a
-   normalized quote-state identity before implementation.
+   conflict/incomplete result. For `opt50011`, timestamp-only identity is insufficient unless the KOA field
+   semantics prove it unique. The candidate retains distinct quote states sharing
+   a timestamp and deduplicates only exact full-row repeats.
 9. Count raw rows, unique rows, and exact duplicates independently. Report
    conflicting duplicates separately and fail incomplete rather than selecting
    one silently.
@@ -100,12 +100,12 @@ row count (100/900) as proof of completion.
   but must be confirmed by the final local SafeOffline runtime-free tests and
   remains explicitly not a live TR behavior test.
 - The implementation candidate uses safety bounds of 10 pages and 10,000
-  aggregate raw rows per TR, with a 1,000 ms delay between continuation calls
-  and between serialized probe requests. These are local fail-closed policy
-  bounds, not vendor limits. `opt50029` additionally rejects a page exceeding
-  the screenshot's 900-row limit. Kiwoom's service page lists limits of 5
-  calls/second, 100/minute, and 1,000/hour:
-  https://www.kiwoom.com/h/customer/download/VOpenApiInfoView?dummyVal=0.
+  aggregate raw rows per TR, a 15-second request wait bound, and a 1,000 ms
+  delay between continuation calls and serialized probe requests. These are
+  local fail-closed policy bounds, not vendor aggregate limits. `opt50029`
+  additionally rejects a page exceeding the screenshot's 900-row limit.
+  Kiwoom's service page lists limits of 5 calls/second, 100/minute, and
+  1,000/hour: https://www.kiwoom.com/h/customer/download/VOpenApiInfoView?dummyVal=0.
 - The additive response contract is `gateway-research-history-probe-0.2` and
   includes `complete`, `status`, `error_code`, page/row/duplicate counts,
   and `continuation_remaining`. The collector must reject missing/old metadata.
@@ -187,7 +187,8 @@ Implemented in this PR candidate:
 - accepted terminal token `"0"`; unknown/blank token, missing callback,
   nonzero return, timeout, malformed row, conflicting duplicate, empty
   nonterminal page, no-progress page, page cap, and total-row cap fail closed;
-- exact duplicate accounting and per-TR time-key conflict handling;
+- exact duplicate accounting, conflicting duplicate detection for minute bars, and full-row quote identity for `opt50011` so distinct states sharing a timestamp are retained;
+- reported raw row counts distinct from bounded captured row payloads, plus a finite 15-second pager wait even if the transport task stalls;
 - explicit actual `opt50029` interval and `opt50011` unsupported-time-search
   metadata; the URL's `time_search` is now a consumer-side target selector;
 - full-probe serialization through the existing bridge semaphore to protect
