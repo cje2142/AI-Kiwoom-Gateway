@@ -250,6 +250,54 @@ internal static class BoundedHistoryPager
             || conflict.Rows.Count != 0)
             return false;
 
+        // Match the production opt50011 identity: distinct quote states that
+        // share a timestamp are retained; exact full-row repeats are deduplicated.
+        var distinctQuoteStates = CollectAsync(
+            prev => Task.FromResult(prev == 0
+                ? Page("2", new SampleRow("090500", "A"))
+                : Page("0", new SampleRow("090500", "B"))),
+            row => row.Time + "\u001f" + row.Payload,
+            row => row.Payload,
+            _ => null,
+            100,
+            pageDelayMilliseconds: 0).GetAwaiter().GetResult();
+        if (!distinctQuoteStates.Complete || distinctQuoteStates.UniqueRowCount != 2
+            || distinctQuoteStates.DuplicateRowCount != 0)
+            return false;
+
+        var repeatedQuoteState = CollectAsync(
+            prev => Task.FromResult(prev == 0
+                ? Page("2", new SampleRow("090500", "A"))
+                : Page("0", new SampleRow("090500", "A"))),
+            row => row.Time + "\u001f" + row.Payload,
+            row => row.Payload,
+            _ => null,
+            100,
+            pageDelayMilliseconds: 0).GetAwaiter().GetResult();
+        if (!repeatedQuoteState.Complete || repeatedQuoteState.UniqueRowCount != 1
+            || repeatedQuoteState.DuplicateRowCount != 1)
+            return false;
+
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        var cancelled = Collect(_ => Task.FromCanceled<HistoryRequestPage<SampleRow>>(cancellation.Token));
+        if (cancelled.Complete || cancelled.Status != "ERROR"
+            || cancelled.ErrorCode != "request_cancelled")
+            return false;
+
+        var totalRowOverflow = CollectAsync(
+            _ => Task.FromResult(new HistoryRequestPage<SampleRow>(
+                0, "synthetic", true, "0", new[] { new SampleRow("A", "A") },
+                ReportedRowCount: MaximumTotalRows + 1)),
+            row => row.Time,
+            row => row.Payload,
+            _ => null,
+            MaximumTotalRows + 1,
+            pageDelayMilliseconds: 0).GetAwaiter().GetResult();
+        if (totalRowOverflow.Complete || totalRowOverflow.ErrorCode != "total_row_limit_exceeded"
+            || totalRowOverflow.RawRowCount != MaximumTotalRows + 1)
+            return false;
+
         var neverCompletes = new TaskCompletionSource<HistoryRequestPage<SampleRow>>(
             TaskCreationOptions.RunContinuationsAsynchronously);
         var timeout = Collect(_ => neverCompletes.Task, timeoutMilliseconds: 1);
