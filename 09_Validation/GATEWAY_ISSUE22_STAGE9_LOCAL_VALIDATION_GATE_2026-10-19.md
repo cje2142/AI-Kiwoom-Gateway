@@ -7,64 +7,44 @@ Date: 2026-10-19 (KST)
 This document closes the GitHub-only preparation portion of Big Stage 9. It defines one bounded local test batch to validate the Issue #22 market REST capture bridge. It is **not** evidence that tests ran or passed. The current branch remains unmerged and Issue #22 remains open until real local output and authorized runtime evidence are recorded.
 
 Branch: `issue22-market-bridge-stage5`
-Fixture correction commit: `2034de50baae78532da48803380066139d787549`; run validation at the latest `issue22-market-bridge-stage5` HEAD that is fetched immediately before execution.
+Expected source head at preparation: `fab260ae99bb6b5986b166af80b677638b6369cc`
 Base: `main` at `9dc297d2691d4f394fbefbc2167c9f7687827a7b`
 
 ## One local validation batch
 
-From repository root \`D:\chatgpr\AI-Kiwoom-Gateway\`, in the existing Python environment, run this single PowerShell block. It does not start, stop, or restart Adapter/Consumer, issue provider requests, run Actions, or intentionally change source/config files. **The log and test temporary files are directed inside the project root**. Python bytecode and pytest cache writes are disabled. Installed runtime/toolchain files outside the project are only used as existing inputs (read-only).
+From repository root `D:\chatgpr\AI-Kiwoom-Gateway`, in the user's existing Python environment, run this single PowerShell block. It executes tests only; it does not start, stop, or restart Adapter/Consumer, issue provider requests, run Actions, or change files.
 
-\`\`\`powershell
+```powershell
 $ErrorActionPreference = 'Stop'
-$root = 'D:\chatgpr\AI-Kiwoom-Gateway'
-Set-Location $root
+Set-Location 'D:\chatgpr\AI-Kiwoom-Gateway'
 
-$validationRoot = Join-Path $root '09_Validation\local-runs\issue22-stage10'
-New-Item -ItemType Directory -Force -Path $validationRoot | Out-Null
-$originalTemp = $env:TEMP
-$originalTmp = $env:TMP
-$originalNoBytecode = $env:PYTHONDONTWRITEBYTECODE
-$env:TEMP = $validationRoot
-$env:TMP = $validationRoot
-$env:PYTHONDONTWRITEBYTECODE = '1'
+$log = Join-Path $env:TEMP ("gateway-issue22-stage9-" + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
+$tests = @(
+  '08_Tests/unit/consumer/test_market_rest_bridge.py',
+  '08_Tests/unit/consumer/test_market_runtime.py',
+  '08_Tests/unit/consumer/test_market_snapshot_batch2.py',
+  '08_Tests/unit/consumer/test_openapi_stock_bridge.py',
+  '08_Tests/unit/consumer/test_openapi_stock_bridge_continuity.py',
+  '08_Tests/unit/consumer/test_openapi_futures_bridge.py',
+  '08_Tests/integration/test_market_consumer_api.py',
+  '08_Tests/integration/test_consumer_api.py',
+  '08_Tests/integration/test_consumer_api_batch2.py',
+  '08_Tests/integration/test_stock_runtime_ingestion.py'
+)
 
-try {
-  $log = Join-Path $validationRoot ("gateway-issue22-stage10-" + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
-  $tests = @(
-    '08_Tests/unit/consumer/test_market_rest_bridge.py',
-    '08_Tests/unit/consumer/test_market_runtime.py',
-    '08_Tests/unit/consumer/test_market_snapshot_batch2.py',
-    '08_Tests/unit/consumer/test_openapi_stock_bridge.py',
-    '08_Tests/unit/consumer/test_openapi_stock_bridge_continuity.py',
-    '08_Tests/unit/consumer/test_openapi_futures_bridge.py',
-    '08_Tests/integration/test_market_consumer_api.py',
-    '08_Tests/integration/test_consumer_api.py',
-    '08_Tests/integration/test_consumer_api_batch2.py',
-    '08_Tests/integration/test_stock_runtime_ingestion.py'
-  )
+"HEAD:"
+git rev-parse HEAD
+"Working tree:"
+git status --short
+"Command: python -m pytest -q $($tests -join ' ')"
+python -m pytest -q $tests 2>&1 | Tee-Object -FilePath $log
+$testExit = $LASTEXITCODE
+"PYTEST_EXIT_CODE=$testExit"
+"LOG_PATH=$log"
+if ($testExit -ne 0) { exit $testExit }
+```
 
-  "PROJECT_ROOT=$root"
-  "HEAD:"
-  git rev-parse HEAD
-  "Working tree before tests:"
-  git status --short
-  "Command: python -m pytest -q -p no:cacheprovider $($tests -join ' ')"
-  python -m pytest -q -p no:cacheprovider $tests 2>&1 | Tee-Object -FilePath $log
-  $testExit = $LASTEXITCODE
-  "PYTEST_EXIT_CODE=$testExit"
-  "LOG_PATH=$log"
-  "Working tree after tests:"
-  git status --short
-} finally {
-  $env:TEMP = $originalTemp
-  $env:TMP = $originalTmp
-  $env:PYTHONDONTWRITEBYTECODE = $originalNoBytecode
-}
-if ($testExit -ne 0) { throw "Selected Issue #22 test batch failed with exit code $testExit" }
-\`\`\`
-
-The target list uses existing checked-in test files plus the new market bridge test. If a listed file is genuinely absent at the checkout, stop and report the missing path; do not silently remove the target or broaden the run to unrelated tests. The command is expected to be run from the Stage 10 branch checkout, and the logged HEAD must match the branch commit under test. The log and any temp artifacts stay beneath \`D:\chatgpr\AI-Kiwoom-Gateway\`; do not paste secrets or full environment dumps into GitHub.
-
+The target list uses existing checked-in test files plus the new market bridge test. If a listed file is genuinely absent at the checkout, stop and report the missing path; do not silently remove the target or broaden the run to unrelated tests. The command is expected to be run from the Stage 9 branch checkout, and the logged HEAD must match the branch commit under test. Do not paste secrets or full environment dumps into GitHub.
 
 ## Required result capture
 
@@ -87,7 +67,6 @@ A zero exit code means this selected local test batch passed for that checkout o
 - Content-only fingerprint suppression was removed so distinct captures are not silently collapsed.
 - Freshness is explicitly reported as `RECEIVED_AT_AGE_ONLY`; provider/source freshness remains unverified.
 - Synthetic tests cover market/endpoint mapping, missing timestamps, invalid lineage/provider response, freshness rejection, Raw payload integrity, explicit sequence selection, and distinct observations.
-- Follow-up static review found and corrected the test fixture's `capture_session` insert arity and required `gateway_version` value to match `schema_v0.1.sql` (six inserted columns; non-null gateway version). This is a source-level correction only; it has not been executed.
 - Static review does not replace executable tests.
 
 ## Pass/fail and next gate
@@ -107,6 +86,6 @@ After implementation tests pass, obtain approved read-only evidence from the alr
 
 ## Stage 9 status
 
-**GitHub static correction and validation-plan update complete; local tests NOT RUN; validation NOT VERIFIED; merge BLOCKED.**
+**GitHub preparation complete; local tests NOT RUN; validation NOT VERIFIED; merge BLOCKED.**
 
-The only next engineering action is to run the one local batch above from this exact branch head and record its real output. Do not create another design substage before that result exists.
+The only next engineering action is to run the one local batch above and record its real output. Do not create another design substage before that result exists.
