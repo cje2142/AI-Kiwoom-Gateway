@@ -230,7 +230,8 @@ async def test_three_fresh_components_produce_complete_market_snapshot() -> None
     # degraded until separate production-series evidence is approved.
 
 
-def _write_capture_db(path, record: dict) -> None:
+def _write_capture_db(path, record: dict | list[dict]) -> None:
+    records = record if isinstance(record, list) else [record]
     conn = sqlite3.connect(path)
     try:
         conn.execute("""
@@ -248,30 +249,30 @@ def _write_capture_db(path, record: dict) -> None:
                 payload_size_bytes INTEGER NOT NULL
             )
         """)
-        conn.execute(
-            """
-            INSERT INTO raw_capture (
-                capture_id, store_sequence, collector_id, collector_sequence,
-                request_id, source_endpoint, received_at, request_context_json,
-                payload_raw, payload_sha256, payload_size_bytes
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                record["capture_id"],
-                record["store_sequence"],
-                record["collector_id"],
-                record["collector_sequence"],
-                record["request_id"],
-                record["source_endpoint"],
-                record["received_at"],
-                json.dumps(record["request_context_json"]),
-                json.dumps(record["payload_raw"]).encode("utf-8"),
-                hashlib.sha256(
-                    json.dumps(record["payload_raw"]).encode("utf-8")
-                ).hexdigest(),
-                len(json.dumps(record["payload_raw"]).encode("utf-8")),
-            ),
-        )
+        for item in records:
+            payload_bytes = json.dumps(item["payload_raw"]).encode("utf-8")
+            conn.execute(
+                """
+                INSERT INTO raw_capture (
+                    capture_id, store_sequence, collector_id, collector_sequence,
+                    request_id, source_endpoint, received_at, request_context_json,
+                    payload_raw, payload_sha256, payload_size_bytes
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    item["capture_id"],
+                    item["store_sequence"],
+                    item["collector_id"],
+                    item["collector_sequence"],
+                    item["request_id"],
+                    item["source_endpoint"],
+                    item["received_at"],
+                    json.dumps(item["request_context_json"]),
+                    payload_bytes,
+                    hashlib.sha256(payload_bytes).hexdigest(),
+                    len(payload_bytes),
+                ),
+            )
         conn.commit()
     finally:
         conn.close()
@@ -286,7 +287,6 @@ def test_sqlite_poller_rejects_database_without_capture_schema(tmp_path) -> None
             database_path=db,
             max_age_seconds=30,
         )
-
 
 
 @pytest.mark.asyncio
@@ -329,6 +329,30 @@ async def test_sqlite_poller_rejects_stale_capture(tmp_path) -> None:
     assert await poller.poll_once() == 0
     assert runtime.market_snapshot("KOSPI") is None
     assert poller.diagnostics()["rows_rejected_stale"] == 1
+
+
+@pytest.mark.asyncio
+async def test_sqlite_poller_deduplicates_replayed_capture_rows(tmp_path) -> None:
+    first = _record("ka20001", "KOSPI")
+    first["received_at"] = datetime.now(timezone.utc).isoformat()
+    duplicate = dict(first)
+    duplicate["capture_id"] = "capture-duplicate"
+    duplicate["store_sequence"] = first["store_sequence"] + 1
+    duplicate["collector_sequence"] = first["collector_sequence"] + 1
+    db = tmp_path / "duplicate.sqlite3"
+    _write_capture_db(db, [first, duplicate])
+
+    runtime = ConsumerRuntime()
+    poller = SQLiteMarketCapturePoller(
+        MarketCaptureConsumerIngestor(runtime),
+        database_path=db,
+        max_age_seconds=30,
+        poll_interval_seconds=0.2,
+    )
+    assert await poller.poll_once() == 1
+    assert runtime.market_snapshot("KOSPI") is not None
+    assert poller.diagnostics()["duplicate_captures"] == 1
+
 
 
 @pytest.mark.asyncio
