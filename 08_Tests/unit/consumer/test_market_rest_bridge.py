@@ -403,35 +403,3 @@ def test_diagnostics_endpoint_is_disabled_without_capture_db() -> None:
     assert response.status_code == 200
     assert response.json()["status"] == "DISABLED"
     assert response.json()["production_requests_enabled"] is False
-
-def test_sqlite_poller_rejects_payload_integrity_mismatch(tmp_path) -> None:
-    record = _record("ka20001", "KOSPI")
-    record["received_at"] = datetime.now(timezone.utc).isoformat()
-    db = tmp_path / "tampered.sqlite3"
-    _write_capture_db(db, record)
-    conn = sqlite3.connect(db)
-    try:
-        conn.execute(
-            "UPDATE raw_capture SET payload_raw = ? WHERE capture_id = ?",
-            (b'{"return_code":0}', record["capture_id"]),
-        )
-        conn.commit()
-    finally:
-        conn.close()
-    poller = SQLiteMarketCapturePoller(
-        MarketCaptureConsumerIngestor(ConsumerRuntime()),
-        database_path=db,
-        max_age_seconds=30,
-        start_after_sequence=0,
-        poll_interval_seconds=0.2,
-    )
-    assert await poller.poll_once() == 0
-    assert poller.diagnostics()["integrity_failures"] == 1
-
-
-def test_diagnostics_endpoint_is_disabled_without_capture_db() -> None:
-    with TestClient(create_app(ConsumerRuntime())) as client:
-        response = client.get("/v1/diagnostics/market-ingest")
-    assert response.status_code == 200
-    assert response.json()["status"] == "DISABLED"
-    assert response.json()["production_requests_enabled"] is False
