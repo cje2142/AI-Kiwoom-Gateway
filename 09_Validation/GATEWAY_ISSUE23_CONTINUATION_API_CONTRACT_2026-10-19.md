@@ -91,7 +91,7 @@ row count (100/900) as proof of completion.
 11. Preserve cancellation/late-callback safety and request-message diagnostics
     without exposing high-volume rows in ordinary logs.
 
-## 4. Blocking decisions to resolve before source changes
+## 4. Implementation policy bounds and remaining unverified behavior
 
 - Operator-provided KOA StudioSA v2.34 screenshots establish the displayed
   input values and per-response cap (Section 1.1). The implementation candidate
@@ -99,13 +99,13 @@ row count (100/900) as proof of completion.
   every other value fails closed. This is aligned with generic OpenAPI+ examples,
   but must be confirmed by the final local SafeOffline runtime-free tests and
   remains explicitly not a live TR behavior test.
-- The implementation candidate uses safety bounds of 10 pages and 10,000
-  aggregate raw rows per TR, a 15-second request wait bound, and a 1,000 ms
-  delay between continuation calls and serialized probe requests. These are
-  local fail-closed policy bounds, not vendor aggregate limits. `opt50029`
-  additionally rejects a page exceeding the screenshot's 900-row limit.
-  Kiwoom's service page lists limits of 5 calls/second, 100/minute, and
-  1,000/hour: https://www.kiwoom.com/h/customer/download/VOpenApiInfoView?dummyVal=0.
+- The candidate applies local fail-closed bounds: 10 pages per TR, 10,000
+  aggregate raw rows per TR, a 15-second wait for each page request, and a
+  1,000 ms delay between continuation calls and serialized probe requests.
+  These are implementation policy bounds, not vendor-provided aggregate limits.
+  `opt50029` additionally rejects a page exceeding the screenshot's 900-row
+  limit. Kiwoom's service page lists call-rate limits of 5/second, 100/minute,
+  and 1,000/hour: https://www.kiwoom.com/h/customer/download/VOpenApiInfoView?dummyVal=0.
 - The additive response contract is `gateway-research-history-probe-0.2` and
   includes `complete`, `status`, `error_code`, page/row/duplicate counts,
   and `continuation_remaining`. The collector must reject missing/old metadata.
@@ -115,37 +115,41 @@ row count (100/900) as proof of completion.
 - `opt50029` remains explicitly set to `chart_time_unit=5` by the daily
   Collector because its required timestamps are five-minute boundaries. The
   query input is now explicit and supports all values listed by KOA Studio.
-- Confirm that no shared Adapter lifecycle or existing request scheduling
-  contract is bypassed.
+- Every page re-applies the same `종목코드` and `시간단위` immediately before
+  `CommRqDataAsync`; the existing Adapter's shared OCX/STA instance is retained.
+- Callback row order is preserved without sorting, but the direction/semantics
+  of ordering are not vendor-verified for these exact TRs.
+- Each page has a unique RQName and validates callback TR/RQName. A timed-out
+  OCX request is not forcibly cancelled; delayed callback behavior remains a
+  runtime acceptance gate. Do not treat synthetic pager tests as proof of OCX
+  event behavior.
 
-These are explicit gates, not details to guess in code.
+## 5. Synthetic self-test coverage and remaining acceptance matrix
 
-## 5. Deterministic test matrix included in the implementation candidate
+The following runtime-free cases are implemented in
+`BoundedHistoryPager.SelfTest()` and invoked by Adapter `--self-test`; they
+are **source-added but not executed** on this exact Windows x86 candidate:
 
-Tests should run without a live OCX/Gateway and assert at least:
+- successful three-page request sequence and callback row order preservation;
+- exact duplicate accounting, conflicting duplicate identity fail-closed,
+  and distinct OPT50011 quote rows that share a timestamp;
+- terminal-empty, nonterminal-empty and nonterminal no-progress behavior;
+- timeout, cancellation, ordinary exception, nonzero return and missing callback;
+- malformed required fields, unknown continuation, reported/page/aggregate row
+  caps and maximum-page cap.
 
-1. One page with documented terminal token => complete.
-2. `continuation="2"` then terminal page => rows merged and complete.
-3. More than two pages => all pages collected within bounds.
-4. Exact duplicates across pages => counted and deterministically removed.
-5. Conflicting duplicate identity => explicit conflict/incomplete.
-6. Source ordering and original timestamp retention.
-7. First page empty and terminal => semantics explicitly handled.
-8. Empty non-terminal page => incomplete/no-progress protection.
-9. Nonzero request return, callback absent, or finite timeout => incomplete/error.
-10. Maximum page/row cap reached while continuation remains => incomplete.
-11. Unknown continuation token or malformed required fields => incomplete.
-12. Cancellation or late callback does not contaminate another TR request.
-13. `opt50011` input interval and `opt50029` actual chart interval are reported
-    separately; all screenshot-listed values are handled without conflating
-    `opt50011` `"00"` (tick) with `"0"` (daily); `opt50011` does not claim
-    `time_search` filtering because KOA Studio marks that input unsupported.
-    Target-time matching uses the declared actual `opt50029` interval.
-14. `opt50029` handles the documented per-response maximum of 900 rows and
-    continuation beyond one response without truncating or treating 900 as the
-    aggregate result cap.
-15. Existing public response fields remain compatible or schema version is
-    incremented and compatibility consequences documented.
+Remaining post-build acceptance checks:
+1. C# compilation and execution of the structural self-test.
+2. Python consumer unit tests and the applicable regression suite at the exact
+   Futures PR head.
+3. A specific synthetic 900-row boundary and multi-page OPT50029 regression
+   test that matches the production interval/timestamp identity.
+4. Route-level tests for all KOA time-unit inputs, including preserving
+   `opt50011` `"00"` (tick) distinct from `"0"` (daily).
+5. Late/misrouted callback isolation and actual source-order behavior; RQName
+   guards are present but cannot prove deployed OCX callback behavior.
+6. Public response-schema compatibility with consumers beyond the identified
+   Futures daily Collector.
 
 ## 6. Ownership and safety
 
@@ -212,7 +216,7 @@ validation pass are verified.
 
 The GitHub source candidate for the bounded continuation implementation is assembled in Draft PR #24. The authoring and source-review phase includes both TRs, response completion metadata, isolated runtime-free checks wired to the existing Adapter self-test, and this contract record. No direct `main` edit was made.
 
-Important downstream compatibility point: the existing Futures Master collector selects `orderbook.rows[0]` and does not yet explicitly require top-level `complete=true` and each nested TR's completion metadata. The consumer must not be treated as compatible merely because the Gateway PR is open. A separate consumer integration stage must select the exact `호가시간` requested by `time_search`, require unique exact target evidence and complete responses, and keep rejecting absent, ambiguous, stale, or incomplete evidence. Do not merge or deploy this Gateway candidate alone.
+Important downstream compatibility point: the existing Futures Master collector selected `orderbook.rows[0]` and did not require root and nested completion metadata. Companion consumer candidate [AI-Futures-Trading-Master PR #25](https://github.com/cje2142/AI-Futures-Trading-Master/pull/25) now proposes exact-target selection and fail-closed metadata/count gates. It is Draft and its test suite is not yet executed. Do not merge or deploy the Gateway candidate alone.
 
 Source-review changes made before handoff:
 - Added bounded page waits and cancellation/aggregate-cap checks to the deterministic self-test cases.
@@ -221,7 +225,10 @@ Source-review changes made before handoff:
 - Made top-level probe status preserve ERROR versus INCOMPLETE.
 
 Evidence status:
-- Candidate code and self-test cases have been authored and fetched back from GitHub.
-- These are source-level checks only. The self-test, compile, win-x86 publish, and full SafeOffline runner have **not** been executed on this candidate SHA.
-- No GitHub Actions or local commands were run; no live TR, restart/relogin, deployment, Task Scheduler edit, or order operation occurred.
-- PR #24 remains Draft and Issue #23 remains OPEN. The consumer fail-closed guard stays in place.
+- Candidate code and source-level self-test cases have been fetched back from GitHub.
+- The synthetic self-test, compile, win-x86 publish, Python consumer tests, and full
+  SafeOffline runner have **not** been executed on the candidate SHAs.
+- No GitHub Actions or local commands were run; no live TR, restart/relogin,
+  deployment, Task Scheduler edit, or order operation occurred.
+- Gateway PR #24 and consumer PR #25 remain Draft/open/unmerged; Issue #23 stays
+  OPEN and the consumer fail-closed gate remains active.
