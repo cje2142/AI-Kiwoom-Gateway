@@ -270,6 +270,18 @@ def _write_capture_db(path, record: dict) -> None:
         conn.close()
 
 
+def test_sqlite_poller_rejects_database_without_capture_schema(tmp_path) -> None:
+    db = tmp_path / "wrong.sqlite3"
+    sqlite3.connect(db).close()
+    with pytest.raises(ValueError, match="raw_capture table"):
+        SQLiteMarketCapturePoller(
+            MarketCaptureConsumerIngestor(ConsumerRuntime()),
+            database_path=db,
+            max_age_seconds=30,
+        )
+
+
+
 @pytest.mark.asyncio
 async def test_sqlite_poller_reads_only_existing_recent_capture(tmp_path) -> None:
     record = _record("ka20001", "KOSPI")
