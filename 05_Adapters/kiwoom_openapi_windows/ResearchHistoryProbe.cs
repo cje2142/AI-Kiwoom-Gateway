@@ -132,7 +132,7 @@ internal static class ResearchHistoryProbe
             });
 
         return new HistoryRequestPage<Dictionary<string, string>>(
-            ret, msg, callbackReceived, continuation, rows, pageError, count);
+            ret, msg, callbackReceived, continuation, rows, pageError, reportedRowCount);
     }
 
     private static async Task<HistoryPageCollection<Dictionary<string, string>>> RunOpt50029Async(
@@ -200,7 +200,7 @@ internal static class ResearchHistoryProbe
             });
 
         return new HistoryRequestPage<Dictionary<string, string>>(
-            ret, msg, callbackReceived, continuation, rows, pageError);
+            ret, msg, callbackReceived, continuation, rows, pageError, reportedRowCount);
     }
 
     private static object ToTrResponse(
