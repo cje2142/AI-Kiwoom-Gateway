@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from datetime import datetime, timezone
 
 import pytest
@@ -144,6 +143,13 @@ def test_missing_capture_lineage_is_rejected() -> None:
         normalize_market_capture(record)
 
 
+def test_naive_received_at_is_rejected() -> None:
+    record = _record("ka20001")
+    record["received_at"] = "2026-10-19T10:00:00"
+    with pytest.raises(MarketCaptureIngestionError, match="timezone-aware"):
+        normalize_market_capture(record)
+
+
 def test_provider_error_is_rejected() -> None:
     record = _record("ka20001")
     record["payload_raw"]["return_code"] = 123
@@ -152,9 +158,33 @@ def test_provider_error_is_rejected() -> None:
 
 
 @pytest.mark.asyncio
-async def test_ingestor_builds_partial_market_snapshot_without_promoting_source() -> None:
+async def test_ingestor_fails_closed_without_freshness_gate() -> None:
     runtime = ConsumerRuntime()
     bridge = MarketCaptureConsumerIngestor(runtime)
+    with pytest.raises(MarketCaptureIngestionError, match="freshness gate"):
+        await bridge.ingest_capture(_record("ka20001", "KOSPI"))
+    assert runtime.market_snapshot("KOSPI") is None
+
+
+@pytest.mark.asyncio
+async def test_ingestor_rejects_capture_when_freshness_gate_fails() -> None:
+    runtime = ConsumerRuntime()
+    bridge = MarketCaptureConsumerIngestor(
+        runtime,
+        freshness_gate=lambda record, events: False,
+    )
+    with pytest.raises(MarketCaptureIngestionError, match="freshness gate rejected"):
+        await bridge.ingest_capture(_record("ka20001", "KOSPI"))
+    assert runtime.market_snapshot("KOSPI") is None
+
+
+@pytest.mark.asyncio
+async def test_ingestor_builds_partial_snapshot_only_after_freshness_gate() -> None:
+    runtime = ConsumerRuntime()
+    bridge = MarketCaptureConsumerIngestor(
+        runtime,
+        freshness_gate=lambda record, events: True,
+    )
     assert await bridge.ingest_capture(_record("ka20001", "KOSPI")) == 1
     snapshot = runtime.market_snapshot("KOSPI")
     assert snapshot is not None
