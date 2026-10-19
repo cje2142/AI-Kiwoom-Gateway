@@ -32,7 +32,7 @@ internal static class ResearchHistoryProbe
                 orderbook = ToTrResponse("opt50011", timeUnit, orderbook),
                 minute_chart = SkippedOpt50029(chartTimeUnit),
                 complete = false,
-                status = "INCOMPLETE",
+                status = orderbook.Status == "ERROR" ? "ERROR" : "INCOMPLETE",
                 read_only = true,
                 execution_enabled = false
             };
@@ -56,7 +56,11 @@ internal static class ResearchHistoryProbe
             orderbook = ToTrResponse("opt50011", timeUnit, orderbook),
             minute_chart = ToTrResponse("opt50029", chartTimeUnit, minute),
             complete,
-            status = complete ? "COMPLETE" : "INCOMPLETE",
+            status = complete
+                ? "COMPLETE"
+                : orderbook.Status == "ERROR" || minute.Status == "ERROR"
+                    ? "ERROR"
+                    : "INCOMPLETE",
             read_only = true,
             execution_enabled = false
         };
