@@ -210,7 +210,7 @@ internal static class BoundedHistoryPager
             int timeoutMilliseconds = RequestTimeoutMilliseconds) =>
             CollectAsync(
                 fetch,
-                row => row.Time + "\u001f" + row.Payload,
+                row => row.Time,
                 row => row.Payload,
                 _ => null,
                 maxRowsPerPage,
@@ -245,8 +245,9 @@ internal static class BoundedHistoryPager
         var conflict = Collect(prev => Task.FromResult(prev == 0
             ? Page("2", new SampleRow("090500", "A"))
             : Page("0", new SampleRow("090500", "B"))));
-        if (!conflict.Complete || conflict.UniqueRowCount != 2
-            || conflict.ConflictingDuplicateCount != 0)
+        if (conflict.Complete || conflict.ErrorCode != "conflicting_duplicate_identity"
+            || conflict.UniqueRowCount != 1 || conflict.ConflictingDuplicateCount != 1
+            || conflict.Rows.Count != 0)
             return false;
 
         var neverCompletes = new TaskCompletionSource<HistoryRequestPage<SampleRow>>(
