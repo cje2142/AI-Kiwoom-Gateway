@@ -1,14 +1,12 @@
 """Read-only ingestion adapter for existing REST market captures.
 
-This module does not issue REST requests or enable endpoints. Callers must
-provide persisted Raw capture rows from an explicitly approved capture pipeline
-and a freshness policy. Provider data is normalized and quality-gated before
-it reaches ConsumerRuntime.
+The poller never issues provider REST requests. It reads immutable persisted
+Raw captures only; an explicit store-sequence start is required so startup
+never silently replays historical market state.
 """
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import json
 import math
 import sqlite3
@@ -62,7 +60,7 @@ def normalize_market_capture(
     *,
     normalized_at: datetime | None = None,
 ) -> list[dict[str, Any]]:
-    """Pure transform: no network, token, database or runtime operations."""
+    """Normalize one stored Raw row; no network, token, or runtime operations."""
     endpoint = str(record.get("source_endpoint", ""))
     normalizer = _NORMALIZERS.get(endpoint)
     if normalizer is None:
@@ -79,9 +77,39 @@ def normalize_market_capture(
         )
     _require_aware_timestamp(str(record.get("received_at")), field="received_at")
 
+    # Stored Raw JSON is bytes; keep the verified bytes for the existing
+    # normalizers, while request_context_json is parsed from its stored JSON.
+    normalizer_record = dict(record)
+    raw_context = normalizer_record["request_context_json"]
+    if isinstance(raw_context, bytes):
+        raw_context = raw_context.decode("utf-8")
+    if isinstance(raw_context, memoryview):
+        raw_context = raw_context.tobytes().decode("utf-8")
+    if isinstance(raw_context, str):
+        try:
+            normalizer_record["request_context_json"] = json.loads(raw_context)
+        except json.JSONDecodeError as exc:
+            raise MarketCaptureIngestionError("request_context_json is invalid JSON") from exc
+
+    raw_payload = normalizer_record["payload_raw"]
+    if isinstance(raw_payload, memoryview):
+        raw_payload = raw_payload.tobytes()
+    if isinstance(raw_payload, bytearray):
+        raw_payload = bytes(raw_payload)
+    if isinstance(raw_payload, bytes):
+        try:
+            normalizer_record["payload_raw"] = json.loads(raw_payload.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise MarketCaptureIngestionError("payload_raw is not UTF-8 JSON") from exc
+    elif isinstance(raw_payload, str):
+        try:
+            normalizer_record["payload_raw"] = json.loads(raw_payload)
+        except json.JSONDecodeError as exc:
+            raise MarketCaptureIngestionError("payload_raw is invalid JSON") from exc
+
     try:
         candidates = normalizer(
-            record,
+            normalizer_record,
             normalized_at=normalized_at or datetime.now(timezone.utc),
         )
     except Exception as exc:
@@ -93,6 +121,7 @@ def normalize_market_capture(
     expected_type = _MARKET_EVENT_TYPES[endpoint]
     for candidate in candidates:
         if candidate.get("event_type") != expected_type:
+            # Do not silently mix sector rows into the market-only route.
             continue
         if candidate.get("market") not in _ALLOWED_MARKETS:
             raise MarketCaptureIngestionError(
@@ -116,7 +145,6 @@ def normalize_market_capture(
                 candidate,
                 source_verification="SPEC_VERIFIED",
             )
-
         event = dict(candidate)
         event["data_quality"] = quality.data_quality
         event["quality_report"] = quality.quality_report
@@ -125,11 +153,7 @@ def normalize_market_capture(
 
 
 class MarketCaptureConsumerIngestor:
-    """Adapter from persisted capture rows to the existing Consumer runtime.
-
-    A freshness policy is mandatory; without it, no event is ingested. This
-    class never owns a collector, credentials, HTTP client or scheduler.
-    """
+    """Adapter from persisted capture rows to the existing Consumer runtime."""
 
     def __init__(
         self,
@@ -154,10 +178,11 @@ class MarketCaptureConsumerIngestor:
             "captures_failed": self.captures_failed,
             "last_error": self.last_error,
             "freshness_gate_configured": self.freshness_gate is not None,
+            "freshness_basis": "RECEIVED_AT_AGE_ONLY",
+            "source_verification": "PENDING_DIRECT_RUNTIME",
             "read_only": True,
             "execution_enabled": False,
             "production_requests_enabled": False,
-            "source_verification": "PENDING_DIRECT_RUNTIME",
         }
 
     async def ingest_capture(self, record: Mapping[str, Any]) -> int:
@@ -174,7 +199,6 @@ class MarketCaptureConsumerIngestor:
                 )
             if not self.freshness_gate(record, events):
                 raise MarketCaptureIngestionError("freshness gate rejected capture")
-
             accepted = 0
             for event in events:
                 if await self.runtime.ingest_event(event):
@@ -191,7 +215,12 @@ class MarketCaptureConsumerIngestor:
 
 
 class SQLiteMarketCapturePoller:
-    """Poll a caller-selected existing Raw capture DB in SQLite read-only mode."""
+    """Poll an existing Raw DB in read-only mode from an explicit sequence.
+
+    No default cursor is allowed: silently beginning at sequence zero would
+    replay historical records into an empty ConsumerRuntime on process restart.
+    A durable restart checkpoint is intentionally out of scope for this patch.
+    """
 
     def __init__(
         self,
@@ -199,6 +228,7 @@ class SQLiteMarketCapturePoller:
         *,
         database_path: str | Path,
         max_age_seconds: float,
+        start_after_sequence: int | None = None,
         poll_interval_seconds: float = 1.0,
         batch_size: int = 100,
     ) -> None:
@@ -208,6 +238,12 @@ class SQLiteMarketCapturePoller:
             raise ValueError("poll_interval_seconds must be at least 0.2")
         if not 1 <= batch_size <= 1000:
             raise ValueError("batch_size must be between 1 and 1000")
+        if (
+            isinstance(start_after_sequence, bool)
+            or not isinstance(start_after_sequence, int)
+            or start_after_sequence < 0
+        ):
+            raise ValueError("start_after_sequence must be an explicit non-negative integer")
         self.database_path = Path(database_path).expanduser().resolve()
         if not self.database_path.is_file():
             raise FileNotFoundError("market capture database does not exist")
@@ -215,13 +251,12 @@ class SQLiteMarketCapturePoller:
         self.max_age_seconds = max_age_seconds
         self.poll_interval_seconds = poll_interval_seconds
         self.batch_size = batch_size
-        self.cursor = 0
+        self.cursor = start_after_sequence
         self.running = False
         self.rows_seen = 0
         self.rows_rejected_stale = 0
         self.duplicate_captures = 0
         self.integrity_failures = 0
-        self._seen_capture_fingerprints: set[str] = set()
         self.read_errors = 0
         self.last_error: str | None = None
         self._database_uri = self.database_path.as_uri() + "?mode=ro"
@@ -234,7 +269,8 @@ class SQLiteMarketCapturePoller:
             "capture_id", "store_sequence", "collector_id", "collector_sequence",
             "request_id", "source_endpoint", "received_at",
             "request_context_json", "payload_raw", "payload_sha256",
-            "payload_size_bytes",
+            "payload_size_bytes", "session_id", "payload_encoding",
+            "capture_fidelity", "transport_status",
         }
         conn = sqlite3.connect(self._database_uri, uri=True, timeout=1.0)
         try:
@@ -276,6 +312,7 @@ class SQLiteMarketCapturePoller:
             "component": "sqlite-market-capture-poller",
             "enabled": True,
             "cursor": self.cursor,
+            "cursor_policy": "EXPLICIT_START_AFTER_SEQUENCE_NO_DURABLE_CHECKPOINT",
             "rows_seen": self.rows_seen,
             "rows_rejected_stale": self.rows_rejected_stale,
             "duplicate_captures": self.duplicate_captures,
@@ -283,6 +320,7 @@ class SQLiteMarketCapturePoller:
             "read_errors": self.read_errors,
             "last_error": self.last_error,
             "max_age_seconds": self.max_age_seconds,
+            "freshness_basis": "RECEIVED_AT_AGE_ONLY",
             "read_only_database": True,
             "production_requests_enabled": False,
             "read_only": True,
@@ -299,7 +337,8 @@ class SQLiteMarketCapturePoller:
                 SELECT capture_id, store_sequence, collector_id,
                        collector_sequence, request_id, source_endpoint,
                        received_at, request_context_json, payload_raw,
-                       payload_sha256, payload_size_bytes
+                       payload_sha256, payload_size_bytes, session_id,
+                       payload_encoding, capture_fidelity, transport_status
                 FROM raw_capture
                 WHERE source_endpoint IN ('ka90005', 'ka20001', 'ka10051')
                   AND store_sequence > ?
@@ -311,32 +350,6 @@ class SQLiteMarketCapturePoller:
             return [dict(row) for row in rows]
         finally:
             conn.close()
-
-    @staticmethod
-    def _capture_fingerprint(record: Mapping[str, Any]) -> str:
-        request_context = record.get("request_context_json")
-        if isinstance(request_context, str):
-            try:
-                parsed_context = json.loads(request_context)
-                context_text = json.dumps(
-                    parsed_context, sort_keys=True, separators=(",", ":")
-                )
-            except json.JSONDecodeError:
-                context_text = request_context
-        else:
-            context_text = json.dumps(
-                request_context, sort_keys=True, separators=(",", ":")
-            )
-        material = "\\x1f".join(
-            (
-                str(record.get("source_endpoint", "")),
-                str(record.get("request_id") or ""),
-                context_text,
-                str(record.get("payload_sha256", "")),
-                str(record.get("payload_size_bytes", "")),
-            )
-        )
-        return hashlib.sha256(material.encode("utf-8")).hexdigest()
 
     async def poll_once(self) -> int:
         rows = await asyncio.to_thread(self._read_batch)
@@ -351,16 +364,19 @@ class SQLiteMarketCapturePoller:
                     payload_raw = bytes(payload_raw)
                 if not isinstance(payload_raw, bytes):
                     raise ValueError("raw payload is not stored as bytes")
-                verify_raw_payload(
+                verified = verify_raw_payload(
                     payload_raw=payload_raw,
                     expected_sha256=str(row.get("payload_sha256", "")),
                     expected_size_bytes=int(row.get("payload_size_bytes", -1)),
                 )
-                fingerprint = self._capture_fingerprint(row)
-                if fingerprint in self._seen_capture_fingerprints:
-                    self.duplicate_captures += 1
-                    continue
-                self._seen_capture_fingerprints.add(fingerprint)
+                row["payload_raw"] = verified.parsed_payload
+                raw_context = row.get("request_context_json")
+                if not isinstance(raw_context, str):
+                    raise ValueError("stored request_context_json is not text JSON")
+                context = json.loads(raw_context)
+                if not isinstance(context, dict):
+                    raise ValueError("stored request_context_json must be JSON object")
+                row["request_context_json"] = context
                 count = await self.ingestor.ingest_capture(row)
                 ingested += count
                 self.last_error = None
@@ -368,13 +384,13 @@ class SQLiteMarketCapturePoller:
                 if "freshness gate rejected" in str(exc):
                     self.rows_rejected_stale += 1
                 self.last_error = type(exc).__name__
-            except (ValueError, TypeError) as exc:
-                # Integrity or decode failures never reach the normalizer.
+            except (ValueError, TypeError, KeyError) as exc:
                 self.integrity_failures += 1
                 self.last_error = type(exc).__name__
             finally:
-                # Skip poison/stale rows after recording a bounded diagnostic;
-                # Raw capture remains immutable for offline inspection.
+                # Advance past poison/stale rows, but never cross a sequence gap:
+                # selected endpoint rows are ordered and non-target rows do not
+                # participate in the market stream cursor.
                 self.cursor = max(self.cursor, sequence)
                 self.rows_seen += 1
         return ingested
