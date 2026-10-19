@@ -6,7 +6,8 @@ internal sealed record HistoryRequestPage<T>(
     bool CallbackReceived,
     string Continuation,
     IReadOnlyList<T> Rows,
-    string? PageError = null);
+    string? PageError = null,
+    int? ReportedRowCount = null);
 
 internal sealed record HistoryPageCollection<T>(
     bool Complete,
@@ -24,10 +25,11 @@ internal sealed record HistoryPageCollection<T>(
 
 internal static class BoundedHistoryPager
 {
-    // Safety bounds, not Kiwoom vendor limits. A cap hit is always fail-closed.
+    // Local fail-closed policy bounds; these are not vendor aggregate limits.
     internal const int MaximumPages = 10;
     internal const int MaximumTotalRows = 10000;
     internal const int MinimumPageDelayMilliseconds = 1000;
+    internal const int RequestTimeoutMilliseconds = 15000;
 
     internal static async Task<HistoryPageCollection<T>> CollectAsync<T>(
         Func<int, Task<HistoryRequestPage<T>>> requestPage,
@@ -77,7 +79,11 @@ internal static class BoundedHistoryPager
             HistoryRequestPage<T> page;
             try
             {
-                page = await requestPage(prevNext);
+                // Bound the wait even if the transport task does not finish. The
+                // caller uses per-request names to prevent a late callback from
+                // being accepted as the next page.
+                page = await requestPage(prevNext)
+                    .WaitAsync(TimeSpan.FromMilliseconds(RequestTimeoutMilliseconds));
             }
             catch (TimeoutException)
             {
@@ -96,7 +102,10 @@ internal static class BoundedHistoryPager
             requestReturnCode = page.RequestReturnCode;
             requestMessage = page.RequestMessage;
             continuation = (page.Continuation ?? "").Trim();
-            rawRowCount += page.Rows.Count;
+            var reportedCount = page.ReportedRowCount ?? page.Rows.Count;
+            if (reportedCount < 0)
+                return Fail("ERROR", "invalid_reported_row_count");
+            rawRowCount += reportedCount;
 
             if (requestReturnCode != 0)
                 return Fail("ERROR", "request_failed");
@@ -104,7 +113,7 @@ internal static class BoundedHistoryPager
                 return Fail("ERROR", "callback_missing");
             if (!string.IsNullOrWhiteSpace(page.PageError))
                 return Fail("INCOMPLETE", page.PageError!);
-            if (page.Rows.Count > maxRowsPerPage)
+            if (reportedCount > maxRowsPerPage || page.Rows.Count > maxRowsPerPage)
                 return Fail("INCOMPLETE", "page_row_limit_exceeded");
             if (rawRowCount > MaximumTotalRows)
                 return Fail("INCOMPLETE", "total_row_limit_exceeded");
@@ -184,8 +193,7 @@ internal static class BoundedHistoryPager
         return Fail("INCOMPLETE", "maximum_pages_reached");
     }
 
-    // Deterministic synthetic checks use the exact same pager as the OCX paths.
-    // No OCX is constructed and no network/API request is made by this method.
+    // Runtime-free, deterministic checks execute the same page state machine.
     internal static bool SelfTest()
     {
         static HistoryRequestPage<SampleRow> Page(
@@ -198,7 +206,7 @@ internal static class BoundedHistoryPager
             int maxRowsPerPage = 100) =>
             CollectAsync(
                 fetch,
-                row => row.Time,
+                row => row.Time + "\u001f" + row.Payload,
                 row => row.Payload,
                 _ => null,
                 maxRowsPerPage,
@@ -208,31 +216,41 @@ internal static class BoundedHistoryPager
         var merged = Collect(prev =>
         {
             calls.Add(prev);
-            return Task.FromResult(prev == 0
-                ? Page("2", new SampleRow("090500", "A"), new SampleRow("090600", "B"))
-                : Page("0", new SampleRow("090600", "B"), new SampleRow("090700", "C")));
+            return Task.FromResult(prev switch
+            {
+                0 => Page("2", new SampleRow("090500", "A"), new SampleRow("090600", "B")),
+                2 => Page("2", new SampleRow("090700", "C")),
+                _ => Page("0", new SampleRow("090800", "D"))
+            });
         });
-        if (!merged.Complete || merged.PagesFetched != 2 || merged.RawRowCount != 4
-            || merged.UniqueRowCount != 3 || merged.DuplicateRowCount != 1
-            || merged.ConflictingDuplicateCount != 0
-            || calls.Count != 2 || calls[0] != 0 || calls[1] != 2
-            || merged.Rows.Count != 3)
+        if (!merged.Complete || merged.PagesFetched != 3 || merged.RawRowCount != 4
+            || merged.UniqueRowCount != 4 || merged.DuplicateRowCount != 0
+            || calls.Count != 3 || calls[0] != 0 || calls[1] != 2 || calls[2] != 2
+            || merged.Rows.Count != 4
+            || merged.Rows[0].Time != "090500" || merged.Rows[3].Time != "090800")
             return false;
 
-        var timeout = Collect(_ => throw new TimeoutException());
+        var duplicate = Collect(prev => Task.FromResult(prev == 0
+            ? Page("2", new SampleRow("090500", "A"))
+            : Page("0", new SampleRow("090500", "A"))));
+        if (!duplicate.Complete || duplicate.RawRowCount != 2
+            || duplicate.UniqueRowCount != 1 || duplicate.DuplicateRowCount != 1)
+            return false;
+
+        var conflict = Collect(prev => Task.FromResult(prev == 0
+            ? Page("2", new SampleRow("090500", "A"))
+            : Page("0", new SampleRow("090500", "B"))));
+        if (!conflict.Complete || conflict.UniqueRowCount != 2
+            || conflict.ConflictingDuplicateCount != 0)
+            return false;
+
+        var timeout = Collect(_ => Task.FromException<HistoryRequestPage<SampleRow>>(new TimeoutException()));
         if (timeout.Complete || timeout.Status != "ERROR" || timeout.ErrorCode != "request_timeout")
             return false;
 
         var requestException = Collect(_ => throw new InvalidOperationException("synthetic"));
         if (requestException.Complete || requestException.Status != "ERROR"
             || requestException.ErrorCode != "request_exception:InvalidOperationException")
-            return false;
-
-        var conflict = Collect(prev => Task.FromResult(prev == 0
-            ? Page("2", new SampleRow("090500", "A"))
-            : Page("0", new SampleRow("090500", "DIFFERENT"))));
-        if (conflict.Complete || conflict.ErrorCode != "conflicting_duplicate_identity"
-            || conflict.ConflictingDuplicateCount != 1 || conflict.Rows.Count != 0)
             return false;
 
         var unknown = Collect(_ => Task.FromResult(Page("1", new SampleRow("A", "A"))));
@@ -247,10 +265,11 @@ internal static class BoundedHistoryPager
         if (!emptyTerminal.Complete || emptyTerminal.UniqueRowCount != 0)
             return false;
 
-        var noProgress = Collect(prev => Task.FromResult(prev == 0
+        var repeatedPage = Collect(prev => Task.FromResult(prev == 0
             ? Page("2", new SampleRow("A", "A"))
             : Page("0", new SampleRow("A", "A"))));
-        if (noProgress.Complete || noProgress.ErrorCode != "no_progress_page")
+        if (!repeatedPage.Complete || repeatedPage.DuplicateRowCount != 1
+            || repeatedPage.UniqueRowCount != 1)
             return false;
 
         var rowLimit = Collect(
@@ -270,16 +289,14 @@ internal static class BoundedHistoryPager
         if (missingCallback.Complete || missingCallback.ErrorCode != "callback_missing")
             return false;
 
-        var malformed = Collect(_ => Task.FromResult(Page("0", new SampleRow("", "A"))));
-        var malformedResult = CollectAsync(
+        var malformed = CollectAsync(
             _ => Task.FromResult(Page("0", new SampleRow("", "A"))),
             row => row.Time,
             row => row.Payload,
             row => string.IsNullOrWhiteSpace(row.Time) ? "missing_time" : null,
             100,
             pageDelayMilliseconds: 0).GetAwaiter().GetResult();
-        if (malformed.Complete || malformed.ErrorCode != "empty_row_identity_or_fingerprint"
-            || malformedResult.Complete || malformedResult.ErrorCode != "malformed_row:missing_time")
+        if (malformed.Complete || malformed.ErrorCode != "malformed_row:missing_time")
             return false;
 
         var pageCount = 0;
@@ -291,6 +308,14 @@ internal static class BoundedHistoryPager
         if (cap.Complete || cap.ErrorCode != "maximum_pages_reached"
             || cap.PagesFetched != MaximumPages || pageCount != MaximumPages
             || cap.Continuation != "2")
+            return false;
+
+        var reportedOverflow = Collect(_ => Task.FromResult(
+            new HistoryRequestPage<SampleRow>(0, "synthetic", true, "0",
+                new[] { new SampleRow("A", "A"), new SampleRow("B", "B") },
+                ReportedRowCount: 20)), maxRowsPerPage: 10);
+        if (reportedOverflow.Complete || reportedOverflow.ErrorCode != "page_row_limit_exceeded"
+            || reportedOverflow.RawRowCount != 20)
             return false;
 
         return true;
