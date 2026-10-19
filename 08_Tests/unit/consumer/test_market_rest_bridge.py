@@ -157,8 +157,8 @@ def _write_capture_db(path, records: dict | list[dict]) -> None:
             );
         """)
         conn.execute(
-            "INSERT INTO capture_session VALUES (?, ?, ?, ?, ?, ?, ?)",
-            ("session-test", "2026-10-19T00:00:00+09:00", None, "test-config", "test-host", "CLOSED", None),
+            "INSERT INTO capture_session VALUES (?, ?, ?, ?, ?, ?)",
+            ("session-test", "2026-10-19T00:00:00+09:00", "gateway-test", "test-config", "test-host", "CLOSED"),
         )
         for index, item in enumerate(items):
             payload_bytes = json.dumps(
