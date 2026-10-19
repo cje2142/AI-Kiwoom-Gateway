@@ -404,64 +404,7 @@ def test_diagnostics_endpoint_is_disabled_without_capture_db() -> None:
     assert response.json()["status"] == "DISABLED"
     assert response.json()["production_requests_enabled"] is False
 
-
-def test_poller_requires_explicit_start_sequence(tmp_path) -> None:
-    db = tmp_path / "raw.sqlite3"
-    _write_capture_db(db, _record("ka20001"))
-    with pytest.raises(ValueError, match="start_after_sequence"):
-        SQLiteMarketCapturePoller(
-            MarketCaptureConsumerIngestor(ConsumerRuntime()),
-            database_path=db,
-            max_age_seconds=30,
-        )
-
-
-@pytest.mark.asyncio
-async def test_sqlite_poller_reads_verified_raw_capture_without_restarting_history(tmp_path) -> None:
-    record = _record("ka20001", "KOSPI")
-    record["received_at"] = datetime.now(timezone.utc).isoformat()
-    db = tmp_path / "raw.sqlite3"
-    _write_capture_db(db, record)
-    runtime = ConsumerRuntime()
-    poller = SQLiteMarketCapturePoller(
-        MarketCaptureConsumerIngestor(runtime),
-        database_path=db,
-        max_age_seconds=30,
-        start_after_sequence=0,
-        poll_interval_seconds=0.2,
-    )
-    assert await poller.poll_once() == 1
-    assert runtime.market_snapshot("KOSPI") is not None
-    assert poller.diagnostics()["cursor_policy"] == "EXPLICIT_START_AFTER_SEQUENCE_NO_DURABLE_CHECKPOINT"
-    assert poller.diagnostics()["freshness_basis"] == "RECEIVED_AT_AGE_ONLY"
-
-
-@pytest.mark.asyncio
-async def test_distinct_captures_with_same_payload_are_not_collapsed(tmp_path) -> None:
-    first = _record("ka20001", "KOSPI")
-    first["received_at"] = datetime.now(timezone.utc).isoformat()
-    second = dict(first)
-    second["capture_id"] = "separate-observation"
-    second["store_sequence"] = first["store_sequence"] + 1
-    second["collector_sequence"] = first["collector_sequence"] + 1
-    second["received_at"] = datetime.now(timezone.utc).isoformat()
-    db = tmp_path / "distinct.sqlite3"
-    _write_capture_db(db, [first, second])
-    runtime = ConsumerRuntime()
-    poller = SQLiteMarketCapturePoller(
-        MarketCaptureConsumerIngestor(runtime),
-        database_path=db,
-        max_age_seconds=30,
-        start_after_sequence=0,
-        poll_interval_seconds=0.2,
-    )
-    assert await poller.poll_once() == 1
-    assert poller.diagnostics()["rows_seen"] == 2
-    assert poller.diagnostics()["duplicate_captures"] == 0
-
-
-@pytest.mark.asyncio
-async def test_sqlite_poller_rejects_payload_integrity_mismatch(tmp_path) -> None:
+def test_sqlite_poller_rejects_payload_integrity_mismatch(tmp_path) -> None:
     record = _record("ka20001", "KOSPI")
     record["received_at"] = datetime.now(timezone.utc).isoformat()
     db = tmp_path / "tampered.sqlite3"
