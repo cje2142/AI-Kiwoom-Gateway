@@ -2,13 +2,13 @@
 
 This module deliberately does not issue REST requests or enable endpoints.
 Callers must provide already-persisted Raw capture rows from an explicitly
-approved capture pipeline. Provider data is normalized and quality-gated
-before it reaches ConsumerRuntime.
+approved capture pipeline and a freshness gate. Provider data is normalized
+and quality-gated before it reaches ConsumerRuntime.
 """
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 
 from ai_kiwoom_gateway.consumer.runtime import ConsumerRuntime
 from ai_kiwoom_gateway.normalizer.ka10051 import normalize_ka10051_capture
@@ -31,10 +31,22 @@ _MARKET_EVENT_TYPES = {
     "ka10051": "MARKET_INVESTOR_FLOW",
 }
 _ALLOWED_MARKETS = {"KOSPI", "KOSDAQ"}
+FreshnessGate = Callable[[Mapping[str, Any], list[dict[str, Any]]], bool]
 
 
 class MarketCaptureIngestionError(ValueError):
     """Raised when a persisted capture cannot safely become a market event."""
+
+
+def _require_aware_timestamp(value: Any, *, field: str) -> None:
+    if not isinstance(value, str) or not value.strip():
+        raise MarketCaptureIngestionError(f"{field} is missing")
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError as exc:
+        raise MarketCaptureIngestionError(f"{field} is invalid") from exc
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise MarketCaptureIngestionError(f"{field} must be timezone-aware")
 
 
 def normalize_market_capture(
@@ -66,6 +78,7 @@ def normalize_market_capture(
         raise MarketCaptureIngestionError(
             f"capture missing required lineage: {','.join(missing)}"
         )
+    _require_aware_timestamp(str(record.get("received_at")), field="received_at")
 
     try:
         candidates = normalizer(
@@ -85,9 +98,10 @@ def normalize_market_capture(
             continue
         market = candidate.get("market")
         if market not in _ALLOWED_MARKETS:
-            raise MarketCaptureIngestionError("candidate market is not explicit KOSPI/KOSDAQ")
-        if not candidate.get("received_at"):
-            raise MarketCaptureIngestionError("capture received_at is missing")
+            raise MarketCaptureIngestionError(
+                "candidate market is not explicit KOSPI/KOSDAQ"
+            )
+        _require_aware_timestamp(str(candidate.get("received_at")), field="received_at")
 
         if endpoint == "ka90005":
             quality = evaluate_ka90005_candidate(
@@ -117,15 +131,22 @@ def normalize_market_capture(
 
 
 class MarketCaptureConsumerIngestor:
-    """Small adapter from persisted capture rows to the existing Consumer runtime.
+    """Adapter from persisted capture rows to the existing Consumer runtime.
 
     No collector, credentials, HTTP client, endpoint activation or scheduler is
-    owned here. Production request scheduling and enablement require a separately
-    reviewed opt-in path.
+    owned here. An operator-approved freshness policy is mandatory; without
+    it, no event is ingested. Production scheduling and endpoint enablement
+    require a separately reviewed opt-in path.
     """
 
-    def __init__(self, runtime: ConsumerRuntime) -> None:
+    def __init__(
+        self,
+        runtime: ConsumerRuntime,
+        *,
+        freshness_gate: FreshnessGate | None = None,
+    ) -> None:
         self.runtime = runtime
+        self.freshness_gate = freshness_gate
         self.captures_seen = 0
         self.events_ingested = 0
         self.events_rejected = 0
@@ -140,6 +161,7 @@ class MarketCaptureConsumerIngestor:
             "events_rejected": self.events_rejected,
             "captures_failed": self.captures_failed,
             "last_error": self.last_error,
+            "freshness_gate_configured": self.freshness_gate is not None,
             "read_only": True,
             "execution_enabled": False,
             "production_requests_enabled": False,
@@ -150,6 +172,17 @@ class MarketCaptureConsumerIngestor:
         self.captures_seen += 1
         try:
             events = normalize_market_capture(record)
+            if not events:
+                self.events_rejected += 1
+                self.last_error = "capture produced no market aggregate event"
+                return 0
+            if self.freshness_gate is None:
+                raise MarketCaptureIngestionError(
+                    "operator-approved freshness gate is not configured"
+                )
+            if not self.freshness_gate(record, events):
+                raise MarketCaptureIngestionError("freshness gate rejected capture")
+
             accepted = 0
             for event in events:
                 if await self.runtime.ingest_event(event):
