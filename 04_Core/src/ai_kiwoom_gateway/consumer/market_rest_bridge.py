@@ -1,13 +1,17 @@
 """Read-only ingestion adapter for existing REST market captures.
 
-This module deliberately does not issue REST requests or enable endpoints.
-Callers must provide already-persisted Raw capture rows from an explicitly
-approved capture pipeline and a freshness gate. Provider data is normalized
-and quality-gated before it reaches ConsumerRuntime.
+This module does not issue REST requests or enable endpoints. Callers must
+provide persisted Raw capture rows from an explicitly approved capture pipeline
+and a freshness policy. Provider data is normalized and quality-gated before
+it reaches ConsumerRuntime.
 """
 from __future__ import annotations
 
+import asyncio
+import math
+import sqlite3
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Callable, Mapping
 
 from ai_kiwoom_gateway.consumer.runtime import ConsumerRuntime
@@ -38,7 +42,7 @@ class MarketCaptureIngestionError(ValueError):
     """Raised when a persisted capture cannot safely become a market event."""
 
 
-def _require_aware_timestamp(value: Any, *, field: str) -> None:
+def _require_aware_timestamp(value: Any, *, field: str) -> datetime:
     if not isinstance(value, str) or not value.strip():
         raise MarketCaptureIngestionError(f"{field} is missing")
     try:
@@ -47,6 +51,7 @@ def _require_aware_timestamp(value: Any, *, field: str) -> None:
         raise MarketCaptureIngestionError(f"{field} is invalid") from exc
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise MarketCaptureIngestionError(f"{field} must be timezone-aware")
+    return parsed
 
 
 def normalize_market_capture(
@@ -54,24 +59,15 @@ def normalize_market_capture(
     *,
     normalized_at: datetime | None = None,
 ) -> list[dict[str, Any]]:
-    """Normalize an existing persisted capture and apply conservative DQ.
-
-    This is a pure transform: it performs no network, token, database or runtime
-    operations. Sector-level rows are excluded from the market snapshot path.
-    """
+    """Pure transform: no network, token, database or runtime operations."""
     endpoint = str(record.get("source_endpoint", ""))
     normalizer = _NORMALIZERS.get(endpoint)
     if normalizer is None:
         raise MarketCaptureIngestionError("unsupported market capture endpoint")
 
     required_lineage = (
-        "capture_id",
-        "collector_id",
-        "collector_sequence",
-        "store_sequence",
-        "received_at",
-        "request_context_json",
-        "payload_raw",
+        "capture_id", "collector_id", "collector_sequence", "store_sequence",
+        "received_at", "request_context_json", "payload_raw",
     )
     missing = [key for key in required_lineage if record.get(key) is None]
     if missing:
@@ -93,11 +89,11 @@ def normalize_market_capture(
     output: list[dict[str, Any]] = []
     expected_type = _MARKET_EVENT_TYPES[endpoint]
     for candidate in candidates:
-        # Normalizers for ka20001 / ka10051 may also return sector rows.
+        # ka20001/ka10051 also normalize sector rows; market path only accepts
+        # the explicit aggregate event for the endpoint.
         if candidate.get("event_type") != expected_type:
             continue
-        market = candidate.get("market")
-        if market not in _ALLOWED_MARKETS:
+        if candidate.get("market") not in _ALLOWED_MARKETS:
             raise MarketCaptureIngestionError(
                 "candidate market is not explicit KOSPI/KOSDAQ"
             )
@@ -123,20 +119,15 @@ def normalize_market_capture(
         event = dict(candidate)
         event["data_quality"] = quality.data_quality
         event["quality_report"] = quality.quality_report
-        # Do not upgrade SPEC/PENDING sources, infer a source timestamp, or
-        # erase lineage. Existing runtime gate policy owns acceptance.
         output.append(event)
-
     return output
 
 
 class MarketCaptureConsumerIngestor:
     """Adapter from persisted capture rows to the existing Consumer runtime.
 
-    No collector, credentials, HTTP client, endpoint activation or scheduler is
-    owned here. An operator-approved freshness policy is mandatory; without
-    it, no event is ingested. Production scheduling and endpoint enablement
-    require a separately reviewed opt-in path.
+    A freshness policy is mandatory; without it, no event is ingested. This
+    class never owns a collector, credentials, HTTP client or scheduler.
     """
 
     def __init__(
@@ -196,3 +187,131 @@ class MarketCaptureConsumerIngestor:
             self.captures_failed += 1
             self.last_error = str(exc)
             raise
+
+
+class SQLiteMarketCapturePoller:
+    """Poll a caller-selected existing Raw capture DB in SQLite read-only mode.
+
+    This class reads persisted captures only. It never creates tables, writes
+    capture data, obtains tokens, or sends REST requests.
+    """
+
+    def __init__(
+        self,
+        ingestor: MarketCaptureConsumerIngestor,
+        *,
+        database_path: str | Path,
+        max_age_seconds: float,
+        poll_interval_seconds: float = 1.0,
+        batch_size: int = 100,
+    ) -> None:
+        if not math.isfinite(max_age_seconds) or max_age_seconds <= 0:
+            raise ValueError("max_age_seconds must be finite and positive")
+        if not math.isfinite(poll_interval_seconds) or poll_interval_seconds < 0.2:
+            raise ValueError("poll_interval_seconds must be at least 0.2")
+        if not 1 <= batch_size <= 1000:
+            raise ValueError("batch_size must be between 1 and 1000")
+        self.database_path = Path(database_path).expanduser().resolve()
+        if not self.database_path.is_file():
+            raise FileNotFoundError("market capture database does not exist")
+        self.ingestor = ingestor
+        self.max_age_seconds = max_age_seconds
+        self.poll_interval_seconds = poll_interval_seconds
+        self.batch_size = batch_size
+        self.cursor = 0
+        self.running = False
+        self.rows_seen = 0
+        self.rows_rejected_stale = 0
+        self.read_errors = 0
+        self.last_error: str | None = None
+        self._database_uri = self.database_path.as_uri() + "?mode=ro"
+
+    def _freshness_gate(
+        self,
+        record: Mapping[str, Any],
+        events: list[dict[str, Any]],
+    ) -> bool:
+        del events
+        try:
+            received = _require_aware_timestamp(
+                str(record.get("received_at")), field="received_at"
+            ).astimezone(timezone.utc)
+        except MarketCaptureIngestionError:
+            return False
+        age = (datetime.now(timezone.utc) - received).total_seconds()
+        return 0 <= age <= self.max_age_seconds
+
+    def diagnostics(self) -> dict[str, Any]:
+        return {
+            "component": "sqlite-market-capture-poller",
+            "enabled": True,
+            "cursor": self.cursor,
+            "rows_seen": self.rows_seen,
+            "rows_rejected_stale": self.rows_rejected_stale,
+            "read_errors": self.read_errors,
+            "last_error": self.last_error,
+            "max_age_seconds": self.max_age_seconds,
+            "read_only_database": True,
+            "production_requests_enabled": False,
+            "read_only": True,
+            "execution_enabled": False,
+        }
+
+    def _read_batch(self) -> list[dict[str, Any]]:
+        conn = sqlite3.connect(self._database_uri, uri=True, timeout=1.0)
+        conn.row_factory = sqlite3.Row
+        try:
+            conn.execute("PRAGMA query_only = ON")
+            rows = conn.execute(
+                """
+                SELECT capture_id, store_sequence, collector_id,
+                       collector_sequence, request_id, source_endpoint,
+                       received_at, request_context_json, payload_raw
+                FROM raw_capture
+                WHERE source_endpoint IN ('ka90005', 'ka20001', 'ka10051')
+                  AND store_sequence > ?
+                ORDER BY store_sequence ASC
+                LIMIT ?
+                """,
+                (self.cursor, self.batch_size),
+            ).fetchall()
+            return [dict(row) for row in rows]
+        finally:
+            conn.close()
+
+    async def poll_once(self) -> int:
+        rows = await asyncio.to_thread(self._read_batch)
+        ingested = 0
+        for row in rows:
+            sequence = int(row["store_sequence"])
+            try:
+                count = await self.ingestor.ingest_capture(row)
+                ingested += count
+            except MarketCaptureIngestionError as exc:
+                if "freshness gate rejected" in str(exc):
+                    self.rows_rejected_stale += 1
+                self.last_error = type(exc).__name__
+            finally:
+                # A poison/stale row is recorded as rejected and skipped rather
+                # than retried in a hot loop. The capture remains in Raw storage.
+                self.cursor = max(self.cursor, sequence)
+                self.rows_seen += 1
+        if rows:
+            self.last_error = None if self.read_errors == 0 else self.last_error
+        return ingested
+
+    async def run(self) -> None:
+        self.running = True
+        try:
+            while self.running:
+                try:
+                    await self.poll_once()
+                except Exception as exc:
+                    self.read_errors += 1
+                    self.last_error = type(exc).__name__
+                await asyncio.sleep(self.poll_interval_seconds)
+        finally:
+            self.running = False
+
+    def stop(self) -> None:
+        self.running = False
