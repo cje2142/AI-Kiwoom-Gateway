@@ -366,7 +366,8 @@ async def test_distinct_captures_with_same_payload_are_not_collapsed(tmp_path) -
         start_after_sequence=0,
         poll_interval_seconds=0.2,
     )
-    assert await poller.poll_once() == 1
+    # Both distinct captures are ingested; poll_once returns accepted event count.
+    assert await poller.poll_once() == 2
     assert poller.diagnostics()["rows_seen"] == 2
     assert poller.diagnostics()["duplicate_captures"] == 0
 
