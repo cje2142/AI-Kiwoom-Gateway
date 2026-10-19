@@ -46,6 +46,27 @@ def create_app(
     async def capabilities() -> dict:
         return consumer.capabilities()
 
+    @app.get("/v1/diagnostics/market-ingest")
+    async def market_ingest_diagnostics() -> dict:
+        poller = getattr(app.state, "market_capture_poller", None)
+        ingestor = getattr(app.state, "market_capture_ingestor", None)
+        if poller is None or ingestor is None:
+            return {
+                "status": "DISABLED",
+                "read_only": True,
+                "execution_enabled": False,
+                "production_requests_enabled": False,
+                "reason": "market_capture_db_not_configured",
+            }
+        return {
+            "status": "READ_ONLY_CAPTURE_INGEST_ENABLED",
+            "read_only": True,
+            "execution_enabled": False,
+            "production_requests_enabled": False,
+            "poller": poller.diagnostics(),
+            "ingestor": ingestor.diagnostics(),
+        }
+
     @app.get("/v1/stocks/{symbol}/snapshot")
     async def stock_snapshot(symbol: str) -> dict:
         value = _safe_symbol(symbol)
