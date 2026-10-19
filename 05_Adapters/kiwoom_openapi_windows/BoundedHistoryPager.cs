@@ -37,7 +37,8 @@ internal static class BoundedHistoryPager
         Func<T, string> fingerprint,
         Func<T, string?> validateRow,
         int maxRowsPerPage,
-        int pageDelayMilliseconds = MinimumPageDelayMilliseconds)
+        int pageDelayMilliseconds = MinimumPageDelayMilliseconds,
+        int requestTimeoutMilliseconds = RequestTimeoutMilliseconds)
     {
         ArgumentNullException.ThrowIfNull(requestPage);
         ArgumentNullException.ThrowIfNull(identity);
@@ -47,6 +48,8 @@ internal static class BoundedHistoryPager
             throw new ArgumentOutOfRangeException(nameof(maxRowsPerPage));
         if (pageDelayMilliseconds < 0)
             throw new ArgumentOutOfRangeException(nameof(pageDelayMilliseconds));
+        if (requestTimeoutMilliseconds <= 0)
+            throw new ArgumentOutOfRangeException(nameof(requestTimeoutMilliseconds));
 
         var uniqueRows = new List<T>();
         var payloadByIdentity = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -83,7 +86,7 @@ internal static class BoundedHistoryPager
                 // caller uses per-request names to prevent a late callback from
                 // being accepted as the next page.
                 page = await requestPage(prevNext)
-                    .WaitAsync(TimeSpan.FromMilliseconds(RequestTimeoutMilliseconds));
+                    .WaitAsync(TimeSpan.FromMilliseconds(requestTimeoutMilliseconds));
             }
             catch (TimeoutException)
             {
@@ -160,7 +163,7 @@ internal static class BoundedHistoryPager
                 addedThisPage++;
             }
 
-            if (page.Rows.Count > 0 && addedThisPage == 0)
+            if (continuation == "2" && page.Rows.Count > 0 && addedThisPage == 0)
                 return Fail("INCOMPLETE", "no_progress_page");
 
             if (continuation == "0")
@@ -203,14 +206,16 @@ internal static class BoundedHistoryPager
 
         static HistoryPageCollection<SampleRow> Collect(
             Func<int, Task<HistoryRequestPage<SampleRow>>> fetch,
-            int maxRowsPerPage = 100) =>
+            int maxRowsPerPage = 100,
+            int timeoutMilliseconds = RequestTimeoutMilliseconds) =>
             CollectAsync(
                 fetch,
                 row => row.Time + "\u001f" + row.Payload,
                 row => row.Payload,
                 _ => null,
                 maxRowsPerPage,
-                pageDelayMilliseconds: 0).GetAwaiter().GetResult();
+                pageDelayMilliseconds: 0,
+                requestTimeoutMilliseconds: timeoutMilliseconds).GetAwaiter().GetResult();
 
         var calls = new List<int>();
         var merged = Collect(prev =>
@@ -244,7 +249,9 @@ internal static class BoundedHistoryPager
             || conflict.ConflictingDuplicateCount != 0)
             return false;
 
-        var timeout = Collect(_ => Task.FromException<HistoryRequestPage<SampleRow>>(new TimeoutException()));
+        var neverCompletes = new TaskCompletionSource<HistoryRequestPage<SampleRow>>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var timeout = Collect(_ => neverCompletes.Task, timeoutMilliseconds: 1);
         if (timeout.Complete || timeout.Status != "ERROR" || timeout.ErrorCode != "request_timeout")
             return false;
 
