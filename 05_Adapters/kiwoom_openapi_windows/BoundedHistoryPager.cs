@@ -381,6 +381,16 @@ internal static class BoundedHistoryPager
             || reportedOverflow.RawRowCount != 20)
             return false;
 
+        // Exact OPT50029 per-page ceiling: 900 is accepted only when reported count <= 900.
+        var opt50029PageCeiling = Collect(_ => Task.FromResult(
+            new HistoryRequestPage<SampleRow>(0, "synthetic", true, "0",
+                new[] { new SampleRow("20261019090500", "synthetic") },
+                ReportedRowCount: 901)), maxRowsPerPage: 900);
+        if (opt50029PageCeiling.Complete
+            || opt50029PageCeiling.ErrorCode != "page_row_limit_exceeded"
+            || opt50029PageCeiling.RawRowCount != 901)
+            return false;
+
         return true;
     }
 
