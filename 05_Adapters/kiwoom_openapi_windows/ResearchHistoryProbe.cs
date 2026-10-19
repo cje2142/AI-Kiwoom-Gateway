@@ -4,6 +4,7 @@ namespace AI.Kiwoom.OpenApi.WindowsAdapter;
 
 internal static class ResearchHistoryProbe
 {
+    private static long _requestSequence;
     private const int MaxOpt50029RowsPerPage = 900;
     private const int MaxCapturedOpt50011RowsPerPage = BoundedHistoryPager.MaximumTotalRows;
 
@@ -87,14 +88,21 @@ internal static class ResearchHistoryProbe
         var continuation = "";
         var callbackReceived = false;
         string? pageError = null;
+        var requestName = NextRequestName("R50011");
         var (ret, msg) = await api.CommRqDataAsync(
-            "RESEARCH_OPT50011",
+            requestName,
             "opt50011",
             prevNext,
             "5911",
             e =>
             {
                 callbackReceived = true;
+                if (!StringComparer.Ordinal.Equals(e.sRQName, requestName)
+                    || !StringComparer.OrdinalIgnoreCase.Equals(e.sTrCode, "opt50011"))
+                {
+                    pageError = "callback_identity_mismatch";
+                    return;
+                }
                 continuation = e.sPrevNext ?? "";
                 var count = api.GetRepeatCnt(e.sTrCode, e.sRQName);
                 if (count < 0)
@@ -152,14 +160,21 @@ internal static class ResearchHistoryProbe
         var continuation = "";
         var callbackReceived = false;
         string? pageError = null;
+        var requestName = NextRequestName("R50029");
         var (ret, msg) = await api.CommRqDataAsync(
-            "RESEARCH_OPT50029",
+            requestName,
             "opt50029",
             prevNext,
             "5929",
             e =>
             {
                 callbackReceived = true;
+                if (!StringComparer.Ordinal.Equals(e.sRQName, requestName)
+                    || !StringComparer.OrdinalIgnoreCase.Equals(e.sTrCode, "opt50029"))
+                {
+                    pageError = "callback_identity_mismatch";
+                    return;
+                }
                 continuation = e.sPrevNext ?? "";
                 var count = api.GetRepeatCnt(e.sTrCode, e.sRQName);
                 if (count < 0)
@@ -256,6 +271,9 @@ internal static class ResearchHistoryProbe
             return "missing_현재가";
         return null;
     }
+
+    internal static string NextRequestName(string prefix) =>
+        $"{prefix}_{Interlocked.Increment(ref _requestSequence):D10}";
 
     private static string Get(
         AxKHOpenAPI api,

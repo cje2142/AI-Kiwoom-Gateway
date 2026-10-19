@@ -85,7 +85,10 @@ row count (100/900) as proof of completion.
 9. Count raw rows, unique rows, and exact duplicates independently. Report
    conflicting duplicates separately and fail incomplete rather than selecting
    one silently.
-10. Preserve cancellation/late-callback safety and request-message diagnostics
+10. Use a unique bounded-length RQName per page and verify callback request/TR
+    identity. Serialize the whole probe across HTTP callers; do not let a late
+    callback from a timed-out page be misattributed to a later request.
+11. Preserve cancellation/late-callback safety and request-message diagnostics
     without exposing high-volume rows in ordinary logs.
 
 ## 4. Blocking decisions to resolve before source changes
@@ -97,9 +100,12 @@ row count (100/900) as proof of completion.
   but must be confirmed by the final local SafeOffline runtime-free tests and
   remains explicitly not a live TR behavior test.
 - The implementation candidate uses safety bounds of 10 pages and 10,000
-  aggregate raw rows per TR, with a 1,000 ms delay between continuation calls.
-  These are local fail-closed policy bounds, not vendor limits. `opt50029`
-  additionally rejects a page exceeding the screenshot's 900-row limit.
+  aggregate raw rows per TR, with a 1,000 ms delay between continuation calls
+  and between serialized probe requests. These are local fail-closed policy
+  bounds, not vendor limits. `opt50029` additionally rejects a page exceeding
+  the screenshot's 900-row limit. Kiwoom's service page lists limits of 5
+  calls/second, 100/minute, and 1,000/hour:
+  https://www.kiwoom.com/h/customer/download/VOpenApiInfoView?dummyVal=0.
 - The additive response contract is `gateway-research-history-probe-0.2` and
   includes `complete`, `status`, `error_code`, page/row/duplicate counts,
   and `continuation_remaining`. The collector must reject missing/old metadata.
@@ -138,7 +144,7 @@ Tests should run without a live OCX/Gateway and assert at least:
 14. `opt50029` handles the documented per-response maximum of 900 rows and
     continuation beyond one response without truncating or treating 900 as the
     aggregate result cap.
-14. Existing public response fields remain compatible or schema version is
+15. Existing public response fields remain compatible or schema version is
     incremented and compatibility consequences documented.
 
 ## 6. Ownership and safety

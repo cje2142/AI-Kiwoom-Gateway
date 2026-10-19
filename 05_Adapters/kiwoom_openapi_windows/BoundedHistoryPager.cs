@@ -219,6 +219,15 @@ internal static class BoundedHistoryPager
             || merged.Rows.Count != 3)
             return false;
 
+        var timeout = Collect(_ => throw new TimeoutException());
+        if (timeout.Complete || timeout.Status != "ERROR" || timeout.ErrorCode != "request_timeout")
+            return false;
+
+        var requestException = Collect(_ => throw new InvalidOperationException("synthetic"));
+        if (requestException.Complete || requestException.Status != "ERROR"
+            || requestException.ErrorCode != "request_exception:InvalidOperationException")
+            return false;
+
         var conflict = Collect(prev => Task.FromResult(prev == 0
             ? Page("2", new SampleRow("090500", "A"))
             : Page("0", new SampleRow("090500", "DIFFERENT"))));
