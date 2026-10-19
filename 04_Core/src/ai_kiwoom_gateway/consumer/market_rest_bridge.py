@@ -89,8 +89,6 @@ def normalize_market_capture(
     output: list[dict[str, Any]] = []
     expected_type = _MARKET_EVENT_TYPES[endpoint]
     for candidate in candidates:
-        # ka20001/ka10051 also normalize sector rows; market path only accepts
-        # the explicit aggregate event for the endpoint.
         if candidate.get("event_type") != expected_type:
             continue
         if candidate.get("market") not in _ALLOWED_MARKETS:
@@ -190,11 +188,7 @@ class MarketCaptureConsumerIngestor:
 
 
 class SQLiteMarketCapturePoller:
-    """Poll a caller-selected existing Raw capture DB in SQLite read-only mode.
-
-    This class reads persisted captures only. It never creates tables, writes
-    capture data, obtains tokens, or sends REST requests.
-    """
+    """Poll a caller-selected existing Raw capture DB in SQLite read-only mode."""
 
     def __init__(
         self,
@@ -225,6 +219,8 @@ class SQLiteMarketCapturePoller:
         self.read_errors = 0
         self.last_error: str | None = None
         self._database_uri = self.database_path.as_uri() + "?mode=ro"
+        if self.ingestor.freshness_gate is None:
+            self.ingestor.freshness_gate = self._freshness_gate
 
     def _freshness_gate(
         self,
@@ -292,12 +288,10 @@ class SQLiteMarketCapturePoller:
                     self.rows_rejected_stale += 1
                 self.last_error = type(exc).__name__
             finally:
-                # A poison/stale row is recorded as rejected and skipped rather
-                # than retried in a hot loop. The capture remains in Raw storage.
+                # Skip poison/stale rows after recording a bounded diagnostic;
+                # Raw capture remains immutable for offline inspection.
                 self.cursor = max(self.cursor, sequence)
                 self.rows_seen += 1
-        if rows:
-            self.last_error = None if self.read_errors == 0 else self.last_error
         return ingested
 
     async def run(self) -> None:
