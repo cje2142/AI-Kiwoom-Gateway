@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 from datetime import datetime, timedelta, timezone
@@ -242,7 +243,9 @@ def _write_capture_db(path, record: dict) -> None:
                 source_endpoint TEXT NOT NULL,
                 received_at TEXT NOT NULL,
                 request_context_json TEXT,
-                payload_raw BLOB NOT NULL
+                payload_raw BLOB NOT NULL,
+                payload_sha256 TEXT NOT NULL,
+                payload_size_bytes INTEGER NOT NULL
             )
         """)
         conn.execute(
@@ -250,8 +253,8 @@ def _write_capture_db(path, record: dict) -> None:
             INSERT INTO raw_capture (
                 capture_id, store_sequence, collector_id, collector_sequence,
                 request_id, source_endpoint, received_at, request_context_json,
-                payload_raw
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                payload_raw, payload_sha256, payload_size_bytes
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 record["capture_id"],
@@ -263,6 +266,10 @@ def _write_capture_db(path, record: dict) -> None:
                 record["received_at"],
                 json.dumps(record["request_context_json"]),
                 json.dumps(record["payload_raw"]).encode("utf-8"),
+                hashlib.sha256(
+                    json.dumps(record["payload_raw"]).encode("utf-8")
+                ).hexdigest(),
+                len(json.dumps(record["payload_raw"]).encode("utf-8")),
             ),
         )
         conn.commit()
@@ -322,6 +329,34 @@ async def test_sqlite_poller_rejects_stale_capture(tmp_path) -> None:
     assert await poller.poll_once() == 0
     assert runtime.market_snapshot("KOSPI") is None
     assert poller.diagnostics()["rows_rejected_stale"] == 1
+
+
+@pytest.mark.asyncio
+async def test_sqlite_poller_rejects_payload_integrity_mismatch(tmp_path) -> None:
+    record = _record("ka20001", "KOSPI")
+    record["received_at"] = datetime.now(timezone.utc).isoformat()
+    db = tmp_path / "tampered.sqlite3"
+    _write_capture_db(db, record)
+    conn = sqlite3.connect(db)
+    try:
+        conn.execute(
+            "UPDATE raw_capture SET payload_raw = ? WHERE capture_id = ?",
+            (b'{"return_code":0}', record["capture_id"]),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    runtime = ConsumerRuntime()
+    poller = SQLiteMarketCapturePoller(
+        MarketCaptureConsumerIngestor(runtime),
+        database_path=db,
+        max_age_seconds=30,
+        poll_interval_seconds=0.2,
+    )
+    assert await poller.poll_once() == 0
+    assert runtime.market_snapshot("KOSPI") is None
+    assert poller.diagnostics()["integrity_failures"] == 1
 
 
 def test_diagnostics_endpoint_is_disabled_without_capture_db() -> None:
