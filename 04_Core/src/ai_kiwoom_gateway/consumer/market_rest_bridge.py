@@ -219,8 +219,35 @@ class SQLiteMarketCapturePoller:
         self.read_errors = 0
         self.last_error: str | None = None
         self._database_uri = self.database_path.as_uri() + "?mode=ro"
+        self._verify_readable_schema()
         if self.ingestor.freshness_gate is None:
             self.ingestor.freshness_gate = self._freshness_gate
+
+    def _verify_readable_schema(self) -> None:
+        required = {
+            "capture_id", "store_sequence", "collector_id", "collector_sequence",
+            "request_id", "source_endpoint", "received_at",
+            "request_context_json", "payload_raw",
+        }
+        conn = sqlite3.connect(self._database_uri, uri=True, timeout=1.0)
+        try:
+            conn.execute("PRAGMA query_only = ON")
+            columns = {
+                str(row[1])
+                for row in conn.execute("PRAGMA table_info(raw_capture)").fetchall()
+            }
+            if not columns:
+                raise ValueError("market capture DB has no raw_capture table")
+            missing = sorted(required - columns)
+            if missing:
+                raise ValueError(
+                    "market capture DB schema missing required columns: "
+                    + ", ".join(missing)
+                )
+        except sqlite3.Error as exc:
+            raise ValueError("market capture DB is not a readable SQLite store") from exc
+        finally:
+            conn.close()
 
     def _freshness_gate(
         self,
