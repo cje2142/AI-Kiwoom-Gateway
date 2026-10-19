@@ -12,39 +12,59 @@ Base: `main` at `9dc297d2691d4f394fbefbc2167c9f7687827a7b`
 
 ## One local validation batch
 
-From repository root `D:\chatgpr\AI-Kiwoom-Gateway`, in the user's existing Python environment, run this single PowerShell block. It executes tests only; it does not start, stop, or restart Adapter/Consumer, issue provider requests, run Actions, or change files.
+From repository root \`D:\chatgpr\AI-Kiwoom-Gateway\`, in the existing Python environment, run this single PowerShell block. It does not start, stop, or restart Adapter/Consumer, issue provider requests, run Actions, or intentionally change source/config files. **The log and test temporary files are directed inside the project root**. Python bytecode and pytest cache writes are disabled. Installed runtime/toolchain files outside the project are only used as existing inputs (read-only).
 
-```powershell
+\`\`\`powershell
 $ErrorActionPreference = 'Stop'
-Set-Location 'D:\chatgpr\AI-Kiwoom-Gateway'
+$root = 'D:\chatgpr\AI-Kiwoom-Gateway'
+Set-Location $root
 
-$log = Join-Path $env:TEMP ("gateway-issue22-stage9-" + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
-$tests = @(
-  '08_Tests/unit/consumer/test_market_rest_bridge.py',
-  '08_Tests/unit/consumer/test_market_runtime.py',
-  '08_Tests/unit/consumer/test_market_snapshot_batch2.py',
-  '08_Tests/unit/consumer/test_openapi_stock_bridge.py',
-  '08_Tests/unit/consumer/test_openapi_stock_bridge_continuity.py',
-  '08_Tests/unit/consumer/test_openapi_futures_bridge.py',
-  '08_Tests/integration/test_market_consumer_api.py',
-  '08_Tests/integration/test_consumer_api.py',
-  '08_Tests/integration/test_consumer_api_batch2.py',
-  '08_Tests/integration/test_stock_runtime_ingestion.py'
-)
+$validationRoot = Join-Path $root '09_Validation\local-runs\issue22-stage10'
+New-Item -ItemType Directory -Force -Path $validationRoot | Out-Null
+$originalTemp = $env:TEMP
+$originalTmp = $env:TMP
+$originalNoBytecode = $env:PYTHONDONTWRITEBYTECODE
+$env:TEMP = $validationRoot
+$env:TMP = $validationRoot
+$env:PYTHONDONTWRITEBYTECODE = '1'
 
-"HEAD:"
-git rev-parse HEAD
-"Working tree:"
-git status --short
-"Command: python -m pytest -q $($tests -join ' ')"
-python -m pytest -q $tests 2>&1 | Tee-Object -FilePath $log
-$testExit = $LASTEXITCODE
-"PYTEST_EXIT_CODE=$testExit"
-"LOG_PATH=$log"
-if ($testExit -ne 0) { exit $testExit }
-```
+try {
+  $log = Join-Path $validationRoot ("gateway-issue22-stage10-" + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
+  $tests = @(
+    '08_Tests/unit/consumer/test_market_rest_bridge.py',
+    '08_Tests/unit/consumer/test_market_runtime.py',
+    '08_Tests/unit/consumer/test_market_snapshot_batch2.py',
+    '08_Tests/unit/consumer/test_openapi_stock_bridge.py',
+    '08_Tests/unit/consumer/test_openapi_stock_bridge_continuity.py',
+    '08_Tests/unit/consumer/test_openapi_futures_bridge.py',
+    '08_Tests/integration/test_market_consumer_api.py',
+    '08_Tests/integration/test_consumer_api.py',
+    '08_Tests/integration/test_consumer_api_batch2.py',
+    '08_Tests/integration/test_stock_runtime_ingestion.py'
+  )
 
-The target list uses existing checked-in test files plus the new market bridge test. If a listed file is genuinely absent at the checkout, stop and report the missing path; do not silently remove the target or broaden the run to unrelated tests. The command is expected to be run from the Stage 9 branch checkout, and the logged HEAD must match the branch commit under test. Do not paste secrets or full environment dumps into GitHub.
+  "PROJECT_ROOT=$root"
+  "HEAD:"
+  git rev-parse HEAD
+  "Working tree before tests:"
+  git status --short
+  "Command: python -m pytest -q -p no:cacheprovider $($tests -join ' ')"
+  python -m pytest -q -p no:cacheprovider $tests 2>&1 | Tee-Object -FilePath $log
+  $testExit = $LASTEXITCODE
+  "PYTEST_EXIT_CODE=$testExit"
+  "LOG_PATH=$log"
+  "Working tree after tests:"
+  git status --short
+} finally {
+  $env:TEMP = $originalTemp
+  $env:TMP = $originalTmp
+  $env:PYTHONDONTWRITEBYTECODE = $originalNoBytecode
+}
+if ($testExit -ne 0) { throw "Selected Issue #22 test batch failed with exit code $testExit" }
+\`\`\`
+
+The target list uses existing checked-in test files plus the new market bridge test. If a listed file is genuinely absent at the checkout, stop and report the missing path; do not silently remove the target or broaden the run to unrelated tests. The command is expected to be run from the Stage 10 branch checkout, and the logged HEAD must match the branch commit under test. The log and any temp artifacts stay beneath \`D:\chatgpr\AI-Kiwoom-Gateway\`; do not paste secrets or full environment dumps into GitHub.
+
 
 ## Required result capture
 
