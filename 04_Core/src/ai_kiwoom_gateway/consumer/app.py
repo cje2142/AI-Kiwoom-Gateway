@@ -1,5 +1,4 @@
 """FastAPI read-only Consumer API for Market/Trading Master."""
-
 from __future__ import annotations
 
 from typing import Literal
@@ -11,7 +10,6 @@ from ai_kiwoom_gateway.consumer.runtime import (
     normalize_consumer_symbol,
 )
 
-
 API_VERSION = "0.1"
 
 
@@ -19,7 +17,6 @@ def create_app(
     runtime: ConsumerRuntime | None = None,
 ) -> FastAPI:
     consumer = runtime or ConsumerRuntime()
-
     app = FastAPI(
         title="AI Kiwoom Gateway Consumer API",
         version=API_VERSION,
@@ -30,6 +27,8 @@ def create_app(
         ),
     )
     app.state.consumer_runtime = consumer
+    app.state.market_capture_ingestor = None
+    app.state.market_capture_poller = None
 
     @app.get("/health")
     async def health() -> dict:
@@ -45,6 +44,27 @@ def create_app(
     @app.get("/v1/capabilities")
     async def capabilities() -> dict:
         return consumer.capabilities()
+
+    @app.get("/v1/diagnostics/market-ingest")
+    async def market_ingest_diagnostics() -> dict:
+        poller = getattr(app.state, "market_capture_poller", None)
+        ingestor = getattr(app.state, "market_capture_ingestor", None)
+        if poller is None or ingestor is None:
+            return {
+                "status": "DISABLED",
+                "read_only": True,
+                "execution_enabled": False,
+                "production_requests_enabled": False,
+                "reason": "market_capture_db_not_configured",
+            }
+        return {
+            "status": "READ_ONLY_CAPTURE_INGEST_ENABLED",
+            "read_only": True,
+            "execution_enabled": False,
+            "production_requests_enabled": False,
+            "poller": poller.diagnostics(),
+            "ingestor": ingestor.diagnostics(),
+        }
 
     @app.get("/v1/stocks/{symbol}/snapshot")
     async def stock_snapshot(symbol: str) -> dict:
@@ -99,10 +119,9 @@ def create_app(
         return consumer.quality_state(asset=asset, symbol=value)
 
     @app.get("/v1/bundle/{asset}/{symbol}")
-    async def consumer_bundle(
-        asset: Literal["stock", "futures", "market", "sector"],
-        symbol: str,
-    ) -> dict:
+    async def consumer_bundle(asset: str, symbol: str) -> dict:
+        if asset not in {"stock", "futures", "market", "sector"}:
+            raise HTTPException(status_code=400, detail="invalid asset")
         value = _safe_symbol(symbol)
         payload = consumer.bundle(asset=asset, symbol=value)
         if payload is None:
@@ -136,7 +155,6 @@ def create_app(
                     "symbol": value,
                     "payload": current,
                 })
-
             while True:
                 payload = await queue.get()
                 await websocket.send_json({
@@ -164,7 +182,6 @@ def create_app(
         except ValueError:
             await websocket.close(code=1008)
             return
-
         topic = consumer.topic(asset, value)
         queue = await consumer.hub.subscribe(topic)
         await websocket.accept()
@@ -177,7 +194,6 @@ def create_app(
                     "symbol": value,
                     "payload": current,
                 })
-
             while True:
                 payload = await queue.get()
                 await websocket.send_json({
