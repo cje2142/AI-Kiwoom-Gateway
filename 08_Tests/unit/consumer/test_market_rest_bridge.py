@@ -1,12 +1,17 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+import json
+import sqlite3
+from datetime import datetime, timedelta, timezone
 
 import pytest
+from fastapi.testclient import TestClient
 
+from ai_kiwoom_gateway.consumer.app import create_app
 from ai_kiwoom_gateway.consumer.market_rest_bridge import (
     MarketCaptureConsumerIngestor,
     MarketCaptureIngestionError,
+    SQLiteMarketCapturePoller,
     normalize_market_capture,
 )
 from ai_kiwoom_gateway.consumer.runtime import ConsumerRuntime
@@ -202,3 +207,94 @@ def test_ingestor_has_no_production_request_capability() -> None:
     assert diag["production_requests_enabled"] is False
     assert diag["read_only"] is True
     assert diag["execution_enabled"] is False
+
+
+def _write_capture_db(path, record: dict) -> None:
+    conn = sqlite3.connect(path)
+    try:
+        conn.execute("""
+            CREATE TABLE raw_capture (
+                capture_id TEXT PRIMARY KEY,
+                store_sequence INTEGER NOT NULL,
+                collector_id TEXT NOT NULL,
+                collector_sequence INTEGER NOT NULL,
+                request_id TEXT,
+                source_endpoint TEXT NOT NULL,
+                received_at TEXT NOT NULL,
+                request_context_json TEXT,
+                payload_raw BLOB NOT NULL
+            )
+        """)
+        conn.execute(
+            """
+            INSERT INTO raw_capture (
+                capture_id, store_sequence, collector_id, collector_sequence,
+                request_id, source_endpoint, received_at, request_context_json,
+                payload_raw
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                record["capture_id"],
+                record["store_sequence"],
+                record["collector_id"],
+                record["collector_sequence"],
+                record["request_id"],
+                record["source_endpoint"],
+                record["received_at"],
+                json.dumps(record["request_context_json"]),
+                json.dumps(record["payload_raw"]).encode("utf-8"),
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+@pytest.mark.asyncio
+async def test_sqlite_poller_reads_only_existing_recent_capture(tmp_path) -> None:
+    record = _record("ka20001", "KOSPI")
+    record["received_at"] = datetime.now(timezone.utc).isoformat()
+    db = tmp_path / "raw.sqlite3"
+    _write_capture_db(db, record)
+
+    runtime = ConsumerRuntime()
+    ingestor = MarketCaptureConsumerIngestor(runtime)
+    poller = SQLiteMarketCapturePoller(
+        ingestor,
+        database_path=db,
+        max_age_seconds=30,
+        poll_interval_seconds=0.2,
+    )
+    assert await poller.poll_once() == 1
+    assert runtime.market_snapshot("KOSPI") is not None
+    assert poller.diagnostics()["read_only_database"] is True
+    assert poller.diagnostics()["production_requests_enabled"] is False
+
+
+@pytest.mark.asyncio
+async def test_sqlite_poller_rejects_stale_capture(tmp_path) -> None:
+    record = _record("ka20001", "KOSPI")
+    record["received_at"] = (
+        datetime.now(timezone.utc) - timedelta(minutes=10)
+    ).isoformat()
+    db = tmp_path / "stale.sqlite3"
+    _write_capture_db(db, record)
+
+    runtime = ConsumerRuntime()
+    poller = SQLiteMarketCapturePoller(
+        MarketCaptureConsumerIngestor(runtime),
+        database_path=db,
+        max_age_seconds=5,
+        poll_interval_seconds=0.2,
+    )
+    assert await poller.poll_once() == 0
+    assert runtime.market_snapshot("KOSPI") is None
+    assert poller.diagnostics()["rows_rejected_stale"] == 1
+
+
+def test_diagnostics_endpoint_is_disabled_without_capture_db() -> None:
+    with TestClient(create_app(ConsumerRuntime())) as client:
+        response = client.get("/v1/diagnostics/market-ingest")
+    assert response.status_code == 200
+    assert response.json()["status"] == "DISABLED"
+    assert response.json()["production_requests_enabled"] is False
