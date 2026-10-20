@@ -118,17 +118,18 @@ def _prepare_output_paths(
         raise SystemExit("guard path must be distinct from database and manifest paths")
     if output_dir == root or root not in output_dir.parents:
         raise SystemExit("capture output directory must remain under the working root")
-    if output_dir not in database.parents:
-        raise SystemExit("database path must remain under the capture output directory")
-    if output_dir not in manifest.parents:
-        raise SystemExit("manifest path must remain under the capture output directory")
+    if database.parent != output_dir:
+        raise SystemExit("database must be a direct child of the capture output directory")
+    if manifest.parent != output_dir:
+        raise SystemExit("manifest must be a direct child of the capture output directory")
     if guard == output_dir or output_dir in guard.parents:
         raise SystemExit("guard path must be outside the capture output directory")
     if database in guard.parents or manifest in guard.parents:
         raise SystemExit("guard path must not be an ancestor of an output file")
 
-    # Parent preparation is completed before the guard is consumed.
-    for parent in {output_dir.parent, database.parent, manifest.parent, guard.parent}:
+    # Create only ancestors needed to create the run directory and guard.
+    # Do not create output_dir here: run() creates it after consuming the guard.
+    for parent in {output_dir.parent, guard.parent}:
         try:
             parent.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
