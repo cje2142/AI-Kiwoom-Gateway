@@ -95,6 +95,84 @@ def _http_status_from_transport_status(value: str | None) -> int | None:
     return status if 100 <= status <= 599 else None
 
 
+def _prepare_output_paths(
+    *,
+    cwd: Path,
+    run_dir: Path,
+    db_path: Path,
+    manifest_path: Path,
+    guard_path: Path,
+) -> None:
+    """Preflight output paths before consuming the one-use guard."""
+    root = cwd.resolve()
+    output_dir = run_dir.resolve(strict=False)
+    database = db_path.resolve(strict=False)
+    manifest = manifest_path.resolve(strict=False)
+    guard = guard_path.resolve(strict=False)
+
+    if run_dir.exists() or db_path.exists() or manifest_path.exists():
+        raise SystemExit("capture output path already exists; refusing overwrite")
+    if database == manifest or database in manifest.parents or manifest in database.parents:
+        raise SystemExit("database and manifest paths must not overlap")
+    if database == guard or manifest == guard:
+        raise SystemExit("guard path must be distinct from database and manifest paths")
+    if output_dir == root or root not in output_dir.parents:
+        raise SystemExit("capture output directory must remain under the working root")
+    if output_dir not in database.parents:
+        raise SystemExit("database path must remain under the capture output directory")
+    if output_dir not in manifest.parents:
+        raise SystemExit("manifest path must remain under the capture output directory")
+    if guard == output_dir or output_dir in guard.parents:
+        raise SystemExit("guard path must be outside the capture output directory")
+    if database in guard.parents or manifest in guard.parents:
+        raise SystemExit("guard path must not be an ancestor of an output file")
+
+    # Parent preparation is completed before the guard is consumed.
+    for parent in {output_dir.parent, database.parent, manifest.parent, guard.parent}:
+        try:
+            parent.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            raise SystemExit("output parent is not available; refusing capture") from exc
+
+
+def _write_failure_manifest(
+    manifest_path: Path,
+    *,
+    run_id: str,
+    db_path: Path,
+    max_requests: int,
+    attempts: int,
+    phase: str,
+    error_type: str,
+    capture_count: int,
+) -> None:
+    """Best-effort failure manifest; omit exception text, credentials, and payloads."""
+    payload = {
+        "status": "MARKET_SNAPSHOT_PRODUCTION_CAPTURE_FAILED",
+        "environment": "PRODUCTION",
+        "read_only": True,
+        "execution_enabled": False,
+        "run_id": run_id,
+        "phase": phase,
+        "error_type": error_type,
+        "db_path": str(db_path),
+        "capture_count": capture_count,
+        "request_budget": {
+            "max_total_http_requests": max_requests,
+            "transport_attempts": attempts,
+        },
+        "raw_payloads_included": False,
+    }
+    try:
+        with manifest_path.open("x", encoding="utf-8") as stream:
+            json.dump(payload, stream, ensure_ascii=False, indent=2)
+            stream.write("\\n")
+    except OSError:
+        # Never overwrite an existing manifest. The consumed guard and possible
+        # partial database remain for explicit operator review.
+        return
+
+
 def _summary(endpoint: str, market: str, payload: dict) -> dict:
     out = {
         "endpoint": endpoint,
@@ -148,22 +226,14 @@ async def run(args: argparse.Namespace) -> int:
     db_path = Path(args.db) if args.db else run_dir / "raw.sqlite3"
     manifest_path = Path(args.manifest) if args.manifest else run_dir / "manifest.json"
 
-    # Fail before consuming the guard if any output path already exists.
-    if run_dir.exists() or db_path.exists() or manifest_path.exists():
-        raise SystemExit("capture output path already exists; refusing overwrite")
-    if db_path.resolve(strict=False) == manifest_path.resolve(strict=False):
-        raise SystemExit("database and manifest paths must be distinct")
-
     guard_path = Path(args.guard_path)
-    guard_resolved = guard_path.resolve(strict=False)
-    run_resolved = run_dir.resolve(strict=False)
-    if guard_resolved == run_resolved or run_resolved in guard_resolved.parents:
-        raise SystemExit("guard path must be outside the capture output directory")
-    if guard_resolved in {
-        db_path.resolve(strict=False),
-        manifest_path.resolve(strict=False),
-    }:
-        raise SystemExit("guard path must be distinct from database and manifest paths")
+    _prepare_output_paths(
+        cwd=Path.cwd(),
+        run_dir=run_dir,
+        db_path=db_path,
+        manifest_path=manifest_path,
+        guard_path=guard_path,
+    )
 
     # Guard is consumed before output initialization or any network I/O.
     consume_one_use_guard(
@@ -172,16 +242,20 @@ async def run(args: argparse.Namespace) -> int:
         max_requests=args.max_total_http_requests,
     )
 
-    run_dir.mkdir(parents=True, exist_ok=False)
+    run_dir.mkdir(parents=False, exist_ok=False)
     date_kst = datetime.now(_SEOUL).strftime("%Y%m%d")
 
     transport = BudgetedRestTransport(HttpxRestTransport(), budget)
-    store = SQLiteStore.open(db_path)
+    store: SQLiteStore | None = None
     writer: StorageWriter | None = None
     captures: list[dict] = []
+    phase = "sqlite_open"
+    session_id = f"market-snapshot-production-{run_id}"
     try:
+        store = SQLiteStore.open(db_path)
+        phase = "schema_init"
         store.initialize_schema("04_Core/storage/schema_v0.1.sql")
-        session_id = f"market-snapshot-production-{run_id}"
+        phase = "session_init"
         store.create_session(
             session_id=session_id,
             gateway_version="0.1.0",
@@ -189,6 +263,7 @@ async def run(args: argparse.Namespace) -> int:
             config_hash="market-snapshot-production-validation-v0.1",
             host_instance_id=platform.node() or "unknown-host",
         )
+        phase = "auth_setup"
         secrets = EnvironmentSecretProvider(
             app_key_env="KIWOOM_APP_KEY",
             app_secret_env="KIWOOM_APP_SECRET",
@@ -201,9 +276,11 @@ async def run(args: argparse.Namespace) -> int:
             timeout_sec=10,
         )
         token_manager = TokenManager(issuer, refresh_safety_margin_sec=300)
+        phase = "writer_start"
         allocator = StoreSequenceAllocator(store.connection, range_size=100)
         writer = StorageWriter(store, allocator)
         await writer.start()
+        phase = "collect"
         collector = BaseRestCollector(
             base_url=PRODUCTION_BASE_URL,
             collector_id="market-snapshot-production-readonly-validation",
@@ -247,6 +324,7 @@ async def run(args: argparse.Namespace) -> int:
                 item["error_code"] = ack.error_code
                 captures.append(item)
                 continue
+            phase = "readback"
             row = store.fetch_raw_capture(ack.capture_id)
             if row is None:
                 raise RuntimeError("persisted capture could not be read back")
@@ -285,17 +363,32 @@ async def run(args: argparse.Namespace) -> int:
             },
             "direct_runtime_auto_promotion": False,
         }
-        manifest_path.parent.mkdir(parents=True, exist_ok=True)
-        manifest_path.write_text(
-            json.dumps(result, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
+        phase = "manifest_write"
+        with manifest_path.open("x", encoding="utf-8") as stream:
+            json.dump(result, stream, ensure_ascii=False, indent=2)
+            stream.write("\\n")
         print(json.dumps({"manifest": str(manifest_path), **result}, ensure_ascii=False, indent=2))
         return 0 if ok else 2
+    except Exception as exc:
+        _write_failure_manifest(
+            manifest_path,
+            run_id=run_id,
+            db_path=db_path,
+            max_requests=budget.max_requests,
+            attempts=budget.attempts,
+            phase=phase,
+            error_type=type(exc).__name__,
+            capture_count=len(captures),
+        )
+        raise
     finally:
         if writer is not None:
-            await writer.stop()
-        store.close()
+            try:
+                await writer.stop()
+            except Exception:
+                pass
+        if store is not None:
+            store.close()
         await transport.aclose()
 
 
