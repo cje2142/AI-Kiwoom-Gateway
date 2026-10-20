@@ -125,3 +125,87 @@ def test_http_status_parser_and_gate_values() -> None:
     assert _http_status_from_transport_status("HTTP_099") is None
     assert _http_status_from_transport_status("HTTP_bad") is None
     assert _http_status_from_transport_status(None) is None
+
+
+def test_output_preflight_rejects_db_outside_capture_directory(tmp_path) -> None:
+    from capture_market_snapshot_production_readonly import _prepare_output_paths
+
+    cwd = tmp_path / "repo"
+    cwd.mkdir()
+    run_dir = cwd / "runtime_data" / "validation" / "run"
+    with pytest.raises(SystemExit, match="database path must remain"):
+        _prepare_output_paths(
+            cwd=cwd,
+            run_dir=run_dir,
+            db_path=cwd / "outside.sqlite3",
+            manifest_path=run_dir / "manifest.json",
+            guard_path=cwd / "guards" / "fresh.consumed",
+        )
+
+
+def test_output_preflight_creates_parents_but_not_guard_or_output_dir(tmp_path) -> None:
+    from capture_market_snapshot_production_readonly import _prepare_output_paths
+
+    cwd = tmp_path / "repo"
+    cwd.mkdir()
+    run_dir = cwd / "runtime_data" / "validation" / "run"
+    _prepare_output_paths(
+        cwd=cwd,
+        run_dir=run_dir,
+        db_path=run_dir / "raw.sqlite3",
+        manifest_path=run_dir / "manifest.json",
+        guard_path=cwd / "guards" / "fresh.consumed",
+    )
+    assert (cwd / "runtime_data" / "validation").is_dir()
+    assert (cwd / "guards").is_dir()
+    assert not run_dir.exists()
+    assert not (cwd / "guards" / "fresh.consumed").exists()
+
+
+def test_failure_manifest_is_sanitized_and_never_overwrites(tmp_path) -> None:
+    from capture_market_snapshot_production_readonly import _write_failure_manifest
+
+    path = tmp_path / "manifest.json"
+    _write_failure_manifest(
+        path,
+        run_id="offline-run",
+        db_path=tmp_path / "raw.sqlite3",
+        max_requests=7,
+        attempts=2,
+        phase="collect",
+        error_type="TransportUnavailable",
+        capture_count=1,
+    )
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    assert payload["status"] == "MARKET_SNAPSHOT_PRODUCTION_CAPTURE_FAILED"
+    assert payload["request_budget"]["transport_attempts"] == 2
+    assert payload["raw_payloads_included"] is False
+    assert "secret" not in path.read_text(encoding="utf-8").lower()
+    before = path.read_bytes()
+    _write_failure_manifest(
+        path,
+        run_id="another-run",
+        db_path=tmp_path / "raw.sqlite3",
+        max_requests=7,
+        attempts=3,
+        phase="collect",
+        error_type="RuntimeError",
+        capture_count=2,
+    )
+    assert path.read_bytes() == before
+
+
+def test_output_preflight_rejects_guard_inside_capture_directory(tmp_path) -> None:
+    from capture_market_snapshot_production_readonly import _prepare_output_paths
+
+    cwd = tmp_path / "repo"
+    cwd.mkdir()
+    run_dir = cwd / "runtime_data" / "validation" / "run"
+    with pytest.raises(SystemExit, match="guard path must be outside"):
+        _prepare_output_paths(
+            cwd=cwd,
+            run_dir=run_dir,
+            db_path=run_dir / "raw.sqlite3",
+            manifest_path=run_dir / "manifest.json",
+            guard_path=run_dir,
+        )
