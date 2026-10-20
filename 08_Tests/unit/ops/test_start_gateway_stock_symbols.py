@@ -298,6 +298,53 @@ def test_ops_config_retains_read_only_safety_contract():
     assert config["consumer"]["port"] == 18766
 
 
+
+def test_market_capture_config_defaults_off_and_preserves_safety():
+    _, config, _ = _read_sources()
+    market = config["consumer"]["market_capture"]
+    assert market["enabled"] is False
+    assert market["database_relative_path"] == ""
+    assert market["max_age_sec"] is None
+    assert market["start_after_sequence"] is None
+    assert market["poll_sec"] >= 0.2
+    assert config["mode"] == "READ_ONLY"
+    assert config["safety"]["execution_enabled"] is False
+    assert config["safety"]["orders_authorized"] is False
+
+
+def test_market_capture_launcher_contract_is_explicit_opt_in():
+    source, _, _ = _read_sources()
+    assert '$config.consumer.PSObject.Properties["market_capture"]' in source
+    assert 'market_capture.database_relative_path is required' in source
+    assert 'market_capture.database_relative_path must be repository-relative' in source
+    assert 'market_capture.max_age_sec must be positive' in source
+    assert 'market_capture.start_after_sequence must be non-negative' in source
+    assert 'market_capture.poll_sec must be at least 0.2' in source
+    assert '"--market-capture-db"' in source
+    assert '"--market-capture-max-age-sec"' in source
+    assert '"--market-capture-start-after-sequence"' in source
+    assert '"--market-capture-poll-sec"' in source
+    # A false default is enforced by the config test; this static assertion
+    # ensures argument wiring stays within the opt-in conditional.
+    block_start = source.index('$marketCaptureProperty =')
+    block_end = source.index('$coreSrc =', block_start)
+    block = source[block_start:block_end]
+    assert 'if ($null -ne $marketCaptureProperty -and [bool]$marketCaptureProperty.Value.enabled)' in block
+    assert '$args += @(' in block
+
+
+def test_market_capture_launcher_does_not_add_rest_or_order_operations():
+    source, _, _ = _read_sources()
+    market_start = source.index('$marketCaptureProperty =')
+    market_end = source.index('$coreSrc =', market_start)
+    block = source[market_start:market_end].lower()
+    assert 'http://' not in block
+    assert 'invoke-webrequest' not in block
+    assert 'invoke-restmethod' not in block
+    assert 'order' not in block
+    assert 'account' not in block
+    assert 'sqlite' not in block
+
 def test_consumer_pythonpath_restoration_remains_in_launcher():
     source, _, _ = _read_sources()
 
