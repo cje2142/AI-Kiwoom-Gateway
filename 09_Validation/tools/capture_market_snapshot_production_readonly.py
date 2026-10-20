@@ -9,6 +9,7 @@ Safety:
 - read-only endpoints only
 - execution_enabled=False
 - explicit --ack-read-only-production required
+- explicit total HTTP request budget and fresh one-use guard required
 - APP KEY / APP SECRET read only from environment
 - Raw payloads stay under runtime_data/ by default
 """
@@ -38,6 +39,11 @@ from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
 from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
 from ai_kiwoom_gateway.storage.writer import StorageWriter
 from ai_kiwoom_gateway.transport.httpx_transport import HttpxRestTransport
+from production_capture_guard import (
+    BudgetedRestTransport,
+    TotalRequestBudget,
+    consume_one_use_guard,
+)
 
 PRODUCTION_BASE_URL = "https://api.kiwoom.com"
 TOKEN_PATH = "/oauth2/token"
@@ -65,7 +71,20 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--db")
     p.add_argument("--manifest")
     p.add_argument("--ack-read-only-production", action="store_true")
+    p.add_argument(
+        "--max-total-http-requests",
+        type=int,
+        required=True,
+        help="Hard cap counting OAuth and every market-data transport attempt.",
+    )
+    p.add_argument(
+        "--guard-path",
+        required=True,
+        help="Path for a new one-use .consumed guard; existing paths are refused.",
+    )
     return p.parse_args()
+
+
 def _summary(endpoint: str, market: str, payload: dict) -> dict:
     out = {
         "endpoint": endpoint,
@@ -109,21 +128,43 @@ async def run(args: argparse.Namespace) -> int:
             "production validation requires --ack-read-only-production"
         )
 
+    # Validate the cap before consuming a guard or opening any output.
+    budget = TotalRequestBudget(args.max_total_http_requests)
+
+    run_id = str(uuid4())
     now = datetime.now(timezone.utc)
-    stamp = now.strftime("%Y%m%dT%H%M%SZ")
+    stamp = f"{now.strftime('%Y%m%dT%H%M%SZ')}_{run_id[:8]}"
     run_dir = Path("runtime_data") / "validation" / f"market_snapshot_production_{stamp}"
-    run_dir.mkdir(parents=True, exist_ok=True)
     db_path = Path(args.db) if args.db else run_dir / "raw.sqlite3"
     manifest_path = Path(args.manifest) if args.manifest else run_dir / "manifest.json"
+
+    # Fail before consuming the guard if any output path already exists.
+    if run_dir.exists() or db_path.exists() or manifest_path.exists():
+        raise SystemExit("capture output path already exists; refusing overwrite")
+
+    guard_path = Path(args.guard_path)
+    guard_resolved = guard_path.resolve(strict=False)
+    run_resolved = run_dir.resolve(strict=False)
+    if guard_resolved == run_resolved or run_resolved in guard_resolved.parents:
+        raise SystemExit("guard path must be outside the capture output directory")
+
+    # Guard is consumed before output initialization or any network I/O.
+    consume_one_use_guard(
+        guard_path,
+        run_id=run_id,
+        max_requests=args.max_total_http_requests,
+    )
+
+    run_dir.mkdir(parents=True, exist_ok=False)
     date_kst = datetime.now(_SEOUL).strftime("%Y%m%d")
 
-    transport = HttpxRestTransport()
+    transport = BudgetedRestTransport(HttpxRestTransport(), budget)
     store = SQLiteStore.open(db_path)
     writer: StorageWriter | None = None
     captures: list[dict] = []
     try:
         store.initialize_schema("04_Core/storage/schema_v0.1.sql")
-        session_id = f"market-snapshot-production-{uuid4()}"
+        session_id = f"market-snapshot-production-{run_id}"
         store.create_session(
             session_id=session_id,
             gateway_version="0.1.0",
@@ -218,6 +259,10 @@ async def run(args: argparse.Namespace) -> int:
             "db_path": str(db_path),
             "capture_date_kst": date_kst,
             "captures": captures,
+            "request_budget": {
+                "max_total_http_requests": budget.max_requests,
+                "transport_attempts": budget.attempts,
+            },
             "direct_runtime_auto_promotion": False,
         }
         manifest_path.parent.mkdir(parents=True, exist_ok=True)
