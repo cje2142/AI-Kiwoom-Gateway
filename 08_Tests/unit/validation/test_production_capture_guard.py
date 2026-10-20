@@ -253,5 +253,5 @@ def test_failure_manifest_json_is_newline_terminated(tmp_path) -> None:
         capture_count=0,
     )
     raw = path.read_bytes()
-    assert raw.endswith(b"\\n")
+    assert raw.endswith(bytes([10]))
     json.loads(raw.decode("utf-8"))
