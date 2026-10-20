@@ -37,5 +37,5 @@ allow a different cap. Never reinterpret six data calls as six total requests.
 ## Current implementation state
 
 The new `production_capture_guard.py` helper is only a tested-design candidate.
-It is **not integrated into the capture runner** and therefore does not make
+It is **not integrated into the capture runner` and therefore does not make
 that runner safe to execute. This change is not Production authorization.
