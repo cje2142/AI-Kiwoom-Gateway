@@ -36,18 +36,11 @@ class TotalRequestBudget:
             raise RequestBudgetExceeded(
                 f"outbound HTTP request budget exhausted before {request_label}"
             )
-        # Charge before network I/O so failed attempts and token endpoints count.
         self.attempts += 1
 
 
 def consume_one_use_guard(path: str | Path, *, run_id: str, max_requests: int) -> dict[str, Any]:
-    """Atomically create a fresh guard with O_EXCL semantics; never reuse a path.
-
-    The caller must choose a new guard path for each authorized capture. The
-    function deliberately refuses any pre-existing file and writes only
-    non-secret metadata. It does not decide whether Production access is
-    authorized; that approval must happen independently.
-    """
+    """Atomically create a fresh guard with O_EXCL semantics; never reuse a path."""
     guard = Path(path)
     if not isinstance(run_id, str) or not run_id.strip():
         raise OneUseGuardError("run_id must be non-empty")
@@ -76,7 +69,6 @@ def consume_one_use_guard(path: str | Path, *, run_id: str, max_requests: int) -
             stream.flush()
             os.fsync(stream.fileno())
     except Exception:
-        # Keep the created guard in place after any write failure. Never make a
-        # possibly consumed guard reusable by deleting it during recovery.
+        # Keep the guard after any write failure: never make a consumed path reusable.
         raise
     return payload
