@@ -5,18 +5,19 @@
 KOSPI/KOSDAQ 스냅샷과 번들 API가 실제 사용 시 유효하고 최신 데이터를 지속 제공하도록 정상화한다. 검증 단계를 불필요하게 늘리지 않는다. 본 문서는 작업안을 기록하며, 운영 정상화 완료를 선언하지 않는다.
 
 ## GitHub 작업 — 완료
-- 계획 문서를 `main`에 기록했다.
-- PR #27 로컬 Windows 결과를 갱신했다: head `7f50be8e227a7748f181f5b78d5bcaf9249900d8`, 집중 테스트 57 passed, 전체 테스트 446 passed, `git diff --check`, SafeOffline, Adapter structural self-test PASS. Starlette/httpx deprecation warning 1건. GitHub Actions 미사용.
+- 계획 문서를 `main`에 기록하고 최신 실행 상태를 반영했다.
+- PR #27 로컬 Windows 검증 결과: head `7f50be8e227a7748f181f5b78d5bcaf9249900d8`, 집중 테스트 57 passed, 전체 테스트 446 passed, `git diff --check`, SafeOffline, Adapter structural self-test PASS. Starlette/httpx deprecation warning 1건. GitHub Actions 미사용.
 - PR #27을 Ready for review로 전환하고 squash merge 완료: `a4ec8aa26018800acd0450ebe774b6f369e882dc`.
 - `main` HEAD 확인: `a4ec8aa26018800acd0450ebe774b6f369e882dc`.
+- PR #26 docs-only PR은 오래된 main/테스트 시점의 중복 문서 변경으로 판단해 superseded 사유를 기록하고 미병합 종료했다. 기록: https://github.com/cje2142/AI-Kiwoom-Gateway/pull/26
 - Issue #22는 운영 증거 게이트가 통과되기 전까지 OPEN 유지.
 
 ## 남은 단일 로컬 작업 묶음
-별도 깨끗한 checkout에서 아래를 한 번의 통합 스크립트로 처리한다. 운영 checkout 또는 다른 작업용 checkout은 수정하지 않는다.
+별도 깨끗한 checkout에서 아래를 한 번의 통합 스크립트/PowerShell 실행으로 처리한다. 운영 checkout 또는 다른 작업용 checkout은 수정하지 않는다.
 1. 최신 `main` HEAD가 `a4ec8aa26018800acd0450ebe774b6f369e882dc`인지 확인하고 `consumer.market_capture.enabled=false` 기본값 및 안전 플래그를 검증한다.
 2. Consumer PID, 실행 경로/명령, 포트 점유, `/health`, capabilities, KOSPI/KOSDAQ snapshot/bundle/quality API를 읽기 전용으로 점검하고 민감한 값을 제거한 결과 보고서를 만든다.
-3. 기존 운영 승인으로 확인된 캡처 DB 경로, freshness max-age, 명시적 sequence cursor, bounded capture 요청 수/시간 상한이 모두 확인될 때만 해당 값을 사용하도록 준비한다. 하나라도 확인 불가이면 서비스 변경과 Production REST 캡처를 실행하지 않고 사유를 보고한다.
-4. 실제 Consumer 설정 반영/재시작 및 Production REST 캡처는 명시적이고 구체적인 운영 승인 후에만 실행한다. 이번 GitHub 커밋/PR 병합 또는 문서 기록은 해당 승인이 아니다.
+3. 기존 운영 승인으로 확인된 캡처 DB 경로, freshness max-age, 명시적 sequence cursor, bounded capture 요청 수/시간 상한이 모두 확인될 때만 해당 값을 사용한다. 하나라도 확인 불가이면 서비스 변경과 Production REST 캡처를 실행하지 않고 사유를 보고한다.
+4. 실제 Consumer 설정 반영/재시작 및 Production REST 캡처는 명시적이고 구체적인 운영 승인 후에만 실행한다. GitHub 커밋/PR 병합 또는 문서 기록은 해당 승인이 아니다.
 5. 승인받은 실행을 하게 되면 같은 작업에서 Consumer 전환, 제한된 캡처, health/snapshot/bundle/quality/required-event/freshness 검사, 시간 간격 재조회, 단일 보고서 생성을 묶는다. 실패 시 재시작 반복이나 범위 확장은 하지 않는다.
 
 ## 통과 게이트
@@ -37,7 +38,7 @@ KOSPI/KOSDAQ 스냅샷과 번들 API가 실제 사용 시 유효하고 최신 �
 
 ## 현재 판정
 - PR #27 코드/로컬 테스트: 완료/통과, `main`에 병합됨.
-- GitHub 계획/기록: 완료.
-- 실시간 데이터의 지속 공급과 최신성: 아직 현재 runtime으로 입증되지 않음.
+- GitHub 계획/기록 및 중복 PR 정리: 완료.
+- 실시간 데이터의 지속 공급과 최신성: 현재 runtime으로 아직 입증되지 않음.
 - 다음 작업: 위 기준의 단일 로컬 검증 묶음. 운영 전환/Production REST 캡처는 명시적이고 제한된 승인 이후에만 진행.
 - Issue #22: OPEN.
