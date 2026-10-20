@@ -1,7 +1,8 @@
-"""Fail-closed request budget and single-use guard helpers for offline validation.
+"""Fail-closed request budget and single-use guard helpers for validation.
 
-This helper is not wired into the Production capture runner; it does not make
-that runner safe to execute. It is an offline design candidate only.
+The budget wrapper counts outbound transport attempts before network I/O.
+Production capture integration remains opt-in and requires an explicit total
+request cap plus a new one-use guard path.
 """
 from __future__ import annotations
 
@@ -9,6 +10,9 @@ import json
 import os
 from pathlib import Path
 from typing import Any
+
+from ai_kiwoom_gateway.transport.models import TransportRequest, TransportResponse
+from ai_kiwoom_gateway.transport.protocol import RestTransport
 
 
 class RequestBudgetExceeded(RuntimeError):
@@ -36,6 +40,29 @@ class TotalRequestBudget:
                 f"outbound HTTP request budget exhausted before {request_label}"
             )
         self.attempts += 1
+
+
+class BudgetedRestTransport:
+    """Apply a shared request budget before delegating each transport attempt.
+
+    The delegate used by the capture runner is HttpxRestTransport with the
+    default httpx AsyncClient settings (redirect following is disabled).
+    Any retry implemented above or below this wrapper must also pass through
+    this wrapper to be counted.
+    """
+
+    def __init__(self, delegate: RestTransport, budget: TotalRequestBudget) -> None:
+        self._delegate = delegate
+        self._budget = budget
+
+    async def request(self, request: TransportRequest) -> TransportResponse:
+        self._budget.before_request(request.request_id or request.method)
+        return await self._delegate.request(request)
+
+    async def aclose(self) -> None:
+        close = getattr(self._delegate, "aclose", None)
+        if close is not None:
+            await close()
 
 
 def consume_one_use_guard(path: str | Path, *, run_id: str, max_requests: int) -> dict[str, Any]:
