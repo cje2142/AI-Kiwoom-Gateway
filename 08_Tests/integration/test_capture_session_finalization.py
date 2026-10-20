@@ -82,7 +82,9 @@ def test_finish_session_cannot_finalize_twice(tmp_path) -> None:
             status="CRASHED",
             notes="test failure",
         )
-        with pytest.raises(Exception, match="missing or already finalized"):
+        from ai_kiwoom_gateway.errors import StorageError
+
+        with pytest.raises(StorageError, match="missing or already finalized"):
             store.finish_session(
                 session_id="test-session",
                 status="CLOSED",
