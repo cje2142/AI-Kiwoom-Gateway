@@ -42,3 +42,37 @@ KOSPI/KOSDAQ 스냅샷과 번들 API가 실제 사용 시 유효하고 최신 �
 - 실시간 데이터의 지속 공급과 최신성: 현재 runtime으로 아직 입증되지 않음.
 - 다음 작업: 위 기준의 단일 로컬 검증 묶음. 운영 전환/Production REST 캡처는 명시적이고 제한된 승인 이후에만 진행.
 - Issue #22: OPEN.
+
+## 권장 실행 순서 — 2026-10-20 KST 추가 기록
+
+작업은 다음 3개의 묶음으로 고정하며, 새로운 하위 단계는 검증 결과가 실제로 범위 변경을 요구할 때만 추가한다.
+
+### 묶음 1 — 읽기 전용 연결 사전점검 (다음 실행)
+- 목적: 최신 main/설정 기본값, 실행 중인 Consumer 및 Adapter, 포트/health/capabilities/API 응답을 읽기 전용으로 한 번에 점검한다.
+- 로컬 실행: 단일 PowerShell 블록으로 실행하고 단일 보고서를 만든다. 별도 깨끗한 checkout/폴더만 사용하고 기존 운영 checkout과 다른 작업용 checkout은 건드리지 않는다.
+- 금지: Consumer/Adapter 재시작·재구성, production REST 캡처, runtime SQLite 조회, 보호된 consumed 파일 접근, 주문 관련 API 호출.
+- 산출물: 확인된 HEAD, safety flags, 프로세스/포트/health/API 응답 요약, 미확인 항목 및 차단 사유.
+- 판정: 정상 연결 여부와 관계없이 이 단계만으로 Issue #22를 닫거나 데이터 최신성을 선언하지 않는다.
+
+### 묶음 2 — 소스 경로 분리 판정
+- KOSPI/KOSDAQ 현물 스냅샷(REST 캡처 경로)과 KOSPI 야간선물/미국선물 경로를 분리해서 확인한다.
+- 기존 소스 코드와 설정에 명시된 endpoint/bridge만 점검하고 경로를 추측하지 않는다.
+- 야간선물/미국선물 연결 성공은 현물 스냅샷 Issue #22의 성공 증거로 대체하지 않는다.
+- 이 묶음은 묶음 1의 보고서와 기존 저장소 코드/설정만으로 판정 가능한 부분을 우선 처리한다. 추가 운영 접근이 필요하면 접근 범위와 영향을 먼저 기록한다.
+
+### 묶음 3 — 운영 연결 반영 및 반복 신선도 증명 (별도 명시 승인 후)
+- 실행 전에 운영자가 승인한 기존 DB 경로, freshness max-age, 명시적 sequence cursor, 캡처 횟수/시간 상한을 확인한다. 값이 없거나 불명확하면 추측하지 않고 중단한다.
+- 별도의 구체적 승인 없이 Consumer 설정 변경/재시작 또는 Production REST 캡처를 실행하지 않는다. 승인 범위는 대상 프로세스, 대상 endpoint/시장, 횟수/기간, 허용 변경을 명시한다.
+- 허용된 범위 내에서 설정 반영, health/snapshot/bundle/quality/필수 이벤트 검사, 간격을 둔 반복 조회를 같은 실행 묶음으로 수행하고 단일 보고서를 남긴다.
+- 어떤 오류가 나도 재시작 반복, 권한 활성화, 범위 확대는 하지 않는다.
+
+### 공통 안전 게이트
+- `read_only=true`, `execution_enabled=false`, `orders_authorized=false` 불변.
+- GitHub Actions 미사용.
+- `production-capture-6calls-20261020.consumed` 파일은 절대 접근/변경하지 않는다.
+- 승인 없는 runtime SQLite 조회, 주문/계좌/정정/취소 API, Adapter 재시작·재로그인·재구성 금지.
+- Issue #22는 KOSPI/KOSDAQ payload의 유효성, 필수 이벤트, 승인 freshness 한도, 간격을 둔 반복 갱신이 증거로 확인될 때까지 OPEN 유지.
+
+### 지금 실행할 작업
+현재 첫 실행은 **묶음 1: 읽기 전용 연결 사전점검**이다. 운영 연결 변경은 하지 않으며, 로컬 작업은 사용자에게 단일 PowerShell 실행 블록으로 제공한다.
+
