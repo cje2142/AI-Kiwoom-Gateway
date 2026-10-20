@@ -1,6 +1,6 @@
 # Issue #22 — Consumer Market Snapshot 404: Consolidated Handoff
 
-Last reviewed: 2026-10-20 KST
+Last reviewed: 2026-10-20 KST (consolidated validation addendum)
 
 ## Project and tracking
 - Project: **AI-Kiwoom-Gateway**
@@ -28,3 +28,30 @@ Last reviewed: 2026-10-20 KST
 Run the existing bounded selected test batch and SafeOffline local validation against the updated `main` checkout with GitHub Actions disabled; preserve the exact HEAD, command, summary, and exit codes in Issue #22. Then decide within this same work package whether an authorized continuous read-only capture writer should append to the configured DB and how sequence cursor/checkpoint operation is handled. Do not start repeated Production capture without a separately bounded approval. No Adapter restart/relogin or order/account/amend/cancel paths.
 
 Issue #22 stays open until main-checkout local validation is recorded and the ongoing data-producer/cursor operating boundary is accepted. No further exploratory stage is needed.
+
+
+## Consolidated validation addendum — 2026-10-20 KST
+
+### Latest-main code validation
+- Dedicated checkout: `D:\\chatgpr\\AI-Kiwoom-Gateway-issue22-main-validation-20261020`
+- Branch: `validation/issue22-20261020-181325`
+- HEAD: `96cc9978d3d50314bd5d1ed257790026145e2bdd`
+- SafeOffline outcome: **PASS**.
+- Launcher tests: 27 passed; focused stock regression: 5 passed.
+- Full Python suite in SafeOffline: **443 passed, 1 warning**.
+- Isolated Adapter x86 publish and structural self-test: **PASS**.
+- Focused market bridge test `08_Tests/unit/consumer/test_market_rest_bridge.py`: **22 passed, 1 warning in 0.70s**, exit code 0.
+- Log: `09_Validation/local-runs/issue22-focused-validation/market-bridge-pytest-20261020-181749.log`.
+- A standalone wrapper attempt failed before test execution because this Windows PowerShell/.NET runtime lacks `[IO.Path]::GetRelativePath`; direct absolute-path pytest then passed.
+- An earlier broad suite invocation showed four failures in capture-session finalization, but the later full SafeOffline test suite at the same checkout/HEAD reported 443 passing tests. Source inspection confirms `SQLiteStore.finish_session` exists in `04_Core/src/ai_kiwoom_gateway/storage/sqlite_store.py`. The initial four failures are therefore recorded as non-reproduced and not a confirmed defect.
+
+### Remaining operational evidence — not claimed complete
+Repository/code validation is complete for the current local evidence set; live shared-runtime normalization is **not complete**. The existing `main` launcher passes only Consumer bind/port, while the running Consumer previously showed no market-capture CLI flags. The poller is opt-in, read-only over a persisted capture database, and requires explicit database path, positive max age, and explicit non-negative start-after sequence.
+
+No remaining GitHub-only source investigation is required before the next operator action. Keep all runtime work in this same Issue #22 package:
+1. Collect read-only process/command-line and source/config identity evidence first. No API calls, SQLite runtime query, process changes, or Production REST requests in this first local command.
+2. The operator must explicitly authorize the exact existing capture DB path, sequence cursor, max age, and whether a single bounded six-read capture is permitted. Do not guess a DB/cursor and do not use the consumed guard.
+3. Only after approval, run one bounded runtime check with sanitized results for health/capabilities, KOSPI/KOSDAQ snapshot/bundle/quality, poller/ingestor diagnostics, current freshness, completeness/readiness and cursor. No continuous REST loop unless separately approved.
+4. Preserve `read_only=true`, `execution_enabled=false`, `orders_authorized=false`; do not restart/relogin/reconfigure the shared Adapter/Consumer without explicit bounded approval.
+
+No GitHub Actions were run. Keep Issue #22 open until fresh shared-runtime endpoint and freshness evidence has been reviewed.
