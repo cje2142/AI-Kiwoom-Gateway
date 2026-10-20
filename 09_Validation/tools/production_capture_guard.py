@@ -1,8 +1,7 @@
 """Fail-closed request budget and single-use guard helpers for offline validation.
 
-This module is not wired into the Production capture runner yet. It is the
-reviewed building block for a later isolated integration and must pass offline
-tests before any Production capture is authorized.
+This helper is not wired into the Production capture runner; it does not make
+that runner safe to execute. It is an offline design candidate only.
 """
 from __future__ import annotations
 
@@ -63,12 +62,8 @@ def consume_one_use_guard(path: str | Path, *, run_id: str, max_requests: int) -
         raise OneUseGuardError("guard already exists; refusing reuse") from exc
     except OSError as exc:
         raise OneUseGuardError("could not atomically create guard") from exc
-    try:
-        with os.fdopen(fd, "wb") as stream:
-            stream.write(encoded)
-            stream.flush()
-            os.fsync(stream.fileno())
-    except Exception:
-        # Keep the guard after any write failure: never make a consumed path reusable.
-        raise
+    with os.fdopen(fd, "wb") as stream:
+        stream.write(encoded)
+        stream.flush()
+        os.fsync(stream.fileno())
     return payload
