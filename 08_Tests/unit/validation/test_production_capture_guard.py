@@ -112,3 +112,16 @@ def test_budgeted_transport_counts_failed_delegate_attempt() -> None:
 
     assert delegate.calls == ["oauth-token"]
     assert budget.attempts == 1
+
+
+
+def test_http_status_parser_and_gate_values() -> None:
+    from capture_market_snapshot_production_readonly import (
+        _http_status_from_transport_status,
+    )
+
+    assert _http_status_from_transport_status("HTTP_200") == 200
+    assert _http_status_from_transport_status("HTTP_500") == 500
+    assert _http_status_from_transport_status("HTTP_099") is None
+    assert _http_status_from_transport_status("HTTP_bad") is None
+    assert _http_status_from_transport_status(None) is None
