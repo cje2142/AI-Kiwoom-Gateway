@@ -85,6 +85,16 @@ def parse_args() -> argparse.Namespace:
     return p.parse_args()
 
 
+def _http_status_from_transport_status(value: str | None) -> int | None:
+    if not isinstance(value, str) or not value.startswith("HTTP_"):
+        return None
+    try:
+        status = int(value[5:])
+    except ValueError:
+        return None
+    return status if 100 <= status <= 599 else None
+
+
 def _summary(endpoint: str, market: str, payload: dict) -> dict:
     out = {
         "endpoint": endpoint,
@@ -241,7 +251,9 @@ async def run(args: argparse.Namespace) -> int:
             if row is None:
                 raise RuntimeError("persisted capture could not be read back")
             payload = json.loads(bytes(row["payload_raw"]).decode("utf-8"))
+            http_status = _http_status_from_transport_status(row["transport_status"])
             item.update({
+                "http_status": http_status,
                 "received_at": row["received_at"],
                 "payload_sha256": row["payload_sha256"],
                 "payload_size_bytes": row["payload_size_bytes"],
@@ -251,6 +263,7 @@ async def run(args: argparse.Namespace) -> int:
             captures.append(item)
         ok = len(captures) == 6 and all(
             item["status"] == "PERSISTED"
+            and item.get("http_status") == 200
             and item.get("summary", {}).get("return_code") == 0
             for item in captures
         )
