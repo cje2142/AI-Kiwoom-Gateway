@@ -119,7 +119,7 @@ def _prepare_output_paths(
     if output_dir == root or root not in output_dir.parents:
         raise SystemExit("capture output directory must remain under the working root")
     if database.parent != output_dir:
-        raise SystemExit("database must be a direct child of the capture output directory")
+        raise SystemExit("database path must remain a direct child of the capture output directory")
     if manifest.parent != output_dir:
         raise SystemExit("manifest must be a direct child of the capture output directory")
     if guard == output_dir or output_dir in guard.parents:
