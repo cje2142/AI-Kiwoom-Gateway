@@ -306,5 +306,30 @@ class SQLiteStore:
             ).fetchall()
         )
 
+    def finish_session(
+        self,
+        *,
+        session_id: str,
+        status: str,
+        notes: str | None = None,
+        ended_at: datetime | None = None,
+    ) -> None:
+        if status not in {"CLOSED", "CRASHED"}:
+            raise ValueError("session status must be CLOSED or CRASHED")
+        ended = ended_at or datetime.now(timezone.utc)
+        try:
+            cursor = self.connection.execute(
+                """UPDATE capture_session
+                SET ended_at = ?, status = ?, notes = ?
+                WHERE session_id = ? AND status = 'RUNNING'""",
+                (ended.isoformat(), status, notes, session_id),
+            )
+            if cursor.rowcount != 1:
+                raise StorageError("capture session is missing or already finalized")
+            self._commit_write()
+        except sqlite3.Error as exc:
+            self._rollback_write_failure(exc)
+            raise StorageError("failed to finalize capture session") from exc
+
     def close(self) -> None:
         self.connection.close()
