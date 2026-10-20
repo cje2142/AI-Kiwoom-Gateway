@@ -209,3 +209,49 @@ def test_output_preflight_rejects_guard_inside_capture_directory(tmp_path) -> No
             manifest_path=run_dir / "manifest.json",
             guard_path=run_dir,
         )
+
+
+
+def test_output_preflight_rejects_symlinked_run_directory(tmp_path) -> None:
+    from production_capture_guard import OneUseGuardError
+    from capture_market_snapshot_production_readonly import _prepare_output_paths
+
+    cwd = tmp_path / "repo"
+    cwd.mkdir()
+    target = tmp_path / "outside"
+    target.mkdir()
+    run_parent = cwd / "runtime_data" / "validation"
+    run_parent.mkdir(parents=True)
+    run_dir = run_parent / "run"
+    try:
+        run_dir.symlink_to(target, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("directory symlink is unavailable in this Windows environment")
+
+    with pytest.raises(SystemExit, match="capture output path already exists"):
+        _prepare_output_paths(
+            cwd=cwd,
+            run_dir=run_dir,
+            db_path=run_dir / "raw.sqlite3",
+            manifest_path=run_dir / "manifest.json",
+            guard_path=cwd / "guards" / "fresh.consumed",
+        )
+
+
+def test_failure_manifest_json_is_newline_terminated(tmp_path) -> None:
+    from capture_market_snapshot_production_readonly import _write_failure_manifest
+
+    path = tmp_path / "manifest.json"
+    _write_failure_manifest(
+        path,
+        run_id="newline-run",
+        db_path=tmp_path / "raw.sqlite3",
+        max_requests=7,
+        attempts=1,
+        phase="auth_setup",
+        error_type="AuthError",
+        capture_count=0,
+    )
+    raw = path.read_bytes()
+    assert raw.endswith(b"\\n")
+    json.loads(raw.decode("utf-8"))
