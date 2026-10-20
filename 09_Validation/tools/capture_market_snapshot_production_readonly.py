@@ -166,7 +166,7 @@ def _write_failure_manifest(
     try:
         with manifest_path.open("x", encoding="utf-8") as stream:
             json.dump(payload, stream, ensure_ascii=False, indent=2)
-            stream.write("\\n")
+            stream.write("\n")
     except OSError:
         # Never overwrite an existing manifest. The consumed guard and possible
         # partial database remain for explicit operator review.
@@ -366,7 +366,7 @@ async def run(args: argparse.Namespace) -> int:
         phase = "manifest_write"
         with manifest_path.open("x", encoding="utf-8") as stream:
             json.dump(result, stream, ensure_ascii=False, indent=2)
-            stream.write("\\n")
+            stream.write("\n")
         print(json.dumps({"manifest": str(manifest_path), **result}, ensure_ascii=False, indent=2))
         return 0 if ok else 2
     except Exception as exc:
