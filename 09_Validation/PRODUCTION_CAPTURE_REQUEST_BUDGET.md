@@ -47,3 +47,17 @@ Run the focused tests for `test_production_capture_guard.py`, then run the captu
 script's relevant unit tests and static checks without setting Production
 credentials or invoking the capture command. Review the full diff before any
 future request for Production authorization.
+
+
+## Follow-up hardening (Stage 28)
+
+The runner now preflights output paths and parent directories before guard
+consumption, confines custom database/manifest paths to the generated run
+directory, and emits a best-effort failure manifest that contains only
+sanitized error type/phase and request-budget counters (never exception text
+or raw response bodies). Existing manifests are never overwritten. A partial
+database may still remain after failure and must be handled only through
+explicit local operator review; never retry with the same consumed guard.
+
+These protections require isolated offline tests and do not authorize Production
+execution. Source-time quality remains MISSING until verified independently.
