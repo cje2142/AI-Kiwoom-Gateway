@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import asyncio
 import json
+from types import SimpleNamespace
 
 import pytest
 
 from production_capture_guard import (
+    BudgetedRestTransport,
     OneUseGuardError,
     RequestBudgetExceeded,
     TotalRequestBudget,
@@ -68,3 +71,44 @@ def test_guard_rejects_invalid_inputs_before_creating_file(tmp_path) -> None:
     with pytest.raises(OneUseGuardError):
         consume_one_use_guard(path, run_id="test", max_requests=0)
     assert not path.exists()
+
+
+class _FakeTransport:
+    def __init__(self, *, fail: bool = False) -> None:
+        self.calls: list[str] = []
+        self.fail = fail
+
+    async def request(self, request):
+        self.calls.append(request.request_id)
+        if self.fail:
+            raise RuntimeError("offline fake transport failure")
+        return request
+
+    async def aclose(self) -> None:
+        return None
+
+
+def test_budgeted_transport_blocks_over_budget_before_delegate_call() -> None:
+    budget = TotalRequestBudget(max_requests=1)
+    delegate = _FakeTransport()
+    transport = BudgetedRestTransport(delegate, budget)
+    request = SimpleNamespace(request_id="oauth-token", method="POST")
+
+    asyncio.run(transport.request(request))
+    with pytest.raises(RequestBudgetExceeded):
+        asyncio.run(transport.request(SimpleNamespace(request_id="market-data-1", method="GET")))
+
+    assert delegate.calls == ["oauth-token"]
+    assert budget.attempts == 1
+
+
+def test_budgeted_transport_counts_failed_delegate_attempt() -> None:
+    budget = TotalRequestBudget(max_requests=1)
+    delegate = _FakeTransport(fail=True)
+    transport = BudgetedRestTransport(delegate, budget)
+
+    with pytest.raises(RuntimeError, match="offline fake"):
+        asyncio.run(transport.request(SimpleNamespace(request_id="oauth-token", method="POST")))
+
+    assert delegate.calls == ["oauth-token"]
+    assert budget.attempts == 1
