@@ -225,6 +225,15 @@ async def run(args: argparse.Namespace) -> int:
             json.dumps(result, ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
+        store.finish_session(
+            session_id=session_id,
+            status="CLOSED",
+            notes=(
+                "capture completed successfully"
+                if ok
+                else "capture incomplete; one or more read-only collectors did not persist valid payloads"
+            ),
+        )
         print(json.dumps({"manifest": str(manifest_path), **result}, ensure_ascii=False, indent=2))
         return 0 if ok else 2
     except BaseException as exc:
@@ -238,18 +247,9 @@ async def run(args: argparse.Namespace) -> int:
                     notes=f"{type(exc).__name__}: capture failed before successful completion",
                 )
             except Exception:
+                # Do not mask the original capture/finalization exception.
                 pass
         raise
-    else:
-        store.finish_session(
-            session_id=session_id,
-            status="CLOSED",
-            notes=(
-                "capture completed successfully"
-                if ok
-                else "capture incomplete; one or more read-only collectors did not persist valid payloads"
-            ),
-        )
     finally:
         if writer is not None:
             await writer.stop()
