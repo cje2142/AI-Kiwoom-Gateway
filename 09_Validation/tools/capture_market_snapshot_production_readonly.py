@@ -141,12 +141,19 @@ async def run(args: argparse.Namespace) -> int:
     # Fail before consuming the guard if any output path already exists.
     if run_dir.exists() or db_path.exists() or manifest_path.exists():
         raise SystemExit("capture output path already exists; refusing overwrite")
+    if db_path.resolve(strict=False) == manifest_path.resolve(strict=False):
+        raise SystemExit("database and manifest paths must be distinct")
 
     guard_path = Path(args.guard_path)
     guard_resolved = guard_path.resolve(strict=False)
     run_resolved = run_dir.resolve(strict=False)
     if guard_resolved == run_resolved or run_resolved in guard_resolved.parents:
         raise SystemExit("guard path must be outside the capture output directory")
+    if guard_resolved in {
+        db_path.resolve(strict=False),
+        manifest_path.resolve(strict=False),
+    }:
+        raise SystemExit("guard path must be distinct from database and manifest paths")
 
     # Guard is consumed before output initialization or any network I/O.
     consume_one_use_guard(
