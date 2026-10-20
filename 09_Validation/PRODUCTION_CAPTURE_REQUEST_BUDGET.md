@@ -61,3 +61,6 @@ explicit local operator review; never retry with the same consumed guard.
 
 These protections require isolated offline tests and do not authorize Production
 execution. Source-time quality remains MISSING until verified independently.
+
+
+Path-preflight correction: DB and manifest must be direct children of the generated run directory. Preflight creates the run-directory parent and guard parent, but deliberately leaves the run directory absent for the subsequent exclusive create after guard consumption.
