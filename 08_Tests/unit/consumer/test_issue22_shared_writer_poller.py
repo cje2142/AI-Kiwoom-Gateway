@@ -504,4 +504,3 @@ def test_poller_diagnostics_identify_payload_hash_mismatch(tmp_path) -> None:
     finally:
         store.finish_session(session_id="issue22-hash-mismatch", status="CLOSED")
         store.close()
-
