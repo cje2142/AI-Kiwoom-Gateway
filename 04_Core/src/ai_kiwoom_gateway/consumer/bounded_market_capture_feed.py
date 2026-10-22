@@ -327,10 +327,26 @@ async def run_feed(args: argparse.Namespace) -> int:
             }
             captures: list[dict[str, object]] = []
             for market, request in requests_for_pass(datetime.now(SEOUL).strftime("%Y%m%d")):
+                remaining_sec = deadline - time.monotonic()
+                if remaining_sec <= 0:
+                    error_code = "MAX_RUNTIME_REACHED_BEFORE_REQUEST"
+                    captures.append({
+                        "market": market,
+                        "endpoint": request.source_endpoint,
+                        "status": "REQUEST_SKIPPED",
+                        "reason_code": error_code,
+                    })
+                    break
                 try:
-                    ack = await collector.collect(request)
+                    async with asyncio.timeout(remaining_sec):
+                        ack = await collector.collect(request)
                 except Exception as exc:
-                    error_code = str(exc) if isinstance(exc, FeedSafetyError) else type(exc).__name__
+                    error_code = (
+                        "MAX_RUNTIME_REACHED_DURING_REQUEST"
+                        if isinstance(exc, TimeoutError)
+                        else str(exc) if isinstance(exc, FeedSafetyError)
+                        else type(exc).__name__
+                    )
                     captures.append({
                         "market": market,
                         "endpoint": request.source_endpoint,
