@@ -1,10 +1,9 @@
 # Offline-only validator. Does not invoke Gateway Ops actions or broker/provider APIs.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
-
 $RepoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\.."))
 $ExpectedBranch = "draft/issue22-stock-optin-guard-20261023"
-$ExpectedHead = "4df06e5962eddcc8b73de765d187a7a010de76af"
+$ExpectedHead = "f1fdf3a7c4d0e1125def2f2087e71b19b8ce4301"
 $ExpectedMainConfigBlob = "b285cd9077bd4435a627eb8cdad07ad77c58c061"
 $OfficialConfig = Join-Path $RepoRoot "10_Ops\config\ops_config_v0.1.json"
 $OutDir = Join-Path $RepoRoot ("runtime_data\validation\issue22-stock-guard-offline\" + (Get-Date -Format "yyyyMMdd_HHmmss_fff"))
@@ -71,7 +70,7 @@ $configSafe = (
     $config.adapter.bind_host -eq "127.0.0.1" -and
     $config.consumer.bind_host -eq "127.0.0.1"
 )
-if ($configSafe) { Add-Check "official_safety_invariants" "PASS" ("sha256=" + $configHash + "; stock/market capture off; read-only and manual login preserved.") }
+if ($configSafe) { Add-Check "official_safety_invariants" "PASS" ("sha256=" + $configHash + "; stock/market capture off; read-only/manual login intact.") }
 else { Add-Check "official_safety_invariants" "FAIL" "Official Ops config safety values differ." }
 
 $diffExit = Invoke-Logged "git_diff_check" $git.Source @("-C",$RepoRoot,"diff","--check")
@@ -97,7 +96,7 @@ $configBlob = (& $git.Source -C $RepoRoot rev-parse "HEAD:10_Ops/config/ops_conf
 if ($configBlob -eq $ExpectedMainConfigBlob) { Add-Check "official_config_blob_pin" "PASS" $configBlob }
 else { Add-Check "official_config_blob_pin" "FAIL" ("expected=" + $ExpectedMainConfigBlob + "; actual=" + $configBlob) }
 
-# Read-only listener metadata only. Do not print command lines or environment.
+# Read-only listener metadata only; suppress command lines and environment.
 foreach ($port in @(18765,18766)) {
     try {
         $listeners = @(Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue)
