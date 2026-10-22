@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import json
 import sqlite3
+from pathlib import Path
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
@@ -18,7 +19,9 @@ from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
 from ai_kiwoom_gateway.storage.writer import StorageWriter
 
 # Synthetic-only tests: no provider client, credentials, network or live process.
-_SCHEMA = "04_Core/storage/schema_v0.1.sql"
+# Resolve the schema from this test file, not from the pytest caller's working directory.
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+_SCHEMA = _REPO_ROOT / "04_Core" / "storage" / "schema_v0.1.sql"
 
 
 def _capture(
