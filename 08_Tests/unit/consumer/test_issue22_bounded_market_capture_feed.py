@@ -110,7 +110,7 @@ def test_budgeted_transport_blocks_host_method_and_non_market_route(request, rea
 def test_limit_validation_accepts_bounded_run() -> None:
     validate_limits(
         max_passes=2,
-        interval_sec=240,
+        interval_sec=241,
         max_data_requests_per_hour=90,
         max_token_requests_total=2,
         max_runtime_sec=600,
@@ -124,7 +124,7 @@ def test_limit_validation_accepts_bounded_run() -> None:
         dict(max_passes=2, interval_sec=60, max_data_requests_per_hour=11, max_token_requests_total=1, max_runtime_sec=120),
         dict(max_passes=1, interval_sec=60, max_data_requests_per_hour=6, max_token_requests_total=0, max_runtime_sec=60),
         dict(max_passes=2, interval_sec=60, max_data_requests_per_hour=90, max_token_requests_total=1, max_runtime_sec=600),
-        dict(max_passes=2, interval_sec=240, max_data_requests_per_hour=90, max_token_requests_total=1, max_runtime_sec=240),
+        dict(max_passes=2, interval_sec=241, max_data_requests_per_hour=90, max_token_requests_total=1, max_runtime_sec=241),
     ],
 )
 def test_limit_validation_rejects_unbounded_or_inconsistent_budget(kwargs) -> None:
