@@ -4,6 +4,14 @@ $ErrorActionPreference = "Stop"
 $RepoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\.."))
 $ExpectedBranch = "draft/issue22-stock-optin-guard-20261023"
 $ExpectedMainConfigBlob = "b285cd9077bd4435a627eb8cdad07ad77c58c061"
+$ExpectedBlobs = @{
+    "10_Ops/scripts/shared_gateway_state.ps1" = "751bed2e915c6c2b87db0632ac90c06900906ba6"
+    "10_Ops/scripts/shared_gateway_guard.ps1" = "910a0be8e5205bb685a737c0b52169e756fff4e0"
+    "10_Ops/scripts/controlled_gateway_action.ps1" = "6a0a6ed1b31c133a5b3b2b5cfc2afa1b96d8c6b4"
+    "10_Ops/scripts/issue22_stock_probe_policy.ps1" = "530165f9e98f1a07266ccc64a89d8adbf4455a1c"
+    "08_Tests/unit/ops/test_issue22_stock_probe_policy.py" = "5bbb2d94fced5ad881674f9c2d5d595b3688bdb0"
+    "08_Tests/unit/ops/test_start_gateway_stock_symbols.py" = "77f7975fc699b95770964519709d066dfa1eecc8"
+}
 $OfficialConfig = Join-Path $RepoRoot "10_Ops\config\ops_config_v0.1.json"
 $OutDir = Join-Path $RepoRoot ("runtime_data\validation\issue22-stock-guard-offline\" + (Get-Date -Format "yyyyMMdd_HHmmss_fff"))
 $Results = New-Object 'System.Collections.Generic.List[object]'
@@ -94,6 +102,16 @@ else { Add-Check "ops_guard_static_contract" "FAIL" ($staticErrors -join "; ") }
 $configBlob = (& $git.Source -C $RepoRoot rev-parse "HEAD:10_Ops/config/ops_config_v0.1.json").Trim()
 if ($configBlob -eq $ExpectedMainConfigBlob) { Add-Check "official_config_blob_pin" "PASS" $configBlob }
 else { Add-Check "official_config_blob_pin" "FAIL" ("expected=" + $ExpectedMainConfigBlob + "; actual=" + $configBlob) }
+
+foreach ($relativePath in $ExpectedBlobs.Keys) {
+    $expectedBlob = [string]$ExpectedBlobs[$relativePath]
+    $actualBlob = (& $git.Source -C $RepoRoot hash-object $relativePath).Trim()
+    if ($actualBlob -eq $expectedBlob) {
+        Add-Check ("source_blob_" + ($relativePath -replace '[^A-Za-z0-9]','_')) "PASS" $actualBlob
+    } else {
+        Add-Check ("source_blob_" + ($relativePath -replace '[^A-Za-z0-9]','_')) "FAIL" ("expected=" + $expectedBlob + "; actual=" + $actualBlob)
+    }
+}
 
 # Read-only listener metadata only; suppress command lines and environment.
 foreach ($port in @(18765,18766)) {
