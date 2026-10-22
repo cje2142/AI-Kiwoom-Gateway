@@ -80,8 +80,8 @@ class BoundedReadOnlyTransport:
 
     async def request(self, request: TransportRequest) -> TransportResponse:
         parsed = urlsplit(request.url)
-        if parsed.netloc.lower() != self._host:
-            raise FeedSafetyError("BLOCKED_NON_APPROVED_HOST")
+        if parsed.scheme.lower() != "https" or parsed.netloc.lower() != self._host:
+            raise FeedSafetyError("BLOCKED_NON_APPROVED_OR_NON_TLS_HOST")
         if request.method.upper() != "POST":
             raise FeedSafetyError("BLOCKED_NON_POST_REQUEST")
         if parsed.path == self._token_path:
