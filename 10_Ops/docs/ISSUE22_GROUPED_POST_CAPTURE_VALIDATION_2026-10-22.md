@@ -14,6 +14,7 @@ Consumer ingestion enforces a configurable `received_at` age limit (commonly 300
 ## Single grouped local action
 Run only in a fresh, isolated validation copy of the exact PR #32 head, checked out directly by SHA without modifying or switching the primary checkout. Use a new target directory that does not already exist. Verify the SHA of these known source blobs before tests:
 - PR #32 head: `de6a2fde10f8ac52101d9db2a46e693c6fcecfcd`
+- PR #32 comparison base (PR #31 head): `ef438f7d939c1b1e7271ffc9342fa736c8b2789f`
 - PR #31 head: `ef438f7d939c1b1e7271ffc9342fa736c8b2789f`
 - PR #30 head: `5fe8b35f5d8e911ed38d5fe84e83cb1a193a7265`
 - PR #29 head: `476765169e22154c556685df8d3c915120267a1b`
@@ -21,11 +22,14 @@ Run only in a fresh, isolated validation copy of the exact PR #32 head, checked 
 - Shared-writer/poller test blob: `1a8eef4316ffbf4fa16fcaea0a2437d50cfc53b3`
 - Market REST bridge test blob: `8d3c439f9de1127955f414d45e1692b759182d60`
 - Canonical schema blob: `81da0de5e727e8df61a6590558b6d837754018d5`
+- Bounded persistent-feed producer source blob: `32a4627154ea907e5e00f739b4e3a9c6906fd82d`
+- Bounded persistent-feed producer test blob: `19b36a9b46707fe339c7aac3188181ef9dab41c9`
+- Bounded feed CLI entrypoint blob: `7122f11577baaf31127bf3dc65b8f3a31d8f026d`
 - Official config blob remains `b285cd9077bd4435a627eb8cdad07ad77c58c061`; verify market capture disabled and both execution/order flags false.
 
-Then run `git diff --check` and only these offline tests:
+Then run `git diff --check` across the PR #32 change set (`ef438f7d939c1b1e7271ffc9342fa736c8b2789f..de6a2fde10f8ac52101d9db2a46e693c6fcecfcd`) and run the complete focused offline trio. The added bounded-feed producer test module uses fake transport/synthetic inputs; it must not contact the provider:
 ```powershell
-python -m pytest -q 08_Tests/unit/consumer/test_issue22_shared_writer_poller.py 08_Tests/unit/consumer/test_market_rest_bridge.py
+python -m pytest -q 08_Tests/unit/consumer/test_issue22_shared_writer_poller.py 08_Tests/unit/consumer/test_market_rest_bridge.py 08_Tests/unit/consumer/test_issue22_bounded_market_capture_feed.py
 ```
 Set `PYTHONPATH` to the isolated copy's `04_Core/src` for this subprocess and restore the prior value byte-for-byte in a `finally` clause. If any pin mismatches or tests fail, stop and report; do not retry Production requests.
 
@@ -47,6 +51,7 @@ Set `PYTHONPATH` to the isolated copy's `04_Core/src` for this subprocess and re
 
 ## Current status
 - One-off capture persistence audit: PASS.
-- Offline synthetic test result: pending grouped Windows execution.
+- Previous grouped Windows run: 30 passed, 1 warning from the two Consumer bridge/poller test modules; this did not include the new bounded-feed producer tests.
+- Expanded three-module verification including the persistent producer's safety/budget tests: pending grouped Windows execution.
 - Runtime normalization and live Consumer snapshot 404 fix: NOT PROVEN.
 - Issue #22 stays OPEN; PR #28-#33 stay draft/open/unmerged; official market capture config stays disabled.
