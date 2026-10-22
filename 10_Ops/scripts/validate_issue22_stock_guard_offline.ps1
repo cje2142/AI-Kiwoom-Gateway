@@ -5,7 +5,7 @@ $ErrorActionPreference = "Stop"
 
 $RepoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\.."))
 $ExpectedBranch = "draft/issue22-stock-optin-guard-20261023"
-$ExpectedHead = "TO_BE_PINNED_AFTER_FINAL_COMMIT"
+$ExpectedHead = "bb281d2ebe357bd90fb37c3bd7fcef459d4e58bf"
 $OfficialConfig = Join-Path $RepoRoot "10_Ops\config\ops_config_v0.1.json"
 $ExpectedConfigBlob = "b285cd9077bd4435a627eb8cdad07ad77c58c061"
 $RunStamp = Get-Date -Format "yyyyMMdd_HHmmss_fff"
