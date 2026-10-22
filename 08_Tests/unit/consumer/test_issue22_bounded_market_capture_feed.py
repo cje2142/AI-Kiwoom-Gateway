@@ -114,7 +114,7 @@ def test_limit_validation_accepts_bounded_run() -> None:
     validate_limits(
         max_passes=2,
         interval_sec=240,
-        max_data_requests_per_hour=12,
+        max_data_requests_per_hour=90,
         max_token_requests_total=2,
         max_runtime_sec=600,
     )
