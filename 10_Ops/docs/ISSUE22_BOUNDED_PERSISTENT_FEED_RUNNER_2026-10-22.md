@@ -18,7 +18,7 @@ Only after owner approval of a concrete data/token budget and an explicit separa
 
     python 09_Validation/tools/run_market_capture_feed_bounded.py --db runtime_data/issue22_market_capture_feed/feed.sqlite3 --max-passes APPROVED_FINITE_PASS_COUNT --interval-sec APPROVED_INTERVAL --max-data-requests-per-hour APPROVED_DATA_REQUEST_CAP --max-token-requests-total APPROVED_TOKEN_REQUEST_CAP --max-runtime-sec APPROVED_RUNTIME_SECONDS --ack-read-only-production
 
-This is an example command template, not approval to execute it. The interval gate requires at least ceil(21600 / max-data-requests-per-hour) seconds when more than one pass is requested, since each pass can burst six data requests. Total passes must satisfy max-passes * 6 <= max-data-requests-per-hour. Token budget is separately bounded. A successful bounded feed run does not configure, start, stop, or restart the Consumer or Adapter.
+This is an example command template, not approval to execute it. The interval gate requires strictly more than 21600 / max-data-requests-per-hour seconds (rounded up to the next whole second) when more than one pass is requested, since each pass can burst six data requests and the cap is treated as a rolling one-hour window. Total passes must satisfy max-passes * 6 <= max-data-requests-per-hour. Token budget is separately bounded. A successful bounded feed run does not configure, start, stop, or restart the Consumer or Adapter.
 
 ## Non-goals and blockers
 
