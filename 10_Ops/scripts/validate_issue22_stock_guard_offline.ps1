@@ -4,7 +4,7 @@ $ErrorActionPreference = "Stop"
 
 $RepoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\.."))
 $ExpectedBranch = "draft/issue22-stock-optin-guard-20261023"
-$ExpectedHead = "65c2b3452fd6f0228ec19a21ebdc6c6e6117ac9a"
+$ExpectedHead = "4df06e5962eddcc8b73de765d187a7a010de76af"
 $ExpectedMainConfigBlob = "b285cd9077bd4435a627eb8cdad07ad77c58c061"
 $OfficialConfig = Join-Path $RepoRoot "10_Ops\config\ops_config_v0.1.json"
 $OutDir = Join-Path $RepoRoot ("runtime_data\validation\issue22-stock-guard-offline\" + (Get-Date -Format "yyyyMMdd_HHmmss_fff"))
