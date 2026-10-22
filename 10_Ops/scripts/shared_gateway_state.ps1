@@ -3,20 +3,19 @@ param([switch]$Json)
 . (Join-Path $PSScriptRoot "Ops.Common.ps1")
 $repo = Get-OpsRepoRoot
 $config = Get-OpsConfig $repo
+$paths = Initialize-OpsRuntime $repo $config
 Assert-OpsSafety $repo $config
 
 $sharedConfigPath = Join-Path $repo "10_Ops\config\shared_gateway_runtime_v0.1.json"
 if (-not (Test-Path $sharedConfigPath -PathType Leaf)) { throw "Shared runtime config missing" }
 $shared = Get-Content -Raw $sharedConfigPath | ConvertFrom-Json
-
 $statusText = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "status_gateway.ps1") -Json
 $statusExit = $LASTEXITCODE
 if ($statusExit -notin @(0,1,2)) { throw "status_gateway failed" }
 try { $status = ($statusText | Out-String) | ConvertFrom-Json }
 catch { throw "status_gateway output was not valid JSON; refusing lifecycle decision" }
 
-# Read the checkpoint schedule without changing files. Unknown schedule/timezone
-# must block lifecycle actions instead of being normalized to a clear window.
+# Fail closed for missing/invalid checkpoint schedule or timezone.
 $checkpointState = "UNKNOWN"
 $checkpointError = $null
 $activeCheckpoint = $null
@@ -25,10 +24,8 @@ $nowUtc = [DateTimeOffset]::UtcNow
 $nowKst = $null
 $windowMin = $null
 try {
-    if ($null -eq $shared.timezone_windows -or
-        $null -eq $shared.protected_window_minutes -or
-        $null -eq $shared.protected_checkpoints_kst -or
-        @($shared.protected_checkpoints_kst).Count -eq 0) {
+    if ($null -eq $shared.timezone_windows -or $null -eq $shared.protected_window_minutes -or
+        $null -eq $shared.protected_checkpoints_kst -or @($shared.protected_checkpoints_kst).Count -eq 0) {
         throw "Checkpoint schedule missing or empty"
     }
     $tz = [TimeZoneInfo]::FindSystemTimeZoneById([string]$shared.timezone_windows)
@@ -36,9 +33,7 @@ try {
     $windowMin = [int]$shared.protected_window_minutes
     if ($windowMin -lt 0) { throw "Invalid checkpoint window" }
     foreach ($value in @($shared.protected_checkpoints_kst)) {
-        if ([string]$value -notmatch '^([01][0-9]|2[0-3]):[0-5][0-9]$') {
-            throw "Invalid checkpoint value"
-        }
+        if ([string]$value -notmatch '^([01][0-9]|2[0-3]):[0-5][0-9]$') { throw "Invalid checkpoint value" }
         $parts = ([string]$value).Split(":")
         $candidate = [DateTimeOffset]::new($nowKst.Year,$nowKst.Month,$nowKst.Day,[int]$parts[0],[int]$parts[1],0,$nowKst.Offset)
         $delta = [Math]::Abs(($nowKst - $candidate).TotalMinutes)
@@ -69,17 +64,20 @@ $consumerHealthy = (
 )
 $gatewayReusable = $adapterHealthy
 
-# Read stock subscription state independently of futures RealtimeRegistered.
+# A missing stock registration is a capability gap, not proof that the shared
+# Adapter failed. Probe a status endpoint only; never register or mutate anything.
 $stockStatus = [pscustomobject]@{ available=$false; enabled=$false; registered=$false; symbols=@(); return_code=$null }
 if ($status.adapter.process_state -eq "RUNNING" -and $status.adapter.health_reachable) {
     $base = "http://$($config.adapter.bind_host):$($config.adapter.port)"
     $stockProbe = Invoke-LocalJson ($base + "/stocks/realtime/status")
     if ($stockProbe.Ok) {
+        $stockSymbols = @()
+        if ($null -ne $stockProbe.Body.symbols) { $stockSymbols = @($stockProbe.Body.symbols) }
         $stockStatus = [pscustomobject]@{
             available = $true
             enabled = ($stockProbe.Body.enabled -eq $true)
             registered = ($stockProbe.Body.registered -eq $true)
-            symbols = @($stockProbe.Body.symbols)
+            symbols = $stockSymbols
             return_code = $stockProbe.Body.set_real_reg_return_code
         }
     }
@@ -151,6 +149,17 @@ $result = [ordered]@{
         runtime_execution_safe = [bool]$status.safety.runtime_execution_safe
     }
 }
+
+# Preserve the existing shared-state artifact contract while extending the schema.
+$stateDir = Join-Path $paths.Root "state"
+if (-not (Test-Path $stateDir)) { New-Item -ItemType Directory -Path $stateDir -Force | Out-Null }
+$statePath = Join-Path $stateDir "shared_gateway_state.json"
+$result | ConvertTo-Json -Depth 10 | Set-Content -Encoding UTF8 $statePath
+Write-OpsLog $paths ("SHARED_STATE reusable=" + $gatewayReusable +
+    " lowest_failed_layer=" + $lowestFailedLayer +
+    " checkpoint=" + $checkpointState +
+    " stock_status_available=" + $stockStatus.available)
+
 if ($Json) { $result | ConvertTo-Json -Depth 10 }
 else {
     Write-Host "AI-Kiwoom-Gateway Shared Runtime State"
