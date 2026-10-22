@@ -8,6 +8,10 @@ import pytest
 
 from ai_kiwoom_gateway.consumer.bounded_market_capture_feed import (
     BoundedReadOnlyTransport,
+    acquire_run_lock,
+    release_run_lock,
+    enforce_hourly_cooldown,
+    persist_run_state,
     FeedSafetyError,
     TOKEN_PATH,
     FEED_ROOT,
@@ -289,3 +293,53 @@ def test_persisted_row_validator_rejects_non_monotonic_sequence_and_provider_err
             last_sequence=5,
             max_capture_age_sec=30,
         )
+
+
+def test_exclusive_run_lock_prevents_parallel_feed_runs_and_preserves_other_lock(tmp_path) -> None:
+    lock_path = tmp_path / "feed.lock"
+    acquire_run_lock("owner-A", lock_path)
+    assert lock_path.exists()
+
+    with pytest.raises(FeedSafetyError, match="FEED_LOCK_EXISTS"):
+        acquire_run_lock("owner-B", lock_path)
+
+    with pytest.raises(FeedSafetyError, match="OWNERSHIP_MISMATCH"):
+        release_run_lock("owner-B", lock_path)
+    assert lock_path.exists()
+
+    release_run_lock("owner-A", lock_path)
+    assert not lock_path.exists()
+
+
+def test_hourly_cooldown_blocks_second_run_until_full_hour_after_finish(tmp_path) -> None:
+    state_path = tmp_path / "feed-state.json"
+    finished = datetime(2026, 10, 22, 8, 0, tzinfo=timezone.utc)
+    persist_run_state(
+        state_path=state_path,
+        run_id="synthetic-run",
+        finished_at=finished,
+        status="BOUNDED_FEED_PASS",
+        data_requests=6,
+        token_requests=1,
+    )
+
+    with pytest.raises(FeedSafetyError, match="FEED_HOURLY_COOLDOWN_ACTIVE"):
+        enforce_hourly_cooldown(
+            state_path,
+            now_utc=finished + timedelta(seconds=3599),
+        )
+
+    enforce_hourly_cooldown(
+        state_path,
+        now_utc=finished + timedelta(seconds=3600),
+    )
+    saved = json.loads(state_path.read_text(encoding="utf-8"))
+    assert saved["data_requests"] == 6
+    assert saved["raw_payloads_or_credentials_saved"] is False
+
+
+def test_hourly_cooldown_fails_closed_on_invalid_state(tmp_path) -> None:
+    state_path = tmp_path / "bad-state.json"
+    state_path.write_text("not-json", encoding="utf-8")
+    with pytest.raises(FeedSafetyError, match="FEED_RUN_STATE_INVALID"):
+        enforce_hourly_cooldown(state_path)
