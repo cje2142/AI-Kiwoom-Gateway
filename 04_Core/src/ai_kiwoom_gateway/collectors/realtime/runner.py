@@ -189,7 +189,7 @@ class RealtimeSubscriptionRunner:
 def _control_return_code(payload: dict[str, Any]) -> int | None:
     value = payload.get("return_code")
     if value in (None, ""):
-        return 0
+        return None
     try:
         return int(value)
     except (TypeError, ValueError):
