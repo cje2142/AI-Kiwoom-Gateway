@@ -44,3 +44,19 @@ The next grouped local validation should run only against a fresh isolated clone
 
 A green preflight is not permission to enable the feed or restart the live Consumer. Before any Production poller exists, explicit decisions are still required for requests/hour, token issue/refresh budget, operating window, maximum run duration, error/429 backoff and stop policy, and monitoring ownership. A separate explicit maintenance authorization is required before changing the official config or touching Consumer PID 21216 / port 18766. Issue #22 must remain open until live GETs verify fresh KOSPI and KOSDAQ snapshots and their quality/freshness evidence.
 
+## Rejection diagnostics and expanded synthetic acceptance — 2026-10-22
+
+A follow-on draft branch based on this test branch adds a proposed diagnostics patch and synthetic tests. The new branch is intentionally separate from the existing PR #30 branch pending review.
+
+Expected extra offline checks (not yet run at authoring time):
+- both KOSPI and KOSDAQ each receive `ka90005`, `ka20001`, `ka10051` and assemble a COMPLETE structural snapshot without BLOCK component actions;
+- read-only poller leaves Raw row count, sequence allocator state, and capture-session metadata unchanged;
+- runtime rejection increments a stable `RUNTIME_REJECTED_EVENT` bucket;
+- non-zero provider return code increments `NORMALIZATION_FAILED`;
+- stale data increments `FRESHNESS_GATE_REJECTED` at the poller ingestion-failure layer;
+- a same-size payload tamper increments `PAYLOAD_SHA256_MISMATCH`.
+
+The new diagnostics are process-local counters. They identify the pipeline rejection stage/category and intentionally avoid raw payload/secret content. They do not by themselves explain the internal business-rule cause of a false result from `ConsumerRuntime.ingest_event`, nor can they retroactively identify the cause of the previously observed 198 rejected events without running a reviewed version against comparable synthetic/live evidence.
+
+This patch is not a durable writer, not a Production poller, and does not approve Production requests. The single grouped local test bundle must pin the follow-on branch commit, confirm the #29 contract branch head independently, verify official config remains disabled, and run the focused pytest pair. Any failure means STOP and report exact failing test names; do not auto-fix in the same run.
+

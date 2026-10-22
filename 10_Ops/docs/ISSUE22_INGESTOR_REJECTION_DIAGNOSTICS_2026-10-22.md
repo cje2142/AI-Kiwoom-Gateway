@@ -1,0 +1,39 @@
+# Issue #22 — market ingestion rejection diagnostics (2026-10-22)
+
+Status: draft implementation on a dependent review branch; not merged, not deployed, not production-enabled.
+
+## Problem addressed
+
+The existing persisted-market ingestor exposed aggregate counters such as events_rejected and captures_failed, plus one last_error value. That did not show which ingestion layer rejected individual events. The prior shadow run reported 198 event rejections; that count must not be presumed harmless or assigned a cause without evidence.
+
+## Proposed stable counters
+
+- event_rejection_reasons: `NO_MARKET_AGGREGATE_EVENT`, `RUNTIME_REJECTED_EVENT`.
+- capture_failure_reasons: stable categories for unsupported endpoint, missing lineage, invalid timestamps/context/payload/market, absent or rejecting freshness gate, normalization failure, and fallback ingestion failure.
+- poller ingestion_failure_reasons: counts stable failure categories that the poller observed during a row's ingestion.
+- poller integrity_failure_reasons: e.g. `PAYLOAD_SIZE_MISMATCH`, `PAYLOAD_SHA256_MISMATCH`, invalid stored payload JSON, invalid request-context shape/encoding, and safe exception-type fallback.
+
+Reason buckets contain codes only; they must never include raw provider payloads, tokens, secrets, or account information. Diagnostics are process-local counters and reset on restart; this change does not claim durable telemetry.
+
+`RUNTIME_REJECTED_EVENT` identifies the boundary where ConsumerRuntime returned false, not the internal business-rule reason for that return. Additional runtime-level reason instrumentation may be required to fully explain a count such as 198.
+
+## Offline coverage added in this branch
+
+- Six synthetic combinations: KOSPI/KOSDAQ × ka90005/ka20001/ka10051; both structural snapshots become COMPLETE with no BLOCK component action.
+- Read-only poller invariance: compares source Raw count, sequence allocator state, capture-session status and count before/after poll.
+- Runtime rejection has a stable `RUNTIME_REJECTED_EVENT` counter.
+- Provider return_code failure is surfaced as `NORMALIZATION_FAILED` without a snapshot promotion.
+- Stale rows are surfaced as `FRESHNESS_GATE_REJECTED` in poller-level ingestion diagnostics.
+- Same-length payload tampering is surfaced as `PAYLOAD_SHA256_MISMATCH`.
+
+These tests still require operator-run Windows validation. The current tested baseline on the prior commit had 26 passed; expected test count after this change is 30, but no result should be claimed until the grouped script completes.
+
+## Deliberate non-goals / operational gates
+
+- No persistent Producer/Writer runner was implemented in this patch.
+- No Production requests, credential access, recurring polling, configuration changes, or live service actions.
+- No GitHub Actions, main updates, or PR merges.
+- Current official `consumer.market_capture.enabled` must remain false.
+- Request/hour budget, token issuance/refresh budget, operating window, maximum run duration, error burst policy, 429/backoff behavior, stop behavior, stale policy and monitoring owner require explicit approval.
+- A separate explicit maintenance authorization is required before enabling the official config or touching Consumer PID 21216 / port 18766.
+- Issue #22 remains open until fresh live KOSPI/KOSDAQ snapshots, freshness/quality state and route diagnostics are verified.
