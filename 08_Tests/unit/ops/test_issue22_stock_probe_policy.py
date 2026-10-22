@@ -117,8 +117,11 @@ def test_ops_guard_stock_state_and_lifecycle_contract():
     assert config["safety"]["orders_authorized"] is False
 
 
-def test_shared_state_report_does_not_write_state_file_or_ops_log():
+def test_shared_state_preserves_state_file_contract_and_reports_stock_separately():
     state = STATE.read_text(encoding="utf-8-sig")
-    assert "Set-Content" not in state
-    assert "Write-OpsLog" not in state
-    assert "shared_gateway_state.json" not in state
+    assert '"/stocks/realtime/status"' in state
+    assert "stock_realtime = $stockStatus" in state
+    assert "shared_gateway_state.json" in state
+    assert "Set-Content" in state
+    assert "Write-OpsLog" in state
+    assert 'state = $checkpointState' in state
