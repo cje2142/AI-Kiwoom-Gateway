@@ -125,7 +125,7 @@ def validate_limits(
             )
     if not 1 <= max_token_requests_total <= 24:
         raise FeedSafetyError("max_token_requests_total must be between 1 and 24")
-    if max_runtime_sec < (max_passes - 1) * interval_sec or max_runtime_sec < 1:
+    if max_runtime_sec <= (max_passes - 1) * interval_sec or max_runtime_sec < 1:
         raise FeedSafetyError("max_runtime_sec cannot accommodate the requested schedule")
 
 
