@@ -59,3 +59,12 @@ Operator-run read-only inspection found:
 - Stock and KOSPI/KOSDAQ snapshot 404 remains separately unresolved because the data endpoints return no snapshot even with capabilities advertised.
 
 Recorded in Issue #22 comment 6345327584 and PR #34 comment 6345328930. Next: read-only inspect scoped worktree status/diff for only Consumer app/runner, and map PID 4 to HTTP.sys URL registrations/request queue. Do not reset, checkout, clean, restart, relogin, or otherwise mutate the working repo/runtime.
+
+
+## Consumer OpenAPI confirmation — 2026-10-23 01:09 KST
+- Operator observed `GET /openapi.json` on 127.0.0.1:18766 return HTTP 200 and API title/version `AI Kiwoom Gateway Consumer API` / `0.1`.
+- The actual OpenAPI path list includes `/v1/stocks/{symbol}/snapshot`, `/v1/markets/{market}/snapshot`, `/v1/bundle/{asset}/{symbol}`, capabilities, features, quality, futures context, and sectors, but omits `/v1/diagnostics/market-ingest`.
+- Scoped git status and diff for `run_consumer_api.py` and `consumer/app.py` in working repo were empty. That checkout's `consumer/app.py` SHA256 is `88555C52D01A691D79F43B48EA692D6EA9A5DDA2559EDFC212D96064AB51D56A` and it does not define the missing diagnostics route. Thus the diagnostics 404 aligns with the running checkout's route table, not a transient connection failure.
+- Stock and market snapshot/bundle handlers are present but answer HTTP 404 because data isn't available; this remains a separate issue.
+- HTTP.sys returned an active URL registration for `HTTP://127.0.0.1:18765:127.0.0.1/`; request queue/process association remains unproven due localized console output/filtering.
+- See Issue #22 comment 6345463629 and PR #34 comment 6345465199.
