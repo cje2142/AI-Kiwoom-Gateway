@@ -63,6 +63,16 @@ The updated operator artifact `Issue22_Grouped_PostCapture_Offline_Validation_v4
 
 Beyond the prior expanded test bundle, this revision hardens the orchestration: it verifies that the expected PR #32 base is an ancestor of the pinned target commit and treats any generated worktree changes as a validation failure (exit code 1), rather than incorrectly returning success for a dirty isolated tree. It still pins the producer source, producer test module, CLI entrypoint, Consumer bridge/poller tests, config and schema; checks the full PR #32 diff; and runs the three focused offline modules.
 
-The source/test code run already completed with `57 passed, 1 warning in 1.58s`, diff-check PASS and all eight pins matching. However, because this latest runner's control-flow checks changed after that run, **the exact v4 bundle still needs one final grouped Windows execution**. Do not treat the updated script itself as operator-verified until its hash check and run complete successfully.
+**Final v4 operator verification: PASS — 2026-10-22 KST.**
 
-The script must not invoke the production feed runner, contact the provider, or start/stop Consumer/Adapter. This remains an offline gate only; the live snapshot 404 remains unproven as fixed and Issue #22 stays open.
+- Script SHA-256: `452830F449083B824AFE7D2B6A2434C7EAA49FB2430074C01654A4679A9DA47F` (`SCRIPT_HASH=PASS`).
+- Pinned target / base: `de6a2fde10f8ac52101d9db2a46e693c6fcecfcd` / `ef438f7d939c1b1e7271ffc9342fa736c8b2789f`; exact values matched.
+- All eight config/source/test/schema/entrypoint blob pins matched.
+- `git diff --check`: PASS.
+- Three focused offline modules: **57 passed, 1 warning in 1.47s**.
+- `ISOLATED_TREE_STATUS=CLEAN`, `PYTHONPATH_RESTORED=True`, `EXIT_CODE=0`, `GROUPED_OFFLINE_VALIDATION=PASS`.
+- Safety flags remain false for live capture enablement, order execution and order authorization.
+- No Consumer/Adapter lifecycle action, production API request or GitHub Actions run occurred.
+- Sanitized log: `C:\Users\CJE\AIKG-Issue22-offline-final-20261022-230721.txt`.
+
+This final run validates the v4 orchestration guards as well as the pinned offline tests. The script did not invoke the production feed runner and did not contact Kiwoom. This closes the grouped offline-validation stage only; the current live KOSPI/KOSDAQ/diagnostic 404 state remains unverified as fixed. Issue #22 remains open. The next operational acceptance gate requires an owner-approved request/token budget and a separate live-maintenance authorization, a reviewed feed lifecycle/rollback and monitoring plan, and then fresh live diagnostic and KOSPI/KOSDAQ snapshot checks. Do not run the production feed, change official config, or restart Consumer/Adapter until these approvals exist.
