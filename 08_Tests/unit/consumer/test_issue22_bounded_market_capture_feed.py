@@ -17,16 +17,17 @@ from ai_kiwoom_gateway.transport.models import TransportRequest, TransportRespon
 
 
 class FakeTransport:
-    def __init__(self):
+    def __init__(self, http_status=200):
         self.requests = []
         self.closed = False
+        self.http_status = http_status
 
     async def request(self, request):
         self.requests.append(request)
         now = datetime.now(timezone.utc)
         return TransportResponse(
             request_id=request.request_id,
-            http_status=200,
+            http_status=self.http_status,
             headers={},
             body_bytes=b"{}",
             received_at=now,
@@ -146,3 +147,49 @@ def test_transport_close_is_forwarded() -> None:
     )
     asyncio.run(transport.aclose())
     assert delegate.closed
+
+
+def test_budgeted_transport_stops_on_http_429_without_retry() -> None:
+    delegate = FakeTransport(http_status=429)
+    path = get_endpoint("ka20001").http_path
+    transport = BoundedReadOnlyTransport(
+        delegate, max_data_requests=6, max_token_requests=1
+    )
+
+    async def run():
+        with pytest.raises(FeedSafetyError, match="HTTP_STATUS_429_STOP"):
+            await transport.request(_request(path))
+
+    asyncio.run(run())
+    assert transport.data_requests == 1
+    assert len(delegate.requests) == 1
+
+
+def test_existing_feed_schema_validation_is_read_only(tmp_path) -> None:
+    import sqlite3
+    from ai_kiwoom_gateway.consumer.bounded_market_capture_feed import (
+        SCHEMA_PATH,
+        validate_existing_schema,
+    )
+    from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
+
+    db = tmp_path / "schema-validation.sqlite3"
+    store = SQLiteStore.open(db)
+    store.initialize_schema(SCHEMA_PATH)
+    store.close()
+
+    before = db.stat().st_size
+    validate_existing_schema(db)
+    after = db.stat().st_size
+    assert after == before
+
+    connection = sqlite3.connect(db)
+    try:
+        tables = {
+            row[0] for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+        assert {"schema_meta", "sequence_allocator", "capture_session", "raw_capture"}.issubset(tables)
+    finally:
+        connection.close()
