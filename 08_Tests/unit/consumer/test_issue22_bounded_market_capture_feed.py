@@ -92,7 +92,7 @@ def test_budgeted_transport_separately_enforces_token_budget() -> None:
 
 
 @pytest.mark.parametrize(
-    ("request", "reason"),
+    ("candidate_request", "reason"),
     [
         (_request(get_endpoint("ka20001").http_path, host="example.invalid"), "BLOCKED_NON_APPROVED_OR_NON_TLS_HOST"),
         (_request(get_endpoint("ka20001").http_path, scheme="http"), "BLOCKED_NON_APPROVED_OR_NON_TLS_HOST"),
@@ -100,7 +100,7 @@ def test_budgeted_transport_separately_enforces_token_budget() -> None:
         (_request(get_endpoint("ka20001").http_path, method="GET"), "BLOCKED_NON_POST_REQUEST"),
     ],
 )
-def test_budgeted_transport_blocks_host_method_and_non_market_route(request, reason) -> None:
+def test_budgeted_transport_blocks_host_method_and_non_market_route(candidate_request, reason) -> None:
     delegate = FakeTransport()
     transport = BoundedReadOnlyTransport(
         delegate, max_data_requests=6, max_token_requests=1
@@ -108,7 +108,7 @@ def test_budgeted_transport_blocks_host_method_and_non_market_route(request, rea
 
     async def run():
         with pytest.raises(FeedSafetyError, match=reason):
-            await transport.request(request)
+            await transport.request(candidate_request)
 
     asyncio.run(run())
     assert delegate.requests == []
