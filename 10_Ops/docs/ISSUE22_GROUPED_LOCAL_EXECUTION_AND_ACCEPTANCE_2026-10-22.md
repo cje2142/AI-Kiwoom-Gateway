@@ -52,3 +52,23 @@ Corrected script artifact for operator review:
 - if any target branch/HEAD/hash check fails, it exits fail-closed.
 
 This replacement script has not yet been executed in Windows PowerShell. It remains an operator-run preflight artifact, not evidence of another successful test. The primary checkout’s 19 untracked paths and tracked changes must be preserved.
+
+
+## 2026-10-22 grouped local preflight v2 result
+The operator ran `AIKG_Issue22_GroupedLocal_Preflight_v2.ps1` and received:
+- expected isolated worktree branch/HEAD matched;
+- tracked worktree clean and 0 untracked paths in that worktree;
+- all six expected source/config blob hashes matched;
+- config safety invariants and source contracts passed;
+- live Consumer health HTTP 200; KOSPI/KOSDAQ snapshot routes HTTP 404; live OpenAPI lacks `/v1/diagnostics/market-ingest`;
+- Consumer focused regression: 60 passed, 1 Starlette deprecation warning;
+- existing Consumer PID 21216 unchanged; live restart/config change false;
+- final result `OFFLINE_PREFLIGHT_PASS_LIVE_FIX_BLOCKED_UNTIL_DURABLE_FEED_APPROVAL`, wrapper exit 0.
+- Recorded Adapter listener owner PID as 4 before/after; because PID 4 is a system-owned process on Windows and is not the adapter executable identity, do not use that port PID alone as positive proof of Adapter process health. The script did not alter it.
+
+## Sustainable live-feed design findings (source review, not implemented/enabled)
+- Existing `10_Ops/scripts/run_rest_shadow_series.ps1` defaults to `rest_shadow.probe_interval_sec=600` and creates a distinct SQLite DB for each probe, so it is not currently a single live feed database for one continuously polling Consumer.
+- The Consumer poller reads one SQLite DB read-only and requires a freshness gate. A one-off capture DB becomes stale and cannot provide updates after its six rows are consumed.
+- The capture tool accepts an explicit `--db` and `--manifest`; the storage schema enables SQLite WAL, and store sequence values are allocated in reserved ranges. A shared-session DB mode is technically plausible but needs synthetic concurrent writer/read-only poller tests, explicit sequence handling, session manifest/cleanup rules, and failure/staleness tests before any operations use.
+- Config expects 6 read-only data requests per probe. With a 300s freshness ceiling, a proposed 240s cadence would imply 15 probes/hour × 6 = 90 Production read-only data requests/hour (not including token issuance/refresh). This is a proposed arithmetic scenario only, not an approved request budget or an instruction to run.
+- Therefore no repeated Production polling, no config activation, no live Consumer restart, and no auto-start are approved by this document. The next code change should be opt-in shared-feed support + offline synthetic concurrency/freshness/request-budget tests on a separate branch. Operational enablement must wait for explicit approval of source design, max request rate, duration/session lifecycle and maintenance window.
