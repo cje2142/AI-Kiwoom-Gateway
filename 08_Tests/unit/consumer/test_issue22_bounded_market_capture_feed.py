@@ -38,11 +38,11 @@ class FakeTransport:
         self.closed = True
 
 
-def _request(path: str, *, host: str = "api.kiwoom.com", method: str = "POST"):
+def _request(path: str, *, host: str = "api.kiwoom.com", method: str = "POST", scheme: str = "https"):
     return TransportRequest(
         request_id="synthetic-test-request",
         method=method,
-        url=f"https://{host}{path}",
+        url=f"{scheme}://{host}{path}",
         headers={},
         body=b"{}",
         timeout_sec=1,
@@ -87,7 +87,8 @@ def test_budgeted_transport_separately_enforces_token_budget() -> None:
 @pytest.mark.parametrize(
     ("request", "reason"),
     [
-        (_request(get_endpoint("ka20001").http_path, host="example.invalid"), "BLOCKED_NON_APPROVED_HOST"),
+        (_request(get_endpoint("ka20001").http_path, host="example.invalid"), "BLOCKED_NON_APPROVED_OR_NON_TLS_HOST"),
+        (_request(get_endpoint("ka20001").http_path, scheme="http"), "BLOCKED_NON_APPROVED_OR_NON_TLS_HOST"),
         (_request("/v1/accounts", host="api.kiwoom.com"), "BLOCKED_NON_MARKET_ENDPOINT"),
         (_request(get_endpoint("ka20001").http_path, method="GET"), "BLOCKED_NON_POST_REQUEST"),
     ],
