@@ -220,13 +220,55 @@ def requests_for_pass(date_kst: str):
     return requests
 
 
-def _return_code(row: sqlite3.Row) -> int | None:
+def validate_capture_row(
+    row,
+    *,
+    sequence: int,
+    last_sequence: int | None,
+    max_capture_age_sec: int,
+    now_utc: datetime | None = None,
+) -> dict[str, object]:
+    """Validate a newly persisted row without logging or exposing its payload."""
+    payload_bytes = bytes(row["payload_raw"])
+    expected_size = int(row["payload_size_bytes"])
+    if len(payload_bytes) != expected_size:
+        raise FeedSafetyError("PAYLOAD_SIZE_MISMATCH")
+    payload_hash = hashlib.sha256(payload_bytes).hexdigest()
+    if payload_hash != str(row["payload_sha256"]):
+        raise FeedSafetyError("PAYLOAD_SHA256_MISMATCH")
     try:
-        payload = json.loads(bytes(row["payload_raw"]).decode("utf-8"))
-        value = payload.get("return_code")
-        return int(value) if value is not None else None
-    except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError):
-        return None
+        payload = json.loads(payload_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise FeedSafetyError("INVALID_PAYLOAD_JSON") from exc
+    if not isinstance(payload, dict):
+        raise FeedSafetyError("INVALID_PAYLOAD_SHAPE")
+    try:
+        received_at = datetime.fromisoformat(str(row["received_at"]))
+        if received_at.tzinfo is None or received_at.utcoffset() is None:
+            raise ValueError("received_at must include timezone")
+    except (TypeError, ValueError) as exc:
+        raise FeedSafetyError("INVALID_RECEIVED_AT") from exc
+    now = now_utc or datetime.now(timezone.utc)
+    if now.tzinfo is None or now.utcoffset() is None:
+        raise FeedSafetyError("VALIDATION_CLOCK_MUST_BE_TIMEZONE_AWARE")
+    age_sec = (now.astimezone(timezone.utc) - received_at.astimezone(timezone.utc)).total_seconds()
+    if age_sec < -5 or age_sec > max_capture_age_sec:
+        raise FeedSafetyError("FRESHNESS_GATE_REJECTED")
+    if sequence < 1 or (last_sequence is not None and sequence <= last_sequence):
+        raise FeedSafetyError("NON_MONOTONIC_STORE_SEQUENCE")
+    try:
+        return_code = int(payload["return_code"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise FeedSafetyError("PROVIDER_RETURN_CODE_NONZERO_OR_INVALID") from exc
+    if return_code != 0:
+        raise FeedSafetyError("PROVIDER_RETURN_CODE_NONZERO_OR_INVALID")
+    return {
+        "return_code": return_code,
+        "received_at": str(row["received_at"]),
+        "age_sec": round(age_sec, 3),
+        "payload_sha256": payload_hash,
+        "payload_size_bytes": expected_size,
+    }
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -385,52 +427,23 @@ async def run_feed(args: argparse.Namespace) -> int:
                     captures.append(item)
                     error_code = str(item["reason_code"])
                     break
-                payload_bytes = bytes(row["payload_raw"])
-                payload_hash = hashlib.sha256(payload_bytes).hexdigest()
-                if len(payload_bytes) != int(row["payload_size_bytes"]):
-                    item["reason_code"] = "PAYLOAD_SIZE_MISMATCH"
-                    captures.append(item)
-                    error_code = str(item["reason_code"])
-                    break
-                if payload_hash != str(row["payload_sha256"]):
-                    item["reason_code"] = "PAYLOAD_SHA256_MISMATCH"
-                    captures.append(item)
-                    error_code = str(item["reason_code"])
-                    break
-                try:
-                    received_at = datetime.fromisoformat(str(row["received_at"]))
-                    if received_at.tzinfo is None or received_at.utcoffset() is None:
-                        raise ValueError("received_at must be timezone-aware")
-                    age_sec = (datetime.now(timezone.utc) - received_at.astimezone(timezone.utc)).total_seconds()
-                except (TypeError, ValueError):
-                    item["reason_code"] = "INVALID_RECEIVED_AT"
-                    captures.append(item)
-                    error_code = str(item["reason_code"])
-                    break
-                if age_sec < -5 or age_sec > args.max_capture_age_sec:
-                    item["reason_code"] = "FRESHNESS_GATE_REJECTED"
-                    item["age_sec"] = round(age_sec, 3)
-                    captures.append(item)
-                    error_code = str(item["reason_code"])
-                    break
                 sequence = int(ack.store_sequence)
-                if last_sequence_this_run is not None and sequence <= last_sequence_this_run:
-                    item["reason_code"] = "NON_MONOTONIC_STORE_SEQUENCE"
+                try:
+                    evidence = validate_capture_row(
+                        row,
+                        sequence=sequence,
+                        last_sequence=last_sequence_this_run,
+                        max_capture_age_sec=args.max_capture_age_sec,
+                        now_utc=datetime.now(timezone.utc),
+                    )
+                except FeedSafetyError as exc:
+                    item["reason_code"] = str(exc)
                     captures.append(item)
-                    error_code = str(item["reason_code"])
+                    error_code = str(exc)
                     break
                 last_sequence_this_run = sequence
-                code = _return_code(row)
-                item["return_code"] = code
-                item["received_at"] = row["received_at"]
-                item["age_sec"] = round(age_sec, 3)
-                item["payload_sha256"] = row["payload_sha256"]
-                item["payload_size_bytes"] = row["payload_size_bytes"]
+                item.update(evidence)
                 captures.append(item)
-                if code != 0:
-                    item["reason_code"] = "PROVIDER_RETURN_CODE_NONZERO_OR_INVALID"
-                    error_code = str(item["reason_code"])
-                    break
 
             pass_result["captures"] = captures
             pass_result["finished_at_utc"] = datetime.now(timezone.utc).isoformat()
