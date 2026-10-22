@@ -2,14 +2,11 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timezone
-from pathlib import Path
-
 import pytest
 
 from ai_kiwoom_gateway.consumer.bounded_market_capture_feed import (
     BoundedReadOnlyTransport,
     FeedSafetyError,
-    PRODUCTION_BASE_URL,
     TOKEN_PATH,
     FEED_ROOT,
     safe_db_path,
@@ -126,7 +123,8 @@ def test_limit_validation_accepts_bounded_run() -> None:
         dict(max_passes=0, interval_sec=60, max_data_requests_per_hour=6, max_token_requests_total=1, max_runtime_sec=60),
         dict(max_passes=2, interval_sec=60, max_data_requests_per_hour=11, max_token_requests_total=1, max_runtime_sec=120),
         dict(max_passes=1, interval_sec=60, max_data_requests_per_hour=6, max_token_requests_total=0, max_runtime_sec=60),
-        dict(max_passes=2, interval_sec=100, max_data_requests_per_hour=12, max_token_requests_total=1, max_runtime_sec=199),
+        dict(max_passes=2, interval_sec=60, max_data_requests_per_hour=90, max_token_requests_total=1, max_runtime_sec=600),
+        dict(max_passes=2, interval_sec=240, max_data_requests_per_hour=90, max_token_requests_total=1, max_runtime_sec=240),
     ],
 )
 def test_limit_validation_rejects_unbounded_or_inconsistent_budget(kwargs) -> None:
