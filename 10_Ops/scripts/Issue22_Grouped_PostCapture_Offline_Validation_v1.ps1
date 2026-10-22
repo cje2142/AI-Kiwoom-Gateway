@@ -12,6 +12,10 @@ $ExpectedMarketBridgeBlob = '44ce9a44bf3aeaf1c0b185e7529de59ac7f4a99c'
 $ExpectedSharedTestBlob = '1a8eef4316ffbf4fa16fcaea0a2437d50cfc53b3'
 $ExpectedRestBridgeTestBlob = '8d3c439f9de1127955f414d45e1692b759182d60'
 $ExpectedSchemaBlob = '81da0de5e727e8df61a6590558b6d837754018d5'
+$ExpectedBoundedFeedBlob = '32a4627154ea907e5e00f739b4e3a9c6906fd82d'
+$ExpectedBoundedFeedTestBlob = '19b36a9b46707fe339c7aac3188181ef9dab41c9'
+$ExpectedBoundedFeedEntrypointBlob = '7122f11577baaf31127bf3dc65b8f3a31d8f026d'
+$ExpectedPR32BaseCommit = 'ef438f7d939c1b1e7271ffc9342fa736c8b2789f'
 
 $Timestamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $Target = Join-Path $env:USERPROFILE ("AI-Kiwoom-Gateway-issue22-offline-final-" + $Timestamp)
@@ -20,12 +24,17 @@ $Result = [ordered]@{
     status = 'NOT_STARTED'
     target = $Target
     expected_commit = $ExpectedCommit
+    expected_base_commit = $ExpectedPR32BaseCommit
     actual_commit = $null
+    actual_base_commit = $null
     config_blob = $null
     market_bridge_blob = $null
     shared_test_blob = $null
     rest_bridge_test_blob = $null
     schema_blob = $null
+    bounded_feed_blob = $null
+    bounded_feed_test_blob = $null
+    bounded_feed_entrypoint_blob = $null
     config_market_capture_enabled = $null
     config_execution_enabled = $null
     config_orders_authorized = $null
@@ -67,13 +76,19 @@ try {
         $ActualCommit = (git rev-parse HEAD).Trim()
         $Result.actual_commit = $ActualCommit
         if ($ActualCommit -ne $ExpectedCommit) { throw "HEAD_PIN_MISMATCH: $ActualCommit" }
+        git cat-file -e ($ExpectedPR32BaseCommit + '^{commit}')
+        if ($LASTEXITCODE -ne 0) { throw 'EXPECTED_PR32_BASE_COMMIT_NOT_AVAILABLE' }
+        $Result.actual_base_commit = $ExpectedPR32BaseCommit
 
         $pins = @(
             @{ Path = '10_Ops/config/ops_config_v0.1.json'; Expected = $ExpectedConfigBlob; Key = 'config_blob' },
             @{ Path = '04_Core/src/ai_kiwoom_gateway/consumer/market_rest_bridge.py'; Expected = $ExpectedMarketBridgeBlob; Key = 'market_bridge_blob' },
             @{ Path = '08_Tests/unit/consumer/test_issue22_shared_writer_poller.py'; Expected = $ExpectedSharedTestBlob; Key = 'shared_test_blob' },
             @{ Path = '08_Tests/unit/consumer/test_market_rest_bridge.py'; Expected = $ExpectedRestBridgeTestBlob; Key = 'rest_bridge_test_blob' },
-            @{ Path = '04_Core/storage/schema_v0.1.sql'; Expected = $ExpectedSchemaBlob; Key = 'schema_blob' }
+            @{ Path = '04_Core/storage/schema_v0.1.sql'; Expected = $ExpectedSchemaBlob; Key = 'schema_blob' },
+            @{ Path = '04_Core/src/ai_kiwoom_gateway/consumer/bounded_market_capture_feed.py'; Expected = $ExpectedBoundedFeedBlob; Key = 'bounded_feed_blob' },
+            @{ Path = '08_Tests/unit/consumer/test_issue22_bounded_market_capture_feed.py'; Expected = $ExpectedBoundedFeedTestBlob; Key = 'bounded_feed_test_blob' },
+            @{ Path = '09_Validation/tools/run_market_capture_feed_bounded.py'; Expected = $ExpectedBoundedFeedEntrypointBlob; Key = 'bounded_feed_entrypoint_blob' }
         )
         foreach ($pin in $pins) {
             $ActualBlob = (git rev-parse ("HEAD:" + $pin.Path)).Trim()
@@ -94,7 +109,7 @@ try {
         Add-ResultLine 'OFFICIAL_CONFIG_SAFETY=PASS'
 
         Add-ResultLine 'STEP=GIT_DIFF_CHECK'
-        $null = git diff --check
+        $null = git diff --check $ExpectedPR32BaseCommit $ExpectedCommit
         if ($LASTEXITCODE -ne 0) {
             $Result.diff_check = 'FAIL'
             throw 'git diff --check failed'
@@ -104,7 +119,7 @@ try {
 
         Add-ResultLine 'STEP=FOCUSED_OFFLINE_PYTEST'
         $env:PYTHONPATH = Join-Path $Target '04_Core/src'
-        $PytestOutput = & python -m pytest -q '08_Tests/unit/consumer/test_issue22_shared_writer_poller.py' '08_Tests/unit/consumer/test_market_rest_bridge.py' 2>&1
+        $PytestOutput = & python -m pytest -q '08_Tests/unit/consumer/test_issue22_shared_writer_poller.py' '08_Tests/unit/consumer/test_market_rest_bridge.py' '08_Tests/unit/consumer/test_issue22_bounded_market_capture_feed.py' 2>&1
         $PytestExit = $LASTEXITCODE
         $SummaryLines = @($PytestOutput | ForEach-Object { "$_" })
         $SafeSummary = @($SummaryLines | Where-Object {
