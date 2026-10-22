@@ -86,8 +86,10 @@ async def run_bounded_validation(
     store = SQLiteStore.open(db_path)
     http_transport = HttpxRestTransport()
     runner: RealtimeSubscriptionRunner | None = None
+    subscription: RealtimeSubscription | None = None
     segment_writer: RealtimeSegmentStorageWriter | None = None
     run_status = "NOT_STARTED"
+    unsubscribe_status = "NOT_ATTEMPTED"
     processed = 0
     runtime_error: str | None = None
 
@@ -139,7 +141,7 @@ async def run_bounded_validation(
             transport=websocket,
             collector=collector,
             token_provider=token_provider,
-            max_reconnect_attempts=2,
+            max_reconnect_attempts=0,
         )
         subscription = RealtimeSubscription(
             subscription_id=f"validation-{uuid4()}",
@@ -149,7 +151,11 @@ async def run_bounded_validation(
 
         try:
             processed = await asyncio.wait_for(
-                runner.run(subscription=subscription, max_frames=real_frames),
+                runner.run(
+                    subscription=subscription,
+                    max_frames=real_frames,
+                    require_registration_ack=True,
+                ),
                 timeout=max_runtime_sec,
             )
             run_status = "BOUNDED_CAPTURE_COMPLETE"
@@ -160,7 +166,24 @@ async def run_bounded_validation(
             runtime_error = type(exc).__name__
     finally:
         if runner is not None:
-            await runner.close()
+            try:
+                cleanup_ok = await runner.close(
+                    subscription=subscription,
+                    require_remove_ack=subscription is not None,
+                    cleanup_timeout_sec=min(3.0, timeout_sec),
+                )
+                unsubscribe_status = (
+                    "REMOVE_ACK_CONFIRMED" if cleanup_ok and subscription is not None
+                    else "NOT_REQUIRED" if cleanup_ok
+                    else "REMOVE_ACK_FAILED"
+                )
+                if not cleanup_ok:
+                    run_status = "BOUNDED_CAPTURE_CLEANUP_FAILED"
+                    runtime_error = runtime_error or "RemoveAcknowledgementMissing"
+            except Exception:
+                unsubscribe_status = "REMOVE_ACK_FAILED"
+                run_status = "BOUNDED_CAPTURE_CLEANUP_FAILED"
+                runtime_error = runtime_error or "CleanupException"
         if segment_writer is not None:
             segment_writer.close_all()
         await http_transport.aclose()
@@ -187,6 +210,7 @@ async def run_bounded_validation(
         "processed_real_frames": processed,
         "run_status": run_status,
         "runtime_error_type": runtime_error,
+        "unsubscribe_status": unsubscribe_status,
         "segment_count": len(segments),
         "segments": [
             {
@@ -226,6 +250,7 @@ async def run_bounded_validation(
         "direct_runtime_candidate": audit["direct_runtime_candidate"],
         "direct_runtime_auto_promotion": False,
         "runtime_error_type": runtime_error,
+        "unsubscribe_status": unsubscribe_status,
     }
-    exit_code = 0 if run_status == "BOUNDED_CAPTURE_COMPLETE" else 3
+    exit_code = 0 if run_status == "BOUNDED_CAPTURE_COMPLETE" and unsubscribe_status == "REMOVE_ACK_CONFIRMED" else 3
     return exit_code, summary
