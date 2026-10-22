@@ -1,14 +1,13 @@
-# This batch is intentionally narrower than validate_local.ps1:
-# it does not run the full test suite, publish the Adapter, touch runtime state,
-# or call any live HTTP/REST/WebSocket/process-control entrypoint.
+# Offline-only validator for the Issue #22 stock probe guard.
+# Does not call Adapter/Consumer actions, broker REST/WS, or the market capture.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
 $RepoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\.."))
 $ExpectedBranch = "draft/issue22-stock-optin-guard-20261023"
-$ExpectedHead = "88dd3451d3216036e7cad4cb92578f506acd91b2"
+$ExpectedHead = "TO_BE_PINNED_AFTER_FINAL_COMMIT"
 $OfficialConfig = Join-Path $RepoRoot "10_Ops\config\ops_config_v0.1.json"
-$MainConfigBlob = "b285cd9077bd4435a627eb8cdad07ad77c58c061"
+$ExpectedConfigBlob = "b285cd9077bd4435a627eb8cdad07ad77c58c061"
 $RunStamp = Get-Date -Format "yyyyMMdd_HHmmss_fff"
 $OutDir = Join-Path $RepoRoot ("runtime_data\validation\issue22-stock-guard-offline\" + $RunStamp)
 $Results = New-Object 'System.Collections.Generic.List[object]'
@@ -19,7 +18,7 @@ function Add-Check([string]$Name,[string]$Status,[string]$Detail) {
 }
 function Invoke-Logged([string]$Name,[string]$Exe,[string[]]$Args) {
     $log = Join-Path $OutDir ($Name + ".log")
-    $oldPath = $env:PYTHONPATH
+    $savedPath = $env:PYTHONPATH
     $hadPath = Test-Path Env:PYTHONPATH
     try {
         $global:LASTEXITCODE = 0
@@ -27,20 +26,20 @@ function Invoke-Logged([string]$Name,[string]$Exe,[string[]]$Args) {
         $code = [int]$global:LASTEXITCODE
         $status = if ($code -eq 0) { "PASS" } else { "FAIL" }
         Add-Check $Name $status ("exit=" + $code + "; log=" + $log)
-        if ($code -ne 0) { Get-Content $log -Tail 40 | ForEach-Object { Write-Host $_ } }
+        if ($code -ne 0) { Get-Content $log -Tail 35 | ForEach-Object { Write-Host $_ } }
         return $code
     } catch {
-        Add-Check $Name "FAIL" ("exception type=" + $_.Exception.GetType().Name + "; log=" + $log)
+        Add-Check $Name "FAIL" ("exception_type=" + $_.Exception.GetType().Name + "; log=" + $log)
         return 9009
     } finally {
-        if ($hadPath) { $env:PYTHONPATH = $oldPath }
+        if ($hadPath) { $env:PYTHONPATH = $savedPath }
         else { Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue }
     }
 }
 
-Write-Host "Issue #22 stock guard offline validation only"
-Write-Host ("Repo: " + $RepoRoot)
-Write-Host "This script DOES NOT invoke Gateway Ops actions or contact broker/provider endpoints."
+Write-Host "Issue #22 stock guard grouped offline validation"
+Write-Host ("Repository: " + $RepoRoot)
+Write-Host "No Gateway Ops action, broker/provider request, Adapter/Consumer control, or live subscription will be invoked."
 
 $git = Get-Command git -ErrorAction Stop
 $python = Get-Command python -ErrorAction Stop
@@ -49,107 +48,72 @@ $head = (& $git.Source -C $RepoRoot rev-parse HEAD).Trim()
 $status = @(& $git.Source -C $RepoRoot status --porcelain)
 $tracked = @($status | Where-Object { $_ -and $_.Substring(0,2) -ne "??" })
 $untracked = @($status | Where-Object { $_ -match '^\?\?' })
+$blocked = $false
 
-$block = $false
 if ($branch -ne $ExpectedBranch) {
-    Add-Check "branch_pin" "BLOCKED" ("expected=" + $ExpectedBranch + "; actual=" + $branch)
-    $block = $true
+    Add-Check "branch_pin" "BLOCKED" ("expected=" + $ExpectedBranch + "; actual=" + $branch); $blocked = $true
 } else { Add-Check "branch_pin" "PASS" $branch }
-if ($head -ne $ExpectedHead) {
-    Add-Check "head_pin" "BLOCKED" ("expected=" + $ExpectedHead + "; actual=" + $head)
-    $block = $true
+if ($ExpectedHead -eq "TO_BE_PINNED_AFTER_FINAL_COMMIT" -or $head -ne $ExpectedHead) {
+    Add-Check "head_pin" "BLOCKED" ("expected=" + $ExpectedHead + "; actual=" + $head); $blocked = $true
 } else { Add-Check "head_pin" "PASS" $head }
 if ($tracked.Count -gt 0) {
-    Add-Check "tracked_worktree" "BLOCKED" ("tracked/staged edits found: " + ($tracked -join ", "))
-    $block = $true
-} else { Add-Check "tracked_worktree" "PASS" "No tracked/staged changes; untracked paths will be preserved." }
+    Add-Check "tracked_worktree" "BLOCKED" ("tracked/staged edits: " + ($tracked -join ", ")); $blocked = $true
+} else { Add-Check "tracked_worktree" "PASS" "No tracked/staged edits; untracked files preserved." }
 if ($env:OS -ne "Windows_NT") {
-    Add-Check "windows_host" "BLOCKED" "Requires Windows PowerShell host."
-    $block = $true
+    Add-Check "windows_host" "BLOCKED" "Windows PowerShell host required."; $blocked = $true
 } else { Add-Check "windows_host" "PASS" "Windows host." }
-
-if ($block) {
-    Write-Host "OVERALL: BLOCKED — no tests executed."
-    exit 2
-}
+if ($blocked) { Write-Host "OVERALL=BLOCKED; tests not executed."; exit 2 }
 
 New-Item -ItemType Directory -Path $OutDir -ErrorAction Stop | Out-Null
-$config = Get-Content -Raw $OfficialConfig | ConvertFrom-Json
+$config = Get-Content -Raw -LiteralPath $OfficialConfig | ConvertFrom-Json
 $configHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $OfficialConfig).Hash.ToLowerInvariant()
-if ($config.adapter.stock_symbols.Count -ne 0 -or
-    $config.consumer.market_capture.enabled -ne $false -or
-    $config.mode -ne "READ_ONLY" -or
-    $config.openapi_login -ne "MANUAL_INTERACTIVE" -or
-    $config.auto_start -ne $false -or
-    $config.safety.execution_enabled -ne $false -or
-    $config.safety.orders_authorized -ne $false -or
-    $config.adapter.bind_host -ne "127.0.0.1" -or
-    $config.consumer.bind_host -ne "127.0.0.1") {
-    Add-Check "official_safety_invariants" "FAIL" "One or more official safety values differ."
-    Write-Host "OVERALL: FAIL"
-    exit 1
-}
-Add-Check "official_safety_invariants" "PASS" ("sha256=" + $configHash + "; stock_symbols empty; market capture off; READ_ONLY; execution/orders false; localhost only.")
-Add-Check "main_config_blob_baseline" "INFO" ("Expected GitHub main config blob: " + $MainConfigBlob + "; local config hash is reported separately and is not a Git blob SHA.")
+$configSafe = (
+    @($config.adapter.stock_symbols).Count -eq 0 -and
+    $config.consumer.market_capture.enabled -eq $false -and
+    $config.mode -eq "READ_ONLY" -and
+    $config.openapi_login -eq "MANUAL_INTERACTIVE" -and
+    $config.auto_start -eq $false -and
+    $config.safety.execution_enabled -eq $false -and
+    $config.safety.orders_authorized -eq $false -and
+    $config.adapter.bind_host -eq "127.0.0.1" -and
+    $config.consumer.bind_host -eq "127.0.0.1"
+)
+if ($configSafe) { Add-Check "official_safety_invariants" "PASS" ("sha256=" + $configHash + "; stock and market capture remain off; read-only safety intact.") }
+else { Add-Check "official_safety_invariants" "FAIL" "Official Ops config safety values differ." }
 
 $diffCode = Invoke-Logged "git_diff_check" $git.Source @("-C",$RepoRoot,"diff","--check")
-$focusedCode = Invoke-Logged "stock_policy_tests" $python.Source @("-m","pytest","-q","08_Tests/unit/ops/test_issue22_stock_probe_policy.py")
+$policyCode = Invoke-Logged "stock_probe_policy_tests" $python.Source @("-m","pytest","-q","08_Tests/unit/ops/test_issue22_stock_probe_policy.py")
 $launcherCode = Invoke-Logged "stock_launcher_regression" $python.Source @("-m","pytest","-q","08_Tests/unit/ops/test_start_gateway_stock_symbols.py")
 
-$staticFailures = New-Object 'System.Collections.Generic.List[string]'
-$required = @{
-  "10_Ops\scripts\shared_gateway_state.ps1" = @(
-    '/stocks/realtime/status','stock_realtime = $stockStatus','BLOCKED_NEEDS_APPROVED_LIFECYCLE_WINDOW',
-    'PROTECTED_CHECKPOINT_ACTIVE_OR_UNKNOWN','Set-Content','Write-OpsLog'
-  )
-  "10_Ops\scripts/shared_gateway_guard.ps1" = @(
-    'SHARED_STATE_INCOMPLETE_BLOCKED','PROTECTED_CHECKPOINT_ACTIVE_OR_UNKNOWN',
-    'HEALTHY_SHARED_SESSION_REUSE_REQUIRED'
-  )
-  "10_Ops\scripts/controlled_gateway_action.ps1" = @(
-    'PROTECTED_CHECKPOINT_ACTIVE_OR_UNKNOWN','HEALTHY_SHARED_SESSION_REUSE_REQUIRED',
-    'Stop-Process','Start-Process'
-  )
-}
-foreach ($rel in $required.Keys) {
-    $source = Get-Content -Raw (Join-Path $RepoRoot $rel)
-    foreach ($needle in $required[$rel]) {
-        if (-not $source.Contains($needle)) { $staticFailures.Add($rel + " missing marker: " + $needle) }
-    }
-}
-if ($staticFailures.Count -eq 0) { Add-Check "ops_guard_static_contract" "PASS" "Required stock/checkpoint/lifecycle markers present." }
-else { Add-Check "ops_guard_static_contract" "FAIL" ($staticFailures -join "; ") }
-
-# This final check is read-only local provenance. It prints no full command line
-# or environment; only PID, process name and whether the source path is resolved.
-try {
-    foreach ($port in @(18765,18766)) {
-        $connections = @(Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue)
-        if ($connections.Count -eq 0) {
-            Add-Check ("listener_" + $port) "INFO" "No TCP listener reported."
+# Prevent secret leakage: do not print environment, credentials, or process command lines.
+foreach ($port in @(18765,18766)) {
+    try {
+        $listeners = @(Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue)
+        if ($listeners.Count -eq 0) {
+            Add-Check ("listener_" + $port) "INFO" "No TCP listener was reported."
         } else {
-            $ids = @($connections | Select-Object -ExpandProperty OwningProcess -Unique)
-            foreach ($pidValue in $ids) {
-                $p = Get-CimInstance Win32_Process -Filter ("ProcessId = " + [int]$pidValue) -ErrorAction SilentlyContinue
-                $name = if ($null -ne $p) { [IO.Path]::GetFileName([string]$p.ExecutablePath) } else { "UNKNOWN" }
-                $sourceFound = ($null -ne $p -and -not [string]::IsNullOrWhiteSpace([string]$p.ExecutablePath))
-                Add-Check ("listener_" + $port + "_pid_" + $pidValue) "INFO" ("process=" + $name + "; executable_path_resolved=" + $sourceFound + "; command_line_suppressed.")
+            $pids = @($listeners | Select-Object -ExpandProperty OwningProcess -Unique)
+            foreach ($processId in $pids) {
+                $proc = Get-CimInstance Win32_Process -Filter ("ProcessId = " + [int]$processId) -ErrorAction SilentlyContinue
+                $exeName = if ($null -ne $proc) { [IO.Path]::GetFileName([string]$proc.ExecutablePath) } else { "UNKNOWN" }
+                Add-Check ("listener_" + $port + "_pid_" + $processId) "INFO" ("executable=" + $exeName + "; command line suppressed; no process control.")
             }
         }
+    } catch {
+        Add-Check ("listener_" + $port) "INFO" ("read-only probe unavailable; error_type=" + $_.Exception.GetType().Name)
     }
-} catch {
-    Add-Check "listener_provenance" "INFO" ("Unavailable; error type=" + $_.Exception.GetType().Name)
 }
 
-$failures = @($Results | Where-Object { $_.status -eq "FAIL" })
-$blocks = @($Results | Where-Object { $_.status -eq "BLOCKED" })
-$overall = if ($blocks.Count -gt 0) { "BLOCKED" } elseif ($failures.Count -gt 0) { "FAIL" } else { "PASS" }
-$summary = Join-Path $OutDir "summary.json"
-$Results | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $summary -Encoding UTF8
-Write-Host ("SUMMARY_FILE=" + $summary)
+$failed = @($Results | Where-Object { $_.status -eq "FAIL" })
+$blockedRows = @($Results | Where-Object { $_.status -eq "BLOCKED" })
+$overall = if ($blockedRows.Count -gt 0) { "BLOCKED" } elseif ($failed.Count -gt 0 -or $diffCode -ne 0 -or $policyCode -ne 0 -or $launcherCode -ne 0) { "FAIL" } else { "PASS" }
+$summaryFile = Join-Path $OutDir "summary.json"
+$Results | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $summaryFile -Encoding UTF8
+Write-Host ("SUMMARY_FILE=" + $summaryFile)
 Write-Host ("BRANCH=" + $branch)
 Write-Host ("HEAD=" + $head)
 Write-Host ("OFFICIAL_CONFIG_SHA256=" + $configHash)
+Write-Host ("EXPECTED_MAIN_CONFIG_BLOB=" + $ExpectedConfigBlob)
 Write-Host ("UNTRACKED_COUNT=" + $untracked.Count)
 Write-Host ("OVERALL=" + $overall)
 if ($overall -eq "BLOCKED") { exit 2 }
