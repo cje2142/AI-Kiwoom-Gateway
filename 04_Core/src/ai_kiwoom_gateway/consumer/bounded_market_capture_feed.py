@@ -7,6 +7,7 @@ import json
 import platform
 import sqlite3
 import time
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -33,7 +34,7 @@ PRODUCTION_BASE_URL = "https://api.kiwoom.com"
 TOKEN_PATH = "/oauth2/token"
 ALLOWED_ENDPOINTS = ("ka90005", "ka20001", "ka10051")
 SEOUL = ZoneInfo("Asia/Seoul")
-REPO_ROOT = Path(__file__).resolve().parents[3]
+REPO_ROOT = Path(__file__).resolve().parents[4]
 SCHEMA_PATH = REPO_ROOT / "04_Core" / "storage" / "schema_v0.1.sql"
 FEED_ROOT = (REPO_ROOT / "runtime_data" / "issue22_market_capture_feed").resolve()
 REQUIRED_COLUMNS = {
@@ -160,6 +161,9 @@ def validate_existing_schema(db_path: Path) -> None:
             ).fetchone()
             if allocator is None or int(allocator[0]) < 1:
                 raise FeedSafetyError("EXISTING_DB_ALLOCATOR_INVALID")
+            journal_mode = connection.execute("PRAGMA journal_mode").fetchone()
+            if journal_mode is None or str(journal_mode[0]).lower() != "wal":
+                raise FeedSafetyError("EXISTING_DB_JOURNAL_MODE_NOT_WAL")
         finally:
             connection.close()
     except sqlite3.Error as exc:
@@ -174,7 +178,7 @@ def validation_resolver(source_endpoint: str, execution_enabled: bool):
     spec = get_endpoint(source_endpoint)
     if not spec.read_only or spec.verification != "SPEC_VERIFIED":
         raise EndpointNotAllowedError("endpoint is not verified read-only")
-    return spec
+    return replace(spec, enabled=True)
 
 
 def requests_for_pass(date_kst: str):
