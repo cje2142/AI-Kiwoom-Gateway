@@ -68,3 +68,17 @@ Recorded in Issue #22 comment 6345327584 and PR #34 comment 6345328930. Next: re
 - Stock and market snapshot/bundle handlers are present but answer HTTP 404 because data isn't available; this remains a separate issue.
 - HTTP.sys returned an active URL registration for `HTTP://127.0.0.1:18765:127.0.0.1/`; request queue/process association remains unproven due localized console output/filtering.
 - See Issue #22 comment 6345463629 and PR #34 comment 6345465199.
+
+
+## Adapter stock-registration finding — 2026-10-23 01:19 KST
+Operator-run read-only check against Adapter PID 17308:
+- Process command line does not contain `--stock-symbols`.
+- `GET /stocks/realtime/status`: HTTP 200; `enabled=false`, `registered=false`, registration return code null, `symbols=[]`, `event_count=0`, `latest_sequence=null`, `dropped_through_sequence=0`.
+- `GET /stocks/realtime/events?after_sequence=0&limit=10`: HTTP 200; `event_count=0`, no oldest/latest sequence, no overflow.
+- Sample was 2026-10-23 01:19:05–01:19:06 KST; no process control, registration attempt, credential/token, or broker network request occurred.
+- Main-branch source `AdapterOptions.cs` defaults `StockSymbols` to empty and populates it only from explicit `--stock-symbols`; `OpenApiHostForm.cs` registers the stock screen only when the symbol list is non-empty. The top-level `RealtimeRegistered=true` pertains to futures registration and does not imply stock registration.
+- Assessment: current Adapter stock realtime is disabled and no stock events are retained. This strongly explains absent stock snapshots. KOSPI/KOSDAQ market snapshot 404s remain separately unresolved because they depend on market REST capture/Consumer ingestion.
+- Issue #22 comment: 6345661964; PR #34 comment: 6345663280.
+
+## Gated next step
+The prior approved live test scope is 005930 / 0D / maximum 60 seconds, but the running Adapter is not configured for stock real-time registration. A controlled Adapter start with `--stock-symbols 005930` appears necessary. Before that action, verify the exact Gateway Ops stop/start workflow, active downstream consumer/checkpoint coordination and manual login step. Do not ad-hoc kill PID 17308 or launch a second OCX. Once explicitly operationally cleared, use one REG attempt, zero reconnect retries, reserve cleanup time inside 60 seconds, and require both registration and REMOVE acknowledgements. Do not mix this live WebSocket probe with the six-request market REST capture.
