@@ -274,6 +274,7 @@ def test_poller_rejects_stale_shared_row_without_promoting_snapshot(tmp_path) ->
         assert asyncio.run(poller.poll_once()) == 0
         diagnostics = poller.diagnostics()
         assert diagnostics["rows_rejected_stale"] == 1
+        assert diagnostics["ingestion_failure_reasons"] == {"FRESHNESS_GATE_REJECTED": 1}
         assert runtime.market_snapshot("KOSPI") is None
     finally:
         store.finish_session(session_id="issue22-synthetic-session", status="CLOSED")
