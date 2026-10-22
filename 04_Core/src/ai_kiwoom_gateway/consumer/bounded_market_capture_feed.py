@@ -110,14 +110,14 @@ def validate_limits(
 ) -> None:
     if not 1 <= max_passes <= 24:
         raise FeedSafetyError("max_passes must be between 1 and 24")
-    if interval_sec < 1:
-        raise FeedSafetyError("interval_sec must be >= 1")
+    if not 1 <= interval_sec <= 86_400:
+        raise FeedSafetyError("interval_sec must be between 1 and 86400 seconds")
     if max_data_requests_per_hour < 6:
         raise FeedSafetyError("max_data_requests_per_hour must be >= 6")
     if max_passes * 6 > max_data_requests_per_hour:
         raise FeedSafetyError("pass count exceeds declared hourly data-request budget")
     if max_passes > 1:
-        minimum_interval = math.ceil(21_600 / max_data_requests_per_hour)
+        minimum_interval = math.floor(21_600 / max_data_requests_per_hour) + 1
         if interval_sec < minimum_interval:
             raise FeedSafetyError(
                 "interval_sec is too short for the declared hourly request budget; "
@@ -125,7 +125,9 @@ def validate_limits(
             )
     if not 1 <= max_token_requests_total <= 24:
         raise FeedSafetyError("max_token_requests_total must be between 1 and 24")
-    if max_runtime_sec <= (max_passes - 1) * interval_sec or max_runtime_sec < 1:
+    if not 1 <= max_runtime_sec <= 86_400:
+        raise FeedSafetyError("max_runtime_sec must be between 1 and 86400 seconds")
+    if max_runtime_sec <= (max_passes - 1) * interval_sec:
         raise FeedSafetyError("max_runtime_sec cannot accommodate the requested schedule")
 
 
