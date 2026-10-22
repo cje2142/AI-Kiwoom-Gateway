@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import json
 import math
+import os
 import platform
 import sqlite3
 import time
@@ -39,6 +40,9 @@ SEOUL = ZoneInfo("Asia/Seoul")
 REPO_ROOT = Path(__file__).resolve().parents[4]
 SCHEMA_PATH = REPO_ROOT / "04_Core" / "storage" / "schema_v0.1.sql"
 FEED_ROOT = (REPO_ROOT / "runtime_data" / "issue22_market_capture_feed").resolve()
+RUN_LOCK_PATH = FEED_ROOT / ".issue22_bounded_feed.lock"
+RUN_STATE_PATH = FEED_ROOT / ".issue22_bounded_feed_state.json"
+HOURLY_COOLDOWN_SECONDS = 3600
 REQUIRED_COLUMNS = {
     "sequence_allocator": {"name", "next_value"},
     "capture_session": {"session_id", "status", "started_at", "gateway_version"},
@@ -149,6 +153,86 @@ def safe_db_path(raw_path: str) -> Path:
     if path == FEED_ROOT or path.suffix.lower() not in {".sqlite3", ".db"}:
         raise FeedSafetyError("DB path must identify a .sqlite3 or .db file")
     return path
+
+
+def acquire_run_lock(run_id: str, lock_path: Path = RUN_LOCK_PATH) -> None:
+    """Create an exclusive lock; stale locks deliberately require human review."""
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        descriptor = os.open(str(lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except FileExistsError as exc:
+        raise FeedSafetyError("FEED_LOCK_EXISTS_ACTIVE_OR_STALE; manual review required") from exc
+    try:
+        payload = json.dumps({
+            "run_id": run_id,
+            "pid": os.getpid(),
+            "created_at_utc": datetime.now(timezone.utc).isoformat(),
+        }).encode("utf-8")
+        os.write(descriptor, payload)
+    finally:
+        os.close(descriptor)
+
+
+def release_run_lock(run_id: str, lock_path: Path = RUN_LOCK_PATH) -> None:
+    """Remove only the lock created by this run; never clear another run's lock."""
+    if not lock_path.exists():
+        return
+    try:
+        lock_data = json.loads(lock_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        raise FeedSafetyError("FEED_LOCK_INVALID; manual review required")
+    if lock_data.get("run_id") != run_id:
+        raise FeedSafetyError("FEED_LOCK_OWNERSHIP_MISMATCH; lock preserved")
+    lock_path.unlink()
+
+
+def enforce_hourly_cooldown(
+    state_path: Path = RUN_STATE_PATH,
+    *,
+    now_utc: datetime | None = None,
+) -> None:
+    """Permit at most one completed run in any rolling hour; fail closed on bad state."""
+    if not state_path.exists():
+        return
+    try:
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        finished_raw = state["finished_at_utc"]
+        finished = datetime.fromisoformat(str(finished_raw))
+        if finished.tzinfo is None or finished.utcoffset() is None:
+            raise ValueError("finish timestamp must be timezone-aware")
+        now = now_utc or datetime.now(timezone.utc)
+        if now.tzinfo is None or now.utcoffset() is None:
+            raise ValueError("current timestamp must be timezone-aware")
+        elapsed = (now.astimezone(timezone.utc) - finished.astimezone(timezone.utc)).total_seconds()
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
+        raise FeedSafetyError("FEED_RUN_STATE_INVALID; manual review required") from exc
+    if elapsed < HOURLY_COOLDOWN_SECONDS:
+        remaining = max(1, math.ceil(HOURLY_COOLDOWN_SECONDS - elapsed))
+        raise FeedSafetyError(f"FEED_HOURLY_COOLDOWN_ACTIVE:{remaining}_SECONDS_REMAINING")
+
+
+def persist_run_state(
+    *,
+    state_path: Path = RUN_STATE_PATH,
+    run_id: str,
+    finished_at: datetime,
+    status: str,
+    data_requests: int,
+    token_requests: int,
+) -> None:
+    state_path.parent.mkdir(parents=True, exist_ok=True)
+    state = {
+        "schema_version": "0.1",
+        "run_id": run_id,
+        "finished_at_utc": finished_at.astimezone(timezone.utc).isoformat(),
+        "status": status,
+        "data_requests": data_requests,
+        "token_requests": token_requests,
+        "raw_payloads_or_credentials_saved": False,
+    }
+    temporary = state_path.with_name(state_path.name + "." + uuid4().hex + ".tmp")
+    temporary.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+    temporary.replace(state_path)
 
 
 def validate_existing_schema(db_path: Path) -> None:
@@ -296,16 +380,25 @@ async def run_feed(args: argparse.Namespace) -> int:
         max_capture_age_sec=args.max_capture_age_sec,
     )
     db_path = safe_db_path(args.db)
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-    new_db = not db_path.exists()
-    if new_db:
-        store = SQLiteStore.open(db_path)
-        store.initialize_schema(SCHEMA_PATH)
-    else:
-        validate_existing_schema(db_path)
-        store = SQLiteStore.open(db_path)
-
     run_id = "issue22-feed-" + str(uuid4())
+    lock_owned = False
+    try:
+        acquire_run_lock(run_id)
+        lock_owned = True
+        enforce_hourly_cooldown()
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        new_db = not db_path.exists()
+        if new_db:
+            store = SQLiteStore.open(db_path)
+            store.initialize_schema(SCHEMA_PATH)
+        else:
+            validate_existing_schema(db_path)
+            store = SQLiteStore.open(db_path)
+    except BaseException:
+        if lock_owned:
+            release_run_lock(run_id)
+        raise
+
     session_id = run_id + "-session"
     manifest_path = db_path.parent / (run_id + "-manifest.json")
     started = datetime.now(timezone.utc)
@@ -527,6 +620,17 @@ async def run_feed(args: argparse.Namespace) -> int:
         }
         manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
         print(json.dumps(manifest, ensure_ascii=False, indent=2))
+        finished_at = datetime.now(timezone.utc)
+        # Persist the cooldown before releasing the exclusive run lock. If the
+        # state write fails, leave the lock in place and require manual review.
+        persist_run_state(
+            run_id=run_id,
+            finished_at=finished_at,
+            status=status,
+            data_requests=transport.data_requests if transport is not None else 0,
+            token_requests=transport.token_requests if transport is not None else 0,
+        )
+        release_run_lock(run_id)
     return exit_code
 
 
