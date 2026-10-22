@@ -31,3 +31,24 @@ Do not close issue until all are met:
 
 ## Known caution
 The last successful isolated runtime showed 6 captures/events accepted at poller level but `events_rejected=198`. Until reason-specific evidence exists, this count must remain a tracked concern, not declared harmless.
+
+
+## 2026-10-22 local preflight script correction
+The first grouped-preflight attempt intentionally failed closed before any tests or live changes because its default target incorrectly pointed at the primary checkout `D:\\chatgpr\\AI-Kiwoom-Gateway` with the remote docs branch/HEAD as expected identity. Operator output confirmed:
+- actual primary branch: `tooling/safe-offline-local-validation-20261014`
+- actual HEAD: `090c5c8ac04bc4c7ddb7325d1df31e26abc5338f`
+- reported tracked changes present and 19 untracked paths
+- result `BLOCKED_FAIL_CLOSED`; live restart and config change both false.
+
+No files were deleted or changed by that failed preflight. Do not use it again.
+
+Corrected script artifact for operator review:
+- `AIKG_Issue22_GroupedLocal_Preflight_v2.ps1`
+- SHA-256: `4f9369c24b80166595b515355d1c022fc731642865c9c4e8b55e06d1e7bbc03b`
+- targets the previously used isolated verification worktree `D:\\chatgpr\\AI-Kiwoom-Gateway-issue22-main-verify-20261021-014325`
+- expects branch `validation/issue22-main-verify-20261021-014325` and HEAD `a7f46f31b32f0980ead008942174011cc0d6bd74`
+- checks six reviewed source/config blob hashes before local tests and GET checks.
+- does not capture Production data, read SQLite DB content, mutate configs, start/stop processes, change Git refs, or use Actions.
+- if any target branch/HEAD/hash check fails, it exits fail-closed.
+
+This replacement script has not yet been executed in Windows PowerShell. It remains an operator-run preflight artifact, not evidence of another successful test. The primary checkout’s 19 untracked paths and tracked changes must be preserved.
