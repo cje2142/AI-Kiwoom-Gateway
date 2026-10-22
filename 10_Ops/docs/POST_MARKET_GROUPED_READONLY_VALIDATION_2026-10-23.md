@@ -46,3 +46,16 @@ Sample window: 2026-10-23 00:57:43–00:57:47 KST. No process control or broker 
 - Do not restart/relogin shared Gateway processes as a diagnostic shortcut.
 - No GitHub Actions, no merge, no main/config edits, no deletion, no orders/execution.
 - Never print, store, or send App Key/App Secret/token to GitHub/chat.
+
+
+## Process provenance findings — 2026-10-23 01:03 KST
+Operator-run read-only inspection found:
+- Port 18766 is owned by PID 21216, `python.exe`, created 2026-10-22 09:21:52 KST. Command line starts `D:\\chatgpr\\AI-Kiwoom-Gateway\\09_Validation\\tools\\run_consumer_api.py --bind 127.0.0.1 --port 18766`.
+- Port 18765 is listed as PID 4 / `System`; further read-only HTTP.sys request queue association is needed; do not infer root cause from PID 4 alone.
+- The command path points to the working repo branch `tooling/safe-offline-local-validation-20261014`, observed HEAD `090c5c8ac04bc4c7ddb7325d1df31e26abc5338f`.
+- Working repo app.py SHA-256: `88555C52D01A691D79F43B48EA692D6EA9A5DDA2559EDFC212D96064AB51D56A`; diagnostics route marker is absent.
+- Isolated clone HEADs `de6a2fde10f8ac52101d9db2a46e693c6fcecfcd` and `57c21e049ebf5b1229db7c1ff4f09704a36b6935` do contain `/v1/diagnostics/market-ingest`; app.py SHA-256 `D65B740D5DEED140850D1B0BA3F204894D80540C5F28104E85F6248719DD29EE`.
+- Likely explanation for diagnostics 404: Consumer process is launched from an older/different working tree. This is not yet definitive proof of imported module path; inherited `PYTHONPATH`, dirty/uncommitted changes, or module resolution must be checked read-only.
+- Stock and KOSPI/KOSDAQ snapshot 404 remains separately unresolved because the data endpoints return no snapshot even with capabilities advertised.
+
+Recorded in Issue #22 comment 6345327584 and PR #34 comment 6345328930. Next: read-only inspect scoped worktree status/diff for only Consumer app/runner, and map PID 4 to HTTP.sys URL registrations/request queue. Do not reset, checkout, clean, restart, relogin, or otherwise mutate the working repo/runtime.
