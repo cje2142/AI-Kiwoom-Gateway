@@ -70,6 +70,10 @@ async def run_bounded_validation(
         timeout_sec=timeout_sec,
         max_runtime_sec=max_runtime_sec,
     )
+    cleanup_timeout_sec = min(3.0, timeout_sec)
+    capture_timeout_sec = max_runtime_sec - cleanup_timeout_sec
+    if capture_timeout_sec <= 0:
+        raise ValueError("max_runtime_sec must exceed the cleanup timeout")
     if not symbol.strip():
         raise ValueError("symbol is required")
     if not endpoints or any(value not in {"0B", "0D"} for value in endpoints):
@@ -156,7 +160,7 @@ async def run_bounded_validation(
                     max_frames=real_frames,
                     require_registration_ack=True,
                 ),
-                timeout=max_runtime_sec,
+                timeout=capture_timeout_sec,
             )
             run_status = "BOUNDED_CAPTURE_COMPLETE"
         except TimeoutError:
@@ -170,7 +174,7 @@ async def run_bounded_validation(
                 cleanup_ok = await runner.close(
                     subscription=subscription,
                     require_remove_ack=subscription is not None,
-                    cleanup_timeout_sec=min(3.0, timeout_sec),
+                    cleanup_timeout_sec=cleanup_timeout_sec,
                 )
                 unsubscribe_status = (
                     "REMOVE_ACK_CONFIRMED" if cleanup_ok and subscription is not None
