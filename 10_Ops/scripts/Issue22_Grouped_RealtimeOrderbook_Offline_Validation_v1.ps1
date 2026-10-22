@@ -4,12 +4,13 @@ Set-StrictMode -Version Latest
 # OFFLINE ONLY: no Kiwoom HTTP/WebSocket, token requests, or process lifecycle commands.
 
 $RepoUrl = 'https://github.com/cje2142/AI-Kiwoom-Gateway.git'
-$ExpectedTargetCommit = '664ca21bc98b43fb73e867e04fcba32fd327e579'
+$ExpectedTargetCommit = 'c62af88e96819d05c67807f875900003721aeaaf'
 $ExpectedBaseCommit = '92af7240cc62441e0736c9c3da59c19a9e6cac8b'
-$ExpectedProposalBlob = '882fd76a18198ab13d7e4eb8d64bd1fcd59531a1'
+$ExpectedProposalBlob = 'd91fe6edb1a3be66fa05841472b9bba8cb497d30'
 $ExpectedOfficialConfigBlob = 'b285cd9077bd4435a627eb8cdad07ad77c58c061'
 $Pins = @(
  @{ Path='09_Validation/tools/realtime_0b0d_validation_common.py'; Blob='a55ec4cc74481cee1e5e78f69b2b9455cc42d6c1' },
+ @{ Path='04_Core/src/ai_kiwoom_gateway/collectors/realtime/base.py'; Blob='122f80a39f48325c073e209ef1ad4d7e7fe098c9' },
  @{ Path='04_Core/src/ai_kiwoom_gateway/collectors/realtime/models.py'; Blob='ea06fc55efc1a4a0bd385437e37da749203ffb90' },
  @{ Path='04_Core/src/ai_kiwoom_gateway/collectors/realtime/packets.py'; Blob='560559fc6cde44bbaefdeb7f5a8ec67b690df456' },
  @{ Path='04_Core/src/ai_kiwoom_gateway/collectors/realtime/runner.py'; Blob='ee6104bf8eddabf2b3f366a6191022a3b2a211f2' },
@@ -18,7 +19,11 @@ $Pins = @(
  @{ Path='08_Tests/unit/collectors/test_realtime_runner.py'; Blob='8c893bf390140245a0156129e508aa91cadf0849' },
  @{ Path='08_Tests/unit/transport/test_realtime_websocket.py'; Blob='2ee5a6ec5d4b688d8d475f40c45f0746936b9a65' },
  @{ Path='08_Tests/unit/normalizer/test_realtime_0d_normalizer.py'; Blob='aaf11d4b2a1363a93d30e025126bf5754eb63ba2' },
- @{ Path='04_Core/src/ai_kiwoom_gateway/transport/fake_realtime.py'; Blob='83b321a6f114f7466afe61d2fa1ac6a9d2a4e890' }
+ @{ Path='04_Core/src/ai_kiwoom_gateway/transport/fake_realtime.py'; Blob='83b321a6f114f7466afe61d2fa1ac6a9d2a4e890' },
+ @{ Path='04_Core/src/ai_kiwoom_gateway/transport/realtime_protocol.py'; Blob='e761f089264ce9fc4503dc46c01fab0a1a5820d7' },
+ @{ Path='04_Core/src/ai_kiwoom_gateway/transport/realtime_websocket.py'; Blob='8925329dde77005307f0f934c4642396ccfa23cf' },
+ @{ Path='04_Core/src/ai_kiwoom_gateway/validation/realtime_audit.py'; Blob='d95a7288fcf474c9e5c91b91a6901301ef37eb0a' },
+ @{ Path='09_Validation/tools/realtime_0b0d_validation_common.py'; Blob='a55ec4cc74481cee1e5e78f69b2b9455cc42d6c1' }
 )
 $Stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $Target = Join-Path $env:USERPROFILE ("AIKG-Issue22-realtime-orderbook-offline-" + $Stamp)
