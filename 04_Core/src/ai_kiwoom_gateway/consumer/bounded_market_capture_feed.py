@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import math
 import platform
 import sqlite3
 import time
@@ -115,6 +116,13 @@ def validate_limits(
         raise FeedSafetyError("max_data_requests_per_hour must be >= 6")
     if max_passes * 6 > max_data_requests_per_hour:
         raise FeedSafetyError("pass count exceeds declared hourly data-request budget")
+    if max_passes > 1:
+        minimum_interval = math.ceil(21_600 / max_data_requests_per_hour)
+        if interval_sec < minimum_interval:
+            raise FeedSafetyError(
+                "interval_sec is too short for the declared hourly request budget; "
+                f"minimum is {minimum_interval} seconds"
+            )
     if not 1 <= max_token_requests_total <= 24:
         raise FeedSafetyError("max_token_requests_total must be between 1 and 24")
     if max_runtime_sec < (max_passes - 1) * interval_sec or max_runtime_sec < 1:
@@ -204,7 +212,7 @@ def requests_for_pass(date_kst: str):
 def _return_code(row: sqlite3.Row) -> int | None:
     try:
         payload = json.loads(bytes(row["payload_raw"]).decode("utf-8"))
-        value = payload.get("return_code", 0)
+        value = payload.get("return_code")
         return int(value) if value is not None else None
     except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError):
         return None
