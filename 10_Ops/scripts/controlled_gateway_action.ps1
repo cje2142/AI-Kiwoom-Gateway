@@ -20,29 +20,31 @@ Assert-OpsSafety $repo $config
 
 $guardArgs = @(
     "-NoProfile","-ExecutionPolicy","Bypass","-File",(Join-Path $PSScriptRoot "shared_gateway_guard.ps1"),
-    "-Requester",$Requester,
-    "-Action",$Action,
-    "-Reason",$Reason,
-    "-Json"
+    "-Requester",$Requester,"-Action",$Action,"-Reason",$Reason,"-Json"
 )
 $guardText = & powershell.exe @guardArgs
 $guardExit = $LASTEXITCODE
 try { $guard = ($guardText | Out-String) | ConvertFrom-Json }
 catch { throw "Shared guard output invalid; refusing lifecycle action" }
 
-# Explicitly require well-formed, CLEAR checkpoint state for any process lifecycle.
-# Operator approval cannot override an unknown checkpoint or healthy shared session.
+# Fail closed before any action. An approval flag must not override an unknown
+# checkpoint or a healthy shared Adapter session.
 $checkpointState = [string]$guard.protected_checkpoint.state
 $checkpointActive = $guard.protected_checkpoint.active
 $forcedBlock = $false
 $forcedReason = $null
+
 if ($null -eq $checkpointActive -or $checkpointState -ne "CLEAR") {
     $forcedBlock = $true
     $forcedReason = "PROTECTED_CHECKPOINT_ACTIVE_OR_UNKNOWN"
 }
 if (@("ADAPTER_RESTART","OPENAPI_RELOGIN") -contains $Action -and $guard.gateway_reusable -eq $true) {
     $forcedBlock = $true
-    $forcedReason = "HEALTHY_SHARED_SESSION_REUSE_REQUIRED"
+    $forcedReason = if ([string]$guard.lowest_failed_layer -eq "STOCK_SUBSCRIPTION") {
+        "STOCK_SUBSCRIPTION_MISSING_HEALTHY_SHARED_SESSION_REUSE_REQUIRED"
+    } else {
+        "HEALTHY_SHARED_SESSION_REUSE_REQUIRED"
+    }
 }
 
 $allowedByGuard = ($guardExit -eq 0 -and $guard.allowed -eq $true)
@@ -60,7 +62,7 @@ if ($forcedBlock) {
 }
 
 $result = [ordered]@{
-    schema_version = "controlled-gateway-action-0.2"
+    schema_version = "controlled-gateway-action-0.3"
     generated_at_utc = [DateTimeOffset]::UtcNow.ToString("o")
     requester = $Requester
     action = $Action
@@ -84,7 +86,6 @@ if (-not $effectiveAllowed) {
     }
     exit $(if ($guard.requires_operator_approval) { 2 } else { 1 })
 }
-
 if (-not $Execute -or $Action -eq "READ") {
     if ($Json) { $result | ConvertTo-Json -Depth 12 }
     else {
@@ -109,12 +110,10 @@ switch ($Action) {
     { $_ -in @("ADAPTER_RESTART","OPENAPI_RELOGIN") } {
         & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "stop_gateway.ps1")
         if ($LASTEXITCODE -ne 0) { throw "stop_gateway failed" }
-
         $startArgs = @("-NoProfile","-ExecutionPolicy","Bypass","-File",(Join-Path $PSScriptRoot "start_gateway.ps1"))
         if ($ResearchHistoryProbe) { $startArgs += "-ResearchHistoryProbe" }
         & powershell.exe @startArgs
         $startExit = $LASTEXITCODE
-
         $result.action_performed = $true
         $result.action_result = [ordered]@{
             stop_completed = $true
@@ -134,7 +133,6 @@ Write-OpsLog $paths ("CONTROLLED_GATEWAY_ACTION requester=" + $Requester +
     " executed=" + $Execute +
     " operator_approved=" + $OperatorApproved +
     " reason_code=" + [string]$guard.reason_code)
-
 if ($Json) { $result | ConvertTo-Json -Depth 12 }
 else {
     Write-Host "Controlled Gateway Action COMPLETE"
