@@ -9,7 +9,7 @@ $RepoUrl = 'https://github.com/cje2142/AI-Kiwoom-Gateway.git'
 $ExpectedCommit = 'de6a2fde10f8ac52101d9db2a46e693c6fcecfcd'
 $ExpectedConfigBlob = 'b285cd9077bd4435a627eb8cdad07ad77c58c061'
 $ExpectedMarketBridgeBlob = '44ce9a44bf3aeaf1c0b185e7529de59ac7f4a99c'
-$ExpectedSharedTestBlob = '4b1a2c2f4784a92a02a20bb6b147cdd879428392'
+$ExpectedSharedTestBlob = '1a8eef4316ffbf4fa16fcaea0a2437d50cfc53b3'
 $ExpectedRestBridgeTestBlob = '8d3c439f9de1127955f414d45e1692b759182d60'
 $ExpectedSchemaBlob = '81da0de5e727e8df61a6590558b6d837754018d5'
 
@@ -56,7 +56,7 @@ try {
     }
 
     Add-ResultLine 'STEP=CREATE_FRESH_ISOLATED_CLONE'
-    git clone --quiet --no-checkout $RepoUrl $Target
+    git clone --quiet --no-checkout --branch 'feat/issue22-bounded-persistent-market-feed-20261022' $RepoUrl $Target
     if ($LASTEXITCODE -ne 0) { throw "git clone failed with exit $LASTEXITCODE" }
 
     Push-Location $Target
