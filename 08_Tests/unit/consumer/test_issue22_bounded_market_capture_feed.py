@@ -127,6 +127,8 @@ def test_limit_validation_accepts_bounded_run() -> None:
         dict(max_passes=1, interval_sec=60, max_data_requests_per_hour=6, max_token_requests_total=0, max_runtime_sec=60),
         dict(max_passes=2, interval_sec=60, max_data_requests_per_hour=90, max_token_requests_total=1, max_runtime_sec=600),
         dict(max_passes=2, interval_sec=241, max_data_requests_per_hour=90, max_token_requests_total=1, max_runtime_sec=241),
+        dict(max_passes=1, interval_sec=60, max_data_requests_per_hour=6, max_token_requests_total=1, max_runtime_sec=60, max_capture_age_sec=301),
+        dict(max_passes=1, interval_sec=60, max_data_requests_per_hour=6, max_token_requests_total=1, max_runtime_sec=60, max_capture_age_sec=0),
     ],
 )
 def test_limit_validation_rejects_unbounded_or_inconsistent_budget(kwargs) -> None:
