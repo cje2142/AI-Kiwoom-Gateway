@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timezone
+import hashlib
+import json
+from datetime import datetime, timedelta, timezone
 import pytest
 
 from ai_kiwoom_gateway.consumer.bounded_market_capture_feed import (
@@ -11,6 +13,7 @@ from ai_kiwoom_gateway.consumer.bounded_market_capture_feed import (
     FEED_ROOT,
     safe_db_path,
     validate_limits,
+    validate_capture_row,
 )
 from ai_kiwoom_gateway.collectors.rest.endpoint_registry import get_endpoint
 from ai_kiwoom_gateway.transport.models import TransportRequest, TransportResponse
@@ -196,3 +199,93 @@ def test_existing_feed_schema_validation_is_read_only(tmp_path) -> None:
         assert {"schema_meta", "sequence_allocator", "capture_session", "raw_capture"}.issubset(tables)
     finally:
         connection.close()
+
+
+def _row(payload: dict, *, received_at: datetime | str | None = None):
+    payload_bytes = json.dumps(
+        payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")
+    stamp = received_at if received_at is not None else datetime.now(timezone.utc)
+    if isinstance(stamp, datetime):
+        stamp = stamp.isoformat()
+    return {
+        "payload_raw": payload_bytes,
+        "payload_size_bytes": len(payload_bytes),
+        "payload_sha256": hashlib.sha256(payload_bytes).hexdigest(),
+        "received_at": stamp,
+    }
+
+
+def test_persisted_row_validator_accepts_fresh_integral_monotonic_provider_row() -> None:
+    now = datetime.now(timezone.utc)
+    evidence = validate_capture_row(
+        _row({"return_code": 0, "result": "synthetic"}),
+        sequence=10,
+        last_sequence=9,
+        max_capture_age_sec=30,
+        now_utc=now,
+    )
+    assert evidence["return_code"] == 0
+    assert 0 <= evidence["age_sec"] <= 1
+    assert evidence["payload_size_bytes"] > 0
+
+
+@pytest.mark.parametrize(
+    ("mutator", "reason"),
+    [
+        (
+            lambda row: row.update({"payload_size_bytes": row["payload_size_bytes"] + 1}),
+            "PAYLOAD_SIZE_MISMATCH",
+        ),
+        (
+            lambda row: row.update({"payload_sha256": "0" * 64}),
+            "PAYLOAD_SHA256_MISMATCH",
+        ),
+    ],
+)
+def test_persisted_row_validator_rejects_size_and_hash_mismatch(mutator, reason) -> None:
+    row = _row({"return_code": 0})
+    mutator(row)
+    with pytest.raises(FeedSafetyError, match=reason):
+        validate_capture_row(
+            row,
+            sequence=1,
+            last_sequence=None,
+            max_capture_age_sec=30,
+        )
+
+
+def test_persisted_row_validator_rejects_stale_naive_and_future_timestamps() -> None:
+    now = datetime.now(timezone.utc)
+    cases = [
+        (now - timedelta(seconds=31), "FRESHNESS_GATE_REJECTED"),
+        ((now - timedelta(seconds=1)).replace(tzinfo=None).isoformat(), "INVALID_RECEIVED_AT"),
+        (now + timedelta(seconds=10), "FRESHNESS_GATE_REJECTED"),
+    ]
+    for received_at, reason in cases:
+        with pytest.raises(FeedSafetyError, match=reason):
+            validate_capture_row(
+                _row({"return_code": 0}, received_at=received_at),
+                sequence=1,
+                last_sequence=None,
+                max_capture_age_sec=30,
+                now_utc=now,
+            )
+
+
+def test_persisted_row_validator_rejects_non_monotonic_sequence_and_provider_error() -> None:
+    row = _row({"return_code": 0})
+    with pytest.raises(FeedSafetyError, match="NON_MONOTONIC_STORE_SEQUENCE"):
+        validate_capture_row(
+            row,
+            sequence=5,
+            last_sequence=5,
+            max_capture_age_sec=30,
+        )
+    with pytest.raises(FeedSafetyError, match="PROVIDER_RETURN_CODE_NONZERO_OR_INVALID"):
+        validate_capture_row(
+            _row({"return_code": 123}),
+            sequence=6,
+            last_sequence=5,
+            max_capture_age_sec=30,
+        )
