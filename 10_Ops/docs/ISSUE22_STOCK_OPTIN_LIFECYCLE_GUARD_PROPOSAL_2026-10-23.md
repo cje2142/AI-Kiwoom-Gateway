@@ -1,61 +1,50 @@
-# Issue #22 stock opt-in and lifecycle guard — implementation handoff (2026-10-23 KST)
+# AI-Kiwoom-Gateway grouped validation — stock guard Draft branch (2026-10-23 KST)
 
-## Scope and safety
-Isolated branch: `draft/issue22-stock-optin-guard-20261023`. This is a proposed implementation only. Local PowerShell/Python tests have not been executed. No GitHub Actions, merge, main/config change, production broker request, Adapter/Consumer process control, or OCX launch was performed. PR #34 remains Draft.
+## Exact repository and local path
+- GitHub repository: `cje2142/AI-Kiwoom-Gateway`
+- Existing local path from prior handoffs: `D:\\chatgpr\\AI-Kiwoom-Gateway`
+- Target branch for this batch: `draft/issue22-stock-optin-guard-20261023`
+- Current work is isolated on that Draft branch. Do not apply to `main`.
+- Desktop Commander reported the local device offline; local branch/working-tree state has not been independently verified in this session.
 
-## Prior evidence carried forward; not re-run
-- Adapter health/status were previously HTTP 200. Top-level `RealtimeRegistered=true` represents the futures registration.
-- Stock status previously reported `enabled=false`, `registered=false`, null registration result, no symbols and zero events.
-- Consumer health/capabilities previously returned 200, but stock 005930 and KOSPI/KOSDAQ snapshot/bundle routes returned 404. Running Consumer OpenAPI did not include `/v1/diagnostics/market-ingest`.
-- Main config blob remains the approved baseline: `b285cd9077bd4435a627eb8cdad07ad77c58c061`; `adapter.stock_symbols=[]`, `consumer.market_capture.enabled=false`, manual login, read-only, execution disabled, orders unauthorized.
-- Shared lifecycle scripts are sensitive: `stop_gateway.ps1` can terminate managed processes after identity checks. Do not invoke lifecycle commands merely to add stock registration.
+## Changes on Draft branch (not yet locally tested)
+1. Added `10_Ops/scripts/issue22_stock_probe_policy.ps1`: pure policy helper, no HTTP/process side effects.
+2. Added `08_Tests/unit/ops/test_issue22_stock_probe_policy.py`: PowerShell harness policy tests plus static assertions for Ops wiring/safety.
+3. Updated `10_Ops/scripts/shared_gateway_state.ps1`: independently queries `/stocks/realtime/status`; reports checkpoint CLEAR/ACTIVE/UNKNOWN and stock status separately; no longer writes shared state JSON or Ops log.
+4. Updated `10_Ops/scripts/shared_gateway_guard.ps1`: fail-closed if state/checkpoint data invalid; healthy shared session cannot be treated as a stock-subscription restart permission.
+5. Updated `10_Ops/scripts/controlled_gateway_action.ps1`: lifecycle action is blocked for active/unknown checkpoint or healthy shared Adapter, even with `-OperatorApproved`.
+6. Main config is unchanged: `adapter.stock_symbols=[]`, `consumer.market_capture.enabled=false`, manual interactive login, execution/orders disabled.
 
-## New files/changes on this isolated branch
-- `10_Ops/scripts/issue22_stock_probe_policy.ps1`: pure fail-closed policy helper for 005930/0D, <=60 sec, zero retries and all safety/checkpoint/process/consumer approval fields. It performs no HTTP or process control.
-- `08_Tests/unit/ops/test_issue22_stock_probe_policy.py`: Windows PowerShell harness tests for policy success/fail-closed cases and static checks for state/guard integration.
-- `10_Ops/scripts/shared_gateway_state.ps1`: read-only status output now separately queries `/stocks/realtime/status`, distinguishes stock status from futures `RealtimeRegistered`, reports checkpoint state CLEAR/ACTIVE/UNKNOWN, and recommends blocking lifecycle action when checkpoint is unknown or stock is missing. Runtime state file writes/logging were removed from this read-only reporting script.
-- `10_Ops/scripts/shared_gateway_guard.ps1`: fails closed on missing/invalid checkpoint-state output and never treats stock subscription absence as evidence that a healthy shared Adapter should be restarted.
-- `10_Ops/scripts/controlled_gateway_action.ps1`: rejects lifecycle actions for active/unknown checkpoint state and blocks attempts to restart/relogin a healthy shared Adapter even if `-OperatorApproved` is supplied.
-- Main config is not changed. No stock symbols were enabled in config.
+## Latest per-file blob pins at time of handoff
+- `issue22_stock_probe_policy.ps1`: `3ee26f1a6a56ee8e616b780401e43541dc01ea94`
+- `shared_gateway_state.ps1`: `f1c2be2ad43f5e82720ca963d6f954d7b7831b3c`
+- `shared_gateway_guard.ps1`: `910a0be8e5205bb685a737c0b52169e756fff4e0`
+- `controlled_gateway_action.ps1`: `6a0a6ed1b31c133a5b3b2b5cfc2afa1b96d8c6b4`
+- `test_issue22_stock_probe_policy.py`: `5a64a4a0ba38574510808c2c65207f8534581fe7`
+- Official Ops config baseline SHA/blob: `b285cd9077bd4435a627eb8cdad07ad77c58c061`
 
-## Guard policy contract
-- Only exact symbol `005930`, endpoint `0D`, duration 1–60 sec including cleanup, reconnect attempts 0.
-- Required: execution/order flags false; checkpoint clear; Adapter identity verified; Consumer READY; downstream checkpoints verified; futures base ready; stock status available/registered/enabled and symbol list exactly 005930; explicit lifecycle approval.
-- Any unknown state fails closed.
-- This policy helper is deliberately not yet wired to perform a live probe. The generic Ops guard does not prove the stock registration or authorize a lifecycle restart just because the new stock state field exists.
+## Explicit caveats
+- No PowerShell/Python test executed; no PASS claimed.
+- The new policy helper is not wired to launch a live probe.
+- Generic lifecycle action intentionally blocks restart on a healthy Adapter. Do not bypass it; current restart path can stop both Consumer and Adapter.
+- `shared_gateway_state.ps1` no longer emits the state file/log side effect. Confirm consumers of that file before adopting this change; restore the side effect only if a controlled, reviewed compatibility design requires it.
+- Need inspect Windows PowerShell syntax, checkpoint boundary/time-zone handling, existing `validate_local.ps1` side effects, and current branch/worktree before running local tests.
+- Consumer stock/KOSPI/KOSDAQ snapshot 404 still unresolved. Missing diagnostics route is a separate issue.
+- Six-request market REST capture requires separate explicit approval.
+- No Actions, no merge, no main/config changes, no live registration, no Adapter/Consumer start/stop/restart, no credential/token output.
 
-## Critical design limits to verify locally
-1. `shared_gateway_state.ps1` uses a read-only HTTP GET for the stock status and no longer writes the state JSON file; any consumer of that state-file side effect must be assessed before adoption.
-2. Checkpoint schedule is the configured daily list. A local test must validate time-zone conversion, invalid/missing checkpoint data, and the exact boundary at the configured protected window.
-3. The current generic restart workflow stops both Consumer and Adapter in the canonical script, so no live restart is permitted until the shared-consumer/checkpoint/rollback window is explicitly verified.
-4. Static source tests do not prove the live endpoint schema, process identity, PowerShell syntax, or production behavior.
-5. The pure policy helper's `OperatorApprovedLifecycle` argument represents a gate input, not a cryptographic authorization mechanism.
+## Single local validation block
+The chat's PowerShell block is the planned grouped test step. It should be run only after confirming the path actually has this branch/HEAD and no tracked local edits. It runs only Git metadata checks, hashes/safety checks, `git diff --check`, the new policy test, existing stock launcher tests and read-only local route/process provenance. It must never invoke the lifecycle action with `-Execute`, any stock live-test entrypoint, or market capture.
 
-## One grouped local validation step — no live actions
-Run the single block provided in the chat from `D:\\chatgpr\\AI-Kiwoom-Gateway` only if that checkout is the intended isolated clone/branch. The block is limited to:
-- branch/HEAD and scoped worktree check;
-- verifying main config safety hash/values without printing secrets;
-- `git diff --check`;
-- policy unit tests and existing stock launcher tests;
-- static syntax-sensitive assertions and safety invariant checks.
-It must not call `controlled_gateway_action.ps1 -Execute`, start/stop/restart/relogin Adapter or Consumer, perform any REST/WS call, run six-call market capture, or touch credential values. Existing primary checkout may have unrelated modifications; do not reset/clean it. Prefer a fresh isolated clone path if not already using this branch.
+## Required evidence after local run
+Capture only the sanitized summary containing:
+- branch, HEAD and whether the expected Draft commit is present;
+- official config hash and flags;
+- `git diff --check` result;
+- focused test counts/skips/failures and exit code;
+- whether live processes/ports/broker APIs were untouched;
+- observed, sanitized Consumer route status and source path (no tokens/credentials);
+- any compatibility finding about the shared state file consumer.
 
-## Consumer snapshot 404 — next read-only diagnostic
-- Keep the diagnostics-route 404 separate from stock/market snapshot 404s.
-- Inspect the actual running Consumer checkout, sanitized logs, module source path, accepted/rejected event counts, cursor/sequence, errors, continuity/freshness and whether market capture DB arguments are absent.
-- Do not restart after observing 404. Do not enable market capture in main config.
-- The `ka90005/ka20001/ka10051 × KOSPI/KOSDAQ` six-request Production capture remains separately blocked pending explicit operator approval.
-
-## Completion criteria
-- [ ] Operator reports grouped local tests passing; no Actions used.
-- [ ] PowerShell syntax and all policy/launcher tests pass on Windows.
-- [ ] The status script's no-state-file-write behavior is reviewed for downstream compatibility.
-- [ ] Process identity and both downstream consumers/checkpoint evidence are re-confirmed read-only.
-- [ ] Live test is considered only after a separate, current maintenance authorization and verified canonical lifecycle gate; one 005930/0D attempt, zero retries, <=60 sec including confirmed REG/REMOVE acknowledgements.
-- [ ] Consumer ingest acceptance/rejection/cursor/continuity/freshness and snapshot status independently proven.
-- [ ] Separate approval and evidence for any six-request market REST capture.
-- [ ] `execution_enabled=false`, `orders_authorized=false`; no main update, no PR merge, no Actions.
-- [ ] Issue #22 open, PR #34 Draft until acceptance gates pass.
-
-## Current disposition
-Implementation proposal committed to isolated branch; local verification pending. Operational/live completion is NOT passed.
+## Completion state
+Draft design and code changes committed on the branch; local validation pending. Issue #22 remains open; PR #34 remains Draft/open/unmerged. Live work remains blocked.
