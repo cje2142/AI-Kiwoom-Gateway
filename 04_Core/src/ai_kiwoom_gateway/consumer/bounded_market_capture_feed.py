@@ -580,16 +580,27 @@ async def run_feed(args: argparse.Namespace) -> int:
                 pass
         raise
     finally:
+        # Keep cleanup failures from skipping manifest/state handling. If cooldown
+        # persistence fails, retain the lock for manual review.
+        cleanup_errors: list[str] = []
         if writer is not None:
             try:
                 await writer.stop()
             except Exception:
-                status = "BOUNDED_FEED_ABORTED"
-                error_code = error_code or "WRITER_STOP_FAILED"
-                exit_code = 2
+                cleanup_errors.append("WRITER_STOP_FAILED")
         if transport is not None:
-            await transport.aclose()
-        store.close()
+            try:
+                await transport.aclose()
+            except Exception:
+                cleanup_errors.append("TRANSPORT_CLOSE_FAILED")
+        try:
+            store.close()
+        except Exception:
+            cleanup_errors.append("STORE_CLOSE_FAILED")
+        if cleanup_errors:
+            status = "BOUNDED_FEED_ABORTED"
+            error_code = error_code or cleanup_errors[0]
+            exit_code = 2
         manifest = {
             "schema_version": "0.1",
             "run_id": run_id,
@@ -601,6 +612,7 @@ async def run_feed(args: argparse.Namespace) -> int:
             "database_created_by_this_run": new_db,
             "status": status,
             "error_code": error_code,
+            "cleanup_errors": cleanup_errors,
             "configured_max_passes": args.max_passes,
             "completed_passes": len(rows),
             "interval_sec": args.interval_sec,
@@ -618,19 +630,34 @@ async def run_feed(args: argparse.Namespace) -> int:
             "github_actions_used": False,
             "passes": rows,
         }
-        manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-        print(json.dumps(manifest, ensure_ascii=False, indent=2))
-        finished_at = datetime.now(timezone.utc)
-        # Persist the cooldown before releasing the exclusive run lock. If the
-        # state write fails, leave the lock in place and require manual review.
-        persist_run_state(
-            run_id=run_id,
-            finished_at=finished_at,
-            status=status,
-            data_requests=transport.data_requests if transport is not None else 0,
-            token_requests=transport.token_requests if transport is not None else 0,
-        )
-        release_run_lock(run_id)
+        try:
+            manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+            print(json.dumps(manifest, ensure_ascii=False, indent=2))
+        except Exception:
+            status = "BOUNDED_FEED_ABORTED"
+            error_code = error_code or "MANIFEST_WRITE_FAILED"
+            exit_code = 2
+        finally:
+            try:
+                persist_run_state(
+                    run_id=run_id,
+                    finished_at=datetime.now(timezone.utc),
+                    status=status,
+                    data_requests=transport.data_requests if transport is not None else 0,
+                    token_requests=transport.token_requests if transport is not None else 0,
+                )
+            except Exception:
+                # Deliberately keep lock if state can't be persisted.
+                status = "BOUNDED_FEED_ABORTED"
+                error_code = error_code or "RUN_STATE_WRITE_FAILED"
+                exit_code = 2
+            else:
+                try:
+                    release_run_lock(run_id)
+                except Exception:
+                    status = "BOUNDED_FEED_ABORTED"
+                    error_code = error_code or "RUN_LOCK_RELEASE_FAILED"
+                    exit_code = 2
     return exit_code
 
 
