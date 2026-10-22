@@ -1,4 +1,4 @@
-﻿param(
+param(
     [Parameter(Mandatory=$true)]
     [ValidateSet("AI-Kiwoom-Gateway","AI-Futures-Trading-Master","AI-Trading-Market-Master")]
     [string]$Requester,
@@ -27,18 +27,40 @@ $guardArgs = @(
 )
 $guardText = & powershell.exe @guardArgs
 $guardExit = $LASTEXITCODE
-$guard = ($guardText | Out-String) | ConvertFrom-Json
+try { $guard = ($guardText | Out-String) | ConvertFrom-Json }
+catch { throw "Shared guard output invalid; refusing lifecycle action" }
+
+# Explicitly require well-formed, CLEAR checkpoint state for any process lifecycle.
+# Operator approval cannot override an unknown checkpoint or healthy shared session.
+$checkpointState = [string]$guard.protected_checkpoint.state
+$checkpointActive = $guard.protected_checkpoint.active
+$forcedBlock = $false
+$forcedReason = $null
+if ($null -eq $checkpointActive -or $checkpointState -ne "CLEAR") {
+    $forcedBlock = $true
+    $forcedReason = "PROTECTED_CHECKPOINT_ACTIVE_OR_UNKNOWN"
+}
+if (@("ADAPTER_RESTART","OPENAPI_RELOGIN") -contains $Action -and $guard.gateway_reusable -eq $true) {
+    $forcedBlock = $true
+    $forcedReason = "HEALTHY_SHARED_SESSION_REUSE_REQUIRED"
+}
 
 $allowedByGuard = ($guardExit -eq 0 -and $guard.allowed -eq $true)
 $approvalOverride = (
+    -not $forcedBlock -and
     $guardExit -eq 2 -and
     $guard.requires_operator_approval -eq $true -and
     $OperatorApproved
 )
-$effectiveAllowed = $allowedByGuard -or $approvalOverride
+$effectiveAllowed = (-not $forcedBlock) -and ($allowedByGuard -or $approvalOverride)
+if ($forcedBlock) {
+    $guard.allowed = $false
+    $guard.requires_operator_approval = $false
+    $guard.reason_code = $forcedReason
+}
 
 $result = [ordered]@{
-    schema_version = "controlled-gateway-action-0.1"
+    schema_version = "controlled-gateway-action-0.2"
     generated_at_utc = [DateTimeOffset]::UtcNow.ToString("o")
     requester = $Requester
     action = $Action
@@ -55,7 +77,8 @@ $result = [ordered]@{
 }
 
 if (-not $effectiveAllowed) {
-    if ($Json) { $result | ConvertTo-Json -Depth 12 } else {
+    if ($Json) { $result | ConvertTo-Json -Depth 12 }
+    else {
         Write-Host "Controlled Gateway Action BLOCKED"
         Write-Host ("Reason: " + [string]$guard.reason_code)
     }
@@ -63,7 +86,8 @@ if (-not $effectiveAllowed) {
 }
 
 if (-not $Execute -or $Action -eq "READ") {
-    if ($Json) { $result | ConvertTo-Json -Depth 12 } else {
+    if ($Json) { $result | ConvertTo-Json -Depth 12 }
+    else {
         Write-Host "Controlled Gateway Action PRECHECK PASS"
         Write-Host ("Action : " + $Action)
         Write-Host "No process control performed."
@@ -111,7 +135,8 @@ Write-OpsLog $paths ("CONTROLLED_GATEWAY_ACTION requester=" + $Requester +
     " operator_approved=" + $OperatorApproved +
     " reason_code=" + [string]$guard.reason_code)
 
-if ($Json) { $result | ConvertTo-Json -Depth 12 } else {
+if ($Json) { $result | ConvertTo-Json -Depth 12 }
+else {
     Write-Host "Controlled Gateway Action COMPLETE"
     Write-Host ("Action: " + $Action)
 }
