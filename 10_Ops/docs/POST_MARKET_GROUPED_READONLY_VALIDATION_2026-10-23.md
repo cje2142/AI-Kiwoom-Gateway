@@ -82,3 +82,12 @@ Operator-run read-only check against Adapter PID 17308:
 
 ## Gated next step
 The prior approved live test scope is 005930 / 0D / maximum 60 seconds, but the running Adapter is not configured for stock real-time registration. A controlled Adapter start with `--stock-symbols 005930` appears necessary. Before that action, verify the exact Gateway Ops stop/start workflow, active downstream consumer/checkpoint coordination and manual login step. Do not ad-hoc kill PID 17308 or launch a second OCX. Once explicitly operationally cleared, use one REG attempt, zero reconnect retries, reserve cleanup time inside 60 seconds, and require both registration and REMOVE acknowledgements. Do not mix this live WebSocket probe with the six-request market REST capture.
+
+
+## Ops lifecycle guard gap for stock-only opt-in — 2026-10-23 KST
+- Main-branch Ops config declares `adapter.stock_symbols=[]`; `start_gateway.ps1` appends `--stock-symbols` only from this configured array. Current configuration therefore starts the Adapter without stock subscription.
+- Shared Gateway state/guard uses top-level Adapter `RealtimeRegistered` (futures registration) to infer a reusable session and does not query `/stocks/realtime/status`.
+- Existing `controlled_gateway_action.ps1` routes Adapter restart through Ops stop/start and exposes no stock-symbol override. The guard can block a restart as `HEALTHY_SHARED_SESSION_REUSE_REQUIRED` while the particular requested stock subscription is absent.
+- This is an Ops modeling/control gap for the already-approved one-symbol stock probe. Do not bypass it by killing the Adapter, launching a second OCX, or editing main config.
+- Recommended next development: isolated Draft branch changes for an explicit stock-symbol opt-in, preflight of stock registration versus futures registration, shared downstream/checkpoint guard, controlled stop/start, manual login, rollback and offline tests. Then deliver one grouped local run.
+- Issue #22 comment 6345712465; PR #34 comment 6345714089.
