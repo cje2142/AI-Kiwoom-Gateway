@@ -2,39 +2,37 @@
 
 ## Verified current status
 - Main HEAD remains `cc4d749c024caf7a659a876cbb8f28470c81b33b`. Official config blob `b285cd9077bd4435a627eb8cdad07ad77c58c061` keeps `consumer.market_capture.enabled=false`, `execution_enabled=false`, and `orders_authorized=false`.
-- Issue #22 remains OPEN; PR #28–#32 remain OPEN / Draft / unmerged.
-- PR #32 HEAD `823cdf682762ff8685484a8753bb3a07ec328338` has operator-run isolated offline evidence: `git diff --check=PASS`; three focused test modules `57 passed, 1 warning in 1.42s`. Offline-only, not proof of live recovery.
-- Designated source path `D:\chatgpr\AI-Kiwoom-Gateway`; branch `tooling/safe-offline-local-validation-20261014`; HEAD `090c5c8ac04bc4c7ddb7325d1df31e26abc5338f`; 3,163 changed/untracked worktree entries. Preserve all entries.
-- Existing backup copy at `C:\Users\CJE\AppData\Local\AI-Kiwoom-Gateway-SafetyBackups\AI-Kiwoom-Gateway-before-PR32-20261022-190036-987-dd0e1e4d9722442fb9d84d33f8b92faf` contains 24,170 files / 4,148,552,692 bytes but is NOT certified. The first verification stopped when a live Consumer stderr log was locked; the first resume verifier then mis-parsed the inventory; do not delete, overwrite or treat as PASS.
+- Issue #22 remains OPEN; PRs #28–#32 remain OPEN / Draft / unmerged.
+- PR #32 HEAD `823cdf682762ff8685484a8753bb3a07ec328338` has operator-run isolated offline evidence: `git diff --check=PASS`; three focused test modules `57 passed, 1 warning in 1.42s`. This is offline-only evidence, not proof of live recovery.
+- Local designated source path `D:\chatgpr\AI-Kiwoom-Gateway`; branch `tooling/safe-offline-local-validation-20261014`; HEAD `090c5c8ac04bc4c7ddb7325d1df31e26abc5338f`; 3,163 changed/untracked entries. Preserve them.
+- Existing backup copy at `C:\Users\CJE\AppData\Local\AI-Kiwoom-Gateway-SafetyBackups\AI-Kiwoom-Gateway-before-PR32-20261022-190036-987-dd0e1e4d9722442fb9d84d33f8b92faf` contains 24,170 files / 4,148,552,692 bytes but is NOT certified. First verification stopped at a live locked Consumer stderr file; resume verifier v1 mis-parsed the inventory; do not delete, overwrite, or treat as PASS.
 
 ## Latest live route evidence
-Operator snapshot run `40c49c7efaaa46b399a06dc9da8d262f`: Consumer PID 21216, health HTTP 200, KOSPI and KOSDAQ snapshots HTTP 404, `/v1/diagnostics/market-ingest` HTTP 404. Command line is `run_consumer_api.py --bind 127.0.0.1 --port 18766` with no `--market-capture-db`, max-age or sequence-cursor args.
-Operator import/route check run `00aa3b24b50a432096be492ac599d34a` found:
-- The current designated local source tree's `consumer/app.py` has a market snapshot route but no diagnostics route.
-- The default current-shell Python import failed with `ModuleNotFoundError`; forcing local `04_Core\src` lets Python import the local source package, but that app module still does not define diagnostics.
-- The script does not inspect the exact `ai_kiwoom_gateway` module already loaded by PID 21216, so it has not proven the process's runtime module origin.
-- Localhost results repeated: health 200; diagnostics 404; KOSPI/KOSDAQ 404.
-
-## Working diagnosis (probable, not live-process proof)
-1. Diagnostics HTTP 404 matches the fact the designated local source app lacks that route; exact live process import origin remains unknown.
-2. The live Consumer invocation has no persisted-capture DB, age bound or sequence cursor, so the runner does not configure a market capture poller. Without market events in the runtime cache, KOSPI/KOSDAQ snapshot calls can return 404.
-3. Therefore live normalization is still `BLOCKED_404`; health 200 only means the API process responds.
+- Run `40c49c7efaaa46b399a06dc9da8d262f`: Consumer PID 21216, health HTTP 200; KOSPI/KOSDAQ snapshots HTTP 404; `/v1/diagnostics/market-ingest` HTTP 404. Command line is `run_consumer_api.py --bind 127.0.0.1 --port 18766`, with no capture DB / max-age / sequence-cursor args.
+- Run `00aa3b24b50a432096be492ac599d34a`: source branch/HEAD unchanged; 3,163 worktree entries remain; current source `consumer/app.py` has market snapshot route but no diagnostics route. Current-shell default import gives `ModuleNotFoundError`; forcing local source import resolves to `D:\chatgpr\AI-Kiwoom-Gateway\04_Core\src\ai_kiwoom_gateway`, which still lacks diagnostics. This probe cannot identify the module already loaded into PID 21216.
+- Critical source comparison performed via GitHub:
+  - `main` `consumer/app.py` blob `6d482b1fe43884927aecf9c3c7a4b2647ba5d7d1` includes `/v1/diagnostics/market-ingest`.
+  - `main` `run_consumer_api.py` blob `1f21c3fdd3b7a06c6107735dc4db6ef73c79d9fd` accepts `--market-capture-db`, `--market-capture-max-age-sec`, `--market-capture-start-after-sequence`.
+  - The remote branch `tooling/safe-offline-local-validation-20261014` has older blobs: app `4d3882ea45c93bf0888ac24416f9be67ec889332` lacks diagnostics; runner `f1b35ee269d83d95a2d3e1d829c216e6ac716f52` lacks all three market-capture args.
+  - PR #32 feature branch currently matches the main blobs for these two files. Therefore no new code feature is needed merely to add the route/CLI flags; the designated local checkout is on an older code line compared with the reviewed code.
+  
+## Working diagnosis
+**High-confidence mismatch:** the local designated branch is an older baseline whose app lacks the diagnostic route and whose runner does not support persisted market capture arguments. The live PID command line also has no market-capture DB/cursor/freshness arguments. This explains the diagnostics 404 if the process uses that older source; exact already-loaded module origin has not been directly introspected. Missing capture configuration also means the current invocation does not configure the persisted-capture poller, so no market snapshots are built unless other market events arrive.
 
 ## Phase progress
-1. Diagnosis and contract: COMPLETE.
-2. Synthetic test plan and reason-specific counters: IMPLEMENTED ON Draft PRs #30–#31.
+1. Diagnosis and feed contract: COMPLETE.
+2. Synthetic coverage and reason-specific counters: IMPLEMENTED ON Draft PRs #30–#31.
 3. Bounded persistent read-only feed candidate: IMPLEMENTED ON Draft PR #32.
-4. Pinned offline tests: PASS.
+4. Pinned offline tests: PASS (57 passed, 1 warning).
 5. Full backup integrity: BLOCKED / UNVERIFIED.
-6. Live Consumer snapshot routes: BLOCKED / NOT NORMALIZED.
-7. Owner-approved data/token request budget, cadence, run window, monitor owner, stale/error policy and separate maintenance authorization: NOT PROVIDED.
+6. Live Consumer code/config/wiring: BLOCKED / NOT NORMALIZED.
+7. Owner-approved request/token budgets, cadence, operating window, stale/error policy, monitoring owner and separate live-maintenance authorization: NOT PROVIDED.
 8. Production acceptance and Issue #22 closure: BLOCKED.
 
-## Minimum remaining work — no task expansion
-1. Keep the pinned offline test evidence; do not rerun unless code/head changes or the actual fix requires tests.
-2. The next code correction should be limited to making the diagnostics route present in the reviewed app version and ensuring the Consumer startup receives a dedicated feed DB + explicit freshness bound + sequence cursor. The current source checkout has 3,163 dirty/untracked entries; do not edit/switch/clean it.
-3. Do not invoke the bounded feed, toggle official config, or restart/reconfigure PID 21216 until the owner explicitly approves concrete request/token caps, cadence, operating window, monitoring/error/stale policy, and a separate live maintenance window.
-4. After approval, use one grouped local change/test operation in a fresh isolated directory, then during the approved maintenance window establish the dedicated feed and verify both snapshots, freshness/integrity and rejection diagnostics.
-5. Keep PRs Draft/unmerged, main and official config unchanged, no GitHub Actions, and Issue #22 OPEN until fresh live acceptance evidence passes.
+## Minimal remaining work
+1. Do not repeat the fixed-head tests unless source/head changes or the chosen deployment package needs a new test.
+2. Preserve the dirty old local checkout. Do not copy PR code into it or switch/reset/clean it.
+3. After explicit owner approval of request/token budget and a separate maintenance window, use a fresh isolated checkout of the reviewed PR #32 dependency chain, verify pins, and perform one grouped local stage/validation operation. Then, only in the approved window, start the bounded feed to a dedicated DB and launch/configure Consumer with explicit DB path, freshness bound and sequence cursor.
+4. Check only the essential acceptance gates after deployment: diagnostics endpoint reports ingestion enabled; KOSPI and KOSDAQ snapshots HTTP 200; snapshot freshness/integrity passes; rejection/error counters are acceptable. Leave Issue #22 OPEN until these pass.
 
-No provider request, secret/DB access, process action, config mutation, main edit, PR merge or Action was performed during the latest checks.
+No provider calls, secret/DB reads, process actions, official config mutation, main edit, PR merge, or GitHub Actions occurred during the latest checks.
