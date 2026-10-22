@@ -4,9 +4,9 @@
 - Expected local root: `D:\\chatgpr\\AI-Kiwoom-Gateway` (recorded in project handoffs).
 - GitHub repository: `cje2142/AI-Kiwoom-Gateway`
 - Isolated branch: `draft/issue22-stock-optin-guard-20261023`
-- Latest observed branch head before this handoff update: `c4cdd71d9c0c7b06deedc4c510a5f22be692ff37`
+- Latest observed final branch head after validator pin: `c845065ab38fcb583d49e92858204309c137c486`
 - Desktop Commander device was offline at last check, so actual local branch/worktree has not been verified. Run the preflight block below first; do not assume local checkout is current.
-- The validator pins an expected head; when this handoff file is committed after code, pin the validator to the final head as part of that commit. A mismatch is supposed to BLOCK; never bypass it.
+- The offline validator is pinned to `c845065ab38fcb583d49e92858204309c137c486`. Do not make further branch commits before running it; a mismatch is supposed to BLOCK. If another code/documentation commit becomes necessary, update the validator pin accordingly before local execution.
 
 ## Draft changes
 - `10_Ops/scripts/issue22_stock_probe_policy.ps1`: pure fail-closed policy helper for one exact 005930 / 0D / 1–60 sec / zero retries probe.
