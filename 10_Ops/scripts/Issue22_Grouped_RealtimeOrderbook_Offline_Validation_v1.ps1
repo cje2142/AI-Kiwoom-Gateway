@@ -22,7 +22,7 @@ $Pins = @(
  @{ Path='04_Core/src/ai_kiwoom_gateway/transport/fake_realtime.py'; Blob='83b321a6f114f7466afe61d2fa1ac6a9d2a4e890' },
  @{ Path='04_Core/src/ai_kiwoom_gateway/transport/realtime_protocol.py'; Blob='e761f089264ce9fc4503dc46c01fab0a1a5820d7' },
  @{ Path='04_Core/src/ai_kiwoom_gateway/transport/realtime_websocket.py'; Blob='8925329dde77005307f0f934c4642396ccfa23cf' },
- @{ Path='04_Core/src/ai_kiwoom_gateway/validation/realtime_audit.py'; Blob='d95a7288fcf474c9e5c91b91a6901301ef37eb0a' },
+ @{ Path='04_Core/src/ai_kiwoom_gateway/validation/realtime_audit.py'; Blob='d95a7288fcf474c9e5c91b91a6901301ef37eb0a' }
 )
 $Stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $Target = Join-Path $env:USERPROFILE ("AIKG-Issue22-realtime-orderbook-offline-" + $Stamp)
