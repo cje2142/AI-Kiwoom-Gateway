@@ -18,7 +18,7 @@ Run only in a fresh, isolated validation copy of the exact PR #32 head, checked 
 - PR #30 head: `5fe8b35f5d8e911ed38d5fe84e83cb1a193a7265`
 - PR #29 head: `476765169e22154c556685df8d3c915120267a1b`
 - Market bridge source blob: `44ce9a44bf3aeaf1c0b185e7529de59ac7f4a99c`
-- Shared-writer/poller test blob: `4b1a2c2f4784a92a02a20bb6b147cdd879428392`
+- Shared-writer/poller test blob: `1a8eef4316ffbf4fa16fcaea0a2437d50cfc53b3`
 - Market REST bridge test blob: `8d3c439f9de1127955f414d45e1692b759182d60`
 - Canonical schema blob: `81da0de5e727e8df61a6590558b6d837754018d5`
 - Official config blob remains `b285cd9077bd4435a627eb8cdad07ad77c58c061`; verify market capture disabled and both execution/order flags false.
