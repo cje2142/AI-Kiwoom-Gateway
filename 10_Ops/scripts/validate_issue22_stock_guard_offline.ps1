@@ -3,7 +3,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 $RepoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\.."))
 $ExpectedBranch = "draft/issue22-stock-optin-guard-20261023"
-$ExpectedHead = "e763e0c8e0445e66b0c407daeac26df73ee1c4be"
+$ExpectedHead = "c0327b90448f12386c8b14028a60fa185562dad3"
 $ExpectedMainConfigBlob = "b285cd9077bd4435a627eb8cdad07ad77c58c061"
 $OfficialConfig = Join-Path $RepoRoot "10_Ops\config\ops_config_v0.1.json"
 $OutDir = Join-Path $RepoRoot ("runtime_data\validation\issue22-stock-guard-offline\" + (Get-Date -Format "yyyyMMdd_HHmmss_fff"))
