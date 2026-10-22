@@ -4,12 +4,12 @@ Set-StrictMode -Version Latest
 # OFFLINE ONLY: no Kiwoom HTTP/WebSocket, token requests, or process lifecycle commands.
 
 $RepoUrl = 'https://github.com/cje2142/AI-Kiwoom-Gateway.git'
-$ExpectedTargetCommit = '7ac78eb69fb3be0f90551638fb140859e36dd6f1'
+$ExpectedTargetCommit = '192ecc99a78d7ec1f4a5a55c5212e51fd1d88f90'
 $ExpectedBaseCommit = '92af7240cc62441e0736c9c3da59c19a9e6cac8b'
 $ExpectedProposalBlob = 'd91fe6edb1a3be66fa05841472b9bba8cb497d30'
 $ExpectedOfficialConfigBlob = 'b285cd9077bd4435a627eb8cdad07ad77c58c061'
 $Pins = @(
- @{ Path='09_Validation/tools/realtime_0b0d_validation_common.py'; Blob='c9920848adffb4da59b250a659b42a635665e3c2' },
+ @{ Path='09_Validation/tools/realtime_0b0d_validation_common.py'; Blob='2141aa3538d533826562b088c139b4ebbeda07de' },
  @{ Path='04_Core/src/ai_kiwoom_gateway/collectors/realtime/base.py'; Blob='122f80a39f48325c073e209ef1ad4d7e7fe098c9' },
  @{ Path='04_Core/src/ai_kiwoom_gateway/collectors/realtime/models.py'; Blob='ea06fc55efc1a4a0bd385437e37da749203ffb90' },
  @{ Path='04_Core/src/ai_kiwoom_gateway/collectors/realtime/packets.py'; Blob='560559fc6cde44bbaefdeb7f5a8ec67b690df456' },
