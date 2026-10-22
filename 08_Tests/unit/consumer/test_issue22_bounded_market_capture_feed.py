@@ -219,7 +219,7 @@ def _row(payload: dict, *, received_at: datetime | str | None = None):
 def test_persisted_row_validator_accepts_fresh_integral_monotonic_provider_row() -> None:
     now = datetime.now(timezone.utc)
     evidence = validate_capture_row(
-        _row({"return_code": 0, "result": "synthetic"}),
+        _row({"return_code": 0, "result": "synthetic"}, received_at=now),
         sequence=10,
         last_sequence=9,
         max_capture_age_sec=30,
