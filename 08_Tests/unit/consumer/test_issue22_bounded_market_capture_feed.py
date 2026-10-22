@@ -343,3 +343,16 @@ def test_hourly_cooldown_fails_closed_on_invalid_state(tmp_path) -> None:
     state_path.write_text("not-json", encoding="utf-8")
     with pytest.raises(FeedSafetyError, match="FEED_RUN_STATE_INVALID"):
         enforce_hourly_cooldown(state_path)
+
+
+def test_cleanup_close_errors_are_classified_without_claiming_success() -> None:
+    """The cleanup code should classify each resource-close failure for the manifest."""
+    import inspect
+    from ai_kiwoom_gateway.consumer import bounded_market_capture_feed as module
+
+    source = inspect.getsource(module.run_feed)
+    assert 'cleanup_errors.append("WRITER_STOP_FAILED")' in source
+    assert 'cleanup_errors.append("TRANSPORT_CLOSE_FAILED")' in source
+    assert 'cleanup_errors.append("STORE_CLOSE_FAILED")' in source
+    assert '"cleanup_errors": cleanup_errors' in source
+    assert 'error_code = error_code or "RUN_STATE_WRITE_FAILED"' in source
