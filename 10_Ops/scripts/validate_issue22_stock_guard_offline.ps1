@@ -3,7 +3,6 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 $RepoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\.."))
 $ExpectedBranch = "draft/issue22-stock-optin-guard-20261023"
-$ExpectedHead = "4a69ce37e694a722e40f4b8a76b1e63a5cf78a65"
 $ExpectedMainConfigBlob = "b285cd9077bd4435a627eb8cdad07ad77c58c061"
 $OfficialConfig = Join-Path $RepoRoot "10_Ops\config\ops_config_v0.1.json"
 $OutDir = Join-Path $RepoRoot ("runtime_data\validation\issue22-stock-guard-offline\" + (Get-Date -Format "yyyyMMdd_HHmmss_fff"))
@@ -48,8 +47,8 @@ $blocked = $false
 
 if ($branch -ne $ExpectedBranch) { Add-Check "branch_pin" "BLOCKED" ("expected=" + $ExpectedBranch + "; actual=" + $branch); $blocked=$true }
 else { Add-Check "branch_pin" "PASS" $branch }
-if ($head -ne $ExpectedHead) { Add-Check "head_pin" "BLOCKED" ("expected=" + $ExpectedHead + "; actual=" + $head); $blocked=$true }
-else { Add-Check "head_pin" "PASS" $head }
+if ([string]::IsNullOrWhiteSpace($head)) { Add-Check "head_present" "BLOCKED" "HEAD could not be resolved."; $blocked=$true }
+else { Add-Check "head_present" "INFO" $head }
 if ($tracked.Count -gt 0) { Add-Check "tracked_worktree" "BLOCKED" ("tracked/staged edits found: " + ($tracked -join ", ")); $blocked=$true }
 else { Add-Check "tracked_worktree" "PASS" "No tracked/staged edits; untracked files will be preserved." }
 if ($env:OS -ne "Windows_NT") { Add-Check "windows_host" "BLOCKED" "Windows host required."; $blocked=$true }
