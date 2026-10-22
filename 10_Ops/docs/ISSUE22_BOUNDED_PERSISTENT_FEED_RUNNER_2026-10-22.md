@@ -1,0 +1,35 @@
+# Issue #22 — bounded persistent market capture feed runner
+
+Status: implementation draft on a dependent feature branch; not enabled, not deployed, and not a Production authorization.
+
+## What this adds
+
+The new opt-in CLI uses one dedicated Raw SQLite DB for the whole finite run, one session, one StorageWriter, one sequence allocator, and one TokenManager/transport. It appends new capture rows to that same DB between passes. Existing DBs are schema-checked using a read-only connection before a writable connection opens. A new DB is initialized once.
+
+The transport wrapper allows only the official Kiwoom host, the token endpoint, and the three configured read-only market endpoints (ka90005, ka20001, ka10051). It counts requests before forwarding them, so failed HTTP attempts still consume the specified budget. Non-market routes, other hosts, non-POST calls, over-budget data requests, and over-budget token requests are rejected before network delegation. The runner has a finite pass count, a hard runtime deadline, and no automatic full-pass retry. A nonzero/invalid provider return code stops the run. Manifests omit raw payloads, headers, and credentials.
+
+## Local test only
+
+Use the grouped offline preflight bundle linked from PR #32. The bundle does not invoke this Production runner and does not contact the provider.
+
+## Future manually authorized invocation — NOT TO RUN DURING OFFLINE VALIDATION
+
+Only after owner approval of a concrete data/token budget and an explicit separate live maintenance authorization should an operator consider a command of this form, substituting only approved numerical values:
+
+    python 09_Validation/tools/run_market_capture_feed_bounded.py --db runtime_data/issue22_market_capture_feed/feed.sqlite3 --max-passes APPROVED_FINITE_PASS_COUNT --interval-sec APPROVED_INTERVAL --max-data-requests-per-hour APPROVED_DATA_REQUEST_CAP --max-token-requests-total APPROVED_TOKEN_REQUEST_CAP --max-runtime-sec APPROVED_RUNTIME_SECONDS --ack-read-only-production
+
+This is an example command template, not approval to execute it. The interval gate requires at least ceil(21600 / max-data-requests-per-hour) seconds when more than one pass is requested, since each pass can burst six data requests. Total passes must satisfy max-passes * 6 <= max-data-requests-per-hour. Token budget is separately bounded. A successful bounded feed run does not configure, start, stop, or restart the Consumer or Adapter.
+
+## Non-goals and blockers
+
+- The script does not change the official Ops config; consumer.market_capture.enabled must remain false until explicit review/approval.
+- The script does not configure the live Consumer's DB path or sequence cursor.
+- No recurring/unbounded process or background service is installed.
+- No request interval, request/hour quota, token quota, operating window, or runtime is approved by this file.
+- Do not run with Production credentials before written budget approval; do not run this script during the offline preflight.
+- Do not touch Consumer PID 21216, port 18766, Adapter port 18765, official config, old runtime DBs, or consumed-marker files.
+- No Actions, merges, main changes, order/account/amend/cancel endpoints, or frozen strategy/rules changes.
+
+## Required review
+
+The test bundle must verify budget gates and allowlist behavior without network calls and run the existing Issue #22 focused regression tests. Before any Production use, add an explicitly authorized operational runbook for DB ownership/backup, Consumer sequence cursor start, stop/rollback, monitoring, 429/backoff, token lifecycle, and two-interval freshness proof. Issue #22 remains open until live snapshots and freshness/quality are independently verified.
