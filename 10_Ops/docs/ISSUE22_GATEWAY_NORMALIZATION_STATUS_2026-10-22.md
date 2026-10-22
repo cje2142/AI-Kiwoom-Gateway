@@ -36,3 +36,19 @@
 4. Check only the essential acceptance gates after deployment: diagnostics endpoint reports ingestion enabled; KOSPI and KOSDAQ snapshots HTTP 200; snapshot freshness/integrity passes; rejection/error counters are acceptable. Leave Issue #22 OPEN until these pass.
 
 No provider calls, secret/DB reads, process actions, official config mutation, main edit, PR merge, or GitHub Actions occurred during the latest checks.
+
+## Latest reviewed-stage verification — 2026-10-22 20:59 KST
+
+Operator-run PowerShell v4 result:
+- Run ID: `a9a54f68f0b04fe4aa92f7a6553aeb10`.
+- Summary: `SUMMARY_STATUS=PASS`, `STAGING_STATUS=PASS`, `DIFF_CHECK=PASS`, `FAILED_CHECKS=`.
+- Isolated stage: `D:\chatgpr\AI-Kiwoom-Gateway-issue22-reviewed-stage-20261022-204615-210c7ba9`.
+- Stage branch / HEAD: `feat/issue22-bounded-persistent-market-feed-20261022` / `ee365ebf66ae0e0c0522aa1b988ec6bd920e537c`.
+- Source branch / HEAD unchanged: `tooling/safe-offline-local-validation-20261014` / `090c5c8ac04bc4c7ddb7325d1df31e26abc5338f`; all-untracked-expanded worktree count remains 3,163.
+- Stage started clean and remained clean. Seven pinned app/runner/feed/test/config blobs all matched. Diagnostics route and market-capture DB/max-age/sequence-cursor CLI arguments present. Official flags still `market_capture.enabled=false`, `execution_enabled=false`, `orders_authorized=false`.
+- PR #31 base `ef438f7d939c1b1e7271ffc9342fa736c8b2789f` present; `git diff --check` exited 0.
+- Pytest was intentionally not rerun: app, runner, feed, and test blob pins match prior isolated code/test run `57 passed, 1 warning`; the intervening change was docs-only whitespace cleanup.
+- Local report: `C:\Users\CJE\AppData\Local\Temp\AI-Kiwoom-Gateway-PR32-StageV4-20261022-205904-a9a54f68\stage_validation_summary.json` and `stage_validation.log`.
+
+## Interpretation / remaining release gate
+Reviewed code is now staged and statically verified in isolation. This is **not live normalization**: the last live snapshot remains health 200 with KOSPI/KOSDAQ/diagnostics routes 404, and the active Consumer command has no persisted-capture DB/cursor/freshness args. The prior copied backup is still unverified. Before any live change, owner approval is required for data/token budgets, cadence, operating window, monitoring/error/stale-data policy, and a separate maintenance window. Do not enable config, start the feed, or restart/reconfigure Consumer until that approval exists. Issue #22 remains OPEN; PRs remain Draft/unmerged; main and official config remain untouched.
