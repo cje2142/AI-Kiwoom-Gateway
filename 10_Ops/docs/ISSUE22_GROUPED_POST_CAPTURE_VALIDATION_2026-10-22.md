@@ -59,10 +59,10 @@ Set `PYTHONPATH` to the isolated copy's `04_Core/src` for this subprocess and re
 
 ## Expanded grouped validation bundle — 2026-10-22
 
-The updated operator artifact `Issue22_Grouped_PostCapture_Offline_Validation_v3_REDOWNLOAD.ps1` has SHA-256 `56A3C841823E193936BC362224D8BAC5923951A97D79C82211DF0BB553E9AACB`. It matches the content of the updated tracked runner (Git blob `39878d41e5c68b82457be8577f4567b4954f315f`).
+The updated operator artifact `Issue22_Grouped_PostCapture_Offline_Validation_v4.ps1` has SHA-256 `452830F449083B824AFE7D2B6A2434C7EAA49FB2430074C01654A4679A9DA47F`. It matches the updated tracked runner (Git blob `4786c8def42b2904bfbc220aee3d1edf84d191ca`).
 
-This revision adds exact blob pins for the bounded feed producer, its offline test module, and CLI entrypoint; verifies the PR #32 base commit is available; checks whitespace across the full PR #32 diff against base `ef438f7d939c1b1e7271ffc9342fa736c8b2789f`; and runs all three focused offline modules, including `test_issue22_bounded_market_capture_feed.py`.
+Beyond the prior expanded test bundle, this revision hardens the orchestration: it verifies that the expected PR #32 base is an ancestor of the pinned target commit and treats any generated worktree changes as a validation failure (exit code 1), rather than incorrectly returning success for a dirty isolated tree. It still pins the producer source, producer test module, CLI entrypoint, Consumer bridge/poller tests, config and schema; checks the full PR #32 diff; and runs the three focused offline modules.
 
-**Operator verification completed:** `OFFLINE_VALIDATION_PASS`; **57 passed, 1 warning in 1.58s**; diff-check PASS; all eight blob pins matched; exit code 0. The warning is the Starlette TestClient/httpx deprecation notice and did not fail the tests. Sanitized log: `C:\Users\CJE\AIKG-Issue22-offline-final-20261022-225645.txt`.
+The source/test code run already completed with `57 passed, 1 warning in 1.58s`, diff-check PASS and all eight pins matching. However, because this latest runner's control-flow checks changed after that run, **the exact v4 bundle still needs one final grouped Windows execution**. Do not treat the updated script itself as operator-verified until its hash check and run complete successfully.
 
-This is a successful offline validation result only. The script did not invoke the production feed runner, contact the provider, or start/stop Consumer/Adapter. The live snapshot 404 remains unproven as fixed; Issue #22 must stay open until separately authorized live acceptance checks pass.
+The script must not invoke the production feed runner, contact the provider, or start/stop Consumer/Adapter. This remains an offline gate only; the live snapshot 404 remains unproven as fixed and Issue #22 stays open.
