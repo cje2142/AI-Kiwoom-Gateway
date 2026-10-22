@@ -1,13 +1,15 @@
 import json
-import subprocess
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 POLICY = REPO_ROOT / "10_Ops" / "scripts" / "issue22_stock_probe_policy.ps1"
-RESULT_MARKER = "@@RESULT@@"
+GUARD = REPO_ROOT / "10_Ops" / "scripts" / "shared_gateway_guard.ps1"
+STATE = REPO_ROOT / "10_Ops" / "scripts" / "shared_gateway_state.ps1"
+ACTION = REPO_ROOT / "10_Ops" / "scripts" / "controlled_gateway_action.ps1"
 
 
 def _powershell():
@@ -17,92 +19,83 @@ def _powershell():
     return exe
 
 
-def _run(tmp_path, overrides=None):
+def _run_policy(tmp_path, overrides=None):
     values = dict(
-        ExecutionEnabled=False,
-        OrdersAuthorized=False,
-        CheckpointState="CLEAR",
-        AdapterIdentity="VERIFIED",
-        ConsumerHealth="READY",
-        DownstreamCheckpointsVerified=True,
-        FuturesRealtimeRegistered=True,
-        StockStatusAvailable=True,
-        StockEnabled=True,
-        StockRegistered=True,
-        StockSymbols=["005930"],
-        Symbol="005930",
-        Endpoint="0D",
-        DurationSec=60,
-        ReconnectAttempts=0,
-        OperatorApprovedLifecycle=True,
+        ExecutionEnabled=False, OrdersAuthorized=False, CheckpointState="CLEAR",
+        AdapterIdentity="VERIFIED", ConsumerHealth="READY",
+        DownstreamCheckpointsVerified=True, FuturesRealtimeRegistered=True,
+        StockStatusAvailable=True, StockEnabled=True, StockRegistered=True,
+        StockSymbols=["005930"], Symbol="005930", Endpoint="0D", DurationSec=60,
+        ReconnectAttempts=0, OperatorApprovedLifecycle=True,
     )
     values.update(overrides or {})
-    policy = str(POLICY).replace("'", "''")
-    args = []
-    for name, value in values.items():
-        param = "-" + name
-        if isinstance(value, bool):
-            rendered = "$true" if value else "$false"
-        elif isinstance(value, list):
-            rendered = "@(" + ",".join("'" + str(v).replace("'", "''") + "'" for v in value) + ")"
-        elif isinstance(value, int):
-            rendered = str(value)
-        else:
-            rendered = "'" + str(value).replace("'", "''") + "'"
-        args.extend([param, rendered])
-    # Use a temporary PowerShell script; dot-source only the pure helper.
-    command_text = ". '" + policy + "'\n$r = Test-Issue22StockProbePolicy " + " ".join(
-        args[i] + " " + args[i+1] for i in range(0, len(args), 2)
-    ) + "\n$r | ConvertTo-Json -Compress"
+    def render(v):
+        if isinstance(v, bool): return "$true" if v else "$false"
+        if isinstance(v, list): return "@(" + ",".join("'" + str(x).replace("'","''") + "'" for x in v) + ")"
+        if isinstance(v, int): return str(v)
+        return "'" + str(v).replace("'","''") + "'"
+    args = " ".join("-{0} {1}".format(k,render(v)) for k,v in values.items())
     script = tmp_path / "policy-harness.ps1"
-    script.write_text(command_text, encoding="utf-8-sig")
-    completed = subprocess.run(
-        [_powershell(), "-NoLogo", "-NoProfile", "-NonInteractive",
-         "-ExecutionPolicy", "Bypass", "-File", str(script)],
-        capture_output=True, text=True, encoding="utf-8", errors="replace",
-        timeout=20, check=False,
-    )
-    assert completed.returncode == 0, f"exit={completed.returncode}\n{completed.stdout}\n{completed.stderr}"
-    json_lines = [line for line in completed.stdout.splitlines() if line.startswith("{") and "reason_code" in line]
-    assert len(json_lines) == 1, completed.stdout
-    return json.loads(json_lines[0])
+    script.write_text(". '" + str(POLICY).replace("'","''") + "'\nTest-Issue22StockProbePolicy " + args + " | ConvertTo-Json -Compress", encoding="utf-8-sig")
+    cp = subprocess.run([_powershell(), "-NoLogo","-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File",str(script)],
+        capture_output=True,text=True,encoding="utf-8",errors="replace",timeout=20,check=False)
+    assert cp.returncode == 0, f"exit={cp.returncode}\n{cp.stdout}\n{cp.stderr}"
+    rows=[line for line in cp.stdout.splitlines() if line.startswith("{") and "reason_code" in line]
+    assert len(rows)==1, cp.stdout
+    return json.loads(rows[0])
 
 
-def test_complete_preflight_passes_without_actions(tmp_path):
-    result = _run(tmp_path)
+def test_complete_preflight_passes_without_side_effects(tmp_path):
+    result=_run_policy(tmp_path)
     assert result["allowed"] is True
-    assert result["reason_code"] == "PREFLIGHT_POLICY_PASS"
+    assert result["reason_code"]=="PREFLIGHT_POLICY_PASS"
     assert result["process_control_performed"] is False
     assert result["execution_used"] is False
     assert result["orders_used"] is False
 
 
-@pytest.mark.parametrize("overrides,reason", [
-    ({"ExecutionEnabled": True}, "SAFETY_INVARIANT_VIOLATION"),
-    ({"OrdersAuthorized": True}, "SAFETY_INVARIANT_VIOLATION"),
-    ({"CheckpointState": "ACTIVE"}, "PROTECTED_CHECKPOINT_ACTIVE_OR_UNKNOWN"),
-    ({"CheckpointState": "UNKNOWN"}, "PROTECTED_CHECKPOINT_ACTIVE_OR_UNKNOWN"),
-    ({"AdapterIdentity": "UNKNOWN"}, "ADAPTER_IDENTITY_UNVERIFIED"),
-    ({"AdapterIdentity": "MISMATCH"}, "ADAPTER_IDENTITY_UNVERIFIED"),
-    ({"ConsumerHealth": "UNKNOWN"}, "CONSUMER_NOT_READY_OR_UNKNOWN"),
-    ({"DownstreamCheckpointsVerified": False}, "DOWNSTREAM_CHECKPOINTS_UNVERIFIED"),
-    ({"FuturesRealtimeRegistered": False}, "FUTURES_BASE_NOT_READY"),
-    ({"StockStatusAvailable": False}, "STOCK_STATUS_UNAVAILABLE"),
-    ({"StockEnabled": False, "StockRegistered": False}, "STOCK_SUBSCRIPTION_MISSING"),
-    ({"StockSymbols": []}, "STOCK_SYMBOL_SET_NOT_EXACTLY_005930"),
-    ({"StockSymbols": ["005930", "000660"]}, "STOCK_SYMBOL_SET_NOT_EXACTLY_005930"),
-    ({"Symbol": "000660"}, "SYMBOL_NOT_APPROVED"),
-    ({"Endpoint": "0B"}, "ENDPOINT_NOT_APPROVED"),
-    ({"DurationSec": 61}, "DURATION_OUT_OF_BOUNDS"),
-    ({"DurationSec": 0}, "DURATION_OUT_OF_BOUNDS"),
-    ({"ReconnectAttempts": 1}, "RECONNECT_RETRIES_FORBIDDEN"),
-    ({"OperatorApprovedLifecycle": False}, "LIFECYCLE_APPROVAL_REQUIRED"),
+@pytest.mark.parametrize("overrides,reason",[
+    ({"ExecutionEnabled":True},"SAFETY_INVARIANT_VIOLATION"),
+    ({"OrdersAuthorized":True},"SAFETY_INVARIANT_VIOLATION"),
+    ({"CheckpointState":"ACTIVE"},"PROTECTED_CHECKPOINT_ACTIVE_OR_UNKNOWN"),
+    ({"CheckpointState":"UNKNOWN"},"PROTECTED_CHECKPOINT_ACTIVE_OR_UNKNOWN"),
+    ({"AdapterIdentity":"UNKNOWN"},"ADAPTER_IDENTITY_UNVERIFIED"),
+    ({"AdapterIdentity":"MISMATCH"},"ADAPTER_IDENTITY_UNVERIFIED"),
+    ({"ConsumerHealth":"UNKNOWN"},"CONSUMER_NOT_READY_OR_UNKNOWN"),
+    ({"ConsumerHealth":"NOT_READY"},"CONSUMER_NOT_READY_OR_UNKNOWN"),
+    ({"DownstreamCheckpointsVerified":False},"DOWNSTREAM_CHECKPOINTS_UNVERIFIED"),
+    ({"FuturesRealtimeRegistered":False},"FUTURES_BASE_NOT_READY"),
+    ({"StockStatusAvailable":False},"STOCK_STATUS_UNAVAILABLE"),
+    ({"StockEnabled":False,"StockRegistered":False},"STOCK_SUBSCRIPTION_MISSING"),
+    ({"StockSymbols":[]},"STOCK_SYMBOL_SET_NOT_EXACTLY_005930"),
+    ({"StockSymbols":["005930","000660"]},"STOCK_SYMBOL_SET_NOT_EXACTLY_005930"),
+    ({"Symbol":"000660"},"SYMBOL_NOT_APPROVED"),
+    ({"Endpoint":"0B"},"ENDPOINT_NOT_APPROVED"),
+    ({"DurationSec":0},"DURATION_OUT_OF_BOUNDS"),
+    ({"DurationSec":61},"DURATION_OUT_OF_BOUNDS"),
+    ({"ReconnectAttempts":1},"RECONNECT_RETRIES_FORBIDDEN"),
+    ({"OperatorApprovedLifecycle":False},"LIFECYCLE_APPROVAL_REQUIRED"),
 ])
-def test_preflight_fails_closed(tmp_path, overrides, reason):
-    result = _run(tmp_path, overrides)
+def test_policy_fails_closed(tmp_path,overrides,reason):
+    result=_run_policy(tmp_path,overrides)
     assert result["allowed"] is False
-    assert result["reason_code"] == reason
+    assert result["reason_code"]==reason
     assert result["process_control_performed"] is False
     assert result["login_performed"] is False
     assert result["execution_used"] is False
     assert result["orders_used"] is False
+
+
+def test_ops_guard_and_state_keep_stock_separate_from_futures():
+    guard=GUARD.read_text(encoding="utf-8-sig")
+    state=STATE.read_text(encoding="utf-8-sig")
+    action=ACTION.read_text(encoding="utf-8-sig")
+    assert "stock_registration_checked = $false" in guard
+    assert "stock_realtime = $stockStatus" in state
+    assert '"/stocks/realtime/status"' in state
+    assert '$recommendedAction = "BLOCKED_NEEDS_APPROVED_LIFECYCLE_WINDOW"' in state
+    assert "PROTECTED_CHECKPOINT_ACTIVE_OR_UNKNOWN" in guard
+    assert "PROTECTED_CHECKPOINT_ACTIVE_OR_UNKNOWN" in action
+    assert "HEALTHY_SHARED_SESSION_REUSE_REQUIRED" in action
+    assert "$OperatorApproved" in action
+    assert "Stop-Process" not in action and "Start-Process" not in action
