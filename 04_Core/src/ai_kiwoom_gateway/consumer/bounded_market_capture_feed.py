@@ -580,8 +580,8 @@ async def run_feed(args: argparse.Namespace) -> int:
                 pass
         raise
     finally:
-        # Keep cleanup failures from skipping manifest/state handling. If cooldown
-        # persistence fails, retain the lock for manual review.
+        # Collect resource-close errors individually; no single failure should skip
+        # persisted cooldown handling, lock policy, or the final sanitized manifest.
         cleanup_errors: list[str] = []
         if writer is not None:
             try:
@@ -601,12 +601,39 @@ async def run_feed(args: argparse.Namespace) -> int:
             status = "BOUNDED_FEED_ABORTED"
             error_code = error_code or cleanup_errors[0]
             exit_code = 2
+
+        finished_at = datetime.now(timezone.utc)
+        state_persisted = False
+        try:
+            # Persist cooldown before releasing the exclusive lock. If this fails,
+            # deliberately retain the lock for manual review and fail closed.
+            persist_run_state(
+                run_id=run_id,
+                finished_at=finished_at,
+                status=status,
+                data_requests=transport.data_requests if transport is not None else 0,
+                token_requests=transport.token_requests if transport is not None else 0,
+            )
+            state_persisted = True
+        except Exception:
+            status = "BOUNDED_FEED_ABORTED"
+            error_code = error_code or "RUN_STATE_WRITE_FAILED"
+            exit_code = 2
+
+        if state_persisted:
+            try:
+                release_run_lock(run_id)
+            except Exception:
+                status = "BOUNDED_FEED_ABORTED"
+                error_code = error_code or "RUN_LOCK_RELEASE_FAILED"
+                exit_code = 2
+
         manifest = {
             "schema_version": "0.1",
             "run_id": run_id,
             "session_id": session_id,
             "started_at_utc": started.isoformat(),
-            "finished_at_utc": datetime.now(timezone.utc).isoformat(),
+            "finished_at_utc": finished_at.isoformat(),
             "duration_sec": round(time.monotonic() - started_clock, 3),
             "database": str(db_path),
             "database_created_by_this_run": new_db,
@@ -637,27 +664,7 @@ async def run_feed(args: argparse.Namespace) -> int:
             status = "BOUNDED_FEED_ABORTED"
             error_code = error_code or "MANIFEST_WRITE_FAILED"
             exit_code = 2
-        finally:
-            try:
-                persist_run_state(
-                    run_id=run_id,
-                    finished_at=datetime.now(timezone.utc),
-                    status=status,
-                    data_requests=transport.data_requests if transport is not None else 0,
-                    token_requests=transport.token_requests if transport is not None else 0,
-                )
-            except Exception:
-                # Deliberately keep lock if state can't be persisted.
-                status = "BOUNDED_FEED_ABORTED"
-                error_code = error_code or "RUN_STATE_WRITE_FAILED"
-                exit_code = 2
-            else:
-                try:
-                    release_run_lock(run_id)
-                except Exception:
-                    status = "BOUNDED_FEED_ABORTED"
-                    error_code = error_code or "RUN_LOCK_RELEASE_FAILED"
-                    exit_code = 2
+
     return exit_code
 
 
