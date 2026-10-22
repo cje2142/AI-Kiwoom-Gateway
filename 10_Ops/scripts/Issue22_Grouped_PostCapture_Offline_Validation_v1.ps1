@@ -78,6 +78,8 @@ try {
         if ($ActualCommit -ne $ExpectedCommit) { throw "HEAD_PIN_MISMATCH: $ActualCommit" }
         git cat-file -e ($ExpectedPR32BaseCommit + '^{commit}')
         if ($LASTEXITCODE -ne 0) { throw 'EXPECTED_PR32_BASE_COMMIT_NOT_AVAILABLE' }
+        git merge-base --is-ancestor $ExpectedPR32BaseCommit $ExpectedCommit
+        if ($LASTEXITCODE -ne 0) { throw 'EXPECTED_PR32_BASE_IS_NOT_ANCESTOR_OF_TARGET' }
         $Result.actual_base_commit = $ExpectedPR32BaseCommit
 
         $pins = @(
@@ -137,14 +139,13 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'git status failed' }
         if ($Status.Count -gt 0) {
             $Result.status = 'ISOLATED_TREE_DIRTY_AFTER_TESTS'
-            Add-ResultLine 'ISOLATED_TREE_STATUS=CHANGED_BY_TESTS; no cleanup performed'
+            $Result.exit_code = 1
+            Add-ResultLine 'ISOLATED_TREE_STATUS=CHANGED_BY_TESTS; no cleanup performed; validation blocked'
         } else {
             Add-ResultLine 'ISOLATED_TREE_STATUS=CLEAN'
-        }
-        if ($Result.status -ne 'ISOLATED_TREE_DIRTY_AFTER_TESTS') {
             $Result.status = 'OFFLINE_VALIDATION_PASS'
+            $Result.exit_code = 0
         }
-        $Result.exit_code = 0
     }
     finally {
         Pop-Location
