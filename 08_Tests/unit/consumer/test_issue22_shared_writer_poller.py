@@ -5,6 +5,7 @@ import hashlib
 import json
 import sqlite3
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 from ai_kiwoom_gateway.capture.models import PendingRawCapture
 from ai_kiwoom_gateway.consumer.market_rest_bridge import (
@@ -34,7 +35,7 @@ def _capture(
 
     if endpoint == "ka90005":
         context = {
-            "date": clock.astimezone().strftime("%Y%m%d"),
+            "date": clock.astimezone(ZoneInfo("Asia/Seoul")).strftime("%Y%m%d"),
             "mrkt_tp": "P00101" if market == "KOSPI" else "P10102",
             "amt_qty_tp": "1",
             "stex_tp": "1",
@@ -42,7 +43,7 @@ def _capture(
         payload = {
             "return_code": 0,
             "prm_trde_trnsn": [{
-                "cntr_tm": clock.astimezone().strftime("%H%M%S"),
+                "cntr_tm": clock.astimezone(ZoneInfo("Asia/Seoul")).strftime("%H%M%S"),
                 "dfrt_trde_sel": "1",
                 "dfrt_trde_buy": "2",
                 "dfrt_trde_netprps": "1",
@@ -141,13 +142,16 @@ def _capture(
 def _open_store(path) -> SQLiteStore:
     store = SQLiteStore.open(path)
     store.initialize_schema(_SCHEMA)
+    return store
+
+
+def _create_session(store: SQLiteStore, session_id: str) -> None:
     store.create_session(
-        session_id="issue22-synthetic-session",
+        session_id=session_id,
         gateway_version="0.1.0",
         config_hash="synthetic-test-only",
         host_instance_id="synthetic-test-host",
     )
-    return store
 
 
 async def _write_one(store: SQLiteStore, allocator: StoreSequenceAllocator, capture: PendingRawCapture) -> int:
@@ -165,6 +169,7 @@ async def _write_one(store: SQLiteStore, allocator: StoreSequenceAllocator, capt
 def test_existing_allocator_survives_database_reopen_without_sequence_collision(tmp_path) -> None:
     db = tmp_path / "shared.raw.sqlite3"
     store = _open_store(db)
+    _create_session(store, "issue22-synthetic-session")
     allocator = StoreSequenceAllocator(store.connection, range_size=3)
     first = asyncio.run(_write_one(
         store,
@@ -175,12 +180,7 @@ def test_existing_allocator_survives_database_reopen_without_sequence_collision(
     store.close()
 
     reopened = SQLiteStore.open(db)
-    reopened.create_session(
-        session_id="issue22-synthetic-session-reopen",
-        gateway_version="0.1.0",
-        config_hash="synthetic-test-only",
-        host_instance_id="synthetic-test-host",
-    )
+    _create_session(reopened, "issue22-synthetic-session-reopen")
     allocator2 = StoreSequenceAllocator(reopened.connection, range_size=3)
     try:
         second = asyncio.run(_write_one(
@@ -202,6 +202,7 @@ def test_existing_allocator_survives_database_reopen_without_sequence_collision(
 def test_readonly_poller_observes_new_commits_in_shared_wal_database(tmp_path) -> None:
     db = tmp_path / "shared.raw.sqlite3"
     store = _open_store(db)
+    _create_session(store, "issue22-synthetic-session")
     allocator = StoreSequenceAllocator(store.connection, range_size=16)
     runtime = ConsumerRuntime()
     poller = SQLiteMarketCapturePoller(
@@ -245,6 +246,7 @@ def test_readonly_poller_observes_new_commits_in_shared_wal_database(tmp_path) -
 def test_poller_rejects_stale_shared_row_without_promoting_snapshot(tmp_path) -> None:
     db = tmp_path / "stale.raw.sqlite3"
     store = _open_store(db)
+    _create_session(store, "issue22-synthetic-session")
     allocator = StoreSequenceAllocator(store.connection, range_size=16)
     stale_capture = _capture(
         endpoint="ka20001",
@@ -276,6 +278,4 @@ def test_poller_rejects_stale_shared_row_without_promoting_snapshot(tmp_path) ->
 def test_shared_writer_poller_synthetic_contract_readonly_and_localhost_safety() -> None:
     # The contract is represented as explicit runtime invariants; this test has
     # no live broker/client dependency.
-    assert StoreSequenceAllocator is not None
-    assert SQLiteMarketCapturePoller is not None
     assert MarketCaptureConsumerIngestor(ConsumerRuntime()).diagnostics()["production_requests_enabled"] is False
