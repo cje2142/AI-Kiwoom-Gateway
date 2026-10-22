@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import json
 import math
 import platform
@@ -112,6 +113,7 @@ def validate_limits(
     max_data_requests_per_hour: int,
     max_token_requests_total: int,
     max_runtime_sec: int,
+    max_capture_age_sec: int = 300,
 ) -> None:
     if not 1 <= max_passes <= 24:
         raise FeedSafetyError("max_passes must be between 1 and 24")
@@ -132,6 +134,8 @@ def validate_limits(
         raise FeedSafetyError("max_token_requests_total must be between 1 and 24")
     if not 1 <= max_runtime_sec <= 86_400:
         raise FeedSafetyError("max_runtime_sec must be between 1 and 86400 seconds")
+    if not 1 <= max_capture_age_sec <= 300:
+        raise FeedSafetyError("max_capture_age_sec must be between 1 and 300 seconds")
     if max_runtime_sec <= (max_passes - 1) * interval_sec:
         raise FeedSafetyError("max_runtime_sec cannot accommodate the requested schedule")
 
@@ -233,6 +237,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--max-data-requests-per-hour", required=True, type=int)
     parser.add_argument("--max-token-requests-total", required=True, type=int)
     parser.add_argument("--max-runtime-sec", required=True, type=int)
+    parser.add_argument("--max-capture-age-sec", type=int, default=300)
     parser.add_argument("--ack-read-only-production", action="store_true")
     return parser
 
@@ -246,6 +251,7 @@ async def run_feed(args: argparse.Namespace) -> int:
         max_data_requests_per_hour=args.max_data_requests_per_hour,
         max_token_requests_total=args.max_token_requests_total,
         max_runtime_sec=args.max_runtime_sec,
+        max_capture_age_sec=args.max_capture_age_sec,
     )
     db_path = safe_db_path(args.db)
     db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -268,6 +274,7 @@ async def run_feed(args: argparse.Namespace) -> int:
     session_created = False
     finalized = False
     rows: list[dict[str, object]] = []
+    last_sequence_this_run: int | None = None
     status = "BOUNDED_FEED_ABORTED"
     error_code: str | None = None
     exit_code = 2
@@ -378,9 +385,45 @@ async def run_feed(args: argparse.Namespace) -> int:
                     captures.append(item)
                     error_code = str(item["reason_code"])
                     break
+                payload_bytes = bytes(row["payload_raw"])
+                payload_hash = hashlib.sha256(payload_bytes).hexdigest()
+                if len(payload_bytes) != int(row["payload_size_bytes"]):
+                    item["reason_code"] = "PAYLOAD_SIZE_MISMATCH"
+                    captures.append(item)
+                    error_code = str(item["reason_code"])
+                    break
+                if payload_hash != str(row["payload_sha256"]):
+                    item["reason_code"] = "PAYLOAD_SHA256_MISMATCH"
+                    captures.append(item)
+                    error_code = str(item["reason_code"])
+                    break
+                try:
+                    received_at = datetime.fromisoformat(str(row["received_at"]))
+                    if received_at.tzinfo is None or received_at.utcoffset() is None:
+                        raise ValueError("received_at must be timezone-aware")
+                    age_sec = (datetime.now(timezone.utc) - received_at.astimezone(timezone.utc)).total_seconds()
+                except (TypeError, ValueError):
+                    item["reason_code"] = "INVALID_RECEIVED_AT"
+                    captures.append(item)
+                    error_code = str(item["reason_code"])
+                    break
+                if age_sec < -5 or age_sec > args.max_capture_age_sec:
+                    item["reason_code"] = "FRESHNESS_GATE_REJECTED"
+                    item["age_sec"] = round(age_sec, 3)
+                    captures.append(item)
+                    error_code = str(item["reason_code"])
+                    break
+                sequence = int(ack.store_sequence)
+                if last_sequence_this_run is not None and sequence <= last_sequence_this_run:
+                    item["reason_code"] = "NON_MONOTONIC_STORE_SEQUENCE"
+                    captures.append(item)
+                    error_code = str(item["reason_code"])
+                    break
+                last_sequence_this_run = sequence
                 code = _return_code(row)
                 item["return_code"] = code
                 item["received_at"] = row["received_at"]
+                item["age_sec"] = round(age_sec, 3)
                 item["payload_sha256"] = row["payload_sha256"]
                 item["payload_size_bytes"] = row["payload_size_bytes"]
                 captures.append(item)
@@ -456,6 +499,7 @@ async def run_feed(args: argparse.Namespace) -> int:
             "completed_passes": len(rows),
             "interval_sec": args.interval_sec,
             "max_runtime_sec": args.max_runtime_sec,
+            "max_capture_age_sec": args.max_capture_age_sec,
             "max_data_requests_per_hour": args.max_data_requests_per_hour,
             "data_requests": transport.data_requests if transport is not None else 0,
             "max_token_requests_total": args.max_token_requests_total,
