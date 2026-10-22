@@ -43,6 +43,56 @@ class MarketCaptureIngestionError(ValueError):
     """Raised when a persisted capture cannot safely become a market event."""
 
 
+def _increment_reason(counters: dict[str, int], reason: str) -> None:
+    counters[reason] = counters.get(reason, 0) + 1
+
+
+def _ingestion_failure_reason(exc: MarketCaptureIngestionError) -> str:
+    """Return a stable, payload-free reason code for diagnostics."""
+    message = str(exc).lower()
+    if "unsupported market capture endpoint" in message:
+        return "UNSUPPORTED_ENDPOINT"
+    if "missing required lineage" in message:
+        return "MISSING_REQUIRED_LINEAGE"
+    if "received_at" in message:
+        return "INVALID_RECEIVED_AT"
+    if "request_context_json" in message:
+        return "INVALID_REQUEST_CONTEXT"
+    if "payload_raw" in message or "payload is not utf-8 json" in message:
+        return "INVALID_PAYLOAD"
+    if "candidate market is not explicit" in message:
+        return "INVALID_MARKET"
+    if "freshness gate is not configured" in message:
+        return "FRESHNESS_GATE_NOT_CONFIGURED"
+    if "freshness gate rejected" in message:
+        return "FRESHNESS_GATE_REJECTED"
+    if "capture normalization failed" in message:
+        return "NORMALIZATION_FAILED"
+    return "INGESTION_REJECTED"
+
+
+def _integrity_failure_reason(exc: Exception) -> str:
+    """Classify malformed persisted rows without exposing raw payload content."""
+    message = str(exc).lower()
+    if "payload size mismatch" in message:
+        return "PAYLOAD_SIZE_MISMATCH"
+    if "payload sha256 mismatch" in message:
+        return "PAYLOAD_SHA256_MISMATCH"
+    if "stored payload is not valid utf-8 json" in message:
+        return "INVALID_PAYLOAD_JSON"
+    if "payload_raw is not stored as bytes" in message:
+        return "INVALID_PAYLOAD_STORAGE_TYPE"
+    if "request_context_json is not text json" in message:
+        return "INVALID_REQUEST_CONTEXT_STORAGE_TYPE"
+    if "request_context_json" in message and "json" in message:
+        return "INVALID_REQUEST_CONTEXT_JSON"
+    if "must be json object" in message:
+        return "INVALID_REQUEST_CONTEXT_SHAPE"
+    if "canonical json semantic hash" in message:
+        return "NONDETERMINISTIC_CANONICAL_JSON"
+    return type(exc).__name__.upper()
+
+
 def _require_aware_timestamp(value: Any, *, field: str) -> datetime:
     if not isinstance(value, str) or not value.strip():
         raise MarketCaptureIngestionError(f"{field} is missing")
@@ -167,6 +217,8 @@ class MarketCaptureConsumerIngestor:
         self.events_ingested = 0
         self.events_rejected = 0
         self.captures_failed = 0
+        self.event_rejection_reasons: dict[str, int] = {}
+        self.capture_failure_reasons: dict[str, int] = {}
         self.last_error: str | None = None
 
     def diagnostics(self) -> dict[str, Any]:
@@ -175,7 +227,9 @@ class MarketCaptureConsumerIngestor:
             "captures_seen": self.captures_seen,
             "events_ingested": self.events_ingested,
             "events_rejected": self.events_rejected,
+            "event_rejection_reasons": dict(sorted(self.event_rejection_reasons.items())),
             "captures_failed": self.captures_failed,
+            "capture_failure_reasons": dict(sorted(self.capture_failure_reasons.items())),
             "last_error": self.last_error,
             "freshness_gate_configured": self.freshness_gate is not None,
             "freshness_basis": "RECEIVED_AT_AGE_ONLY",
@@ -191,6 +245,10 @@ class MarketCaptureConsumerIngestor:
             events = normalize_market_capture(record)
             if not events:
                 self.events_rejected += 1
+                _increment_reason(
+                    self.event_rejection_reasons,
+                    "NO_MARKET_AGGREGATE_EVENT",
+                )
                 self.last_error = "capture produced no market aggregate event"
                 return 0
             if self.freshness_gate is None:
@@ -206,10 +264,18 @@ class MarketCaptureConsumerIngestor:
                     self.events_ingested += 1
                 else:
                     self.events_rejected += 1
+                    _increment_reason(
+                        self.event_rejection_reasons,
+                        "RUNTIME_REJECTED_EVENT",
+                    )
             self.last_error = None
             return accepted
         except MarketCaptureIngestionError as exc:
             self.captures_failed += 1
+            _increment_reason(
+                self.capture_failure_reasons,
+                _ingestion_failure_reason(exc),
+            )
             self.last_error = str(exc)
             raise
 
@@ -257,6 +323,8 @@ class SQLiteMarketCapturePoller:
         self.rows_rejected_stale = 0
         self.duplicate_captures = 0
         self.integrity_failures = 0
+        self.integrity_failure_reasons: dict[str, int] = {}
+        self.ingestion_failure_reasons: dict[str, int] = {}
         self.read_errors = 0
         self.last_error: str | None = None
         self._database_uri = self.database_path.as_uri() + "?mode=ro"
@@ -317,6 +385,8 @@ class SQLiteMarketCapturePoller:
             "rows_rejected_stale": self.rows_rejected_stale,
             "duplicate_captures": self.duplicate_captures,
             "integrity_failures": self.integrity_failures,
+            "integrity_failure_reasons": dict(sorted(self.integrity_failure_reasons.items())),
+            "ingestion_failure_reasons": dict(sorted(self.ingestion_failure_reasons.items())),
             "read_errors": self.read_errors,
             "last_error": self.last_error,
             "max_age_seconds": self.max_age_seconds,
@@ -381,11 +451,17 @@ class SQLiteMarketCapturePoller:
                 ingested += count
                 self.last_error = None
             except MarketCaptureIngestionError as exc:
-                if "freshness gate rejected" in str(exc):
+                reason = _ingestion_failure_reason(exc)
+                _increment_reason(self.ingestion_failure_reasons, reason)
+                if reason == "FRESHNESS_GATE_REJECTED":
                     self.rows_rejected_stale += 1
                 self.last_error = type(exc).__name__
             except (ValueError, TypeError, KeyError) as exc:
                 self.integrity_failures += 1
+                _increment_reason(
+                    self.integrity_failure_reasons,
+                    _integrity_failure_reason(exc),
+                )
                 self.last_error = type(exc).__name__
             finally:
                 # Advance past poison/stale rows, but never cross a sequence gap:
