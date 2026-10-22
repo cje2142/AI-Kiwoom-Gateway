@@ -6,11 +6,11 @@ Status: implementation draft on a dependent feature branch; not enabled, not dep
 
 The new opt-in CLI uses one dedicated Raw SQLite DB for the whole finite run, one session, one StorageWriter, one sequence allocator, and one TokenManager/transport. It appends new capture rows to that same DB between passes. Existing DBs are schema-checked using a read-only connection before a writable connection opens. A new DB is initialized once.
 
-The transport wrapper allows only the official Kiwoom host, the token endpoint, and the three configured read-only market endpoints (ka90005, ka20001, ka10051). It counts requests before forwarding them, so failed HTTP attempts still consume the specified budget. Non-market routes, other hosts, non-POST calls, over-budget data requests, and over-budget token requests are rejected before network delegation. The runner has a finite pass count, a hard runtime deadline, and no automatic full-pass retry. A nonzero/invalid provider return code stops the run. Manifests omit raw payloads, headers, and credentials.
+The transport wrapper allows only the official Kiwoom host, the token endpoint, and the three configured read-only market endpoints (ka90005, ka20001, ka10051). It requires HTTPS and the exact official host, and counts requests before forwarding them, so failed HTTP attempts still consume the specified budget. Non-market routes, other hosts, cleartext HTTP, non-POST calls, over-budget data requests, and over-budget token requests are rejected before network delegation. Any HTTP non-2xx result, including 429, stops the finite run immediately; this implementation does not retry or back off. The runner has a finite pass count, a hard runtime deadline, and no automatic full-pass retry. A nonzero/invalid provider return code stops the run. Manifests omit raw payloads, headers, and credentials.
 
 ## Local test only
 
-Use the grouped offline preflight bundle linked from PR #32. The bundle does not invoke this Production runner and does not contact the provider.
+Use the grouped offline preflight bundle linked from PR #32. The bundle does not invoke this Production runner and does not contact the provider. The offline tests use a fake transport only, including the HTTP 429 stop case.
 
 ## Future manually authorized invocation — NOT TO RUN DURING OFFLINE VALIDATION
 
