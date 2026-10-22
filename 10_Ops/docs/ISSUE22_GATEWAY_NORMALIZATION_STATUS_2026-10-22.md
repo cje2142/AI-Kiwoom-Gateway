@@ -15,7 +15,7 @@
   - `main` `run_consumer_api.py` blob `1f21c3fdd3b7a06c6107735dc4db6ef73c79d9fd` accepts `--market-capture-db`, `--market-capture-max-age-sec`, `--market-capture-start-after-sequence`.
   - The remote branch `tooling/safe-offline-local-validation-20261014` has older blobs: app `4d3882ea45c93bf0888ac24416f9be67ec889332` lacks diagnostics; runner `f1b35ee269d83d95a2d3e1d829c216e6ac716f52` lacks all three market-capture args.
   - PR #32 feature branch currently matches the main blobs for these two files. Therefore no new code feature is needed merely to add the route/CLI flags; the designated local checkout is on an older code line compared with the reviewed code.
-  
+
 ## Working diagnosis
 **High-confidence mismatch:** the local designated branch is an older baseline whose app lacks the diagnostic route and whose runner does not support persisted market capture arguments. The live PID command line also has no market-capture DB/cursor/freshness arguments. This explains the diagnostics 404 if the process uses that older source; exact already-loaded module origin has not been directly introspected. Missing capture configuration also means the current invocation does not configure the persisted-capture poller, so no market snapshots are built unless other market events arrive.
 
