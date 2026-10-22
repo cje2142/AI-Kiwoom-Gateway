@@ -94,7 +94,12 @@ class BoundedReadOnlyTransport:
             self.data_requests += 1
         else:
             raise FeedSafetyError("BLOCKED_NON_MARKET_ENDPOINT")
-        return await self._delegate.request(request)
+        response = await self._delegate.request(request)
+        # Fail closed on HTTP errors (including 429); no retry/backoff in this finite
+        # runner. The attempted request has already consumed the relevant budget.
+        if response.http_status < 200 or response.http_status >= 300:
+            raise FeedSafetyError(f"HTTP_STATUS_{response.http_status}_STOP")
+        return response
 
     async def aclose(self) -> None:
         await self._delegate.aclose()
