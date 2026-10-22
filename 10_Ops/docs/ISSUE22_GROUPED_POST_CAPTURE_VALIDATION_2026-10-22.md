@@ -55,3 +55,12 @@ Set `PYTHONPATH` to the isolated copy's `04_Core/src` for this subprocess and re
 - Expanded three-module verification including the persistent producer's safety/budget tests: pending grouped Windows execution.
 - Runtime normalization and live Consumer snapshot 404 fix: NOT PROVEN.
 - Issue #22 stays OPEN; PR #28-#33 stay draft/open/unmerged; official market capture config stays disabled.
+
+
+## Expanded grouped validation bundle — 2026-10-22
+
+The updated operator artifact `Issue22_Grouped_PostCapture_Offline_Validation_v3.ps1` has SHA-256 `56A3C841823E193936BC362224D8BAC5923951A97D79C82211DF0BB553E9AACB`. It matches the content of the updated tracked runner (Git blob `39878d41e5c68b82457be8577f4567b4954f315f`).
+
+This revision adds exact blob pins for the bounded feed producer, its offline test module, and CLI entrypoint; verifies the PR #32 base commit is available; checks whitespace across the full PR #32 diff against base `ef438f7d939c1b1e7271ffc9342fa736c8b2789f`; and runs all three focused offline modules, including `test_issue22_bounded_market_capture_feed.py`.
+
+The earlier 30-pass run covered only the shared-writer/poller and REST bridge tests. It does not count as producer-test validation. Run this expanded bundle once before recording the bounded feed producer's local offline-validation gate as PASS. It must not start the feed runner or make provider requests.
