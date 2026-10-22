@@ -1,13 +1,13 @@
-# This validator is an offline-only check. It never invokes Gateway Ops actions.
+# Offline-only validator. Does not invoke Gateway Ops actions or broker/provider APIs.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
+
 $RepoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\.."))
 $ExpectedBranch = "draft/issue22-stock-optin-guard-20261023"
-$ExpectedHead = "4d3d28177226dba07fea5e716b6feec3a1f5def0"
-$OfficialConfig = Join-Path $RepoRoot "10_Ops\config\ops_config_v0.1.json"
+$ExpectedHead = "65c2b3452fd6f0228ec19a21ebdc6c6e6117ac9a"
 $ExpectedMainConfigBlob = "b285cd9077bd4435a627eb8cdad07ad77c58c061"
-$RunStamp = Get-Date -Format "yyyyMMdd_HHmmss_fff"
-$OutDir = Join-Path $RepoRoot ("runtime_data\validation\issue22-stock-guard-offline\" + $RunStamp)
+$OfficialConfig = Join-Path $RepoRoot "10_Ops\config\ops_config_v0.1.json"
+$OutDir = Join-Path $RepoRoot ("runtime_data\validation\issue22-stock-guard-offline\" + (Get-Date -Format "yyyyMMdd_HHmmss_fff"))
 $Results = New-Object 'System.Collections.Generic.List[object]'
 
 function Add-Check([string]$Name,[string]$Status,[string]$Detail) {
@@ -37,7 +37,7 @@ function Invoke-Logged([string]$Name,[string]$Exe,[string[]]$Args) {
 
 Write-Host "Issue #22 stock guard grouped offline validation"
 Write-Host ("Repository: " + $RepoRoot)
-Write-Host "No Gateway action, broker/provider API call, or live subscription will be invoked."
+Write-Host "No Gateway lifecycle action, broker/provider API call, or live subscription will be invoked."
 $git = Get-Command git -ErrorAction Stop
 $python = Get-Command python -ErrorAction Stop
 $branch = (& $git.Source -C $RepoRoot branch --show-current).Trim()
@@ -55,7 +55,7 @@ if ($tracked.Count -gt 0) { Add-Check "tracked_worktree" "BLOCKED" ("tracked/sta
 else { Add-Check "tracked_worktree" "PASS" "No tracked/staged edits; untracked files will be preserved." }
 if ($env:OS -ne "Windows_NT") { Add-Check "windows_host" "BLOCKED" "Windows host required."; $blocked=$true }
 else { Add-Check "windows_host" "PASS" "Windows host." }
-if ($blocked) { Write-Host "OVERALL=BLOCKED; tests not executed."; exit 2 }
+if ($blocked) { Write-Host "OVERALL=BLOCKED; no tests executed."; exit 2 }
 
 New-Item -ItemType Directory -Path $OutDir -ErrorAction Stop | Out-Null
 $config = Get-Content -Raw -LiteralPath $OfficialConfig | ConvertFrom-Json
@@ -71,49 +71,45 @@ $configSafe = (
     $config.adapter.bind_host -eq "127.0.0.1" -and
     $config.consumer.bind_host -eq "127.0.0.1"
 )
-if ($configSafe) { Add-Check "official_safety_invariants" "PASS" ("sha256=" + $configHash + "; stock/market capture off; manual login/read-only safety intact.") }
+if ($configSafe) { Add-Check "official_safety_invariants" "PASS" ("sha256=" + $configHash + "; stock/market capture off; read-only and manual login preserved.") }
 else { Add-Check "official_safety_invariants" "FAIL" "Official Ops config safety values differ." }
 
 $diffExit = Invoke-Logged "git_diff_check" $git.Source @("-C",$RepoRoot,"diff","--check")
 $policyExit = Invoke-Logged "stock_probe_policy_tests" $python.Source @("-m","pytest","-q","08_Tests/unit/ops/test_issue22_stock_probe_policy.py")
 $launcherExit = Invoke-Logged "stock_launcher_regression" $python.Source @("-m","pytest","-q","08_Tests/unit/ops/test_start_gateway_stock_symbols.py")
 
-# Static contract checks for changed PowerShell files, without running them.
 $staticErrors = New-Object 'System.Collections.Generic.List[string]'
 $required = @{
-  "10_Ops\scripts\shared_gateway_state.ps1" = @('/stocks/realtime/status','stock_realtime = $stockStatus','BLOCKED_NEEDS_APPROVED_LIFECYCLE_WINDOW','PROTECTED_CHECKPOINT_ACTIVE_OR_UNKNOWN','Set-Content','Write-OpsLog')
-  "10_Ops\scripts\shared_gateway_guard.ps1" = @('SHARED_STATE_INCOMPLETE_BLOCKED','PROTECTED_CHECKPOINT_ACTIVE_OR_UNKNOWN','HEALTHY_SHARED_SESSION_REUSE_REQUIRED')
-  "10_Ops\scripts\controlled_gateway_action.ps1" = @('PROTECTED_CHECKPOINT_ACTIVE_OR_UNKNOWN','HEALTHY_SHARED_SESSION_REUSE_REQUIRED','Stop-Process','Start-Process')
+    "10_Ops\scripts\shared_gateway_state.ps1" = @('/stocks/realtime/status','stock_realtime = $stockStatus','BLOCKED_NEEDS_APPROVED_LIFECYCLE_WINDOW','PROTECTED_CHECKPOINT_ACTIVE_OR_UNKNOWN','Set-Content','Write-OpsLog')
+    "10_Ops\scripts\shared_gateway_guard.ps1" = @('SHARED_STATE_INCOMPLETE_BLOCKED','PROTECTED_CHECKPOINT_ACTIVE_OR_UNKNOWN','HEALTHY_SHARED_SESSION_REUSE_REQUIRED')
+    "10_Ops\scripts\controlled_gateway_action.ps1" = @('PROTECTED_CHECKPOINT_ACTIVE_OR_UNKNOWN','HEALTHY_SHARED_SESSION_REUSE_REQUIRED','Stop-Process','Start-Process')
 }
-foreach ($rel in $required.Keys) {
-    $source = Get-Content -Raw -LiteralPath (Join-Path $RepoRoot $rel)
-    foreach ($needle in $required[$rel]) {
-        if (-not $source.Contains($needle)) { $staticErrors.Add($rel + " missing: " + $needle) }
+foreach ($relativePath in $required.Keys) {
+    $source = Get-Content -Raw -LiteralPath (Join-Path $RepoRoot $relativePath)
+    foreach ($needle in $required[$relativePath]) {
+        if (-not $source.Contains($needle)) { $staticErrors.Add($relativePath + " missing: " + $needle) }
     }
 }
-if ($staticErrors.Count -eq 0) { Add-Check "ops_guard_static_contract" "PASS" "Changed PowerShell source markers present." }
+if ($staticErrors.Count -eq 0) { Add-Check "ops_guard_static_contract" "PASS" "Required markers present." }
 else { Add-Check "ops_guard_static_contract" "FAIL" ($staticErrors -join "; ") }
 
-# The config file's Git blob ID is verified through Git index/HEAD, not confused
-# with its OS SHA-256. Show only the blob ID and config SHA; no secrets printed.
-$configBlob = (& $git.Source -C $RepoRoot rev-parse ("HEAD:10_Ops/config/ops_config_v0.1.json")).Trim()
+$configBlob = (& $git.Source -C $RepoRoot rev-parse "HEAD:10_Ops/config/ops_config_v0.1.json").Trim()
 if ($configBlob -eq $ExpectedMainConfigBlob) { Add-Check "official_config_blob_pin" "PASS" $configBlob }
 else { Add-Check "official_config_blob_pin" "FAIL" ("expected=" + $ExpectedMainConfigBlob + "; actual=" + $configBlob) }
 
-# Read-only local listener provenance; command lines, environment and tokens suppressed.
+# Read-only listener metadata only. Do not print command lines or environment.
 foreach ($port in @(18765,18766)) {
     try {
         $listeners = @(Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue)
         if ($listeners.Count -eq 0) { Add-Check ("listener_" + $port) "INFO" "No listener reported." }
         else {
-            $pids = @($listeners | Select-Object -ExpandProperty OwningProcess -Unique)
-            foreach ($pidValue in $pids) {
+            foreach ($pidValue in @($listeners | Select-Object -ExpandProperty OwningProcess -Unique)) {
                 $proc = Get-CimInstance Win32_Process -Filter ("ProcessId = " + [int]$pidValue) -ErrorAction SilentlyContinue
                 $exeName = if ($null -ne $proc) { [IO.Path]::GetFileName([string]$proc.ExecutablePath) } else { "UNKNOWN" }
                 Add-Check ("listener_" + $port + "_pid_" + $pidValue) "INFO" ("executable=" + $exeName + "; command line suppressed; no process control.")
             }
         }
-    } catch { Add-Check ("listener_" + $port) "INFO" ("unavailable; error_type=" + $_.Exception.GetType().Name) }
+    } catch { Add-Check ("listener_" + $port) "INFO" ("unavailable; error type=" + $_.Exception.GetType().Name) }
 }
 
 $failed = @($Results | Where-Object { $_.status -eq "FAIL" })
