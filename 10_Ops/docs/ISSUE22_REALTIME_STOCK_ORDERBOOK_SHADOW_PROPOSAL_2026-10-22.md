@@ -1,66 +1,54 @@
 # Issue #22 — isolated real-time stock orderbook Shadow probe (proposal)
 
-Date: 2026-10-22 KST  
+Date: 2026-10-22 KST
 Status: PROPOSED — offline design/tests only; live execution not authorized by this artifact.
 
 ## Purpose and boundary
+The current Issue #22 work addresses persisted REST market snapshots and Consumer KOSPI/KOSDAQ snapshot 404. It does not by itself implement or prove live stock-orderbook delivery to the current Consumer. Keep this test separate from the REST capture producer.
 
-The existing Issue #22 work addresses persisted REST market snapshots and the Consumer KOSPI/KOSDAQ snapshot 404. It does not, by itself, implement or prove a real-time stock orderbook WebSocket subscription. Keep this probe separate from the REST capture producer and its request/token budget.
-
-This proposal tests one explicitly selected stock symbol and only the Kiwoom real-time stock orderbook balance event type (commonly documented as `0D`). The exact subscription registration message, callback shape, fields and unsubscribe semantics must be verified against the project's already-approved API contract/current official Kiwoom documentation before implementation. If that exact contract or a compatible in-process hook is absent, report BLOCKED; do not invent message fields or start another OCX/session.
+The Gateway main branch already contains a WebSocket realtime transport and 0B/0D collector, REG/REMOVE packet builders, a 0D normalizer, fake transport, and synthetic tests. Project documentation records a prior bounded Production DIRECT_RUNTIME validation for symbol 005930 on 2026-09-28 (0D: 10 events; zero stale/future violations; max source-to-receive age 1.288 seconds). This historical evidence proves the code path worked during that specific capture, not that today’s current runtime is healthy or that Issue #22’s REST 404 is fixed.
 
 ## Safety constraints
-
 - Design and synthetic/offline tests only until a separate explicit live-shadow authorization.
-- No change to `main`, official Ops config, default runtime behavior or shared adapter lifecycle.
-- Keep `consumer.market_capture.enabled=false`, `execution_enabled=false`, `orders_authorized=false`.
-- Reuse the existing Gateway/OpenAPI+ session; never launch a second OCX/login or duplicate the shared real-time registration.
-- No account, order, amend or cancel routes. No trading decisions or order execution.
+- No change to main, official Ops config, default runtime behavior or shared Adapter lifecycle.
+- Keep consumer.market_capture.enabled=false, execution_enabled=false, orders_authorized=false.
+- Reuse the current Gateway/OpenAPI+ session; never launch a second OCX/login or duplicate shared realtime registration.
+- No account, order, amend or cancel routes; no strategy or order execution.
 - No GitHub Actions.
-- Never print tokens, credentials, account fields or raw sensitive payloads. Persist only a sanitized event summary and necessary payload hashes where approved.
-- The initial probe is not part of the 6-request REST snapshot budget. Measure separately any token endpoint call and do not assume a WebSocket registration is cost-free under vendor quotas.
+- Never print tokens, credentials, account fields or raw payloads. Keep logs sanitized.
+- This realtime probe is separate from the six-request REST snapshot budget; record any token issue/refresh separately and never assume it is free.
+- Treat the existing realtime runner/runtime evidence as historical implementation/test evidence only; do not run the Production tool without a later, explicit invocation approval.
 
 ## Staged plan
-
-### Stage A — offline contract and source inspection
-1. Confirm the existing Gateway has an approved, in-process real-time subscription interface and its registration/callback/unsubscribe contracts.
-2. Confirm the event type and stock symbol format from authoritative project/API source. If there is no supported hook, stop and document the missing implementation; do not create parallel production connectivity.
-3. Keep the live probe disabled by default and expose no automatic startup or persistent scheduler.
+### Stage A — offline source and contract verification
+1. Pin current realtime collector, REG/REMOVE packet builders, WebSocket transport, 0D normalizer and tests.
+2. Verify exact registration/callback/unsubscribe behavior from the existing source and official API contract. Do not invent payloads.
+3. Confirm the isolated offline tests do not import/call the Production entrypoint or use live network/token dependencies.
 
 ### Stage B — synthetic acceptance
-Use fake transport/callbacks only:
-- valid registration acknowledgment and one well-formed `0D` event;
-- no acknowledgment/no callback within the deadline;
-- malformed/missing fields, wrong symbol/type, stale timestamp, duplicate event and sequence gap;
-- callback parser exception and unsubscribe/cleanup failure;
-- stop on first error; ensure event bodies/secrets are not logged.
-A synthetic pass proves test behavior only, not live service readiness.
+Use fake transport/callbacks only. Verify:
+- well-formed 0D event for one symbol and normalizer behavior;
+- login/registration errors, malformed/missing fields, wrong symbol/type and parser errors;
+- callback timeout/no event within deadline, stale timestamps, duplicates and connection discontinuity;
+- unsubscribe/close cleanup and no credential/raw-payload leakage.
+A synthetic pass proves only deterministic handling, not current live readiness.
 
-### Stage C — separately authorized live shadow (not invoked by the offline bundle)
-Provisional limits to be approved explicitly:
-- Exactly 1 explicitly selected symbol, real-time type `0D` only.
+### Stage C — separate live shadow (not run by the offline script)
+Proposed hard limits, still requiring separately explicit operator approval:
+- Exactly one operator-selected symbol (suggested test symbol: 005930) and event type 0D only.
 - Maximum elapsed runtime: 60 seconds.
-- Maximum registration attempt: 1; no retries. Any token call is measured separately and must be within a separately approved token budget. If a token would need refresh outside that budget, stop.
-- Stop immediately on provider/API error, rate limiting, bad subscription acknowledgment, no callback by a predeclared timeout, parser/data-quality failure, or shared-session health degradation.
-- Always attempt unsubscribe/cleanup using the documented supported mechanism; record cleanup outcome. If cleanup cannot be verified, declare FAIL and do not expand.
-- Do not restart Consumer/Adapter or re-login. Defer if other child-project checkpoints are active/protected.
-- The probe requires a separately reviewed command/approval and must not be enabled by running the default offline validation script.
+- One registration attempt, no retry; no auto token refresh unless explicitly budgeted. Stop if a token call exceeds its approved cap.
+- Stop immediately on API/transport error, rate limit, bad acknowledgment, no callback by the declared timeout, parser/quality failure, or shared-runtime health change.
+- Always send the documented REMOVE for exactly the tested symbol/type and close only resources opened by this probe; record cleanup outcome.
+- Do not restart Consumer/Adapter or login again. Defer if other child-project checkpoints are active/protected.
+- This must be a separate, visibly explicit Production operation; running offline validation must never enable it.
 
 ## Acceptance gates
+PASS only if subscription acknowledgment confirms symbol/type, a real callback is received within the deadline, the event normalizes and preserves symbol/type/source timestamp/receive time/available continuity metadata, the shared Gateway remains healthy, no duplicate registration is created, and REMOVE/cleanup succeeds. Record sanitized event counts, elapsed/latency summary, rejects/duplicates, source revision and limitations. A single callback is “connectivity smoke PASS,” not sustained reliability.
 
-PASS only if all are true:
-1. Registration acknowledgment confirms requested symbol/type.
-2. At least one callback arrives within the approved deadline and is parsed to a schema-validated orderbook event.
-3. Symbol, event type, source/callback timestamp, local receive timestamp and available sequence/continuity indicators are preserved.
-4. No hidden fallback to REST, no stale data promoted to fresh, no unexplained parsing drops and no secret/raw payload leakage.
-5. Unsubscribe and cleanup are confirmed; the shared Gateway/Adapter remains healthy and no duplicate registration is created.
-6. Report includes sanitized counts, elapsed time, callback latency distribution if enough samples exist, reject/missing/duplicate/gap counts, subscription and cleanup outcomes, exact source revision and explicit LIMITATIONS.
-7. A single successful event is called “connectivity smoke PASS” only; sustained reliability requires a longer separately approved test.
-
-Any failed or unobservable hard gate = FAIL/BLOCKED, not PASS. No automatic rollout from a PASS.
+Any failed or unobservable hard gate = FAIL/BLOCKED. No automatic expansion from a PASS.
 
 ## Rollback and follow-up
+On failure, send REMOVE/cleanup per supported API, preserve sanitized logs, leave default-off config unchanged and use the lowest-failed-layer recovery policy. Never restart Adapter unless separate approved maintenance identifies it as the lowest failed layer.
 
-On any failure, stop the probe, unsubscribe/cleanup, preserve sanitized logs, leave the default-off state unchanged, and use the lowest-failed-layer policy. Do not restart the shared Adapter unless a separate approved maintenance decision establishes that the Adapter itself is the lowest failed layer.
-
-Issue #22 remains open until the original REST snapshot/diagnostics 404 acceptance separately passes. Passing this WebSocket probe would not close or replace that gate.
+Issue #22 remains open until the separate REST snapshot/diagnostics 404 acceptance passes. A WebSocket smoke test does not replace or close that gate.
