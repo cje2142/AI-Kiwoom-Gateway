@@ -7,7 +7,7 @@ $Repo = 'cje2142/AI-Kiwoom-Gateway'
 $Base = 'ef438f7d939c1b1e7271ffc9342fa736c8b2789f'
 $Head = 'de6a2fde10f8ac52101d9db2a46e693c6fcecfcd'
 $ExpectedConfig = 'b285cd9077bd4435a627eb8cdad07ad77c58c061'
-$Stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$Stamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
 $Root = Join-Path $env:USERPROFILE ('AIKG-Issue22-feed-offline-' + $Stamp)
 $LogRoot = Join-Path $env:TEMP ('AIKG-Issue22-feed-offline-' + $Stamp)
 New-Item -ItemType Directory -Path $LogRoot -Force | Out-Null
@@ -45,8 +45,10 @@ try {
   Invoke-Git -GitArgs @('-C', $Root, 'checkout', '--detach', $Head) -LogPath (Join-Path $LogRoot 'checkout.log') | Out-Null
   $ActualHead = (Invoke-Git -GitArgs @('-C', $Root, 'rev-parse', 'HEAD') -LogPath (Join-Path $LogRoot 'head.log')).Trim()
   if ($ActualHead -ne $Head) { throw "HEAD mismatch: $ActualHead" }
-  $Clean = (Invoke-Git -GitArgs @('-C', $Root, 'status', '--porcelain') -LogPath (Join-Path $LogRoot 'status.log')).Trim()
-  if ($Clean) { throw 'Isolated target checkout is not clean' }
+  $CleanOutput = Invoke-Git -GitArgs @('-C', $Root, 'status', '--porcelain') -LogPath (Join-Path $LogRoot 'status.log')
+  # A clean git status legitimately produces zero bytes; PowerShell maps that to $null.
+  $Clean = if ($null -eq $CleanOutput) { '' } else { ([string]$CleanOutput).Trim() }
+  if (-not [string]::IsNullOrWhiteSpace($Clean)) { throw "Isolated target checkout is not clean: $Clean" }
   Write-Host 'IsolatedCloneClean=PASS'
   $ConfigBlob = (Invoke-Git -GitArgs @('-C', $Root, 'rev-parse', ($Base + ':10_Ops/config/ops_config_v0.1.json')) -LogPath (Join-Path $LogRoot 'config-blob.log')).Trim()
   if ($ConfigBlob -ne $ExpectedConfig) { throw "Canonical config blob mismatch: $ConfigBlob" }
