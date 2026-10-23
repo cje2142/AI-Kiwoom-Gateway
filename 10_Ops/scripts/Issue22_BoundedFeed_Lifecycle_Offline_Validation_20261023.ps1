@@ -33,6 +33,7 @@ function Invoke-Git {
 }
 try {
   Write-Host '=== ISSUE22 BOUNDED FEED OFFLINE VALIDATION ==='
+  Write-Host 'This script has not been security-cleared for execution after the previous Defender detection.'
   Write-Host "Base=$Base"
   Write-Host "Head=$Head"
   Write-Host "ConfigBlobExpected=$ExpectedConfig"
@@ -43,14 +44,16 @@ try {
   Invoke-Git -GitArgs @('-C', $Root, 'merge-base', '--is-ancestor', $Base, $Head) -LogPath (Join-Path $LogRoot 'ancestry.log') | Out-Null
   Write-Host 'BaseAncestry=PASS'
   Invoke-Git -GitArgs @('-C', $Root, 'checkout', '--detach', $Head) -LogPath (Join-Path $LogRoot 'checkout.log') | Out-Null
-  $ActualHead = (Invoke-Git -GitArgs @('-C', $Root, 'rev-parse', 'HEAD') -LogPath (Join-Path $LogRoot 'head.log')).Trim()
+  $ActualHeadOutput = Invoke-Git -GitArgs @('-C', $Root, 'rev-parse', 'HEAD') -LogPath (Join-Path $LogRoot 'head.log')
+  $ActualHead = if ($null -eq $ActualHeadOutput) { '' } else { ([string]$ActualHeadOutput).Trim() }
   if ($ActualHead -ne $Head) { throw "HEAD mismatch: $ActualHead" }
   $CleanOutput = Invoke-Git -GitArgs @('-C', $Root, 'status', '--porcelain') -LogPath (Join-Path $LogRoot 'status.log')
   # A clean git status legitimately produces zero bytes; PowerShell maps that to $null.
   $Clean = if ($null -eq $CleanOutput) { '' } else { ([string]$CleanOutput).Trim() }
   if (-not [string]::IsNullOrWhiteSpace($Clean)) { throw "Isolated target checkout is not clean: $Clean" }
   Write-Host 'IsolatedCloneClean=PASS'
-  $ConfigBlob = (Invoke-Git -GitArgs @('-C', $Root, 'rev-parse', ($Base + ':10_Ops/config/ops_config_v0.1.json')) -LogPath (Join-Path $LogRoot 'config-blob.log')).Trim()
+  $ConfigBlobOutput = Invoke-Git -GitArgs @('-C', $Root, 'rev-parse', ($Base + ':10_Ops/config/ops_config_v0.1.json')) -LogPath (Join-Path $LogRoot 'config-blob.log')
+  $ConfigBlob = if ($null -eq $ConfigBlobOutput) { '' } else { ([string]$ConfigBlobOutput).Trim() }
   if ($ConfigBlob -ne $ExpectedConfig) { throw "Canonical config blob mismatch: $ConfigBlob" }
   $ConfigPath = Join-Path $Root '10_Ops/config/ops_config_v0.1.json'
   $Config = Get-Content -LiteralPath $ConfigPath -Raw | ConvertFrom-Json
@@ -78,7 +81,8 @@ try {
     '2d84b4246f31312b2a225cb08a5099daec629fa7'
   )
   for ($i = 0; $i -lt $ExpectedPaths.Count; $i++) {
-    $Blob = (Invoke-Git -GitArgs @('-C', $Root, 'rev-parse', ($Head + ':' + $ExpectedPaths[$i])) -LogPath (Join-Path $LogRoot ('blob-' + $i + '.log'))).Trim()
+    $BlobOutput = Invoke-Git -GitArgs @('-C', $Root, 'rev-parse', ($Head + ':' + $ExpectedPaths[$i])) -LogPath (Join-Path $LogRoot ('blob-' + $i + '.log'))
+    $Blob = if ($null -eq $BlobOutput) { '' } else { ([string]$BlobOutput).Trim() }
     if ($Blob -ne $ExpectedBlobs[$i]) { throw "Source blob mismatch for $($ExpectedPaths[$i]): $Blob" }
   }
   Write-Host 'SourcePins=PASS'
