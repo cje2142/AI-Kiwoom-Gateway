@@ -1,12 +1,11 @@
 # Issue #22: one-shot isolated OFFLINE validation for bounded persistent feed + lifecycle gate
-# Does NOT invoke the Production feed runner and does NOT contact Kiwoom or local live endpoints.
+# This script never runs the Production feed runner and never contacts Kiwoom or local live endpoints.
 [CmdletBinding()]
 param()
 $ErrorActionPreference = 'Stop'
 $Repo = 'cje2142/AI-Kiwoom-Gateway'
 $Base = 'ef438f7d939c1b1e7271ffc9342fa736c8b2789f'
 $Head = 'de6a2fde10f8ac52101d9db2a46e693c6fcecfcd'
-$Branch = 'review/issue22-feed-lifecycle-acceptance-20261023'
 $ExpectedConfig = 'b285cd9077bd4435a627eb8cdad07ad77c58c061'
 $Stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $Root = Join-Path $env:USERPROFILE ('AIKG-Issue22-feed-offline-' + $Stamp)
@@ -14,28 +13,36 @@ $LogRoot = Join-Path $env:TEMP ('AIKG-Issue22-feed-offline-' + $Stamp)
 New-Item -ItemType Directory -Path $LogRoot -Force | Out-Null
 $Transcript = Join-Path $LogRoot 'offline-validation.txt'
 Start-Transcript -Path $Transcript -Force | Out-Null
+function Quote-WindowsArgument {
+  param([string]$Value)
+  if ($Value -match '\s|"') { return '"' + $Value.Replace('"','\"') + '"' }
+  return $Value
+}
 function Invoke-Git {
   param([string[]]$GitArgs, [string]$LogPath)
-  $global:LASTEXITCODE = 0
-  & git @GitArgs 1> $LogPath 2>&1
-  $code = [int]$global:LASTEXITCODE
-  if ($code -ne 0) { throw "GIT_FAILED exit=$code; see $LogPath" }
-  return (Get-Content -LiteralPath $LogPath -Raw)
+  $StdoutPath = $LogPath + '.stdout'
+  $StderrPath = $LogPath + '.stderr'
+  $GitExe = (Get-Command git.exe -ErrorAction Stop).Source
+  $ArgumentLine = [string]::Join(' ', @($GitArgs | ForEach-Object { Quote-WindowsArgument $_ }))
+  $Process = Start-Process -FilePath $GitExe -ArgumentList $ArgumentLine -NoNewWindow -Wait -PassThru -RedirectStandardOutput $StdoutPath -RedirectStandardError $StderrPath
+  $Stdout = if (Test-Path -LiteralPath $StdoutPath) { Get-Content -LiteralPath $StdoutPath -Raw } else { '' }
+  $Stderr = if (Test-Path -LiteralPath $StderrPath) { Get-Content -LiteralPath $StderrPath -Raw } else { '' }
+  Set-Content -LiteralPath $LogPath -Value ("EXIT=$($Process.ExitCode)`r`n--- STDOUT ---`r`n$Stdout`r`n--- STDERR ---`r`n$Stderr") -Encoding UTF8
+  if ([int]$Process.ExitCode -ne 0) { throw "GIT_FAILED exit=$($Process.ExitCode); see $LogPath" }
+  return $Stdout
 }
 try {
   Write-Host '=== ISSUE22 BOUNDED FEED OFFLINE VALIDATION ==='
   Write-Host "Base=$Base"
   Write-Host "Head=$Head"
-  Write-Host "TargetBranch=$Branch"
   Write-Host "ConfigBlobExpected=$ExpectedConfig"
   if (Test-Path -LiteralPath $Root) { throw "Target already exists; refusing reuse: $Root" }
-  $CompareLog = Join-Path $LogRoot 'compare.json'
-  $CompareRaw = Invoke-Git -GitArgs @('api', 'repos/' + $Repo + '/compare/' + $Base + '...' + $Head) -LogPath $CompareLog
-  $Compare = $CompareRaw | ConvertFrom-Json
-  if ($Compare.status -ne 'ahead' -or $Compare.merge_base_commit.sha -ne $Base) { throw 'Base ancestry check failed' }
   $CloneLog = Join-Path $LogRoot 'clone.log'
-  Invoke-Git -GitArgs @('clone', '--no-checkout', '--filter=blob:none', '--no-single-branch', 'https://github.com/' + $Repo + '.git', $Root) -LogPath $CloneLog | Out-Null
+  Invoke-Git -GitArgs @('clone', '--filter=blob:none', '--no-checkout', '--single-branch', '--branch', 'main', ('https://github.com/' + $Repo + '.git'), $Root) -LogPath $CloneLog | Out-Null
   Invoke-Git -GitArgs @('-C', $Root, 'fetch', '--no-tags', 'origin', $Base, $Head) -LogPath (Join-Path $LogRoot 'fetch.log') | Out-Null
+  $AncestorLog = Join-Path $LogRoot 'ancestry.log'
+  Invoke-Git -GitArgs @('-C', $Root, 'merge-base', '--is-ancestor', $Base, $Head) -LogPath $AncestorLog | Out-Null
+  Write-Host 'BaseAncestry=PASS'
   Invoke-Git -GitArgs @('-C', $Root, 'checkout', '--detach', $Head) -LogPath (Join-Path $LogRoot 'checkout.log') | Out-Null
   $ActualHead = (Invoke-Git -GitArgs @('-C', $Root, 'rev-parse', 'HEAD') -LogPath (Join-Path $LogRoot 'head.log')).Trim()
   if ($ActualHead -ne $Head) { throw "HEAD mismatch: $ActualHead" }
