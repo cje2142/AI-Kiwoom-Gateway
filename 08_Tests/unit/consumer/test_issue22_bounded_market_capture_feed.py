@@ -396,6 +396,38 @@ def test_atomic_manifest_writer_leaves_only_complete_json(tmp_path) -> None:
     assert list(tmp_path.iterdir()) == [manifest_path]
 
 
+def test_successful_finalization_writes_pass_manifest_before_pass_state(tmp_path) -> None:
+    inputs = _finalization_inputs(tmp_path)
+    events = []
+
+    def manifest_writer(path, manifest):
+        events.append(("manifest", str(manifest["status"])))
+
+    def state_writer(**kwargs):
+        events.append(("state", str(kwargs["status"])))
+
+    def lock_releaser(run_id, lock_path):
+        events.append(("lock", "released"))
+
+    status, error_code, exit_code = finalize_feed_run(
+        **inputs,
+        manifest_writer=manifest_writer,
+        state_writer=state_writer,
+        lock_releaser=lock_releaser,
+    )
+
+    assert status == "BOUNDED_FEED_PASS"
+    assert error_code is None
+    assert exit_code == 0
+    assert events == [
+        ("manifest", "FINALIZATION_PENDING"),
+        ("state", "FINALIZATION_PENDING"),
+        ("lock", "released"),
+        ("manifest", "BOUNDED_FEED_PASS"),
+        ("state", "BOUNDED_FEED_PASS"),
+    ]
+
+
 def test_final_manifest_write_failure_never_persists_pass_run_state(tmp_path) -> None:
     inputs = _finalization_inputs(tmp_path)
     manifest_statuses = []
