@@ -368,6 +368,145 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _write_json_atomically(path: Path, payload: dict[str, object]) -> None:
+    """Atomically replace a JSON artifact so failed writes never expose partial JSON."""
+    temporary = path.with_name(path.name + "." + uuid4().hex + ".tmp")
+    try:
+        temporary.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        temporary.replace(path)
+    finally:
+        try:
+            if temporary.exists():
+                temporary.unlink()
+        except OSError:
+            # Preserve the original write/replace exception; orphan temp files are
+            # non-authoritative and never treated as final manifests.
+            pass
+
+
+def finalize_feed_run(
+    *,
+    manifest_path: Path,
+    manifest: dict[str, object],
+    run_id: str,
+    finished_at: datetime,
+    target_status: str,
+    target_error_code: str | None,
+    data_requests: int,
+    token_requests: int,
+    lock_owned: bool,
+    state_path: Path = RUN_STATE_PATH,
+    lock_path: Path = RUN_LOCK_PATH,
+    manifest_writer=None,
+    state_writer=None,
+    lock_releaser=None,
+) -> tuple[str, str | None, int]:
+    """Finalize feed artifacts fail-closed; a run state cannot PASS before its manifest.
+
+    The order deliberately commits non-PASS FINALIZATION_PENDING markers first.
+    The lock remains held until both pending artifacts exist. After lock release,
+    the pending cooldown record blocks a competing run while final artifacts commit.
+    A PASS run-state is only persisted after the final PASS manifest is atomically
+    written. Any later failure is converted to ABORTED, with best-effort rewrite of
+    both artifacts. An unresolved finalization failure never writes a PASS state.
+    """
+    manifest_writer = manifest_writer or _write_json_atomically
+    state_writer = state_writer or persist_run_state
+    lock_releaser = lock_releaser or release_run_lock
+    final_status = target_status
+    final_error = target_error_code
+    final_exit = 0 if target_status == "BOUNDED_FEED_PASS" else 2
+    manifest.setdefault("finalization_errors", [])
+
+    def write_manifest(status_value: str, error_value: str | None) -> None:
+        manifest["status"] = status_value
+        manifest["error_code"] = error_value
+        manifest_writer(manifest_path, manifest)
+
+    def save_state(status_value: str) -> None:
+        state_writer(
+            state_path=state_path,
+            run_id=run_id,
+            finished_at=finished_at,
+            status=status_value,
+            data_requests=data_requests,
+            token_requests=token_requests,
+        )
+
+    def abort(reason: str) -> None:
+        nonlocal final_status, final_error, final_exit
+        final_status = "BOUNDED_FEED_ABORTED"
+        if final_error is None:
+            final_error = reason
+        if reason not in manifest["finalization_errors"]:
+            manifest["finalization_errors"].append(reason)
+        final_exit = 2
+
+    def best_effort_write_abort() -> None:
+        try:
+            write_manifest(final_status, final_error)
+        except Exception:
+            pass
+
+    def best_effort_save_abort() -> None:
+        try:
+            save_state(final_status)
+        except Exception:
+            pass
+
+    # Stage 1: create a durable, non-PASS manifest before any run-state can say PASS.
+    try:
+        write_manifest("FINALIZATION_PENDING", final_error)
+    except Exception:
+        abort("MANIFEST_WRITE_FAILED")
+        best_effort_save_abort()
+        best_effort_write_abort()
+        # Retain our lock: neither final artifact was confirmed at the first gate.
+        return final_status, final_error, final_exit
+
+    # Stage 2: establish a cooldown gate while this run still owns the lock.
+    try:
+        save_state("FINALIZATION_PENDING")
+    except Exception:
+        abort("RUN_STATE_WRITE_FAILED")
+        best_effort_write_abort()
+        best_effort_save_abort()
+        # Retain lock for manual review. Never record PASS on this branch.
+        return final_status, final_error, final_exit
+
+    # Stage 3: release only our own lock. Pending state already blocks a new run.
+    if lock_owned:
+        try:
+            lock_releaser(run_id, lock_path)
+        except Exception:
+            abort("RUN_LOCK_RELEASE_FAILED")
+            best_effort_write_abort()
+            best_effort_save_abort()
+            return final_status, final_error, final_exit
+
+    # Stage 4: final manifest first, then final run state. Any failure is non-PASS.
+    try:
+        write_manifest(final_status, final_error)
+    except Exception:
+        abort("MANIFEST_WRITE_FAILED")
+        best_effort_write_abort()
+        best_effort_save_abort()
+        return final_status, final_error, final_exit
+
+    try:
+        save_state(final_status)
+    except Exception:
+        abort("RUN_STATE_WRITE_FAILED")
+        best_effort_write_abort()
+        best_effort_save_abort()
+        return final_status, final_error, final_exit
+
+    return final_status, final_error, final_exit
+
+
 async def run_feed(args: argparse.Namespace) -> int:
     if not args.ack_read_only_production:
         raise FeedSafetyError("EXPLICIT_READ_ONLY_PRODUCTION_ACK_REQUIRED")
@@ -580,8 +719,8 @@ async def run_feed(args: argparse.Namespace) -> int:
                 pass
         raise
     finally:
-        # Collect resource-close errors individually; no single failure should skip
-        # persisted cooldown handling, lock policy, or the final sanitized manifest.
+        # Close resources first; finalization below is a dedicated fail-closed
+        # protocol that prevents a persisted PASS if manifest creation fails.
         cleanup_errors: list[str] = []
         if writer is not None:
             try:
@@ -603,31 +742,6 @@ async def run_feed(args: argparse.Namespace) -> int:
             exit_code = 2
 
         finished_at = datetime.now(timezone.utc)
-        state_persisted = False
-        try:
-            # Persist cooldown before releasing the exclusive lock. If this fails,
-            # deliberately retain the lock for manual review and fail closed.
-            persist_run_state(
-                run_id=run_id,
-                finished_at=finished_at,
-                status=status,
-                data_requests=transport.data_requests if transport is not None else 0,
-                token_requests=transport.token_requests if transport is not None else 0,
-            )
-            state_persisted = True
-        except Exception:
-            status = "BOUNDED_FEED_ABORTED"
-            error_code = error_code or "RUN_STATE_WRITE_FAILED"
-            exit_code = 2
-
-        if state_persisted:
-            try:
-                release_run_lock(run_id)
-            except Exception:
-                status = "BOUNDED_FEED_ABORTED"
-                error_code = error_code or "RUN_LOCK_RELEASE_FAILED"
-                exit_code = 2
-
         manifest = {
             "schema_version": "0.1",
             "run_id": run_id,
@@ -640,6 +754,7 @@ async def run_feed(args: argparse.Namespace) -> int:
             "status": status,
             "error_code": error_code,
             "cleanup_errors": cleanup_errors,
+            "finalization_errors": [],
             "configured_max_passes": args.max_passes,
             "completed_passes": len(rows),
             "interval_sec": args.interval_sec,
@@ -657,13 +772,18 @@ async def run_feed(args: argparse.Namespace) -> int:
             "github_actions_used": False,
             "passes": rows,
         }
-        try:
-            manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-            print(json.dumps(manifest, ensure_ascii=False, indent=2))
-        except Exception:
-            status = "BOUNDED_FEED_ABORTED"
-            error_code = error_code or "MANIFEST_WRITE_FAILED"
-            exit_code = 2
+        status, error_code, exit_code = finalize_feed_run(
+            manifest_path=manifest_path,
+            manifest=manifest,
+            run_id=run_id,
+            finished_at=finished_at,
+            target_status=status,
+            target_error_code=error_code,
+            data_requests=transport.data_requests if transport is not None else 0,
+            token_requests=transport.token_requests if transport is not None else 0,
+            lock_owned=lock_owned,
+        )
+        print(json.dumps(manifest, ensure_ascii=False, indent=2))
 
     return exit_code
 
