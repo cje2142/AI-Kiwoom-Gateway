@@ -311,31 +311,61 @@ def test_exclusive_run_lock_prevents_parallel_feed_runs_and_preserves_other_lock
     assert not lock_path.exists()
 
 
-def test_hourly_cooldown_blocks_second_run_until_full_hour_after_finish(tmp_path) -> None:
+def test_successful_pass_cooldown_is_ten_minutes_only_with_verified_manifest(tmp_path) -> None:
     state_path = tmp_path / "feed-state.json"
     finished = datetime(2026, 10, 22, 8, 0, tzinfo=timezone.utc)
-    persist_run_state(
-        state_path=state_path,
-        run_id="synthetic-run",
-        finished_at=finished,
-        status="BOUNDED_FEED_PASS",
-        data_requests=6,
-        token_requests=1,
-    )
+    run_id = "synthetic-run"
+    persist_run_state(state_path=state_path, run_id=run_id, finished_at=finished, status="BOUNDED_FEED_PASS", data_requests=6, token_requests=1)
+    manifest_dir = tmp_path / "manifests"
+    manifest_dir.mkdir()
+    captures = [
+        {"market": market, "endpoint": endpoint, "status": "PERSISTED", "return_code": 0}
+        for market, endpoint in [
+            ("KOSPI", "ka90005"), ("KOSPI", "ka20001"), ("KOSPI", "ka10051"),
+            ("KOSDAQ", "ka90005"), ("KOSDAQ", "ka20001"), ("KOSDAQ", "ka10051"),
+        ]
+    ]
+    manifest = {"run_id": run_id, "status": "BOUNDED_FEED_PASS", "data_requests": 6, "token_requests": 1,
+                "completed_passes": 1, "cleanup_errors": [], "finalization_errors": [],
+                "passes": [{"status": "PASS", "captures": captures}]}
+    (manifest_dir / "issue22-feed-synthetic-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    lock_path = tmp_path / "feed.lock"
+    with pytest.raises(FeedSafetyError, match="FEED_SUCCESS_COOLDOWN_ACTIVE"):
+        enforce_hourly_cooldown(state_path, now_utc=finished + timedelta(seconds=599), manifest_dir=manifest_dir, lock_path=lock_path)
+    assert enforce_hourly_cooldown(state_path, now_utc=finished + timedelta(seconds=600), manifest_dir=manifest_dir, lock_path=lock_path) == 600
 
+
+def test_nonpass_run_retains_full_hour_cooldown(tmp_path) -> None:
+    state_path = tmp_path / "feed-state-failed.json"
+    finished = datetime(2026, 10, 22, 8, 0, tzinfo=timezone.utc)
+    persist_run_state(state_path=state_path, run_id="failed-run", finished_at=finished, status="BOUNDED_FEED_ABORTED", data_requests=2, token_requests=1)
     with pytest.raises(FeedSafetyError, match="FEED_HOURLY_COOLDOWN_ACTIVE"):
-        enforce_hourly_cooldown(
-            state_path,
-            now_utc=finished + timedelta(seconds=3599),
-        )
+        enforce_hourly_cooldown(state_path, now_utc=finished + timedelta(seconds=3599), manifest_dir=tmp_path / "missing", lock_path=tmp_path / "feed.lock")
+    assert enforce_hourly_cooldown(state_path, now_utc=finished + timedelta(seconds=3600), manifest_dir=tmp_path / "missing", lock_path=tmp_path / "feed.lock") == 3600
 
-    enforce_hourly_cooldown(
-        state_path,
-        now_utc=finished + timedelta(seconds=3600),
-    )
-    saved = json.loads(state_path.read_text(encoding="utf-8"))
-    assert saved["data_requests"] == 6
-    assert saved["raw_payloads_or_credentials_saved"] is False
+
+def test_successful_pass_with_incomplete_manifest_does_not_shorten_cooldown(tmp_path) -> None:
+    state_path = tmp_path / "feed-state.json"
+    finished = datetime(2026, 10, 22, 8, 0, tzinfo=timezone.utc)
+    persist_run_state(state_path=state_path, run_id="synthetic-run", finished_at=finished, status="BOUNDED_FEED_PASS", data_requests=6, token_requests=1)
+    manifest_dir = tmp_path / "manifests"
+    manifest_dir.mkdir()
+    manifest = {"run_id": "synthetic-run", "status": "BOUNDED_FEED_PASS", "data_requests": 6, "token_requests": 1,
+                "completed_passes": 1, "cleanup_errors": [], "finalization_errors": [], "passes": [{"status": "PASS", "captures": []}]}
+    (manifest_dir / "issue22-feed-synthetic-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(FeedSafetyError, match="FEED_PASS_EVIDENCE_INCOMPLETE"):
+        enforce_hourly_cooldown(state_path, now_utc=finished + timedelta(seconds=600), manifest_dir=manifest_dir, lock_path=tmp_path / "feed.lock")
+
+
+def test_active_or_stale_lock_blocks_short_cooldown(tmp_path) -> None:
+    state_path = tmp_path / "feed-state.json"
+    finished = datetime(2026, 10, 22, 8, 0, tzinfo=timezone.utc)
+    persist_run_state(state_path=state_path, run_id="synthetic-run", finished_at=finished, status="BOUNDED_FEED_PASS", data_requests=6, token_requests=1)
+    lock_path = tmp_path / "feed.lock"
+    lock_path.write_text('{"run_id":"unknown","pid":123,"created_at_utc":"2026-10-22T08:00:00+00:00"}', encoding="utf-8")
+    with pytest.raises(FeedSafetyError, match="FEED_LOCK_EXISTS_ACTIVE_OR_STALE"):
+        enforce_hourly_cooldown(state_path, now_utc=finished + timedelta(seconds=3600), manifest_dir=tmp_path / "missing", lock_path=lock_path)
+
 
 
 def test_hourly_cooldown_fails_closed_on_invalid_state(tmp_path) -> None:
