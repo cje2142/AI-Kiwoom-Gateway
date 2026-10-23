@@ -204,8 +204,12 @@ def enforce_hourly_cooldown(
         if now.tzinfo is None or now.utcoffset() is None:
             raise ValueError("current timestamp must be timezone-aware")
         elapsed = (now.astimezone(timezone.utc) - finished.astimezone(timezone.utc)).total_seconds()
+        saved_status = str(state.get("status", ""))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
         raise FeedSafetyError("FEED_RUN_STATE_INVALID; manual review required") from exc
+    if saved_status == "FINALIZATION_PENDING":
+        # This status must never age out to implicit authorization for another writer.
+        raise FeedSafetyError("FEED_FINALIZATION_INCOMPLETE; manual review required")
     if elapsed < HOURLY_COOLDOWN_SECONDS:
         remaining = max(1, math.ceil(HOURLY_COOLDOWN_SECONDS - elapsed))
         raise FeedSafetyError(f"FEED_HOURLY_COOLDOWN_ACTIVE:{remaining}_SECONDS_REMAINING")
