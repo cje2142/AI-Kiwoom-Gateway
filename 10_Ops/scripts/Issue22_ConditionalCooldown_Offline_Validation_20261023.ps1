@@ -99,6 +99,8 @@ try {
 } catch {
     Write-Host ('STOP_REASON=' + $_.Exception.GetType().Name)
     Write-Host ('DETAIL=' + $_.Exception.Message)
+    Write-Host ('ERROR_LINE=' + $_.InvocationInfo.ScriptLineNumber)
+    if (-not [string]::IsNullOrWhiteSpace([string]$_.InvocationInfo.PositionMessage)) { Write-Host ('ERROR_POSITION=' + $_.InvocationInfo.PositionMessage) }
     $Overall = 'FAIL_CLOSED'
 } finally {
     if ($HadPythonPath) { $env:PYTHONPATH = $OldPythonPath } else { Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue }
