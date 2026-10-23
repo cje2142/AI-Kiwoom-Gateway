@@ -1,7 +1,15 @@
 # Issue #22: one-shot isolated OFFLINE validation for bounded persistent feed + lifecycle gate
 # Never runs the Production feed runner and never contacts Kiwoom or live local endpoints.
 [CmdletBinding()]
-param()
+param(
+  [switch]$ConfirmFullScanCompletedNoThreats
+)
+if (-not $ConfirmFullScanCompletedNoThreats) {
+  Write-Output 'STATUS=BLOCKED_SECURITY_GATE'
+  Write-Output 'Run only after Windows Defender full scan finishes with no active threats and Protection History has been reviewed.'
+  Write-Output 'This acknowledgement does not prove a prior detection was a false positive; do not run if the current file is detected again.'
+  exit 4
+}
 $ErrorActionPreference = 'Stop'
 $Repo = 'cje2142/AI-Kiwoom-Gateway'
 $SafetyBase = 'ef438f7d939c1b1e7271ffc9342fa736c8b2789f'
@@ -34,7 +42,7 @@ function Invoke-Git {
 }
 try {
   Write-Host '=== ISSUE22 BOUNDED FEED OFFLINE VALIDATION ==='
-  Write-Host 'This script has not been security-cleared for execution after the previous Defender detection.'
+  Write-Host 'SecurityGate=OPERATOR_CONFIRMED_FULL_SCAN_COMPLETED_WITH_NO_ACTIVE_THREATS'
   Write-Host "SafetyBase=$SafetyBase"
   Write-Host "DiffBase=$DiffBase"
   Write-Host "Head=$Head"
