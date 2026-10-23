@@ -165,3 +165,26 @@ def test_rejects_unapproved_url_before_network() -> None:
 
     asyncio.run(run_one())
     assert delegate.calls == []
+
+
+def test_capture_age_gate_accepts_only_timezone_aware_age_within_300_seconds() -> None:
+    import capture_market_snapshot_production_readonly_failclosed as capture_runner
+
+    now = datetime(2026, 10, 23, 0, 0, 0, tzinfo=timezone.utc)
+    fresh = (now.timestamp() - 299.5)
+    received_at = datetime.fromtimestamp(fresh, timezone.utc).isoformat()
+    assert 299.4 < capture_runner._capture_age_seconds(received_at, now) <= 300
+
+    naive = "2026-10-23T00:00:00"
+    assert capture_runner._capture_age_seconds(naive, now) is None
+    assert capture_runner._capture_age_seconds("not-a-timestamp", now) is None
+
+
+def test_capture_age_gate_rejects_stale_and_future_timestamp() -> None:
+    import capture_market_snapshot_production_readonly_failclosed as capture_runner
+
+    now = datetime(2026, 10, 23, 0, 0, 0, tzinfo=timezone.utc)
+    stale = datetime.fromtimestamp(now.timestamp() - 301, timezone.utc).isoformat()
+    future = datetime.fromtimestamp(now.timestamp() + 1, timezone.utc).isoformat()
+    assert capture_runner._capture_age_seconds(stale, now) > 300
+    assert capture_runner._capture_age_seconds(future, now) < 0
