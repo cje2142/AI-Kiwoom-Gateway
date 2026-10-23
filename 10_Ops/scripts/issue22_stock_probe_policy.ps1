@@ -15,7 +15,7 @@ function Test-Issue22StockProbePolicy {
         [Parameter(Mandatory=$true)][bool]$StockStatusAvailable,
         [Parameter(Mandatory=$true)][bool]$StockEnabled,
         [Parameter(Mandatory=$true)][bool]$StockRegistered,
-        [Parameter(Mandatory=$true)][string[]]$StockSymbols,
+        [Parameter(Mandatory=$true)][AllowEmptyCollection()][string[]]$StockSymbols,
         [Parameter(Mandatory=$true)][string]$Symbol,
         [Parameter(Mandatory=$true)][string]$Endpoint,
         [Parameter(Mandatory=$true)][int]$DurationSec,
