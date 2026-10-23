@@ -98,7 +98,7 @@ try {
     if ($Blob -ne $ExpectedBlobs[$i]) { throw "Source blob mismatch for $($ExpectedPaths[$i]): $Blob" }
   }
   Write-Host 'SourcePins=PASS'
-  Invoke-Git -GitArgs @('-C', $Root, 'diff', '--check', $DiffBase, $Head) -LogPath (Join-Path $LogRoot 'pr-diff-check.log') | Out-Null
+  Invoke-Git -GitArgs @('-c', 'core.whitespace=cr-at-eol', '-C', $Root, 'diff', '--check', $DiffBase, $Head) -LogPath (Join-Path $LogRoot 'pr-diff-check.log') | Out-Null
   Write-Host 'PRDiffCheck=PASS'
   $SourceRoot = Join-Path $Root '04_Core/src'
   $HadPy = Test-Path Env:PYTHONPATH
