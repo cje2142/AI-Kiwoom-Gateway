@@ -43,6 +43,7 @@ FEED_ROOT = (REPO_ROOT / "runtime_data" / "issue22_market_capture_feed").resolve
 RUN_LOCK_PATH = FEED_ROOT / ".issue22_bounded_feed.lock"
 RUN_STATE_PATH = FEED_ROOT / ".issue22_bounded_feed_state.json"
 HOURLY_COOLDOWN_SECONDS = 3600
+SUCCESSFUL_PASS_COOLDOWN_SECONDS = 600
 REQUIRED_COLUMNS = {
     "sequence_allocator": {"name", "next_value"},
     "capture_session": {"session_id", "status", "started_at", "gateway_version"},
@@ -190,10 +191,14 @@ def enforce_hourly_cooldown(
     state_path: Path = RUN_STATE_PATH,
     *,
     now_utc: datetime | None = None,
-) -> None:
-    """Permit at most one completed run in any rolling hour; fail closed on bad state."""
+    manifest_dir: Path = FEED_ROOT,
+    lock_path: Path = RUN_LOCK_PATH,
+) -> int:
+    """Use a 10-minute cooldown only after a verified clean producer PASS; otherwise 60 minutes."""
+    if lock_path.exists():
+        raise FeedSafetyError("FEED_LOCK_EXISTS_ACTIVE_OR_STALE; manual review required")
     if not state_path.exists():
-        return
+        return HOURLY_COOLDOWN_SECONDS
     try:
         state = json.loads(state_path.read_text(encoding="utf-8"))
         finished_raw = state["finished_at_utc"]
@@ -204,11 +209,73 @@ def enforce_hourly_cooldown(
         if now.tzinfo is None or now.utcoffset() is None:
             raise ValueError("current timestamp must be timezone-aware")
         elapsed = (now.astimezone(timezone.utc) - finished.astimezone(timezone.utc)).total_seconds()
+        saved_status = str(state.get("status", ""))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
         raise FeedSafetyError("FEED_RUN_STATE_INVALID; manual review required") from exc
-    if elapsed < HOURLY_COOLDOWN_SECONDS:
-        remaining = max(1, math.ceil(HOURLY_COOLDOWN_SECONDS - elapsed))
+    if saved_status == "FINALIZATION_PENDING":
+        raise FeedSafetyError("FEED_FINALIZATION_INCOMPLETE; manual review required")
+
+    cooldown_seconds = HOURLY_COOLDOWN_SECONDS
+    if saved_status == "BOUNDED_FEED_PASS":
+        # A PASS run-state by itself is insufficient; corroborate with the unique final manifest.
+        matches: list[dict[str, object]] = []
+        try:
+            for path in manifest_dir.glob("issue22-feed-*-manifest.json"):
+                candidate = json.loads(path.read_text(encoding="utf-8"))
+                if isinstance(candidate, dict) and candidate.get("run_id") == state.get("run_id"):
+                    matches.append(candidate)
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise FeedSafetyError("FEED_MANIFEST_INVALID; manual review required") from exc
+        if len(matches) != 1:
+            raise FeedSafetyError("FEED_MANIFEST_NOT_UNIQUE; manual review required")
+        manifest = matches[0]
+        passes = manifest.get("passes")
+        captures = (
+            passes[0].get("captures")
+            if isinstance(passes, list) and len(passes) == 1 and isinstance(passes[0], dict)
+            else None
+        )
+        expected_pairs = {
+            "KOSPI|ka90005", "KOSPI|ka20001", "KOSPI|ka10051",
+            "KOSDAQ|ka90005", "KOSDAQ|ka20001", "KOSDAQ|ka10051",
+        }
+        observed_pairs = {
+            f"{row.get('market')}|{row.get('endpoint')}"
+            for row in captures if isinstance(row, dict)
+        } if isinstance(captures, list) else set()
+        captures_ok = (
+            isinstance(captures, list) and len(captures) == 6
+            and observed_pairs == expected_pairs
+            and all(
+                isinstance(row, dict) and row.get("status") == "PERSISTED"
+                and row.get("return_code") == 0 for row in captures
+            )
+        )
+        manifest_ok = (
+            manifest.get("status") == "BOUNDED_FEED_PASS"
+            and manifest.get("run_id") == state.get("run_id")
+            and manifest.get("data_requests") == 6
+            and isinstance(manifest.get("token_requests"), int)
+            and 0 <= manifest.get("token_requests") <= 1
+            and manifest.get("completed_passes") == 1
+            and manifest.get("cleanup_errors") == []
+            and manifest.get("finalization_errors") == []
+            and state.get("data_requests") == 6
+            and isinstance(state.get("token_requests"), int)
+            and 0 <= state.get("token_requests") <= 1
+            and captures_ok
+        )
+        if not manifest_ok:
+            raise FeedSafetyError("FEED_PASS_EVIDENCE_INCOMPLETE; retain 60-minute cooldown")
+        cooldown_seconds = SUCCESSFUL_PASS_COOLDOWN_SECONDS
+
+    remaining = max(0, math.ceil(cooldown_seconds - elapsed))
+    if remaining > 0:
+        if cooldown_seconds == SUCCESSFUL_PASS_COOLDOWN_SECONDS:
+            raise FeedSafetyError(f"FEED_SUCCESS_COOLDOWN_ACTIVE:{remaining}_SECONDS_REMAINING")
         raise FeedSafetyError(f"FEED_HOURLY_COOLDOWN_ACTIVE:{remaining}_SECONDS_REMAINING")
+    return cooldown_seconds
+
 
 
 def persist_run_state(
