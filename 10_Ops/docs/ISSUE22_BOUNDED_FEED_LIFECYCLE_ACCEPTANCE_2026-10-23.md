@@ -64,7 +64,7 @@ After the full scan completes with no active threats, review Protection History 
 
 ```powershell
 $ErrorActionPreference = 'Stop'
-$Script = Join-Path $env:USERPROFILE 'Downloads\\Issue22_BoundedFeed_Lifecycle_Offline_Validation_20261023.ps1'
+$Script = Join-Path $env:USERPROFILE 'Downloads\Issue22_BoundedFeed_Lifecycle_Offline_Validation_20261023.ps1'
 $ExpectedScriptBlob = '2cbd6362a9d2f0d839221f9883d8fa3d0419e2fb'
 
 if (-not (Test-Path -LiteralPath $Script)) {
