@@ -348,16 +348,19 @@ def test_hourly_cooldown_fails_closed_on_invalid_state(tmp_path) -> None:
 
 
 def test_cleanup_close_errors_are_classified_without_claiming_success() -> None:
-    """The cleanup code should classify each resource-close failure for the manifest."""
+    """Cleanup and finalization failures must be represented as non-PASS outcomes."""
     import inspect
     from ai_kiwoom_gateway.consumer import bounded_market_capture_feed as module
 
-    source = inspect.getsource(module.run_feed)
-    assert 'cleanup_errors.append("WRITER_STOP_FAILED")' in source
-    assert 'cleanup_errors.append("TRANSPORT_CLOSE_FAILED")' in source
-    assert 'cleanup_errors.append("STORE_CLOSE_FAILED")' in source
-    assert '"cleanup_errors": cleanup_errors' in source
-    assert 'error_code = error_code or "RUN_STATE_WRITE_FAILED"' in source
+    run_source = inspect.getsource(module.run_feed)
+    finalizer_source = inspect.getsource(module.finalize_feed_run)
+    assert 'cleanup_errors.append("WRITER_STOP_FAILED")' in run_source
+    assert 'cleanup_errors.append("TRANSPORT_CLOSE_FAILED")' in run_source
+    assert 'cleanup_errors.append("STORE_CLOSE_FAILED")' in run_source
+    assert '"cleanup_errors": cleanup_errors' in run_source
+    assert 'abort("RUN_STATE_WRITE_FAILED")' in finalizer_source
+    assert '"FINALIZATION_PENDING"' in finalizer_source
+    assert 'best_effort_write_abort()' in finalizer_source
 
 
 def _finalization_inputs(tmp_path, target_status="BOUNDED_FEED_PASS", target_error_code=None):
