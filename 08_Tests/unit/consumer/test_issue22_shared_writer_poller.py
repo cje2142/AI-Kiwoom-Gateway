@@ -4,11 +4,16 @@ import asyncio
 import hashlib
 import json
 import sqlite3
+from dataclasses import replace
 from pathlib import Path
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
+import pytest
+from fastapi.testclient import TestClient
+
 from ai_kiwoom_gateway.capture.models import PendingRawCapture
+from ai_kiwoom_gateway.consumer.app import create_app
 from ai_kiwoom_gateway.consumer.market_rest_bridge import (
     MarketCaptureConsumerIngestor,
     SQLiteMarketCapturePoller,
@@ -282,3 +287,205 @@ def test_shared_writer_poller_synthetic_contract_readonly_and_localhost_safety()
     # The contract is represented as explicit runtime invariants; this test has
     # no live broker/client dependency.
     assert MarketCaptureConsumerIngestor(ConsumerRuntime()).diagnostics()["production_requests_enabled"] is False
+
+
+def _with_payload(capture: PendingRawCapture, payload: dict[str, object]) -> PendingRawCapture:
+    payload_bytes = json.dumps(
+        payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")
+    return replace(
+        capture,
+        payload_raw=payload_bytes,
+        payload_sha256=hashlib.sha256(payload_bytes).hexdigest(),
+        payload_size_bytes=len(payload_bytes),
+    )
+
+
+def test_shared_feed_ingests_all_six_market_endpoint_pairs_and_keeps_poller_readonly(tmp_path) -> None:
+    db = tmp_path / "six-pair-shared.raw.sqlite3"
+    store = _open_store(db)
+    session_id = "issue22-six-pair-session"
+    _create_session(store, session_id)
+    allocator = StoreSequenceAllocator(store.connection, range_size=32)
+    runtime = ConsumerRuntime()
+    poller = SQLiteMarketCapturePoller(
+        MarketCaptureConsumerIngestor(runtime),
+        database_path=db,
+        max_age_seconds=60,
+        start_after_sequence=0,
+        poll_interval_seconds=0.2,
+        batch_size=20,
+    )
+    pairs = [
+        (market, endpoint)
+        for market in ("KOSPI", "KOSDAQ")
+        for endpoint in ("ka90005", "ka20001", "ka10051")
+    ]
+    sequences = []
+    try:
+        for index, (market, endpoint) in enumerate(pairs, start=1):
+            sequences.append(asyncio.run(_write_one(
+                store,
+                allocator,
+                _capture(
+                    endpoint=endpoint,
+                    market=market,
+                    session_id=session_id,
+                    collector_sequence=index,
+                ),
+            )))
+
+        before_count_and_max = tuple(store.connection.execute(
+            "SELECT COUNT(*), MAX(store_sequence) FROM raw_capture"
+        ).fetchone())
+        before_allocator = tuple(store.connection.execute(
+            "SELECT name, next_value FROM sequence_allocator ORDER BY name"
+        ).fetchall())
+        before_session = tuple(store.connection.execute(
+            "SELECT status FROM capture_session WHERE session_id = ?",
+            (session_id,),
+        ).fetchone())
+
+        accepted = asyncio.run(poller.poll_once())
+
+        assert accepted == 6
+        assert sequences == sorted(sequences)
+        assert poller.diagnostics()["rows_seen"] == 6
+        assert poller.diagnostics()["cursor"] == sequences[-1]
+        assert poller.ingestor.diagnostics()["events_ingested"] == 6
+
+        for market in ("KOSPI", "KOSDAQ"):
+            snapshot = runtime.market_snapshot(market)
+            bundle = runtime.bundle(asset="market", symbol=market)
+            assert snapshot is not None
+            assert snapshot["data_quality"]["market_snapshot_completeness"] == "COMPLETE"
+            assert bundle is not None
+            assert bundle["readiness"]["state"] == "DEGRADED"
+
+        with TestClient(create_app(runtime)) as client:
+            for market in ("KOSPI", "KOSDAQ"):
+                assert client.get(f"/v1/markets/{market}/snapshot").status_code == 200
+                bundle_response = client.get(f"/v1/bundle/market/{market}")
+                assert bundle_response.status_code == 200
+                assert bundle_response.json()["readiness"]["state"] == "DEGRADED"
+
+        after_count_and_max = tuple(store.connection.execute(
+            "SELECT COUNT(*), MAX(store_sequence) FROM raw_capture"
+        ).fetchone())
+        after_allocator = tuple(store.connection.execute(
+            "SELECT name, next_value FROM sequence_allocator ORDER BY name"
+        ).fetchall())
+        after_session = tuple(store.connection.execute(
+            "SELECT status FROM capture_session WHERE session_id = ?",
+            (session_id,),
+        ).fetchone())
+        assert after_count_and_max == before_count_and_max
+        assert after_allocator == before_allocator
+        assert after_session == before_session
+    finally:
+        store.finish_session(session_id=session_id, status="CLOSED")
+        store.close()
+
+
+def test_poller_surfaces_payload_hash_mismatch_without_snapshot(tmp_path) -> None:
+    db = tmp_path / "bad-hash.raw.sqlite3"
+    store = _open_store(db)
+    session_id = "issue22-bad-hash-session"
+    _create_session(store, session_id)
+    allocator = StoreSequenceAllocator(store.connection, range_size=16)
+    runtime = ConsumerRuntime()
+    poller = SQLiteMarketCapturePoller(
+        MarketCaptureConsumerIngestor(runtime),
+        database_path=db,
+        max_age_seconds=60,
+        start_after_sequence=0,
+    )
+    capture = _capture(
+        endpoint="ka20001", market="KOSPI",
+        session_id=session_id, collector_sequence=1,
+    )
+    try:
+        sequence = asyncio.run(_write_one(store, allocator, capture))
+        store.connection.execute(
+            "UPDATE raw_capture SET payload_sha256 = ? WHERE capture_id = ?",
+            ("0" * 64, capture.capture_id),
+        )
+        store.connection.commit()
+
+        assert asyncio.run(poller.poll_once()) == 0
+        diagnostics = poller.diagnostics()
+        assert diagnostics["integrity_failures"] == 1
+        assert diagnostics["last_error"] == "ValueError"
+        assert diagnostics["cursor"] == sequence
+        assert runtime.market_snapshot("KOSPI") is None
+    finally:
+        store.finish_session(session_id=session_id, status="CLOSED")
+        store.close()
+
+
+def test_poller_surfaces_malformed_request_context_without_snapshot(tmp_path) -> None:
+    db = tmp_path / "bad-context.raw.sqlite3"
+    store = _open_store(db)
+    session_id = "issue22-bad-context-session"
+    _create_session(store, session_id)
+    allocator = StoreSequenceAllocator(store.connection, range_size=16)
+    runtime = ConsumerRuntime()
+    poller = SQLiteMarketCapturePoller(
+        MarketCaptureConsumerIngestor(runtime),
+        database_path=db,
+        max_age_seconds=60,
+        start_after_sequence=0,
+    )
+    capture = _capture(
+        endpoint="ka20001", market="KOSPI",
+        session_id=session_id, collector_sequence=1,
+    )
+    try:
+        sequence = asyncio.run(_write_one(store, allocator, capture))
+        store.connection.execute(
+            "UPDATE raw_capture SET request_context_json = ? WHERE capture_id = ?",
+            ("{invalid-json", capture.capture_id),
+        )
+        store.connection.commit()
+
+        assert asyncio.run(poller.poll_once()) == 0
+        diagnostics = poller.diagnostics()
+        assert diagnostics["integrity_failures"] == 1
+        assert diagnostics["last_error"] == "JSONDecodeError"
+        assert diagnostics["cursor"] == sequence
+        assert runtime.market_snapshot("KOSPI") is None
+    finally:
+        store.finish_session(session_id=session_id, status="CLOSED")
+        store.close()
+
+
+@pytest.mark.parametrize("endpoint", ["ka90005", "ka20001", "ka10051"])
+def test_poller_rejects_nonzero_provider_return_code_for_every_market_endpoint(tmp_path, endpoint) -> None:
+    db = tmp_path / f"nonzero-{endpoint}.raw.sqlite3"
+    store = _open_store(db)
+    session_id = f"issue22-nonzero-{endpoint}-session"
+    _create_session(store, session_id)
+    allocator = StoreSequenceAllocator(store.connection, range_size=16)
+    runtime = ConsumerRuntime()
+    ingestor = MarketCaptureConsumerIngestor(runtime)
+    poller = SQLiteMarketCapturePoller(
+        ingestor,
+        database_path=db,
+        max_age_seconds=60,
+        start_after_sequence=0,
+    )
+    original = _capture(
+        endpoint=endpoint, market="KOSPI",
+        session_id=session_id, collector_sequence=1,
+    )
+    payload = json.loads(original.payload_raw.decode("utf-8"))
+    payload["return_code"] = 73
+    capture = _with_payload(original, payload)
+    try:
+        asyncio.run(_write_one(store, allocator, capture))
+        assert asyncio.run(poller.poll_once()) == 0
+        assert ingestor.diagnostics()["captures_failed"] == 1
+        assert runtime.market_snapshot("KOSPI") is None
+    finally:
+        store.finish_session(session_id=session_id, status="CLOSED")
+        store.close()
