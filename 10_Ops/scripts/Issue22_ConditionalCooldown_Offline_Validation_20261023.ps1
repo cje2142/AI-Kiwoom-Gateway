@@ -25,20 +25,27 @@ function Quote-WindowsArgument {
 function Invoke-GitCapture {
     param([string[]]$Arguments,[string]$LogPath)
     $git = (Get-Command git.exe -ErrorAction Stop).Source
-    $outPath = "$LogPath.stdout"; $errPath = "$LogPath.stderr"
+    $outPath = "$LogPath.stdout"
+    $errPath = "$LogPath.stderr"
     $line = [string]::Join(' ', @($Arguments | ForEach-Object { Quote-WindowsArgument $_ }))
     $prev = $ErrorActionPreference
     try {
         $ErrorActionPreference = 'Continue'
         $p = Start-Process -FilePath $git -ArgumentList $line -Wait -PassThru -NoNewWindow -RedirectStandardOutput $outPath -RedirectStandardError $errPath
     } finally { $ErrorActionPreference = $prev }
-    $stdout = if (Test-Path $outPath) { Get-Content -Raw $outPath } else { '' }
-    $stderr = if (Test-Path $errPath) { Get-Content -Raw $errPath } else { '' }
-    Set-Content -LiteralPath $LogPath -Value ("EXIT=$($p.ExitCode)`r`n--- STDOUT ---`r`n$stdout`r`n--- STDERR ---`r`n$stderr") -Encoding UTF8
+    # ReadAllText returns a real empty string for an existing zero-byte file;
+    # Get-Content -Raw can yield $null in Windows PowerShell for that case.
+    $stdout = ''
+    if (Test-Path -LiteralPath $outPath) { $stdout = [System.IO.File]::ReadAllText($outPath) }
+    $stderr = ''
+    if (Test-Path -LiteralPath $errPath) { $stderr = [System.IO.File]::ReadAllText($errPath) }
+    Set-Content -LiteralPath $LogPath -Value ("EXIT=$($p.ExitCode)`rn--- STDOUT ---`rn$stdout`rn--- STDERR ---`rn$stderr") -Encoding UTF8
     if ([int]$p.ExitCode -ne 0) { throw "GIT_FAILED_EXIT_$($p.ExitCode); log=$LogPath" }
-    # Successful git commands such as merge-base and diff --check emit no stdout.
-    # Get-Content -Raw may return $null for an empty file, so normalize before Trim().
-    return ([string]$stdout).Trim()
+    # Successful git commands may emit no stdout. Normalize only after the explicit
+    # null guard; use PowerShell's -replace operator rather than .Trim()/Concat().
+    if ($null -eq $stdout) { $stdout = '' }
+    if ($stdout.Length -gt 0) { $stdout = $stdout -replace '\A\s+|\s+\z', '' }
+    return $stdout
 }
 try {
     if (-not (Test-Path -LiteralPath $WorkParent -PathType Container)) { throw "WORK_PARENT_MISSING=$WorkParent" }
@@ -47,7 +54,6 @@ try {
     Start-Transcript -Path (Join-Path $Logs 'transcript.txt') | Out-Null
     $TranscriptStarted = $true
 
-    $Git = (Get-Command git.exe -ErrorAction Stop).Source
     $Python = (Get-Command python.exe -ErrorAction Stop).Source
     $Remote = "https://github.com/$Repo.git"
 
@@ -59,7 +65,7 @@ try {
     $ActualHead = Invoke-GitCapture -Arguments @('-C',$Target,'rev-parse','HEAD') -LogPath (Join-Path $Logs 'head.log')
     if ($ActualHead -ne $Head) { throw "HEAD_PIN_MISMATCH=$ActualHead" }
     $Status = Invoke-GitCapture -Arguments @('-C',$Target,'status','--porcelain') -LogPath (Join-Path $Logs 'status.log')
-    if (-not [string]::IsNullOrWhiteSpace($Status)) { throw 'ISOLATED_CHECKOUT_DIRTY' }
+    if (-not [string]::IsNullOrWhiteSpace([string]$Status)) { throw 'ISOLATED_CHECKOUT_DIRTY' }
 
     $ProducerBlob = Invoke-GitCapture -Arguments @('-C',$Target,'rev-parse',"$Head`:04_Core/src/ai_kiwoom_gateway/consumer/bounded_market_capture_feed.py") -LogPath (Join-Path $Logs 'producer-blob.log')
     $TestBlob = Invoke-GitCapture -Arguments @('-C',$Target,'rev-parse',"$Head`:08_Tests/unit/consumer/test_issue22_bounded_market_capture_feed.py") -LogPath (Join-Path $Logs 'test-blob.log')
@@ -67,10 +73,13 @@ try {
     if ($ProducerBlob -ne $ExpectedProducerBlob) { throw "PRODUCER_BLOB_PIN_MISMATCH=$ProducerBlob" }
     if ($TestBlob -ne $ExpectedTestBlob) { throw "TEST_BLOB_PIN_MISMATCH=$TestBlob" }
     if ($ConfigBlob -ne $ExpectedConfigBlob) { throw "CONFIG_BLOB_PIN_MISMATCH=$ConfigBlob" }
+    Write-Host 'SourceBlobPins=PASS'
 
     $ConfigPath = Join-Path $Target '10_Ops\config\ops_config_v0.1.json'
     $Config = Get-Content -LiteralPath $ConfigPath -Raw | ConvertFrom-Json
-    if ($Config.consumer.market_capture.enabled -ne $false -or $Config.consumer.market_capture.database_relative_path -ne '' -or $Config.safety.execution_enabled -ne $false -or $Config.safety.orders_authorized -ne $false) { throw 'OFFICIAL_CONFIG_SAFETY_GATE_FAILED' }
+    if ($Config.consumer.market_capture.enabled -ne $false -or $Config.consumer.market_capture.database_relative_path -ne '' -or $Config.safety.execution_enabled -ne $false -or $Config.safety.orders_authorized -ne $false) {
+        throw 'OFFICIAL_CONFIG_SAFETY_GATE_FAILED'
+    }
     Write-Host 'SafetyGate=PASS'
     Write-Host 'ProductionRunnerInvoked=NONE'
     Write-Host 'ProductionRequests=NONE'
@@ -83,14 +92,15 @@ try {
     Write-Host 'DiffCheck=PASS'
 
     $SourceRoot = Join-Path $Target '04_Core\src'
-    if ([string]::IsNullOrWhiteSpace($OldPythonPath)) { $env:PYTHONPATH = $SourceRoot } else { $env:PYTHONPATH = $SourceRoot + [IO.Path]::PathSeparator + $OldPythonPath }
+    if ([string]::IsNullOrWhiteSpace($OldPythonPath)) { $env:PYTHONPATH = $SourceRoot }
+    else { $env:PYTHONPATH = $SourceRoot + [IO.Path]::PathSeparator + $OldPythonPath }
     Push-Location $Target
     try {
         $TestLog = Join-Path $Logs 'focused-tests.log'
         $global:LASTEXITCODE = 0
         & $Python -m pytest -q '08_Tests/unit/consumer/test_issue22_bounded_market_capture_feed.py' '08_Tests/unit/consumer/test_issue22_shared_writer_poller.py' '08_Tests/unit/consumer/test_market_rest_bridge.py' *> $TestLog
         $TestExit = [int]$global:LASTEXITCODE
-        Get-Content -LiteralPath $TestLog
+        if (Test-Path -LiteralPath $TestLog) { Get-Content -LiteralPath $TestLog }
         Write-Host "FocusedTestsExit=$TestExit"
         if ($TestExit -ne 0) { throw 'FOCUSED_SYNTHETIC_TESTS_FAILED' }
     } finally { Pop-Location }
