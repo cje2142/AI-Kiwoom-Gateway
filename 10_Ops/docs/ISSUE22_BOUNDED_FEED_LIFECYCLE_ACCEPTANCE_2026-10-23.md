@@ -60,6 +60,30 @@ These are acceptance requirements, not claims that all such tests already exist 
 
 ## Single grouped local verification command (offline only)
 
+After the full scan completes with no active threats, review Protection History and verify the old copy remains Removed. Download the current script from this Draft branch only if the file is not detected again. This launcher first compares the local file's Git blob SHA-1 with the pinned GitHub blob, then invokes the single grouped run. Any missing file/hash mismatch must stop the operation.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$Script = Join-Path $env:USERPROFILE 'Downloads\\Issue22_BoundedFeed_Lifecycle_Offline_Validation_20261023.ps1'
+$ExpectedScriptBlob = '2cbd6362a9d2f0d839221f9883d8fa3d0419e2fb'
+
+if (-not (Test-Path -LiteralPath $Script)) {
+    throw "Validation script not found: $Script"
+}
+$ActualScriptBlob = (& git.exe hash-object --no-filters -- $Script | Out-String).Trim()
+if ($LASTEXITCODE -ne 0) { throw 'Could not compute the script Git blob hash.' }
+if ($ActualScriptBlob -ne $ExpectedScriptBlob) {
+    throw "Script hash mismatch; expected $ExpectedScriptBlob but got $ActualScriptBlob. Do not execute."
+}
+
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Script -ConfirmFullScanCompletedNoThreats
+if ($LASTEXITCODE -ne 0) {
+    throw "Grouped offline validation failed with exit code $LASTEXITCODE"
+}
+```
+
+The explicit acknowledgement records that the full scan reported no active threats; it does **not** prove the former Defender alert was a false positive. If Defender detects the current file again, stop and do not restore/exclude it.
+
 Run the existing repository SafeOffline runner from the new isolated clone created by the attached script. The script should first verify exact branch and expected base/head, the canonical config blob, source blob pins and clean isolated worktree. Then run the targeted suite:
 
 ```powershell
