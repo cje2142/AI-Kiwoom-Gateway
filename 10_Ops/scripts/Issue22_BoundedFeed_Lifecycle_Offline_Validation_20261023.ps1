@@ -5,7 +5,7 @@ param()
 $ErrorActionPreference = 'Stop'
 $Repo = 'cje2142/AI-Kiwoom-Gateway'
 $Base = 'ef438f7d939c1b1e7271ffc9342fa736c8b2789f'
-$Head = 'de6a2fde10f8ac52101d9db2a46e693c6fcecfcd'
+$Head = 'cb823d1aec865d1985192bfa9e7bdc68621a1031'
 $ExpectedConfig = 'b285cd9077bd4435a627eb8cdad07ad77c58c061'
 $Stamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
 $Root = Join-Path $env:USERPROFILE ('AIKG-Issue22-feed-offline-' + $Stamp)
@@ -72,8 +72,8 @@ try {
     '10_Ops/scripts/validate_local.ps1'
   )
   $ExpectedBlobs = @(
-    '32a4627154ea907e5e00f739b4e3a9c6906fd82d'
-    '19b36a9b46707fe339c7aac3188181ef9dab41c9'
+    'eecd4ddaeec1431c8bb8da2e69bd0351a310807d'
+    'd6a68e176640913020fc3c33d20b06351a2711c6'
     '1a8eef4316ffbf4fa16fcaea0a2437d50cfc53b3'
     '8d3c439f9de1127955f414d45e1692b759182d60'
     '7122f11577baaf31127bf3dc65b8f3a31d8f026d'
