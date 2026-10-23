@@ -1,0 +1,120 @@
+# Issue #22: one-shot isolated OFFLINE validation for bounded persistent feed + lifecycle gate
+# Does NOT invoke the Production feed runner and does NOT contact Kiwoom or local live endpoints.
+[CmdletBinding()]
+param()
+$ErrorActionPreference = 'Stop'
+$Repo = 'cje2142/AI-Kiwoom-Gateway'
+$Base = 'ef438f7d939c1b1e7271ffc9342fa736c8b2789f'
+$Head = 'de6a2fde10f8ac52101d9db2a46e693c6fcecfcd'
+$Branch = 'review/issue22-feed-lifecycle-acceptance-20261023'
+$ExpectedConfig = 'b285cd9077bd4435a627eb8cdad07ad77c58c061'
+$Stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$Root = Join-Path $env:USERPROFILE ('AIKG-Issue22-feed-offline-' + $Stamp)
+$LogRoot = Join-Path $env:TEMP ('AIKG-Issue22-feed-offline-' + $Stamp)
+New-Item -ItemType Directory -Path $LogRoot -Force | Out-Null
+$Transcript = Join-Path $LogRoot 'offline-validation.txt'
+Start-Transcript -Path $Transcript -Force | Out-Null
+function Invoke-Git {
+  param([string[]]$GitArgs, [string]$LogPath)
+  $global:LASTEXITCODE = 0
+  & git @GitArgs 1> $LogPath 2>&1
+  $code = [int]$global:LASTEXITCODE
+  if ($code -ne 0) { throw "GIT_FAILED exit=$code; see $LogPath" }
+  return (Get-Content -LiteralPath $LogPath -Raw)
+}
+try {
+  Write-Host '=== ISSUE22 BOUNDED FEED OFFLINE VALIDATION ==='
+  Write-Host "Base=$Base"
+  Write-Host "Head=$Head"
+  Write-Host "TargetBranch=$Branch"
+  Write-Host "ConfigBlobExpected=$ExpectedConfig"
+  if (Test-Path -LiteralPath $Root) { throw "Target already exists; refusing reuse: $Root" }
+  $CompareLog = Join-Path $LogRoot 'compare.json'
+  $CompareRaw = Invoke-Git -GitArgs @('api', 'repos/' + $Repo + '/compare/' + $Base + '...' + $Head) -LogPath $CompareLog
+  $Compare = $CompareRaw | ConvertFrom-Json
+  if ($Compare.status -ne 'ahead' -or $Compare.merge_base_commit.sha -ne $Base) { throw 'Base ancestry check failed' }
+  $CloneLog = Join-Path $LogRoot 'clone.log'
+  Invoke-Git -GitArgs @('clone', '--no-checkout', '--filter=blob:none', '--no-single-branch', 'https://github.com/' + $Repo + '.git', $Root) -LogPath $CloneLog | Out-Null
+  Invoke-Git -GitArgs @('-C', $Root, 'fetch', '--no-tags', 'origin', $Base, $Head) -LogPath (Join-Path $LogRoot 'fetch.log') | Out-Null
+  Invoke-Git -GitArgs @('-C', $Root, 'checkout', '--detach', $Head) -LogPath (Join-Path $LogRoot 'checkout.log') | Out-Null
+  $ActualHead = (Invoke-Git -GitArgs @('-C', $Root, 'rev-parse', 'HEAD') -LogPath (Join-Path $LogRoot 'head.log')).Trim()
+  if ($ActualHead -ne $Head) { throw "HEAD mismatch: $ActualHead" }
+  $Clean = (Invoke-Git -GitArgs @('-C', $Root, 'status', '--porcelain') -LogPath (Join-Path $LogRoot 'status.log')).Trim()
+  if ($Clean) { throw 'Isolated target checkout is not clean' }
+  Write-Host 'IsolatedCloneClean=PASS'
+  $ConfigBlob = (Invoke-Git -GitArgs @('-C', $Root, 'rev-parse', ($Base + ':10_Ops/config/ops_config_v0.1.json')) -LogPath (Join-Path $LogRoot 'config-blob.log')).Trim()
+  if ($ConfigBlob -ne $ExpectedConfig) { throw "Canonical config blob mismatch: $ConfigBlob" }
+  $ConfigPath = Join-Path $Root '10_Ops/config/ops_config_v0.1.json'
+  $Config = Get-Content -LiteralPath $ConfigPath -Raw | ConvertFrom-Json
+  if ($Config.consumer.market_capture.enabled -ne $false -or
+      $Config.consumer.market_capture.database_relative_path -ne '' -or
+      $Config.safety.execution_enabled -ne $false -or
+      $Config.safety.orders_authorized -ne $false) { throw 'Official config safety invariants violated' }
+  Write-Host 'SafetyGate=PASS'
+  $ExpectedPaths = @(
+    '04_Core/src/ai_kiwoom_gateway/consumer/bounded_market_capture_feed.py'
+    '08_Tests/unit/consumer/test_issue22_bounded_market_capture_feed.py'
+    '08_Tests/unit/consumer/test_issue22_shared_writer_poller.py'
+    '08_Tests/unit/consumer/test_market_rest_bridge.py'
+    '09_Validation/tools/run_market_capture_feed_bounded.py'
+    '10_Ops/config/ops_config_v0.1.json'
+    '10_Ops/scripts/validate_local.ps1'
+  )
+  $ExpectedBlobs = @(
+    '32a4627154ea907e5e00f739b4e3a9c6906fd82d'
+    '19b36a9b46707fe339c7aac3188181ef9dab41c9'
+    '1a8eef4316ffbf4fa16fcaea0a2437d50cfc53b3'
+    '8d3c439f9de1127955f414d45e1692b759182d60'
+    '7122f11577baaf31127bf3dc65b8f3a31d8f026d'
+    'b285cd9077bd4435a627eb8cdad07ad77c58c061'
+    '2d84b4246f31312b2a225cb08a5099daec629fa7'
+  )
+  for ($i = 0; $i -lt $ExpectedPaths.Count; $i++) {
+    $Blob = (Invoke-Git -GitArgs @('-C', $Root, 'rev-parse', ($Head + ':' + $ExpectedPaths[$i])) -LogPath (Join-Path $LogRoot ('blob-' + $i + '.log'))).Trim()
+    if ($Blob -ne $ExpectedBlobs[$i]) { throw "Source blob mismatch for $($ExpectedPaths[$i]): $Blob" }
+  }
+  Write-Host 'SourcePins=PASS'
+  Invoke-Git -GitArgs @('-C', $Root, 'diff', '--check', $Base, $Head) -LogPath (Join-Path $LogRoot 'pr-diff-check.log') | Out-Null
+  Write-Host 'PRDiffCheck=PASS'
+  $SourceRoot = Join-Path $Root '04_Core/src'
+  $HadPy = Test-Path Env:PYTHONPATH
+  $OldPy = $env:PYTHONPATH
+  try {
+    if ([string]::IsNullOrWhiteSpace($OldPy)) { $env:PYTHONPATH = $SourceRoot } else { $env:PYTHONPATH = $SourceRoot + [IO.Path]::PathSeparator + $OldPy }
+    $FocusedLog = Join-Path $LogRoot 'focused-tests.log'
+    Push-Location $Root
+    try {
+      $global:LASTEXITCODE = 0
+      & python -m pytest -q '08_Tests/unit/consumer/test_issue22_bounded_market_capture_feed.py' '08_Tests/unit/consumer/test_issue22_shared_writer_poller.py' '08_Tests/unit/consumer/test_market_rest_bridge.py' *> $FocusedLog
+      $FocusedExit = [int]$global:LASTEXITCODE
+      Get-Content -LiteralPath $FocusedLog
+      Write-Host "FocusedTestsExit=$FocusedExit"
+      if ($FocusedExit -ne 0) { throw 'Focused tests failed; SafeOffline not run' }
+      $OfflineLog = Join-Path $LogRoot 'safeoffline.log'
+      $global:LASTEXITCODE = 0
+      & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root '10_Ops/scripts/validate_local.ps1') -Profile SafeOffline *> $OfflineLog
+      $OfflineExit = [int]$global:LASTEXITCODE
+      Get-Content -LiteralPath $OfflineLog
+      Write-Host "SafeOfflineExit=$OfflineExit"
+      if ($OfflineExit -ne 0 -or -not (Select-String -LiteralPath $OfflineLog -Pattern '^OVERALL: PASS$' -Quiet)) { throw 'SafeOffline did not report OVERALL: PASS' }
+    } finally { Pop-Location }
+  } finally {
+    if ($HadPy) { $env:PYTHONPATH = $OldPy } else { Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue }
+  }
+  Write-Host 'ProductionRunnerInvoked=NONE'
+  Write-Host 'ProductionNetworkCalls=NONE'
+  Write-Host 'LivePortsTouched=NONE'
+  Write-Host 'ConfigWrites=NONE'
+  Write-Host 'GatewayLifecycleActions=NONE'
+  Write-Host 'GitHubActionsOrMerge=NONE'
+  Write-Host 'STATUS=PASS'
+  Write-Host "IsolatedClone=$Root"
+  Write-Host "LogRoot=$LogRoot"
+} catch {
+  Write-Host ('STATUS=FAIL_CLOSED: ' + $_.Exception.Message)
+  Write-Host "IsolatedClone=$Root"
+  Write-Host "LogRoot=$LogRoot"
+  throw
+} finally {
+  Stop-Transcript | Out-Null
+}
