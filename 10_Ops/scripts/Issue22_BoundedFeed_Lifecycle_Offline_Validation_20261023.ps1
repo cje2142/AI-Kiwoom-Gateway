@@ -1,5 +1,5 @@
 # Issue #22: one-shot isolated OFFLINE validation for bounded persistent feed + lifecycle gate
-# This script never runs the Production feed runner and never contacts Kiwoom or local live endpoints.
+# Never runs the Production feed runner and never contacts Kiwoom or live local endpoints.
 [CmdletBinding()]
 param()
 $ErrorActionPreference = 'Stop'
@@ -40,8 +40,7 @@ try {
   $CloneLog = Join-Path $LogRoot 'clone.log'
   Invoke-Git -GitArgs @('clone', '--filter=blob:none', '--no-checkout', '--single-branch', '--branch', 'main', ('https://github.com/' + $Repo + '.git'), $Root) -LogPath $CloneLog | Out-Null
   Invoke-Git -GitArgs @('-C', $Root, 'fetch', '--no-tags', 'origin', $Base, $Head) -LogPath (Join-Path $LogRoot 'fetch.log') | Out-Null
-  $AncestorLog = Join-Path $LogRoot 'ancestry.log'
-  Invoke-Git -GitArgs @('-C', $Root, 'merge-base', '--is-ancestor', $Base, $Head) -LogPath $AncestorLog | Out-Null
+  Invoke-Git -GitArgs @('-C', $Root, 'merge-base', '--is-ancestor', $Base, $Head) -LogPath (Join-Path $LogRoot 'ancestry.log') | Out-Null
   Write-Host 'BaseAncestry=PASS'
   Invoke-Git -GitArgs @('-C', $Root, 'checkout', '--detach', $Head) -LogPath (Join-Path $LogRoot 'checkout.log') | Out-Null
   $ActualHead = (Invoke-Git -GitArgs @('-C', $Root, 'rev-parse', 'HEAD') -LogPath (Join-Path $LogRoot 'head.log')).Trim()
