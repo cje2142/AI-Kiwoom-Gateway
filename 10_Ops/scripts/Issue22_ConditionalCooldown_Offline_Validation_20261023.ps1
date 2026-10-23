@@ -36,7 +36,9 @@ function Invoke-GitCapture {
     $stderr = if (Test-Path $errPath) { Get-Content -Raw $errPath } else { '' }
     Set-Content -LiteralPath $LogPath -Value ("EXIT=$($p.ExitCode)`r`n--- STDOUT ---`r`n$stdout`r`n--- STDERR ---`r`n$stderr") -Encoding UTF8
     if ([int]$p.ExitCode -ne 0) { throw "GIT_FAILED_EXIT_$($p.ExitCode); log=$LogPath" }
-    return $stdout.Trim()
+    # Successful git commands such as merge-base and diff --check emit no stdout.
+    # Get-Content -Raw may return $null for an empty file, so normalize before Trim().
+    return ([string]$stdout).Trim()
 }
 try {
     if (-not (Test-Path -LiteralPath $WorkParent -PathType Container)) { throw "WORK_PARENT_MISSING=$WorkParent" }
