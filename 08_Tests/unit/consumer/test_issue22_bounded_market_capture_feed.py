@@ -18,6 +18,8 @@ from ai_kiwoom_gateway.consumer.bounded_market_capture_feed import (
     safe_db_path,
     validate_limits,
     validate_capture_row,
+    finalize_feed_run,
+    _write_json_atomically,
 )
 from ai_kiwoom_gateway.collectors.rest.endpoint_registry import get_endpoint
 from ai_kiwoom_gateway.transport.models import TransportRequest, TransportResponse
@@ -346,13 +348,250 @@ def test_hourly_cooldown_fails_closed_on_invalid_state(tmp_path) -> None:
 
 
 def test_cleanup_close_errors_are_classified_without_claiming_success() -> None:
-    """The cleanup code should classify each resource-close failure for the manifest."""
+    """Cleanup and finalization failures must be represented as non-PASS outcomes."""
     import inspect
     from ai_kiwoom_gateway.consumer import bounded_market_capture_feed as module
 
-    source = inspect.getsource(module.run_feed)
-    assert 'cleanup_errors.append("WRITER_STOP_FAILED")' in source
-    assert 'cleanup_errors.append("TRANSPORT_CLOSE_FAILED")' in source
-    assert 'cleanup_errors.append("STORE_CLOSE_FAILED")' in source
-    assert '"cleanup_errors": cleanup_errors' in source
-    assert 'error_code = error_code or "RUN_STATE_WRITE_FAILED"' in source
+    run_source = inspect.getsource(module.run_feed)
+    finalizer_source = inspect.getsource(module.finalize_feed_run)
+    assert 'cleanup_errors.append("WRITER_STOP_FAILED")' in run_source
+    assert 'cleanup_errors.append("TRANSPORT_CLOSE_FAILED")' in run_source
+    assert 'cleanup_errors.append("STORE_CLOSE_FAILED")' in run_source
+    assert '"cleanup_errors": cleanup_errors' in run_source
+    assert 'abort("RUN_STATE_WRITE_FAILED")' in finalizer_source
+    assert '"FINALIZATION_PENDING"' in finalizer_source
+    assert 'best_effort_write_abort()' in finalizer_source
+
+
+def _finalization_inputs(tmp_path, target_status="BOUNDED_FEED_PASS", target_error_code=None):
+    return {
+        "manifest_path": tmp_path / "run-manifest.json",
+        "manifest": {
+            "run_id": "synthetic-finalize-run",
+            "session_id": "synthetic-finalize-session",
+            "status": target_status,
+            "error_code": target_error_code,
+            "cleanup_errors": [],
+            "passes": [],
+        },
+        "run_id": "synthetic-finalize-run",
+        "finished_at": datetime.now(timezone.utc),
+        "target_status": target_status,
+        "target_error_code": target_error_code,
+        "data_requests": 6,
+        "token_requests": 1,
+        "lock_owned": True,
+        "state_path": tmp_path / "state.json",
+        "lock_path": tmp_path / "feed.lock",
+    }
+
+
+def test_atomic_manifest_writer_leaves_only_complete_json(tmp_path) -> None:
+    manifest_path = tmp_path / "manifest.json"
+    _write_json_atomically(manifest_path, {"status": "FINALIZATION_PENDING", "run_id": "r1"})
+    assert json.loads(manifest_path.read_text(encoding="utf-8")) == {
+        "status": "FINALIZATION_PENDING",
+        "run_id": "r1",
+    }
+    assert list(tmp_path.iterdir()) == [manifest_path]
+
+
+def test_successful_finalization_writes_pass_manifest_before_pass_state(tmp_path) -> None:
+    inputs = _finalization_inputs(tmp_path)
+    events = []
+
+    def manifest_writer(path, manifest):
+        events.append(("manifest", str(manifest["status"])))
+
+    def state_writer(**kwargs):
+        events.append(("state", str(kwargs["status"])))
+
+    def lock_releaser(run_id, lock_path):
+        events.append(("lock", "released"))
+
+    status, error_code, exit_code = finalize_feed_run(
+        **inputs,
+        manifest_writer=manifest_writer,
+        state_writer=state_writer,
+        lock_releaser=lock_releaser,
+    )
+
+    assert status == "BOUNDED_FEED_PASS"
+    assert error_code is None
+    assert exit_code == 0
+    assert events == [
+        ("manifest", "FINALIZATION_PENDING"),
+        ("state", "FINALIZATION_PENDING"),
+        ("lock", "released"),
+        ("manifest", "BOUNDED_FEED_PASS"),
+        ("state", "BOUNDED_FEED_PASS"),
+    ]
+
+
+def test_final_manifest_write_failure_never_persists_pass_run_state(tmp_path) -> None:
+    inputs = _finalization_inputs(tmp_path)
+    manifest_statuses = []
+    attempted_states = []
+    durable_states = []
+    released = []
+
+    def manifest_writer(path, manifest):
+        status = str(manifest["status"])
+        manifest_statuses.append(status)
+        if status == "BOUNDED_FEED_PASS":
+            raise OSError("injected final manifest write failure")
+
+    def state_writer(**kwargs):
+        status = str(kwargs["status"])
+        attempted_states.append(status)
+        durable_states.append(status)
+
+    def lock_releaser(run_id, lock_path):
+        released.append((run_id, lock_path))
+
+    status, error_code, exit_code = finalize_feed_run(
+        **inputs,
+        manifest_writer=manifest_writer,
+        state_writer=state_writer,
+        lock_releaser=lock_releaser,
+    )
+
+    assert status == "BOUNDED_FEED_ABORTED"
+    assert error_code == "MANIFEST_WRITE_FAILED"
+    assert exit_code != 0
+    assert "BOUNDED_FEED_PASS" not in durable_states
+    assert durable_states == ["FINALIZATION_PENDING", "BOUNDED_FEED_ABORTED"]
+    assert manifest_statuses == [
+        "FINALIZATION_PENDING",
+        "BOUNDED_FEED_PASS",
+        "BOUNDED_FEED_ABORTED",
+    ]
+    assert len(released) == 1
+
+
+def test_final_run_state_write_failure_cannot_leave_durable_pass(tmp_path) -> None:
+    inputs = _finalization_inputs(tmp_path)
+    manifest_statuses = []
+    attempted_states = []
+    durable_states = []
+    released = []
+
+    def manifest_writer(path, manifest):
+        manifest_statuses.append(str(manifest["status"]))
+
+    def state_writer(**kwargs):
+        status = str(kwargs["status"])
+        attempted_states.append(status)
+        if status == "BOUNDED_FEED_PASS":
+            raise OSError("injected run-state replacement failure")
+        durable_states.append(status)
+
+    def lock_releaser(run_id, lock_path):
+        released.append((run_id, lock_path))
+
+    status, error_code, exit_code = finalize_feed_run(
+        **inputs,
+        manifest_writer=manifest_writer,
+        state_writer=state_writer,
+        lock_releaser=lock_releaser,
+    )
+
+    assert status == "BOUNDED_FEED_ABORTED"
+    assert error_code == "RUN_STATE_WRITE_FAILED"
+    assert exit_code != 0
+    assert attempted_states == [
+        "FINALIZATION_PENDING",
+        "BOUNDED_FEED_PASS",
+        "BOUNDED_FEED_ABORTED",
+    ]
+    assert durable_states == ["FINALIZATION_PENDING", "BOUNDED_FEED_ABORTED"]
+    assert manifest_statuses == [
+        "FINALIZATION_PENDING",
+        "BOUNDED_FEED_PASS",
+        "BOUNDED_FEED_ABORTED",
+    ]
+    assert len(released) == 1
+
+
+def test_initial_manifest_failure_retains_lock_and_never_saves_pass(tmp_path) -> None:
+    inputs = _finalization_inputs(tmp_path)
+    manifest_statuses = []
+    durable_states = []
+    released = []
+
+    def manifest_writer(path, manifest):
+        status = str(manifest["status"])
+        manifest_statuses.append(status)
+        if status == "FINALIZATION_PENDING":
+            raise OSError("injected initial manifest failure")
+
+    def state_writer(**kwargs):
+        durable_states.append(str(kwargs["status"]))
+
+    def lock_releaser(run_id, lock_path):
+        released.append((run_id, lock_path))
+
+    status, error_code, exit_code = finalize_feed_run(
+        **inputs,
+        manifest_writer=manifest_writer,
+        state_writer=state_writer,
+        lock_releaser=lock_releaser,
+    )
+
+    assert status == "BOUNDED_FEED_ABORTED"
+    assert error_code == "MANIFEST_WRITE_FAILED"
+    assert exit_code != 0
+    assert "BOUNDED_FEED_PASS" not in durable_states
+    assert durable_states == ["BOUNDED_FEED_ABORTED"]
+    assert manifest_statuses == ["FINALIZATION_PENDING", "BOUNDED_FEED_ABORTED"]
+    assert released == []
+
+
+def test_lock_release_failure_never_records_pass_state(tmp_path) -> None:
+    inputs = _finalization_inputs(tmp_path)
+    manifest_statuses = []
+    durable_states = []
+
+    def manifest_writer(path, manifest):
+        manifest_statuses.append(str(manifest["status"]))
+
+    def state_writer(**kwargs):
+        durable_states.append(str(kwargs["status"]))
+
+    def lock_releaser(run_id, lock_path):
+        raise OSError("injected lock release failure")
+
+    status, error_code, exit_code = finalize_feed_run(
+        **inputs,
+        manifest_writer=manifest_writer,
+        state_writer=state_writer,
+        lock_releaser=lock_releaser,
+    )
+
+    assert status == "BOUNDED_FEED_ABORTED"
+    assert error_code == "RUN_LOCK_RELEASE_FAILED"
+    assert exit_code != 0
+    assert "BOUNDED_FEED_PASS" not in durable_states
+    assert durable_states == ["FINALIZATION_PENDING", "BOUNDED_FEED_ABORTED"]
+    assert manifest_statuses == [
+        "FINALIZATION_PENDING",
+        "BOUNDED_FEED_ABORTED",
+    ]
+
+
+def test_finalization_pending_state_never_ages_out_of_fail_closed_gate(tmp_path) -> None:
+    state_path = tmp_path / "feed-state-pending.json"
+    finished = datetime(2026, 10, 20, 8, 0, tzinfo=timezone.utc)
+    persist_run_state(
+        state_path=state_path,
+        run_id="synthetic-incomplete-finalization",
+        finished_at=finished,
+        status="FINALIZATION_PENDING",
+        data_requests=6,
+        token_requests=1,
+    )
+    with pytest.raises(FeedSafetyError, match="FEED_FINALIZATION_INCOMPLETE"):
+        enforce_hourly_cooldown(
+            state_path,
+            now_utc=finished + timedelta(days=10),
+        )
