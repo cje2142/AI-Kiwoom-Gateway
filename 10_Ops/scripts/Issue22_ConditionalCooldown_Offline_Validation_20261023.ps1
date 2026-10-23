@@ -39,7 +39,7 @@ function Invoke-GitCapture {
     if (Test-Path -LiteralPath $outPath) { $stdout = [System.IO.File]::ReadAllText($outPath) }
     $stderr = ''
     if (Test-Path -LiteralPath $errPath) { $stderr = [System.IO.File]::ReadAllText($errPath) }
-    Set-Content -LiteralPath $LogPath -Value ("EXIT=$($p.ExitCode)`rn--- STDOUT ---`rn$stdout`rn--- STDERR ---`rn$stderr") -Encoding UTF8
+    Set-Content -LiteralPath $LogPath -Value ("EXIT=$($p.ExitCode)`r`n--- STDOUT ---`r`n$stdout`r`n--- STDERR ---`r`n$stderr") -Encoding UTF8
     if ([int]$p.ExitCode -ne 0) { throw "GIT_FAILED_EXIT_$($p.ExitCode); log=$LogPath" }
     # Successful git commands may emit no stdout. Normalize only after the explicit
     # null guard; use PowerShell's -replace operator rather than .Trim()/Concat().
