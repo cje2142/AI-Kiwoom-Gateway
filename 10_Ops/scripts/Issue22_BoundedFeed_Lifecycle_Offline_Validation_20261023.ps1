@@ -4,7 +4,8 @@
 param()
 $ErrorActionPreference = 'Stop'
 $Repo = 'cje2142/AI-Kiwoom-Gateway'
-$Base = 'ef438f7d939c1b1e7271ffc9342fa736c8b2789f'
+$SafetyBase = 'ef438f7d939c1b1e7271ffc9342fa736c8b2789f'
+$DiffBase = 'de6a2fde10f8ac52101d9db2a46e693c6fcecfcd'
 $Head = 'd21f626b17c5e6ffa765e75c39be285001491c8d'
 $ExpectedConfig = 'b285cd9077bd4435a627eb8cdad07ad77c58c061'
 $Stamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
@@ -34,15 +35,18 @@ function Invoke-Git {
 try {
   Write-Host '=== ISSUE22 BOUNDED FEED OFFLINE VALIDATION ==='
   Write-Host 'This script has not been security-cleared for execution after the previous Defender detection.'
-  Write-Host "Base=$Base"
+  Write-Host "SafetyBase=$SafetyBase"
+  Write-Host "DiffBase=$DiffBase"
   Write-Host "Head=$Head"
   Write-Host "ConfigBlobExpected=$ExpectedConfig"
   if (Test-Path -LiteralPath $Root) { throw "Target already exists; refusing reuse: $Root" }
   $CloneLog = Join-Path $LogRoot 'clone.log'
   Invoke-Git -GitArgs @('clone', '--filter=blob:none', '--no-checkout', '--single-branch', '--branch', 'main', ('https://github.com/' + $Repo + '.git'), $Root) -LogPath $CloneLog | Out-Null
   Invoke-Git -GitArgs @('-C', $Root, 'fetch', '--no-tags', 'origin', $Base, $Head) -LogPath (Join-Path $LogRoot 'fetch.log') | Out-Null
-  Invoke-Git -GitArgs @('-C', $Root, 'merge-base', '--is-ancestor', $Base, $Head) -LogPath (Join-Path $LogRoot 'ancestry.log') | Out-Null
-  Write-Host 'BaseAncestry=PASS'
+  Invoke-Git -GitArgs @('-C', $Root, 'merge-base', '--is-ancestor', $SafetyBase, $Head) -LogPath (Join-Path $LogRoot 'safety-ancestry.log') | Out-Null
+  Write-Host 'SafetyBaseAncestry=PASS'
+  Invoke-Git -GitArgs @('-C', $Root, 'merge-base', '--is-ancestor', $DiffBase, $Head) -LogPath (Join-Path $LogRoot 'pr-base-ancestry.log') | Out-Null
+  Write-Host 'PRBaseAncestry=PASS'
   Invoke-Git -GitArgs @('-C', $Root, 'checkout', '--detach', $Head) -LogPath (Join-Path $LogRoot 'checkout.log') | Out-Null
   $ActualHeadOutput = Invoke-Git -GitArgs @('-C', $Root, 'rev-parse', 'HEAD') -LogPath (Join-Path $LogRoot 'head.log')
   $ActualHead = if ($null -eq $ActualHeadOutput) { '' } else { ([string]$ActualHeadOutput).Trim() }
@@ -52,7 +56,7 @@ try {
   $Clean = if ($null -eq $CleanOutput) { '' } else { ([string]$CleanOutput).Trim() }
   if (-not [string]::IsNullOrWhiteSpace($Clean)) { throw "Isolated target checkout is not clean: $Clean" }
   Write-Host 'IsolatedCloneClean=PASS'
-  $ConfigBlobOutput = Invoke-Git -GitArgs @('-C', $Root, 'rev-parse', ($Base + ':10_Ops/config/ops_config_v0.1.json')) -LogPath (Join-Path $LogRoot 'config-blob.log')
+  $ConfigBlobOutput = Invoke-Git -GitArgs @('-C', $Root, 'rev-parse', ($SafetyBase + ':10_Ops/config/ops_config_v0.1.json')) -LogPath (Join-Path $LogRoot 'config-blob.log')
   $ConfigBlob = if ($null -eq $ConfigBlobOutput) { '' } else { ([string]$ConfigBlobOutput).Trim() }
   if ($ConfigBlob -ne $ExpectedConfig) { throw "Canonical config blob mismatch: $ConfigBlob" }
   $ConfigPath = Join-Path $Root '10_Ops/config/ops_config_v0.1.json'
@@ -86,7 +90,7 @@ try {
     if ($Blob -ne $ExpectedBlobs[$i]) { throw "Source blob mismatch for $($ExpectedPaths[$i]): $Blob" }
   }
   Write-Host 'SourcePins=PASS'
-  Invoke-Git -GitArgs @('-C', $Root, 'diff', '--check', $Base, $Head) -LogPath (Join-Path $LogRoot 'pr-diff-check.log') | Out-Null
+  Invoke-Git -GitArgs @('-C', $Root, 'diff', '--check', $DiffBase, $Head) -LogPath (Join-Path $LogRoot 'pr-diff-check.log') | Out-Null
   Write-Host 'PRDiffCheck=PASS'
   $SourceRoot = Join-Path $Root '04_Core/src'
   $HadPy = Test-Path Env:PYTHONPATH
