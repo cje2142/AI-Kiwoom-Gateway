@@ -44,6 +44,8 @@ Add/verify synthetic tests for all of the following in the same isolated validat
 12. CLI help and blocked preflight can be tested without environment secrets and without invoking the Production runner; tests must use a fake transport and never read secret values.
 13. **Manifest/state consistency under write failure:** in the inspected source, run-state persistence and lock release occur before the final manifest write. If `manifest_path.write_text` fails after a nominally successful run, the function changes the return outcome to aborted, but the already-persisted cooldown state can still say `BOUNDED_FEED_PASS` and the lock may already be released. Add a fault-injection test and resolve this ordering/consistency gap before any operational approval. A failed or missing final manifest must never coexist with a durable PASS run-state verdict.
 
+14. **Grouped validation script security/reproducibility gate:** because Windows Defender removed the downloaded script as `Trojan:Win32/MalUri.A!cl`, the script is not cleared for execution just because its source is visible in GitHub. Before any new local run, independently verify the repository source and file hash, obtain a Defender scan result for the trusted/verified copy, and only run after the alert is resolved or Microsoft confirms a false positive. Do not use exclusion/restore/ExecutionPolicy bypass to circumvent an unresolved detection. Until then, local validation remains blocked.
+
 These are acceptance requirements, not claims that all such tests already exist or pass.
 
 ## Operational gates (all separate from offline PASS)
