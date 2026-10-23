@@ -55,7 +55,7 @@ try {
   Write-Host 'SafetyBaseAncestry=PASS'
   Invoke-Git -GitArgs @('-C', $Root, 'merge-base', '--is-ancestor', $DiffBase, $Head) -LogPath (Join-Path $LogRoot 'pr-base-ancestry.log') | Out-Null
   Write-Host 'PRBaseAncestry=PASS'
-  Invoke-Git -GitArgs @('-C', $Root, 'checkout', '--detach', $Head) -LogPath (Join-Path $LogRoot 'checkout.log') | Out-Null
+  Invoke-Git -GitArgs @('-C', $Root, 'checkout', '-b', 'validation/issue22-offline-pinned', $Head) -LogPath (Join-Path $LogRoot 'checkout.log') | Out-Null
   $ActualHeadOutput = Invoke-Git -GitArgs @('-C', $Root, 'rev-parse', 'HEAD') -LogPath (Join-Path $LogRoot 'head.log')
   $ActualHead = if ($null -eq $ActualHeadOutput) { '' } else { ([string]$ActualHeadOutput).Trim() }
   if ($ActualHead -ne $Head) { throw "HEAD mismatch: $ActualHead" }
