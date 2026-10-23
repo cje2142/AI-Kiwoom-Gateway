@@ -42,6 +42,9 @@ Add/verify synthetic tests for all of the following in the same isolated validat
 10. Runtime rejection diagnostics clearly separate the rejection boundary from deeper runtime decision reasons. The historical count of 198 must not be retroactively classified as harmless.
 11. Max requests/pass, max data requests/hour, max token requests, pass count, max runtime, capture age, interval and expected six-request arithmetic are validated as a consistent finite budget. No implicit default implies Production consent.
 12. CLI help and blocked preflight can be tested without environment secrets and without invoking the Production runner; tests must use a fake transport and never read secret values.
+13. **Manifest/state consistency under write failure:** in the inspected source, run-state persistence and lock release occur before the final manifest write. If `manifest_path.write_text` fails after a nominally successful run, the function changes the return outcome to aborted, but the already-persisted cooldown state can still say `BOUNDED_FEED_PASS` and the lock may already be released. Add a fault-injection test and resolve this ordering/consistency gap before any operational approval. A failed or missing final manifest must never coexist with a durable PASS run-state verdict.
+
+These are acceptance requirements, not claims that all such tests already exist or pass.
 
 ## Operational gates (all separate from offline PASS)
 
