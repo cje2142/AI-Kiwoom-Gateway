@@ -43,4 +43,3 @@ The next grouped local validation should run only against a fresh isolated clone
 5. a sanitized result manifest recording exact HEAD, test exit, and summary.
 
 A green preflight is not permission to enable the feed or restart the live Consumer. Before any Production poller exists, explicit decisions are still required for requests/hour, token issue/refresh budget, operating window, maximum run duration, error/429 backoff and stop policy, and monitoring ownership. A separate explicit maintenance authorization is required before changing the official config or touching Consumer PID 21216 / port 18766. Issue #22 must remain open until live GETs verify fresh KOSPI and KOSDAQ snapshots and their quality/freshness evidence.
-
