@@ -542,3 +542,21 @@ def test_lock_release_failure_never_records_pass_state(tmp_path) -> None:
         "FINALIZATION_PENDING",
         "BOUNDED_FEED_ABORTED",
     ]
+
+
+def test_finalization_pending_state_never_ages_out_of_fail_closed_gate(tmp_path) -> None:
+    state_path = tmp_path / "feed-state-pending.json"
+    finished = datetime(2026, 10, 20, 8, 0, tzinfo=timezone.utc)
+    persist_run_state(
+        state_path=state_path,
+        run_id="synthetic-incomplete-finalization",
+        finished_at=finished,
+        status="FINALIZATION_PENDING",
+        data_requests=6,
+        token_requests=1,
+    )
+    with pytest.raises(FeedSafetyError, match="FEED_FINALIZATION_INCOMPLETE"):
+        enforce_hourly_cooldown(
+            state_path,
+            now_utc=finished + timedelta(days=10),
+        )
