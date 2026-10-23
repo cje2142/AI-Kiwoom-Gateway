@@ -164,6 +164,7 @@ async def run(args: argparse.Namespace) -> int:
     transport = FailClosedReadOnlyTransport(HttpxRestTransport(), budget)
     store = None
     writer: StorageWriter | None = None
+    session_created = False
     session_id = f"issue22-readonly-capture-{run_id}"
     captures: list[dict] = []
     failure_reason: str | None = None
@@ -180,6 +181,7 @@ async def run(args: argparse.Namespace) -> int:
             config_hash="issue22-failclosed-readonly-capture-v1",
             host_instance_id=platform.node() or "unknown-host",
         )
+        session_created = True
         secrets = EnvironmentSecretProvider(
             app_key_env="KIWOOM_APP_KEY",
             app_secret_env="KIWOOM_APP_SECRET",
@@ -305,15 +307,38 @@ async def run(args: argparse.Namespace) -> int:
                 await writer.stop()
             except Exception as exc:
                 cleanup_errors.append(f"WRITER_STOP_{type(exc).__name__}")
-        if store is not None:
-            try:
-                store.close()
-            except Exception as exc:
-                cleanup_errors.append(f"STORE_CLOSE_{type(exc).__name__}")
         try:
             await transport.aclose()
         except Exception as exc:
             cleanup_errors.append(f"TRANSPORT_CLOSE_{type(exc).__name__}")
+
+        # Re-check every persisted record at end-of-capture before finalizing the session.
+        final_age_check = datetime.now(timezone.utc)
+        for item in captures:
+            if item.get("status") != "PERSISTED" or not item.get("received_at"):
+                continue
+            final_age = _capture_age_seconds(item.get("received_at"), final_age_check)
+            item["capture_age_seconds_at_finish"] = (
+                round(final_age, 3) if final_age is not None else None
+            )
+            if final_age is None or final_age < 0 or final_age > MAX_CAPTURE_AGE_SECONDS:
+                if failure_reason is None:
+                    failure_reason = "CAPTURE_FRESHNESS_GATE_FAILED"
+
+        if store is not None:
+            if session_created:
+                try:
+                    store.finish_session(
+                        session_id=session_id,
+                        status="CLOSED" if failure_reason is None and not cleanup_errors else "CRASHED",
+                        notes=None if failure_reason is None and not cleanup_errors else "Issue22 one-shot capture incomplete",
+                    )
+                except Exception as exc:
+                    cleanup_errors.append(f"SESSION_FINALIZE_{type(exc).__name__}")
+            try:
+                store.close()
+            except Exception as exc:
+                cleanup_errors.append(f"STORE_CLOSE_{type(exc).__name__}")
 
     ok = (
         failure_reason is None
@@ -323,8 +348,8 @@ async def run(args: argparse.Namespace) -> int:
             item.get("status") == "PERSISTED"
             and item.get("http_status") == 200
             and item.get("summary", {}).get("return_code") == 0
-            and isinstance(item.get("capture_age_seconds"), (int, float))
-            and 0 <= item["capture_age_seconds"] <= MAX_CAPTURE_AGE_SECONDS
+            and isinstance(item.get("capture_age_seconds_at_finish"), (int, float))
+            and 0 <= item["capture_age_seconds_at_finish"] <= MAX_CAPTURE_AGE_SECONDS
             for item in captures
         )
         and transport.market_attempts == 6
