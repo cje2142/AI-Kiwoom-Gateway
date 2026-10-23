@@ -4,7 +4,7 @@ param()
 $ErrorActionPreference = 'Stop'
 $Repo = 'cje2142/AI-Kiwoom-Gateway'
 $Base = 'de6a2fde10f8ac52101d9db2a46e693c6fcecfcd'
-$Head = 'd124cdeaaad109618f12f79728342ade67f839d8'
+$Head = '5e49649e8255bebba935d009c8ea462464e13aaa'
 $ExpectedConfigBlob = 'b285cd9077bd4435a627eb8cdad07ad77c58c061'
 $ExpectedProducerBlob = 'ff0f510cdc8b79a87edf8bde88e3bd908b705b2e'
 $ExpectedTestBlob = 'bf68333bdc48b9d9014d32acf57a1f85984c5708'
