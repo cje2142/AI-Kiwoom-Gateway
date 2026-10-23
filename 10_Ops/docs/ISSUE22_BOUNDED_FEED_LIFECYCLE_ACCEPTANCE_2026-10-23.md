@@ -9,8 +9,8 @@ This note closes the review gap between PR #32's bounded producer implementation
 
 ## Pinned source under review
 
-- Bounded feed implementation: `04_Core/src/ai_kiwoom_gateway/consumer/bounded_market_capture_feed.py`, blob `32a4627154ea907e5e00f739b4e3a9c6906fd82d`
-- Bounded feed synthetic tests: `08_Tests/unit/consumer/test_issue22_bounded_market_capture_feed.py`, blob `19b36a9b46707fe339c7aac3188181ef9dab41c9`
+- Bounded feed implementation: `04_Core/src/ai_kiwoom_gateway/consumer/bounded_market_capture_feed.py`, blob `eecd4ddaeec1431c8bb8da2e69bd0351a310807d`
+- Bounded feed synthetic tests: `08_Tests/unit/consumer/test_issue22_bounded_market_capture_feed.py`, blob `d6a68e176640913020fc3c33d20b06351a2711c6`
 - Bounded feed CLI: `09_Validation/tools/run_market_capture_feed_bounded.py`, blob `7122f11577baaf31127bf3dc65b8f3a31d8f026d`
 - Shared writer/poller tests: blob `1a8eef4316ffbf4fa16fcaea0a2437d50cfc53b3`
 - Market bridge / rejection metrics: blob `44ce9a44bf3aeaf1c0b185e7529de59ac7f4a99c`
@@ -26,7 +26,7 @@ This note closes the review gap between PR #32's bounded producer implementation
 
 ## Additional acceptance coverage to close before live-operation review
 
-The current bounded-feed tests cover request/token-budget enforcement, HTTPS/host/route checks, non-2xx/429 fail-stop, finite-limit validation, DB-path constraints, read-only existing-schema validation, integrity/freshness/sequence checks, exclusive lock and ownership, cooldown, invalid run-state handling and cleanup failure classification.
+The current bounded-feed tests cover request/token-budget enforcement, HTTPS/host/route checks, non-2xx/429 fail-stop, finite-limit validation, DB-path constraints, read-only existing-schema validation, integrity/freshness/sequence checks, exclusive lock and ownership, cooldown, invalid run-state handling, cleanup failure classification, atomic manifest writes, final manifest/run-state write failures, lock-release failure, and a persistent fail-closed gate for `FINALIZATION_PENDING`. These new lifecycle tests were authored on the current review branch but have not been executed.
 
 Add/verify synthetic tests for all of the following in the same isolated validation branch:
 
@@ -85,4 +85,4 @@ The offline bundle must not invoke `run_market_capture_feed_bounded.py`, any Pro
 
 ## Status
 
-Review follow-up only. The extra coverage listed above is acceptance work, not a claim that tests have already been added or passed. After implementation on this branch, run the grouped offline validation once; only then update the validation evidence. This note does not enable any live operations.
+The finalization protocol and synthetic fault-injection tests have now been added on this Draft branch, along with updated source/test pins in the grouped offline validator. The current pinned validation target is commit `cb823d1aec865d1985192bfa9e7bdc68621a1031`; validation script blob is tracked separately on this branch. **No test execution or PowerShell parse validation is claimed.** After the Defender issue is independently cleared, run the grouped offline validation once; only then update evidence. This note does not enable any live operations.
