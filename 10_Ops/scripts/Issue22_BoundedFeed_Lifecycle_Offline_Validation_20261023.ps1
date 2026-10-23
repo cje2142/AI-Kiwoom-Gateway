@@ -42,7 +42,7 @@ try {
   if (Test-Path -LiteralPath $Root) { throw "Target already exists; refusing reuse: $Root" }
   $CloneLog = Join-Path $LogRoot 'clone.log'
   Invoke-Git -GitArgs @('clone', '--filter=blob:none', '--no-checkout', '--single-branch', '--branch', 'main', ('https://github.com/' + $Repo + '.git'), $Root) -LogPath $CloneLog | Out-Null
-  Invoke-Git -GitArgs @('-C', $Root, 'fetch', '--no-tags', 'origin', $Base, $Head) -LogPath (Join-Path $LogRoot 'fetch.log') | Out-Null
+  Invoke-Git -GitArgs @('-C', $Root, 'fetch', '--no-tags', 'origin', $SafetyBase, $DiffBase, $Head) -LogPath (Join-Path $LogRoot 'fetch.log') | Out-Null
   Invoke-Git -GitArgs @('-C', $Root, 'merge-base', '--is-ancestor', $SafetyBase, $Head) -LogPath (Join-Path $LogRoot 'safety-ancestry.log') | Out-Null
   Write-Host 'SafetyBaseAncestry=PASS'
   Invoke-Git -GitArgs @('-C', $Root, 'merge-base', '--is-ancestor', $DiffBase, $Head) -LogPath (Join-Path $LogRoot 'pr-base-ancestry.log') | Out-Null
