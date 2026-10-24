@@ -107,6 +107,7 @@ class MarketFeedStateStore:
                 """CREATE TABLE market_request_attempt (
                     attempt_id TEXT PRIMARY KEY,
                     requested_at_epoch REAL NOT NULL,
+                    owner_id TEXT NOT NULL,
                     market TEXT NOT NULL,
                     endpoint TEXT NOT NULL
                 )"""
@@ -143,7 +144,7 @@ class MarketFeedStateStore:
         required_columns = {
             "state_schema": {"version"},
             "market_request_attempt": {
-                "attempt_id", "requested_at_epoch", "market", "endpoint",
+                "attempt_id", "requested_at_epoch", "owner_id", "market", "endpoint",
             },
             "producer_lease": {
                 "lease_key", "owner_id", "lease_until_epoch", "updated_at_epoch",
@@ -201,6 +202,7 @@ class MarketFeedStateStore:
         self,
         *,
         attempt_id: str,
+        owner_id: str,
         market: str,
         endpoint: str,
         at_epoch: float | None = None,
@@ -213,6 +215,7 @@ class MarketFeedStateStore:
         request. Use a fresh, unique attempt_id for each intended network attempt.
         """
         attempt_id = self._identifier(attempt_id, field="attempt_id")
+        owner_id = self._identifier(owner_id, field="owner_id")
         if market not in _ALLOWED_MARKETS or endpoint not in _ALLOWED_ENDPOINTS:
             raise ValueError("market/endpoint is outside the approved read-only scope")
         if isinstance(max_attempts, bool) or not isinstance(max_attempts, int) or max_attempts < 1:
@@ -223,6 +226,18 @@ class MarketFeedStateStore:
         connection = self._connect_existing()
         try:
             connection.execute("BEGIN IMMEDIATE")
+            lease = connection.execute(
+                """SELECT owner_id, lease_until_epoch FROM producer_lease
+                   WHERE lease_key = 'market-feed'"""
+            ).fetchone()
+            if (
+                lease is None
+                or str(lease["owner_id"]) != owner_id
+                or float(lease["lease_until_epoch"]) <= now
+            ):
+                raise ProducerLeaseConflict(
+                    "request reservation requires the current producer lease"
+                )
             if connection.execute(
                 "SELECT 1 FROM market_request_attempt WHERE attempt_id = ?",
                 (attempt_id,),
@@ -246,9 +261,9 @@ class MarketFeedStateStore:
                 )
             connection.execute(
                 """INSERT INTO market_request_attempt(
-                       attempt_id, requested_at_epoch, market, endpoint
-                   ) VALUES (?, ?, ?, ?)""",
-                (attempt_id, effective_now, market, endpoint),
+                       attempt_id, requested_at_epoch, owner_id, market, endpoint
+                   ) VALUES (?, ?, ?, ?, ?)""",
+                (attempt_id, effective_now, owner_id, market, endpoint),
             )
             connection.commit()
             return used + 1
@@ -286,7 +301,7 @@ class MarketFeedStateStore:
         *,
         owner_id: str,
         at_epoch: float | None = None,
-        lease_seconds: float = 30.0,
+        lease_seconds: float = 3600.0,
     ) -> float:
         owner_id = self._identifier(owner_id, field="owner_id")
         now = self._finite_epoch(at_epoch, field="at_epoch")
