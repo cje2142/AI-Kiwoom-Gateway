@@ -41,6 +41,8 @@ def test_synthetic_plan_has_six_passes_and_no_seventh_at_the_deadline() -> None:
     assert plan.planned_market_request_attempts == 36
     assert plan.planned_market_request_attempts == DEFAULT_MARKET_REQUEST_LIMIT
     assert PLANNED_MARKET_REQUEST_ATTEMPTS == DEFAULT_MARKET_REQUEST_LIMIT
+    assert MARKET_DATA_CADENCE_SECONDS == 600
+    assert MAX_FRESHNESS_AGE_SECONDS == 300
 
 
 def test_each_synthetic_pass_has_exact_six_allowed_market_endpoint_pairs() -> None:
