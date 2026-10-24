@@ -7,6 +7,7 @@ never silently replays historical market state.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import math
 import sqlite3
@@ -15,6 +16,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping
 
 from ai_kiwoom_gateway.consumer.runtime import ConsumerRuntime
+from ai_kiwoom_gateway.consumer.market_feed_state import MarketFeedStateStore
 from ai_kiwoom_gateway.normalizer.ka10051 import normalize_ka10051_capture
 from ai_kiwoom_gateway.normalizer.ka20001 import normalize_ka20001_capture
 from ai_kiwoom_gateway.normalizer.ka90005 import normalize_ka90005_capture
@@ -297,6 +299,8 @@ class SQLiteMarketCapturePoller:
         start_after_sequence: int | None = None,
         poll_interval_seconds: float = 1.0,
         batch_size: int = 100,
+        checkpoint_store: MarketFeedStateStore | None = None,
+        checkpoint_consumer_id: str | None = None,
     ) -> None:
         if not math.isfinite(max_age_seconds) or max_age_seconds <= 0:
             raise ValueError("max_age_seconds must be finite and positive")
@@ -313,11 +317,36 @@ class SQLiteMarketCapturePoller:
         self.database_path = Path(database_path).expanduser().resolve()
         if not self.database_path.is_file():
             raise FileNotFoundError("market capture database does not exist")
+        if (checkpoint_store is None) != (checkpoint_consumer_id is None):
+            raise ValueError(
+                "checkpoint_store and checkpoint_consumer_id must be supplied together"
+            )
+        if (
+            checkpoint_store is not None
+            and checkpoint_store.database_path == self.database_path
+        ):
+            raise ValueError(
+                "consumer checkpoint database must be separate from the read-only source DB"
+            )
         self.ingestor = ingestor
         self.max_age_seconds = max_age_seconds
         self.poll_interval_seconds = poll_interval_seconds
         self.batch_size = batch_size
-        self.cursor = start_after_sequence
+        self._checkpoint_store = checkpoint_store
+        self._checkpoint_consumer_id = checkpoint_consumer_id
+        self._source_id = hashlib.sha256(
+            str(self.database_path).encode("utf-8")
+        ).hexdigest()
+        if checkpoint_store is None:
+            self.cursor = start_after_sequence
+        else:
+            # A supplied start cursor seeds only a brand-new checkpoint. On
+            # restart, the persisted checkpoint is authoritative.
+            self.cursor = checkpoint_store.load_or_initialize_cursor(
+                consumer_id=str(checkpoint_consumer_id),
+                source_id=self._source_id,
+                start_after_sequence=int(start_after_sequence),
+            )
         self.running = False
         self.rows_seen = 0
         self.rows_rejected_stale = 0
@@ -326,6 +355,7 @@ class SQLiteMarketCapturePoller:
         self.integrity_failure_reasons: dict[str, int] = {}
         self.ingestion_failure_reasons: dict[str, int] = {}
         self.read_errors = 0
+        self.checkpoint_write_failures = 0
         self.last_error: str | None = None
         self._database_uri = self.database_path.as_uri() + "?mode=ro"
         self._verify_readable_schema()
@@ -380,7 +410,18 @@ class SQLiteMarketCapturePoller:
             "component": "sqlite-market-capture-poller",
             "enabled": True,
             "cursor": self.cursor,
-            "cursor_policy": "EXPLICIT_START_AFTER_SEQUENCE_NO_DURABLE_CHECKPOINT",
+            "cursor_policy": (
+                "DURABLE_CHECKPOINT_AT_LEAST_ONCE"
+                if self._checkpoint_store is not None
+                else "EXPLICIT_START_AFTER_SEQUENCE_NO_DURABLE_CHECKPOINT"
+            ),
+            "durable_checkpoint": self._checkpoint_store is not None,
+            "checkpoint_semantics": (
+                "AT_LEAST_ONCE_PROCESSING"
+                if self._checkpoint_store is not None
+                else "IN_MEMORY_ONLY"
+            ),
+            "checkpoint_write_failures": self.checkpoint_write_failures,
             "rows_seen": self.rows_seen,
             "rows_rejected_stale": self.rows_rejected_stale,
             "duplicate_captures": self.duplicate_captures,
@@ -464,11 +505,25 @@ class SQLiteMarketCapturePoller:
                 )
                 self.last_error = type(exc).__name__
             finally:
-                # Advance past poison/stale rows, but never cross a sequence gap:
-                # selected endpoint rows are ordered and non-target rows do not
-                # participate in the market stream cursor.
-                self.cursor = max(self.cursor, sequence)
-                self.rows_seen += 1
+                # Persist only after this row was either ingested or explicitly
+                # rejected. A crash between runtime ingestion and checkpoint
+                # commit can replay one row; this is at-least-once, not exactly-once.
+                try:
+                    if self._checkpoint_store is not None:
+                        self._checkpoint_store.advance_cursor(
+                            consumer_id=str(self._checkpoint_consumer_id),
+                            source_id=self._source_id,
+                            store_sequence=sequence,
+                        )
+                    self.cursor = max(self.cursor, sequence)
+                    self.rows_seen += 1
+                except Exception as exc:
+                    self.checkpoint_write_failures += 1
+                    self.last_error = "CHECKPOINT_WRITE_FAILED"
+                    self.running = False
+                    raise RuntimeError(
+                        "durable consumer checkpoint write failed; poller stopped"
+                    ) from exc
         return ingested
 
     async def run(self) -> None:
