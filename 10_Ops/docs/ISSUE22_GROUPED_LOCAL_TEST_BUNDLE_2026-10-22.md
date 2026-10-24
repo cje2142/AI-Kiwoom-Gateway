@@ -354,3 +354,27 @@ python -m pytest -q 08_Tests/unit/consumer/test_issue22_shared_writer_poller.py 
 Expected count: **141 tests** = the previously operator-verified 135 on PR #53 plus six new reason-branch tests. This is an expectation only, not a pass claim. Preserve the clone and logs on either result; do not auto-fix or retry during the same run. Confirm the canonical local repository HEAD/status remain unchanged.
 
 This remains offline/synthetic test evidence only. It does not prove live Consumer 404 recovery or explain historical `events_rejected=198`. No Actions, live calls, production configuration writes, main changes, or merges. Keep PR #54 Draft/open/unmerged, its dependency PR #53 open, and Issue #22 open.
+
+
+## Follow-on test review — identified test-gap notes (2026-10-24)
+
+After reviewing current PR #52–#54 diffs against the historical log evidence, the runtime market-capture logic already has a substantial synthetic foundation: mappings for `ka90005`, `ka20001`, `ka10051` in both markets; fail-closed freshness-gate tests; partial/complete snapshot tests; explicit cursor/no-backfill tests; and raw-payload integrity checks.
+
+The existing PR chain is still open and Draft:
+- PR #52: add runtime market snapshot status to the read-only diagnostics endpoint; previously operator-verified 129 tests.
+- PR #53: add process-local, payload-free ConsumerRuntime false-return reason counters; previously operator-verified 135 tests.
+- PR #54: test-only follow-on covers six remaining false-return branches; operator-verified 141 tests.
+- PR #55: bounded live-observation approval packet; remains documentation-only and unmerged.
+
+The recent log triage established a likely old-runtime source mismatch for `/v1/diagnostics/market-ingest` returning 404, plus snapshot 404 behavior consistent with missing in-memory snapshots. It does not resolve `events_rejected=198`.
+
+### Review gaps to cover in the next offline test-only follow-on
+1. Diagnostics no-payload guarantee: ensure nested `component_status` and all emitted diagnostic fields are reduced to a documented allowlist; current snapshot diagnostic copies `snapshot.component_status` wholesale, so payload-safety relies on that builder's current shape and is not as strong as the event-field allowlist.
+2. Poller rejection accounting: verify stale rows, normalization failures, non-target/no-market aggregate events, runtime false returns, and integrity mismatches are reflected in distinct counters and sanitized last-error codes without payload values.
+3. Explicit cursor semantics: verify rows at or below the start cursor are not replayed and later eligible sequence rows are processed in order; separately retain the documented fact that the current poller has no durable checkpoint.
+4. Freshness policy: use deterministic time/freshness tests for future received timestamps, over-age captures, just-inside/at-boundary values, and missing or naive timestamps. Do not infer source-time freshness; current implementation explicitly uses RECEIVED_AT age only.
+5. Market coverage: mirror required positive and negative cases for both KOSPI and KOSDAQ and validate completeness remains PARTIAL unless the required component set has usable accepted events.
+6. Runtime/source contract: add an explicit route contract test proving the diagnostics endpoint exists in the tested candidate app, while keeping the production config default capture-disabled and unchanged.
+7. `events_rejected=198`: synthetic tests cannot retroactively explain it. Do not assign a reason without retained per-event evidence from the original run; log this as historically not recoverable if evidence was not persisted.
+
+These are follow-on test/review items, not verified defects or permissions to alter production behavior. No runtime implementation or official config should be changed as part of this test-only follow-on.
