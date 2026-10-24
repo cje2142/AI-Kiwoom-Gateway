@@ -6,6 +6,8 @@ import hashlib
 import json
 import sqlite3
 import pytest
+
+from ai_kiwoom_gateway.errors import StorageError
 from pathlib import Path
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
@@ -727,3 +729,75 @@ def test_poller_refuses_incompatible_schema_without_modifying_database(tmp_path)
         )
     after = db.read_bytes()
     assert after == before
+
+
+@pytest.mark.parametrize("final_status", ["CLOSED", "CRASHED"])
+def test_storage_session_finalization_persists_terminal_status_and_rejects_second_finalize(
+    tmp_path, final_status: str
+) -> None:
+    db = tmp_path / f"session-finalize-{final_status.lower()}.sqlite3"
+    store = _open_store(db)
+    session_id = f"issue22-session-finalize-{final_status.lower()}"
+    _create_session(store, session_id)
+    try:
+        store.finish_session(
+            session_id=session_id,
+            status=final_status,
+            notes="synthetic lifecycle acceptance",
+        )
+        row = store.connection.execute(
+            "SELECT status, ended_at, notes FROM capture_session WHERE session_id = ?",
+            (session_id,),
+        ).fetchone()
+        assert row is not None
+        assert row["status"] == final_status
+        assert row["ended_at"] is not None
+        assert row["notes"] == "synthetic lifecycle acceptance"
+
+        with pytest.raises(StorageError, match="already finalized"):
+            store.finish_session(session_id=session_id, status="CLOSED")
+    finally:
+        store.close()
+
+
+def test_storage_writer_reports_busy_database_without_persisting_capture(tmp_path) -> None:
+    db = tmp_path / "writer-busy.sqlite3"
+    store = _open_store(db)
+    session_id = "issue22-writer-busy"
+    _create_session(store, session_id)
+    store.connection.execute("PRAGMA busy_timeout = 100")
+    allocator = StoreSequenceAllocator(store.connection, range_size=16)
+    capture = _capture(
+        endpoint="ka20001",
+        market="KOSPI",
+        session_id=session_id,
+        collector_sequence=1,
+    )
+    lock_connection = sqlite3.connect(db, timeout=1.0, isolation_level=None)
+    writer = StorageWriter(store, allocator)
+    try:
+        mode = str(lock_connection.execute("PRAGMA journal_mode").fetchone()[0]).lower()
+        assert mode == "wal"
+        lock_connection.execute("BEGIN IMMEDIATE")
+
+        async def submit_under_lock():
+            await writer.start()
+            try:
+                return await writer.submit(capture)
+            finally:
+                await writer.stop()
+
+        ack = asyncio.run(submit_under_lock())
+        assert ack.status == "COLLECTED_NOT_PERSISTED"
+        assert ack.error_code == "StorageError"
+        assert ack.store_sequence is None
+        assert store.connection.execute(
+            "SELECT COUNT(*) FROM raw_capture WHERE capture_id = ?",
+            (capture.capture_id,),
+        ).fetchone()[0] == 0
+    finally:
+        if lock_connection.in_transaction:
+            lock_connection.rollback()
+        lock_connection.close()
+        store.finish_session(session_id=session_id, status="CLOSED")
+        store.close()
