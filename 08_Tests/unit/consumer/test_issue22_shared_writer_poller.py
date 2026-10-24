@@ -930,3 +930,200 @@ def test_poller_refuses_freshness_ceiling_above_300_seconds() -> None:
             max_age_seconds=300.1,
             start_after_sequence=0,
         )
+
+
+def test_integrated_synthetic_feed_lifecycle_two_passes_uses_durable_ledger_writer_and_cursor(
+    tmp_path,
+) -> None:
+    """One synthetic-only lifecycle composes ledger, writer, poller and checkpoint.
+
+    The injected dispatcher below only creates local fixture data. There is no
+    provider client, HTTP request, credential access, scheduler, or live process.
+    """
+    raw_db = tmp_path / "integrated-lifecycle.raw.sqlite3"
+    state_db = tmp_path / "integrated-lifecycle.state.sqlite3"
+    session_id = "issue22-integrated-lifecycle"
+    owner_id = "synthetic-lifecycle-producer"
+    base_epoch = 1_000_000.0
+
+    state = MarketFeedStateStore(state_db)
+    state.acquire_producer_lease(
+        owner_id=owner_id, at_epoch=base_epoch, lease_seconds=7200.0
+    )
+    store = _open_store(raw_db)
+    _create_session(store, session_id)
+    allocator = StoreSequenceAllocator(store.connection, range_size=16)
+    runtime = ConsumerRuntime()
+    checkpoint_store = MarketFeedStateStore(state_db)
+    poller = SQLiteMarketCapturePoller(
+        MarketCaptureConsumerIngestor(runtime),
+        database_path=raw_db,
+        max_age_seconds=300,
+        start_after_sequence=0,
+        poll_interval_seconds=0.2,
+        checkpoint_store=checkpoint_store,
+        checkpoint_consumer_id="market-master-synthetic",
+    )
+    writer = StorageWriter(store, allocator)
+
+    combinations = [
+        (market, endpoint)
+        for market in ("KOSPI", "KOSDAQ")
+        for endpoint in ("ka90005", "ka20001", "ka10051")
+    ]
+    dispatched_attempts: list[str] = []
+    persisted_sequences: list[int] = []
+
+    def source_metadata() -> tuple[int, int, str, int]:
+        raw_count = int(
+            store.connection.execute(
+                "SELECT COUNT(*) FROM raw_capture"
+            ).fetchone()[0]
+        )
+        next_sequence = int(
+            store.connection.execute(
+                "SELECT next_value FROM sequence_allocator WHERE name = 'store_sequence'"
+            ).fetchone()[0]
+        )
+        status = str(
+            store.connection.execute(
+                "SELECT status FROM capture_session WHERE session_id = ?",
+                (session_id,),
+            ).fetchone()[0]
+        )
+        sessions = int(
+            store.connection.execute("SELECT COUNT(*) FROM capture_session").fetchone()[0]
+        )
+        return raw_count, next_sequence, status, sessions
+
+    async def synthetic_dispatch(
+        *,
+        attempt_id: str,
+        market: str,
+        endpoint: str,
+        collector_sequence: int,
+        at_epoch: float,
+        expected_ledger_count: int,
+    ) -> PendingRawCapture:
+        # Verify the durable reservation already exists before "dispatch".
+        assert state.request_attempts_in_window(at_epoch=at_epoch) == expected_ledger_count
+        dispatched_attempts.append(attempt_id)
+        return _capture(
+            endpoint=endpoint,
+            market=market,
+            session_id=session_id,
+            collector_sequence=collector_sequence,
+            now=datetime.now(timezone.utc),
+        )
+
+    async def run_two_synthetic_cycles() -> None:
+        await writer.start()
+        try:
+            for cycle in range(2):
+                if cycle == 1:
+                    # Simulate state-store reconstruction between cycles.
+                    # The lease and request ledger must not reset on reopen.
+                    nonlocal_state[0] = MarketFeedStateStore(state_db)
+                for index, (market, endpoint) in enumerate(combinations):
+                    collector_sequence = cycle * len(combinations) + index + 1
+                    attempt_id = f"cycle-{cycle + 1}-{market}-{endpoint}"
+                    at_epoch = base_epoch + cycle * 600.0 + index * 3.0
+                    expected_usage = collector_sequence
+
+                    reserved = nonlocal_state[0].reserve_market_request_attempt(
+                        attempt_id=attempt_id,
+                        owner_id=owner_id,
+                        market=market,
+                        endpoint=endpoint,
+                        at_epoch=at_epoch,
+                    )
+                    assert reserved == expected_usage
+
+                    capture = await synthetic_dispatch(
+                        attempt_id=attempt_id,
+                        market=market,
+                        endpoint=endpoint,
+                        collector_sequence=collector_sequence,
+                        at_epoch=at_epoch,
+                        expected_ledger_count=expected_usage,
+                    )
+                    ack = await writer.submit(capture)
+                    assert ack.status == "PERSISTED", ack.error_code
+                    assert ack.store_sequence is not None
+                    persisted_sequences.append(int(ack.store_sequence))
+
+                    # Polling must not mutate the source DB or its allocator/session.
+                    before_poll = source_metadata()
+                    assert await poller.poll_once() == 1
+                    after_poll = source_metadata()
+                    assert after_poll == before_poll
+                    assert poller.cursor == int(ack.store_sequence)
+        finally:
+            await writer.stop()
+
+    # A mutable reference lets the async loop model reopening the sidecar.
+    nonlocal_state = [state]
+    try:
+        asyncio.run(run_two_synthetic_cycles())
+
+        assert len(dispatched_attempts) == 12
+        assert len(set(dispatched_attempts)) == 12
+        assert len(persisted_sequences) == 12
+        assert persisted_sequences == sorted(persisted_sequences)
+        assert len(set(persisted_sequences)) == 12
+
+        # Both cycles cover the six allowed market/endpoint combinations.
+        expected_attempt_ids = {
+            f"cycle-{cycle}-{market}-{endpoint}"
+            for cycle in (1, 2)
+            for market, endpoint in combinations
+        }
+        assert set(dispatched_attempts) == expected_attempt_ids
+        assert nonlocal_state[0].request_attempts_in_window(
+            at_epoch=base_epoch + 615.0
+        ) == 12
+
+        raw_rows = store.connection.execute(
+            "SELECT store_sequence, capture_id FROM raw_capture ORDER BY store_sequence"
+        ).fetchall()
+        assert len(raw_rows) == 12
+        assert [int(row["store_sequence"]) for row in raw_rows] == persisted_sequences
+        assert len({str(row["capture_id"]) for row in raw_rows}) == 12
+
+        for market in ("KOSPI", "KOSDAQ"):
+            snapshot = runtime.market_snapshot(market)
+            assert snapshot is not None
+            assert snapshot["data_quality"]["market_snapshot_completeness"] == "COMPLETE"
+            for component in (
+                "program_flow",
+                "primary_market_index",
+                "investor_flow",
+            ):
+                assert snapshot["component_status"][component]["gate_action"] != "BLOCK"
+
+        checkpoint = nonlocal_state[0].get_cursor(
+            consumer_id="market-master-synthetic",
+            source_id=poller._source_id,
+        )
+        assert checkpoint == persisted_sequences[-1]
+        assert poller.diagnostics()["read_only_database"] is True
+        assert poller.diagnostics()["durable_checkpoint"] is True
+        assert poller.diagnostics()["production_requests_enabled"] is False
+
+        assert nonlocal_state[0].release_producer_lease(owner_id=owner_id) is True
+        assert nonlocal_state[0].release_producer_lease(owner_id=owner_id) is False
+        store.finish_session(session_id=session_id, status="CLOSED")
+        final_status = store.connection.execute(
+            "SELECT status FROM capture_session WHERE session_id = ?",
+            (session_id,),
+        ).fetchone()[0]
+        assert final_status == "CLOSED"
+    finally:
+        if store.connection:
+            row = store.connection.execute(
+                "SELECT status FROM capture_session WHERE session_id = ?",
+                (session_id,),
+            ).fetchone()
+            if row is not None and row[0] == "RUNNING":
+                store.finish_session(session_id=session_id, status="CLOSED")
+            store.close()
