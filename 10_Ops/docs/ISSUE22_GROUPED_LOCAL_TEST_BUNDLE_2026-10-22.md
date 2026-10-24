@@ -74,3 +74,20 @@ Expected focused suite count on this dependent branch: 32 tests (PR #31 baseline
 `python -m pytest -q 08_Tests/unit/consumer/test_issue22_shared_writer_poller.py 08_Tests/unit/consumer/test_market_rest_bridge.py`
 
 If any case fails, stop and report exact failure; do not change code in the same run. This does not test a production writer, OS-level termination, restart cursor durability, 429/backoff, full-disk behavior or live Consumer wiring. It does not authorize recurring requests or config enablement.
+
+## Explicit cursor restart and database schema guard acceptance — follow-on Draft branch
+
+Dependent test branch: `test/issue22-poller-restart-schema-20261024`
+Base: PR #41 head `327dfec4f77c4871fa4050e97ae48d0b022fe836`
+Scope: synthetic SQLite fixtures only; no provider requests, production DB access, config mutation, service lifecycle or Actions.
+
+Three more offline tests are added:
+- a fresh poller/runtime initialized with an explicitly supplied sequence cursor reads only later rows and does not replay the earlier row; this proves caller-supplied cursor semantics only, **not durable cursor checkpointing**;
+- a missing DB is refused without creating a file;
+- an incompatible existing schema is refused without modifying the DB bytes.
+
+Expected focused suite count on this branch: 35 tests (PR #41's 32-test baseline plus 3 new tests). This is an expectation, not a pass claim. Run `git diff --check` against PR #41 head and then:
+`python -m pytest -q 08_Tests/unit/consumer/test_issue22_shared_writer_poller.py 08_Tests/unit/consumer/test_market_rest_bridge.py`
+
+On failure, stop and report exact failing tests; do not edit code in the same run. Durable restart checkpoints, writer crash/session finalization, locked/full disk behavior and live Consumer recovery remain outside this patch.
+
