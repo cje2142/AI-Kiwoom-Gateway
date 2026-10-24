@@ -59,6 +59,7 @@ def create_app(
                 "production_requests_enabled": False,
                 "reason": "market_capture_db_not_configured",
                 "runtime_market_snapshots": runtime_market_snapshots,
+                "consumer_runtime": consumer.ingest_diagnostics(),
             }
         return {
             "status": "READ_ONLY_CAPTURE_INGEST_ENABLED",
@@ -68,6 +69,7 @@ def create_app(
             "poller": poller.diagnostics(),
             "ingestor": ingestor.diagnostics(),
             "runtime_market_snapshots": runtime_market_snapshots,
+            "consumer_runtime": consumer.ingest_diagnostics(),
         }
 
     @app.get("/v1/stocks/{symbol}/snapshot")

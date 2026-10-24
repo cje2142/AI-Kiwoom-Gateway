@@ -295,3 +295,28 @@ python -m pytest -q 08_Tests/unit/consumer/test_issue22_shared_writer_poller.py 
 Expected total: **129 tests** = PR #51 corrected head locally verified 126 plus three new synthetic API-diagnostics cases. Treat the count as an expectation, not a pass claim. Preserve clone/logs on any result and do not auto-fix/retry during the same run.
 
 No GitHub Actions, provider calls, credentials, production DB/config access, service lifecycle, ports/PIDs, main changes or merge. Issue #22 remains open until live route/snapshot and freshness evidence is obtained through separately authorized operations.
+
+
+## Runtime false-return reasons — follow-on Draft PR #53 (2026-10-24)
+
+Dependent PR: #52
+Base / exact parent HEAD: `6f13694b61706d4b23973e2088183614921ab58a`
+Implementation branch: `feat/issue22-runtime-rejection-reasons-20261024`
+
+This branch adds process-local, payload-free ConsumerRuntime counters for normal `ingest_event()` boolean results: true/false returns, stable false-return reason counts, grouped counts by known event type, KOSPI/KOSDAQ reason totals, and the last false-return reason. The existing read-only `/v1/diagnostics/market-ingest` response includes the summary under `consumer_runtime`.
+
+False-return reason codes include `UNSUPPORTED_EVENT_TYPE`, `MARKET_IDENTITY_MISSING`, `SECTOR_MARKET_IDENTITY_MISSING`, `SECTOR_SYMBOL_MISSING`, `SYMBOL_MISSING`, `QUALITY_GATE_BLOCKED`, `MARKET_EVENT_NOT_NEWER`, `SECTOR_EVENT_NOT_NEWER`, `MARKET_SNAPSHOT_NOT_BUILT`, `SECTOR_SNAPSHOT_NOT_BUILT`, and `LATEST_EVENT_STATE_REJECTED`. Unknown event-type strings are not echoed; they enter the `UNSUPPORTED` bucket. Exceptions remain part of existing bridge failure diagnostics.
+
+Counters reset on runtime restart. This change cannot retrospectively explain the historic 198 events and is not live Consumer recovery proof.
+
+### Single grouped operator-run validation
+
+Pin exact PR #53 HEAD and base `6f13694b61706d4b23973e2088183614921ab58a`; verify exactly these five files differ and `git diff --check` passes, then run once in an isolated clone with that clone's `04_Core/src` on `PYTHONPATH`:
+
+```powershell
+python -m pytest -q 08_Tests/unit/consumer/test_issue22_shared_writer_poller.py 08_Tests/unit/consumer/test_market_rest_bridge.py 08_Tests/unit/consumer/test_issue22_durable_feed_state.py 08_Tests/unit/consumer/test_issue22_market_feed_supervisor.py
+```
+
+Expected count: **135 tests** = PR #52 verified 129 plus six new reason-counter/API tests. This is an expectation, not a pass claim. Preserve clone/logs on either result, do not retry or auto-fix in the same run, and verify the canonical repo HEAD/status remain unchanged.
+
+No Actions, provider requests, credentials, Production DB/config, service lifecycle, ports/PIDs, main changes or merge. Keep dependent PRs Draft/open/unmerged and Issue #22 open.
