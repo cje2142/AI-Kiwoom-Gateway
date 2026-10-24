@@ -208,3 +208,63 @@ def test_stopped_run_progress_is_terminal_and_does_not_advance() -> None:
         stop_reason="TWO_CONSECUTIVE_INCOMPLETE_PASSES",
     )
     assert record_cycle_outcome(stopped, CycleOutcome.COMPLETE) == stopped
+
+
+_BOOLEAN_EVIDENCE_CASES = [
+    ("oauth_budget_approved", "OAUTH_BUDGET_APPROVAL_EVIDENCE_INVALID", "OAUTH_BUDGET_NOT_APPROVED"),
+    ("official_market_calendar_verified", "OFFICIAL_MARKET_CALENDAR_EVIDENCE_INVALID", "OFFICIAL_MARKET_CALENDAR_UNVERIFIED"),
+    ("operating_window_approved", "OPERATING_WINDOW_EVIDENCE_INVALID", "OPERATING_WINDOW_NOT_APPROVED"),
+    ("monitoring_owner_confirmed", "MONITORING_OWNER_EVIDENCE_INVALID", "MONITORING_OWNER_UNCONFIRMED"),
+    ("durable_writer_scheduler_validated", "PRODUCER_SCHEDULER_EVIDENCE_INVALID", "PRODUCER_SCHEDULER_NOT_VALIDATED"),
+    ("historical_rejection_review_complete", "HISTORICAL_REJECTION_REVIEW_EVIDENCE_INVALID", "HISTORICAL_REJECTION_REVIEW_INCOMPLETE"),
+    ("stale_window_behavior_accepted", "STALE_WINDOW_BEHAVIOR_EVIDENCE_INVALID", "STALE_WINDOW_BEHAVIOR_UNACCEPTED"),
+    ("synthetic_acceptance_passed", "SYNTHETIC_ACCEPTANCE_EVIDENCE_INVALID", "SYNTHETIC_ACCEPTANCE_NOT_CONFIRMED"),
+    ("production_request_authorized", "PRODUCTION_REQUEST_AUTHORIZATION_INVALID", "PRODUCTION_REQUEST_NOT_AUTHORIZED"),
+    ("live_maintenance_authorized", "LIVE_MAINTENANCE_AUTHORIZATION_INVALID", "LIVE_MAINTENANCE_NOT_AUTHORIZED"),
+]
+
+
+def _complete_production_evidence() -> ProductionGateEvidence:
+    return ProductionGateEvidence(
+        oauth_budget_approved=True,
+        oauth_max_attempts_per_run=10,
+        official_market_calendar_verified=True,
+        operating_window_approved=True,
+        monitoring_owner_confirmed=True,
+        durable_writer_scheduler_validated=True,
+        historical_rejection_review_complete=True,
+        stale_window_behavior_accepted=True,
+        synthetic_acceptance_passed=True,
+        production_request_authorized=True,
+        live_maintenance_authorized=True,
+    )
+
+
+@pytest.mark.parametrize(
+    ("field_name", "invalid_code", "required_code"),
+    _BOOLEAN_EVIDENCE_CASES,
+)
+@pytest.mark.parametrize("invalid_value", [None, "false", 1])
+def test_production_gate_fails_closed_on_non_boolean_evidence(
+    field_name: str,
+    invalid_code: str,
+    required_code: str,
+    invalid_value,
+) -> None:
+    malformed = replace(
+        _complete_production_evidence(),
+        **{field_name: invalid_value},
+    )
+    blockers = production_gate_blockers(malformed)
+    assert invalid_code in blockers
+    # Invalid truthy values must not satisfy the actual requirement.
+    assert required_code in blockers
+
+
+@pytest.mark.parametrize("invalid_evidence", [None, object(), "not evidence"])
+def test_production_gate_fails_closed_for_invalid_evidence_object(
+    invalid_evidence,
+) -> None:
+    assert production_gate_blockers(invalid_evidence) == (
+        "PRODUCTION_GATE_EVIDENCE_INVALID",
+    )

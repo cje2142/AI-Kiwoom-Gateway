@@ -200,31 +200,70 @@ class ProductionGateEvidence:
 def production_gate_blockers(
     evidence: ProductionGateEvidence,
 ) -> tuple[str, ...]:
-    """Return stable blocking codes; does not grant permission or perform I/O."""
+    """Return stable blocking codes; malformed evidence always fails closed.
+
+    This is a pure checklist calculation: it does not grant permission or
+    perform I/O. Boolean approval fields require actual bool values, not
+    truthy substitutes such as 1 or the string "false".
+    """
+    if not isinstance(evidence, ProductionGateEvidence):
+        return ("PRODUCTION_GATE_EVIDENCE_INVALID",)
+
     blockers: list[str] = []
     budget = evidence.oauth_max_attempts_per_run
     if budget is None:
         blockers.append("OAUTH_BUDGET_UNSET")
     elif isinstance(budget, bool) or not isinstance(budget, int) or budget <= 0:
         blockers.append("OAUTH_BUDGET_INVALID")
-    if not evidence.oauth_budget_approved:
+
+    if type(evidence.oauth_budget_approved) is not bool:
+        blockers.append("OAUTH_BUDGET_APPROVAL_EVIDENCE_INVALID")
+    if evidence.oauth_budget_approved is not True:
         blockers.append("OAUTH_BUDGET_NOT_APPROVED")
-    if not evidence.official_market_calendar_verified:
+
+    if type(evidence.official_market_calendar_verified) is not bool:
+        blockers.append("OFFICIAL_MARKET_CALENDAR_EVIDENCE_INVALID")
+    if evidence.official_market_calendar_verified is not True:
         blockers.append("OFFICIAL_MARKET_CALENDAR_UNVERIFIED")
-    if not evidence.operating_window_approved:
+
+    if type(evidence.operating_window_approved) is not bool:
+        blockers.append("OPERATING_WINDOW_EVIDENCE_INVALID")
+    if evidence.operating_window_approved is not True:
         blockers.append("OPERATING_WINDOW_NOT_APPROVED")
-    if not evidence.monitoring_owner_confirmed:
+
+    if type(evidence.monitoring_owner_confirmed) is not bool:
+        blockers.append("MONITORING_OWNER_EVIDENCE_INVALID")
+    if evidence.monitoring_owner_confirmed is not True:
         blockers.append("MONITORING_OWNER_UNCONFIRMED")
-    if not evidence.durable_writer_scheduler_validated:
+
+    if type(evidence.durable_writer_scheduler_validated) is not bool:
+        blockers.append("PRODUCER_SCHEDULER_EVIDENCE_INVALID")
+    if evidence.durable_writer_scheduler_validated is not True:
         blockers.append("PRODUCER_SCHEDULER_NOT_VALIDATED")
-    if not evidence.historical_rejection_review_complete:
+
+    if type(evidence.historical_rejection_review_complete) is not bool:
+        blockers.append("HISTORICAL_REJECTION_REVIEW_EVIDENCE_INVALID")
+    if evidence.historical_rejection_review_complete is not True:
         blockers.append("HISTORICAL_REJECTION_REVIEW_INCOMPLETE")
-    if not evidence.stale_window_behavior_accepted:
+
+    if type(evidence.stale_window_behavior_accepted) is not bool:
+        blockers.append("STALE_WINDOW_BEHAVIOR_EVIDENCE_INVALID")
+    if evidence.stale_window_behavior_accepted is not True:
         blockers.append("STALE_WINDOW_BEHAVIOR_UNACCEPTED")
-    if not evidence.synthetic_acceptance_passed:
+
+    if type(evidence.synthetic_acceptance_passed) is not bool:
+        blockers.append("SYNTHETIC_ACCEPTANCE_EVIDENCE_INVALID")
+    if evidence.synthetic_acceptance_passed is not True:
         blockers.append("SYNTHETIC_ACCEPTANCE_NOT_CONFIRMED")
-    if not evidence.production_request_authorized:
+
+    if type(evidence.production_request_authorized) is not bool:
+        blockers.append("PRODUCTION_REQUEST_AUTHORIZATION_INVALID")
+    if evidence.production_request_authorized is not True:
         blockers.append("PRODUCTION_REQUEST_NOT_AUTHORIZED")
-    if not evidence.live_maintenance_authorized:
+
+    if type(evidence.live_maintenance_authorized) is not bool:
+        blockers.append("LIVE_MAINTENANCE_AUTHORIZATION_INVALID")
+    if evidence.live_maintenance_authorized is not True:
         blockers.append("LIVE_MAINTENANCE_NOT_AUTHORIZED")
+
     return tuple(blockers)

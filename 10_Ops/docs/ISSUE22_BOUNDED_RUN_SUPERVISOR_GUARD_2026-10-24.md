@@ -49,3 +49,10 @@ This design does not calculate or certify the official Korean market calendar. I
 ## Validation
 
 A single isolated operator-run PowerShell bundle should pin the current PR head and PR #47 parent, verify the expected four-file scope and `git diff --check`, then run the four focused test files documented in the grouped local test bundle. Expected count is documented there as an expectation only, not a pass claim. No changes should be made automatically if the bundle fails.
+
+
+## Strict evidence-type validation — follow-on Draft (2026-10-24)
+
+Review found that Python truthiness could treat malformed values such as the string `"false"` or integer `1` as satisfied approvals. The checklist now accepts each approval/evidence flag only when its runtime type is exactly `bool`; malformed fields emit a stable `*_EVIDENCE_INVALID` blocker and still emit that requirement's ordinary missing/unapproved blocker. A non-`ProductionGateEvidence` input returns `PRODUCTION_GATE_EVIDENCE_INVALID`. Malformed OAuth attempt budgets remain blocked.
+
+This is a fail-closed validation hardening of the pure checklist only. It adds no scheduler, provider I/O, OAuth handling, config changes, live wiring, or Production authorization. A zero-blocker calculation remains only a checklist result and does not grant operational permission.
