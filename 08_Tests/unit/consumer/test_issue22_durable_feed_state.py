@@ -17,7 +17,10 @@ from ai_kiwoom_gateway.consumer.market_feed_state import (
 
 
 def _state(tmp_path: Path) -> MarketFeedStateStore:
-    return MarketFeedStateStore(tmp_path / "market-feed-control.sqlite3")
+    return MarketFeedStateStore(
+        tmp_path / "market-feed-control.sqlite3",
+        busy_timeout_seconds=10.0,
+    )
 
 
 def _reserve(
@@ -25,7 +28,6 @@ def _reserve(
     index: int,
     *,
     at_epoch: float = 1000.0,
-    limit: int = 36,
     owner_id: str = "producer-a",
 ) -> int:
     return state.reserve_market_request_attempt(
@@ -34,7 +36,6 @@ def _reserve(
         market="KOSPI" if index % 2 == 0 else "KOSDAQ",
         endpoint=("ka90005", "ka20001", "ka10051")[index % 3],
         at_epoch=at_epoch,
-        max_attempts=limit,
     )
 
 
@@ -90,16 +91,15 @@ def test_concurrent_request_reservations_do_not_exceed_atomic_budget(tmp_path) -
                 market="KOSPI" if index % 2 == 0 else "KOSDAQ",
                 endpoint=("ka90005", "ka20001", "ka10051")[index % 3],
                 at_epoch=2000.0,
-                max_attempts=12,
             )
             return "reserved"
         except MarketRequestBudgetExceeded:
             return "blocked"
 
     with ThreadPoolExecutor(max_workers=12) as pool:
-        results = list(pool.map(attempt, range(24)))
+        results = list(pool.map(attempt, range(48)))
 
-    assert results.count("reserved") == 12
+    assert results.count("reserved") == 36
     assert results.count("blocked") == 12
     assert MarketFeedStateStore(state.database_path).request_attempts_in_window(
         at_epoch=2000.0
