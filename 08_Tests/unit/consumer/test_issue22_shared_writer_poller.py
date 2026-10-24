@@ -622,3 +622,109 @@ def test_poller_run_stops_cleanly_after_stop_signal_without_production_io(tmp_pa
     finally:
         store.finish_session(session_id=session_id, status="CLOSED")
         store.close()
+
+
+def test_poller_restart_with_explicit_cursor_reads_only_rows_after_checkpoint(tmp_path) -> None:
+    db = tmp_path / "explicit-cursor-restart.raw.sqlite3"
+    store = _open_store(db)
+    session_id = "issue22-explicit-cursor-restart"
+    _create_session(store, session_id)
+    allocator = StoreSequenceAllocator(store.connection, range_size=16)
+    try:
+        first_sequence = asyncio.run(
+            _write_one(
+                store,
+                allocator,
+                _capture(
+                    endpoint="ka20001",
+                    market="KOSPI",
+                    session_id=session_id,
+                    collector_sequence=1,
+                ),
+            )
+        )
+
+        first_runtime = ConsumerRuntime()
+        first_poller = SQLiteMarketCapturePoller(
+            MarketCaptureConsumerIngestor(first_runtime),
+            database_path=db,
+            max_age_seconds=60,
+            start_after_sequence=0,
+            poll_interval_seconds=0.2,
+        )
+        assert asyncio.run(first_poller.poll_once()) == 1
+        assert first_poller.cursor == first_sequence
+        assert first_poller.rows_seen == 1
+
+        second_sequence = asyncio.run(
+            _write_one(
+                store,
+                allocator,
+                _capture(
+                    endpoint="ka10051",
+                    market="KOSPI",
+                    session_id=session_id,
+                    collector_sequence=2,
+                ),
+            )
+        )
+        assert second_sequence > first_sequence
+
+        # A new runtime/poller approximates a Consumer restart. The cursor is
+        # supplied explicitly by the caller; the poller does not persist it.
+        restarted_runtime = ConsumerRuntime()
+        restarted_ingestor = MarketCaptureConsumerIngestor(restarted_runtime)
+        restarted_poller = SQLiteMarketCapturePoller(
+            restarted_ingestor,
+            database_path=db,
+            max_age_seconds=60,
+            start_after_sequence=first_sequence,
+            poll_interval_seconds=0.2,
+        )
+        assert asyncio.run(restarted_poller.poll_once()) == 1
+        diagnostics = restarted_poller.diagnostics()
+        assert diagnostics["cursor"] == second_sequence
+        assert diagnostics["rows_seen"] == 1
+        assert restarted_ingestor.diagnostics()["captures_seen"] == 1
+        assert restarted_ingestor.diagnostics()["events_ingested"] == 1
+        assert restarted_poller.diagnostics()["production_requests_enabled"] is False
+    finally:
+        store.finish_session(session_id=session_id, status="CLOSED")
+        store.close()
+
+
+def test_poller_refuses_missing_database_without_creating_it(tmp_path) -> None:
+    db = tmp_path / "missing-market-capture.sqlite3"
+    assert not db.exists()
+
+    with pytest.raises(FileNotFoundError, match="market capture database does not exist"):
+        SQLiteMarketCapturePoller(
+            MarketCaptureConsumerIngestor(ConsumerRuntime()),
+            database_path=db,
+            max_age_seconds=60,
+            start_after_sequence=0,
+        )
+
+    assert not db.exists()
+
+
+def test_poller_refuses_incompatible_schema_without_modifying_database(tmp_path) -> None:
+    db = tmp_path / "incompatible-market-capture.sqlite3"
+    connection = sqlite3.connect(db)
+    try:
+        connection.execute("CREATE TABLE raw_capture (capture_id TEXT PRIMARY KEY)")
+        connection.commit()
+    finally:
+        connection.close()
+
+    before = db.read_bytes()
+    with pytest.raises(ValueError, match="market capture DB schema missing required columns"):
+        SQLiteMarketCapturePoller(
+            MarketCaptureConsumerIngestor(ConsumerRuntime()),
+            database_path=db,
+            max_age_seconds=60,
+            start_after_sequence=0,
+        )
+    after = db.read_bytes()
+    assert after == before
+
