@@ -254,11 +254,11 @@ def production_gate_blockers(
 
     if type(evidence.cadence_freshness_policy_resolved) is not bool:
         blockers.append("CADENCE_FRESHNESS_POLICY_EVIDENCE_INVALID")
-    if (
-        MARKET_DATA_CADENCE_SECONDS > MAX_FRESHNESS_AGE_SECONDS
-        and evidence.cadence_freshness_policy_resolved is not True
-    ):
-        blockers.append("CADENCE_FRESHNESS_POLICY_UNRESOLVED")
+    if MARKET_DATA_CADENCE_SECONDS > MAX_FRESHNESS_AGE_SECONDS:
+        # A checkbox cannot override the numeric incompatibility itself.
+        blockers.append("CADENCE_EXCEEDS_FRESHNESS_LIMIT")
+        if evidence.cadence_freshness_policy_resolved is not True:
+            blockers.append("CADENCE_FRESHNESS_POLICY_UNRESOLVED")
 
     if type(evidence.synthetic_acceptance_passed) is not bool:
         blockers.append("SYNTHETIC_ACCEPTANCE_EVIDENCE_INVALID")

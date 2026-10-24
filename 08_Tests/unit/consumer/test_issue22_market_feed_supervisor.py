@@ -4,6 +4,7 @@ from dataclasses import replace
 
 import pytest
 
+from ai_kiwoom_gateway.consumer import market_feed_supervisor as supervisor_module
 from ai_kiwoom_gateway.consumer.market_feed_state import (
     DEFAULT_MARKET_REQUEST_LIMIT,
 )
@@ -91,6 +92,7 @@ def test_production_gate_is_blocked_by_default_and_returns_stable_reason_codes()
         "PRODUCER_SCHEDULER_NOT_VALIDATED",
         "HISTORICAL_REJECTION_REVIEW_INCOMPLETE",
         "STALE_WINDOW_BEHAVIOR_UNACCEPTED",
+        "CADENCE_EXCEEDS_FRESHNESS_LIMIT",
         "CADENCE_FRESHNESS_POLICY_UNRESOLVED",
         "SYNTHETIC_ACCEPTANCE_NOT_CONFIRMED",
         "PRODUCTION_REQUEST_NOT_AUTHORIZED",
@@ -130,7 +132,15 @@ def test_production_gate_still_requires_explicit_oauth_approval_for_positive_bud
     assert "OAUTH_BUDGET_INVALID" not in blockers
 
 
-def test_production_gate_reports_no_blockers_only_when_all_evidence_fields_are_explicit() -> None:
+def test_production_gate_reports_no_blockers_only_when_all_evidence_fields_are_explicit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Test the no-blocker case only under a numerically compatible policy.
+    monkeypatch.setattr(
+        supervisor_module,
+        "MARKET_DATA_CADENCE_SECONDS",
+        supervisor_module.MAX_FRESHNESS_AGE_SECONDS,
+    )
     complete_evidence = ProductionGateEvidence(
         oauth_budget_approved=True,
         oauth_max_attempts_per_run=10,
@@ -290,4 +300,35 @@ def test_production_gate_requires_explicit_cadence_freshness_resolution(
         cadence_freshness_policy_resolved=resolved,
     )
     blockers = production_gate_blockers(evidence)
-    assert ("CADENCE_FRESHNESS_POLICY_UNRESOLVED" in blockers) is expects_blocker
+    assert ("CADENCE_FRESHNESS_POLICY_UNRESOLVED" in blockers) is expects_blocker 
+
+
+@pytest.mark.parametrize(
+    ("cadence_seconds", "resolved_flag", "expects_hard_block"),
+    [
+        (600, False, True),
+        (600, True, True),
+        (300, True, False),
+    ],
+)
+def test_numeric_cadence_freshness_guard_cannot_be_overridden_by_checklist_flag(
+    monkeypatch: pytest.MonkeyPatch,
+    cadence_seconds: int,
+    resolved_flag: bool,
+    expects_hard_block: bool,
+) -> None:
+    monkeypatch.setattr(
+        supervisor_module,
+        "MARKET_DATA_CADENCE_SECONDS",
+        cadence_seconds,
+    )
+    evidence = replace(
+        _complete_production_evidence(),
+        cadence_freshness_policy_resolved=resolved_flag,
+    )
+    blockers = production_gate_blockers(evidence)
+    assert ("CADENCE_EXCEEDS_FRESHNESS_LIMIT" in blockers) is expects_hard_block
+    if cadence_seconds > MAX_FRESHNESS_AGE_SECONDS and not resolved_flag:
+        assert "CADENCE_FRESHNESS_POLICY_UNRESOLVED" in blockers
+    if cadence_seconds > MAX_FRESHNESS_AGE_SECONDS and resolved_flag:
+        assert "CADENCE_FRESHNESS_POLICY_UNRESOLVED" not in blockers
