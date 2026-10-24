@@ -1017,20 +1017,21 @@ def test_integrated_synthetic_feed_lifecycle_two_passes_uses_durable_ledger_writ
         )
 
     async def run_two_synthetic_cycles() -> None:
+        nonlocal state
         await writer.start()
         try:
             for cycle in range(2):
                 if cycle == 1:
                     # Simulate state-store reconstruction between cycles.
                     # The lease and request ledger must not reset on reopen.
-                    nonlocal_state[0] = MarketFeedStateStore(state_db)
+                    state = MarketFeedStateStore(state_db)
                 for index, (market, endpoint) in enumerate(combinations):
                     collector_sequence = cycle * len(combinations) + index + 1
                     attempt_id = f"cycle-{cycle + 1}-{market}-{endpoint}"
                     at_epoch = base_epoch + cycle * 600.0 + index * 3.0
                     expected_usage = collector_sequence
 
-                    reserved = nonlocal_state[0].reserve_market_request_attempt(
+                    reserved = state.reserve_market_request_attempt(
                         attempt_id=attempt_id,
                         owner_id=owner_id,
                         market=market,
@@ -1061,8 +1062,6 @@ def test_integrated_synthetic_feed_lifecycle_two_passes_uses_durable_ledger_writ
         finally:
             await writer.stop()
 
-    # A mutable reference lets the async loop model reopening the sidecar.
-    nonlocal_state = [state]
     try:
         asyncio.run(run_two_synthetic_cycles())
 
@@ -1079,7 +1078,7 @@ def test_integrated_synthetic_feed_lifecycle_two_passes_uses_durable_ledger_writ
             for market, endpoint in combinations
         }
         assert set(dispatched_attempts) == expected_attempt_ids
-        assert nonlocal_state[0].request_attempts_in_window(
+        assert state.request_attempts_in_window(
             at_epoch=base_epoch + 615.0
         ) == 12
 
@@ -1101,7 +1100,7 @@ def test_integrated_synthetic_feed_lifecycle_two_passes_uses_durable_ledger_writ
             ):
                 assert snapshot["component_status"][component]["gate_action"] != "BLOCK"
 
-        checkpoint = nonlocal_state[0].get_cursor(
+        checkpoint = state.get_cursor(
             consumer_id="market-master-synthetic",
             source_id=poller._source_id,
         )
@@ -1110,8 +1109,8 @@ def test_integrated_synthetic_feed_lifecycle_two_passes_uses_durable_ledger_writ
         assert poller.diagnostics()["durable_checkpoint"] is True
         assert poller.diagnostics()["production_requests_enabled"] is False
 
-        assert nonlocal_state[0].release_producer_lease(owner_id=owner_id) is True
-        assert nonlocal_state[0].release_producer_lease(owner_id=owner_id) is False
+        assert state.release_producer_lease(owner_id=owner_id) is True
+        assert state.release_producer_lease(owner_id=owner_id) is False
         store.finish_session(session_id=session_id, status="CLOSED")
         final_status = store.connection.execute(
             "SELECT status FROM capture_session WHERE session_id = ?",
