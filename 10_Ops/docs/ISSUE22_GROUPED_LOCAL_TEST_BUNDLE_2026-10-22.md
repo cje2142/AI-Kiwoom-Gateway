@@ -106,3 +106,31 @@ Expected focused suite count: 38 tests (PR #42's 35-test baseline plus 3 instanc
 `python -m pytest -q 08_Tests/unit/consumer/test_issue22_shared_writer_poller.py 08_Tests/unit/consumer/test_market_rest_bridge.py`
 
 If a test fails, stop and report exact failures without auto-fixing during the run. These tests check low-level store/writer behavior only; they do not implement the durable Production collector, process crash handler, restart checkpoint, full-disk behavior or live Consumer feed.
+
+
+## Durable market-feed state and Consumer cursor checkpoint — follow-on Draft implementation
+
+Implementation branch: `feat/issue22-durable-feed-state-synthetic-20261024`
+Parent / test baseline: PR #43 head `55957e3003fb1e764b4b313e47aaf344ebd4e669`
+
+This branch adds a sidecar SQLite state store for:
+- atomic request-attempt reservations under an active producer lease;
+- a global rolling-window attempt limit that survives reopening the state DB;
+- single-producer lease ownership and lease-expiry recovery;
+- a persisted Consumer cursor checkpoint in a database separate from the source Raw-capture DB;
+- fail-closed behaviour when the sidecar DB disappears or has an incompatible schema;
+- an enforced Consumer freshness ceiling of 300 seconds.
+
+The source Raw-capture database remains opened `mode=ro` and `PRAGMA query_only=ON`. The poller only writes its resume cursor to the separate sidecar state DB. The checkpoint is advanced after each row is ingested or explicitly rejected; a crash after an ingest side effect but before the checkpoint commit may replay the row. This is **at-least-once** processing, not an exactly-once guarantee.
+
+The new state API has no provider client and performs no network I/O. Request reservations are a building block only; there is not yet a Production collector, scheduler, OAuth request budget, or authorized operating-session calendar. A caller must acquire the producer lease and reserve a unique attempt ID before dispatch. All reservations are conservatively counted, including attempts whose network dispatch might not occur after a crash.
+
+Expected focused suite count: **49** (the verified PR #43 baseline of 38 plus 8 new state-store tests and 3 new poller/checkpoint tests). This is an expectation only; it is not a pass claim.
+
+For a later operator-approved single batch, use a **fresh isolated clone** pinned to the final PR head SHA. Verify the expected base `55957e3003fb1e764b4b313e47aaf344ebd4e669`, exact five-file scope, frozen official config, and `git diff --check`, then run:
+
+```powershell
+python -m pytest -q 08_Tests/unit/consumer/test_issue22_shared_writer_poller.py 08_Tests/unit/consumer/test_market_rest_bridge.py 08_Tests/unit/consumer/test_issue22_durable_feed_state.py
+```
+
+Do not run this bundle until the implementation has been reviewed and the local-validation step is separately approved. Do not use Actions, live provider endpoints, actual capture databases, Consumer/Adapter lifecycle, official config writes, or port/PID controls. If any test fails, stop and report the exact failure rather than auto-fixing during the same run. Preserve the clone and logs on either pass or failure.
