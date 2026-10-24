@@ -164,3 +164,38 @@ Tests use only `tmp_path` SQLite files and synthetic captures. The injected disp
 ### Explicitly out of scope / still blocked
 
 This test proves only local composition of existing primitives for synthetic fixtures. It does not add or validate a Production collector, provider client, scheduler, market-session/holiday calendar, OAuth issuance/refresh budget, live HTTP 429/backoff handling, monitoring/owner handoff, or live Consumer integration. Official config remains disabled, both execution flags remain false, and Issue #22 must remain open. PR must remain Draft/unmerged pending review and the single grouped local validation result.
+
+## Bounded run supervisor policy guard — synthetic-only follow-on (2026-10-24)
+
+Dependent branch: `feat/issue22-bounded-run-policy-guard-20261024`
+Parent / base branch: `test/issue22-synthetic-feed-lifecycle-20261024`
+Parent pinned HEAD: `8f964c733f4a9ed53458006256ac8a58523c0113`
+
+Added pure policy module `04_Core/src/ai_kiwoom_gateway/consumer/market_feed_supervisor.py`, new tests `08_Tests/unit/consumer/test_issue22_market_feed_supervisor.py`, and design note `10_Ops/docs/ISSUE22_BOUNDED_RUN_SUPERVISOR_GUARD_2026-10-24.md`.
+
+The module has no provider client, scheduler, background task, credentials, database, config or service/port/PID capability. It models:
+- six eligible pass offsets (0, +10, +20, +30, +40, +50 minutes), with a 60-minute hard deadline and no seventh pass;
+- exactly six read-only market/endpoint targets per pass and invariant agreement with the durable 36-attempt ledger constant;
+- fail-closed stop transitions for HTTP 429, authentication failure, storage lock, unavailable request ledger, cancellation and deadline;
+- stop after two consecutive incomplete passes; a complete pass resets the incomplete streak; stopped progress is terminal;
+- a pure Production gate checklist that returns stable blockers by default, including the missing OAuth numeric budget/approval, unverified official market calendar, unapproved run window, missing monitoring owner, unvalidated Production scheduler, unreviewed historical rejection count, stale-window acceptance, synthetic acceptance, request authorization, and live-maintenance authorization.
+
+This is a pure planner/policy model. It does not schedule work, call provider APIs, issue/refesh tokens, implement or enable Production, verify the official Korean market calendar, explain the historical 198 rejected events, or resolve the live Consumer 404. A clear checklist does not itself authorize an operation.
+
+### One grouped local validation bundle
+
+For the current branch head, pin the exact HEAD and this parent SHA, verify exactly these four files changed relative to the parent and run `git diff --check` before tests:
+- `04_Core/src/ai_kiwoom_gateway/consumer/market_feed_supervisor.py`
+- `08_Tests/unit/consumer/test_issue22_market_feed_supervisor.py`
+- `10_Ops/docs/ISSUE22_BOUNDED_RUN_SUPERVISOR_GUARD_2026-10-24.md`
+- `10_Ops/docs/ISSUE22_GROUPED_LOCAL_TEST_BUNDLE_2026-10-22.md`
+
+Run once in the isolated clone, with that clone's `04_Core/src` on `PYTHONPATH`:
+
+```powershell
+python -m pytest -q 08_Tests/unit/consumer/test_issue22_shared_writer_poller.py 08_Tests/unit/consumer/test_market_rest_bridge.py 08_Tests/unit/consumer/test_issue22_durable_feed_state.py 08_Tests/unit/consumer/test_issue22_market_feed_supervisor.py
+```
+
+Expected focused test count: **85** = prior PR #47 evidence (50 passed) plus 35 parametrized/counted test cases in the new policy-guard file. This is an expectation, not a pass claim. Preserve the clone/logs on success or failure; no auto-fix or retry in the same run.
+
+Safety: synthetic/offline only; no GitHub Actions, provider requests, OAuth, Production DB/config access, Consumer/Adapter lifecycle, ports/PIDs or main changes. Keep this Draft PR and its dependencies open/unmerged, and keep Issue #22 open.
