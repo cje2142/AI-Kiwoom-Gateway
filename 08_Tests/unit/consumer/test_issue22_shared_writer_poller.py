@@ -727,4 +727,3 @@ def test_poller_refuses_incompatible_schema_without_modifying_database(tmp_path)
         )
     after = db.read_bytes()
     assert after == before
-
