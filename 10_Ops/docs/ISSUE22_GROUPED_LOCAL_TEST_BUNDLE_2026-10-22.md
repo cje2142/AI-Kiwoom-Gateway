@@ -320,3 +320,72 @@ python -m pytest -q 08_Tests/unit/consumer/test_issue22_shared_writer_poller.py 
 Expected count: **135 tests** = PR #52 verified 129 plus six new reason-counter/API tests. This is an expectation, not a pass claim. Preserve clone/logs on either result, do not retry or auto-fix in the same run, and verify the canonical repo HEAD/status remain unchanged.
 
 No Actions, provider requests, credentials, Production DB/config, service lifecycle, ports/PIDs, main changes or merge. Keep dependent PRs Draft/open/unmerged and Issue #22 open.
+
+
+## Remaining ConsumerRuntime false-return branch coverage — follow-on Draft PR #54 (2026-10-24)
+
+Dependent Draft PR: #53
+Exact base / PR #53 head: `0bfae4f62baaf96134619878a8978697e0a86ab0`
+Branch: `test/issue22-runtime-rejection-reason-coverage-20261024`
+
+This test-only follow-on adds six synthetic tests for reason branches not directly exercised by PR #53's original six tests:
+- `SECTOR_SYMBOL_MISSING`
+- `SYMBOL_MISSING`
+- `MARKET_SNAPSHOT_NOT_BUILT`
+- `SECTOR_SNAPSHOT_NOT_BUILT`
+- `SECTOR_EVENT_NOT_NEWER`
+- `LATEST_EVENT_STATE_REJECTED`
+
+Builder outputs and the state rejection are controlled with local monkeypatches/fakes; no provider, database, live Consumer, service lifecycle, ports/PIDs or production configuration are involved. Tests also assert safe market grouping and that arbitrary payload details are not returned by the diagnostics counters.
+
+### One grouped operator-run validation
+
+Pin the exact PR #54 head SHA provided by the PR metadata and the exact base above. Verify exactly these three files differ from the base:
+- `08_Tests/unit/consumer/test_market_rest_bridge.py`
+- `10_Ops/docs/ISSUE22_INGESTOR_REJECTION_DIAGNOSTICS_2026-10-22.md`
+- `10_Ops/docs/ISSUE22_GROUPED_LOCAL_TEST_BUNDLE_2026-10-22.md`
+
+Run `git diff --check`, confirm the isolated tracked tree is clean before pytest, and run the focused bundle once from the isolated repository root with its `04_Core/src` on `PYTHONPATH`:
+
+```powershell
+python -m pytest -q 08_Tests/unit/consumer/test_issue22_shared_writer_poller.py 08_Tests/unit/consumer/test_market_rest_bridge.py 08_Tests/unit/consumer/test_issue22_durable_feed_state.py 08_Tests/unit/consumer/test_issue22_market_feed_supervisor.py
+```
+
+Expected count: **141 tests** = the previously operator-verified 135 on PR #53 plus six new reason-branch tests. This is an expectation only, not a pass claim. Preserve the clone and logs on either result; do not auto-fix or retry during the same run. Confirm the canonical local repository HEAD/status remain unchanged.
+
+This remains offline/synthetic test evidence only. It does not prove live Consumer 404 recovery or explain historical `events_rejected=198`. No Actions, live calls, production configuration writes, main changes, or merges. Keep PR #54 Draft/open/unmerged, its dependency PR #53 open, and Issue #22 open.
+
+
+## Follow-on test review — identified test-gap notes (2026-10-24)
+
+After reviewing current PR #52–#54 diffs against the historical log evidence, the runtime market-capture logic already has a substantial synthetic foundation: mappings for `ka90005`, `ka20001`, `ka10051` in both markets; fail-closed freshness-gate tests; partial/complete snapshot tests; explicit cursor/no-backfill tests; and raw-payload integrity checks.
+
+The existing PR chain is still open and Draft:
+- PR #52: add runtime market snapshot status to the read-only diagnostics endpoint; previously operator-verified 129 tests.
+- PR #53: add process-local, payload-free ConsumerRuntime false-return reason counters; previously operator-verified 135 tests.
+- PR #54: test-only follow-on covers six remaining false-return branches; operator-verified 141 tests.
+- PR #55: bounded live-observation approval packet; remains documentation-only and unmerged.
+
+The recent log triage established a likely old-runtime source mismatch for `/v1/diagnostics/market-ingest` returning 404, plus snapshot 404 behavior consistent with missing in-memory snapshots. It does not resolve `events_rejected=198`.
+
+### Review gaps to cover in the next offline test-only follow-on
+1. Diagnostics no-payload guarantee: ensure nested `component_status` and all emitted diagnostic fields are reduced to a documented allowlist; current snapshot diagnostic copies `snapshot.component_status` wholesale, so payload-safety relies on that builder's current shape and is not as strong as the event-field allowlist.
+2. Poller rejection accounting: verify stale rows, normalization failures, non-target/no-market aggregate events, runtime false returns, and integrity mismatches are reflected in distinct counters and sanitized last-error codes without payload values.
+3. Explicit cursor semantics: verify rows at or below the start cursor are not replayed and later eligible sequence rows are processed in order; separately retain the documented fact that the current poller has no durable checkpoint.
+4. Freshness policy: use deterministic time/freshness tests for future received timestamps, over-age captures, just-inside/at-boundary values, and missing or naive timestamps. Do not infer source-time freshness; current implementation explicitly uses RECEIVED_AT age only.
+5. Market coverage: mirror required positive and negative cases for both KOSPI and KOSDAQ and validate completeness remains PARTIAL unless the required component set has usable accepted events.
+6. Runtime/source contract: add an explicit route contract test proving the diagnostics endpoint exists in the tested candidate app, while keeping the production config default capture-disabled and unchanged.
+7. `events_rejected=198`: synthetic tests cannot retroactively explain it. Do not assign a reason without retained per-event evidence from the original run; log this as historically not recoverable if evidence was not persisted.
+
+These are follow-on test/review items, not verified defects or permissions to alter production behavior. No runtime implementation or official config should be changed as part of this test-only follow-on.
+
+
+## Current PR #54 head validation correction
+
+Current PR #54 HEAD is now `21c646472d8d3849661c2140984e7ea131f0c630`, with the same exact base `0bfae4f62baaf96134619878a8978697e0a86ab0` and the same three-file scope. The previous `TEST_PASS_141` result was run on the earlier HEAD `69179964b714b452834ca6e1c73e79b9745cfac8`, and does not validate the current HEAD. This is a documentation-only follow-up, but the grouped command should still be rerun against the current exact refs before marking the updated PR validated.
+
+Run once in an isolated clone, with `04_Core/src` added to `PYTHONPATH`:
+```powershell
+python -m pytest -q 08_Tests/unit/consumer/test_issue22_shared_writer_poller.py 08_Tests/unit/consumer/test_market_rest_bridge.py 08_Tests/unit/consumer/test_issue22_durable_feed_state.py 08_Tests/unit/consumer/test_issue22_market_feed_supervisor.py
+```
+Expected count remains 141; expectation only until observed. Preserve the clone/logs; do not use Actions or auto-fix/retry in the same run.

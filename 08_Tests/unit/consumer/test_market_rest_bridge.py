@@ -17,6 +17,7 @@ from ai_kiwoom_gateway.consumer.market_rest_bridge import (
     normalize_market_capture,
 )
 from ai_kiwoom_gateway.consumer.runtime import ConsumerRuntime
+from ai_kiwoom_gateway.consumer import runtime as consumer_runtime_module
 
 
 def _record(endpoint: str, market: str = "KOSPI") -> dict:
@@ -582,3 +583,182 @@ def test_market_ingest_diagnostics_exposes_runtime_false_return_reason_counts() 
     assert diag["false_returns_by_market"]["KOSPI"] == {"QUALITY_GATE_BLOCKED": 1}
     assert diag["counter_scope"] == "PROCESS_LOCAL_RESET_ON_RESTART"
     assert "private_detail_must_not_be_exposed" not in str(diag)
+
+
+# Additional coverage for the remaining ConsumerRuntime false-return branches.
+def _accepted_sector_index_event(market: str = "KOSPI", store_sequence: int = 20) -> dict:
+    return {
+        "event_type": "SECTOR_INDEX",
+        "market": market,
+        "symbol": "001",
+        "source_time": "2026-10-24T10:00:00+09:00",
+        "received_at": "2026-10-24T10:00:01+09:00",
+        "data_quality": "PARTIAL",
+        "quality_report": {
+            "gate_action": "DEGRADED",
+            "continuity_status": "NOT_APPLICABLE",
+        },
+        "lineage": {"store_sequence": store_sequence},
+        "payload": {
+            "index": {"value": "100", "change": "1", "change_pct": "1.0"},
+            "private_test_detail": "must-not-be-exposed",
+        },
+    }
+
+
+@pytest.mark.asyncio
+async def test_runtime_rejection_diagnostics_classifies_missing_sector_symbol() -> None:
+    runtime = ConsumerRuntime()
+    event = _accepted_sector_index_event()
+    event["symbol"] = None
+
+    assert await runtime.ingest_event(event) is False
+
+    diag = runtime.ingest_diagnostics()
+    assert diag["false_return_reason_counts"] == {"SECTOR_SYMBOL_MISSING": 1}
+    assert diag["false_returns_by_market"] == {
+        "KOSPI": {"SECTOR_SYMBOL_MISSING": 1}
+    }
+    assert diag["last_false_return"] == {
+        "reason_code": "SECTOR_SYMBOL_MISSING",
+        "event_type": "SECTOR_INDEX",
+        "market": "KOSPI",
+    }
+    assert "must-not-be-exposed" not in str(diag)
+
+
+@pytest.mark.asyncio
+async def test_runtime_rejection_diagnostics_classifies_missing_stock_symbol() -> None:
+    runtime = ConsumerRuntime()
+    event = {
+        "event_type": "TRADE_PRINT",
+        "symbol": None,
+        "source_time": "2026-10-24T10:00:00+09:00",
+        "received_at": "2026-10-24T10:00:01+09:00",
+        "data_quality": "PARTIAL",
+        "quality_report": {"gate_action": "DEGRADED"},
+        "lineage": {"store_sequence": 21},
+        "payload": {"private_test_detail": "must-not-be-exposed"},
+    }
+
+    assert await runtime.ingest_event(event) is False
+
+    diag = runtime.ingest_diagnostics()
+    assert diag["false_return_reason_counts"] == {"SYMBOL_MISSING": 1}
+    assert diag["false_returns_by_event_type"] == {
+        "TRADE_PRINT": {"SYMBOL_MISSING": 1}
+    }
+    assert "must-not-be-exposed" not in str(diag)
+
+
+@pytest.mark.asyncio
+async def test_runtime_rejection_diagnostics_classifies_market_snapshot_not_built(
+    monkeypatch,
+) -> None:
+    runtime = ConsumerRuntime()
+    monkeypatch.setattr(
+        consumer_runtime_module,
+        "build_market_snapshot",
+        lambda **kwargs: None,
+    )
+
+    assert await runtime.ingest_event(_accepted_program_event()) is False
+
+    diag = runtime.ingest_diagnostics()
+    assert diag["false_return_reason_counts"] == {"MARKET_SNAPSHOT_NOT_BUILT": 1}
+    assert diag["false_returns_by_market"] == {
+        "KOSPI": {"MARKET_SNAPSHOT_NOT_BUILT": 1}
+    }
+    assert diag["last_false_return"]["reason_code"] == "MARKET_SNAPSHOT_NOT_BUILT"
+
+
+@pytest.mark.asyncio
+async def test_runtime_rejection_diagnostics_classifies_sector_snapshot_not_built(
+    monkeypatch,
+) -> None:
+    runtime = ConsumerRuntime()
+    monkeypatch.setattr(
+        consumer_runtime_module,
+        "build_sector_snapshot",
+        lambda **kwargs: None,
+    )
+
+    assert await runtime.ingest_event(
+        _accepted_sector_index_event(market="KOSDAQ")
+    ) is False
+
+    diag = runtime.ingest_diagnostics()
+    assert diag["false_return_reason_counts"] == {"SECTOR_SNAPSHOT_NOT_BUILT": 1}
+    assert diag["false_returns_by_market"] == {
+        "KOSDAQ": {"SECTOR_SNAPSHOT_NOT_BUILT": 1}
+    }
+    assert diag["last_false_return"] == {
+        "reason_code": "SECTOR_SNAPSHOT_NOT_BUILT",
+        "event_type": "SECTOR_INDEX",
+        "market": "KOSDAQ",
+    }
+    assert "must-not-be-exposed" not in str(diag)
+
+
+@pytest.mark.asyncio
+async def test_runtime_rejection_diagnostics_classifies_non_monotonic_sector_event(
+    monkeypatch,
+) -> None:
+    runtime = ConsumerRuntime()
+
+    def _sector_snapshot(*, market, sector_code, **kwargs):
+        return {
+            "market": market,
+            "sector_code": sector_code,
+            "relative_strength": None,
+        }
+
+    async def _skip_bundle_publish(*, asset, symbol) -> None:
+        return None
+
+    monkeypatch.setattr(
+        consumer_runtime_module, "build_sector_snapshot", _sector_snapshot
+    )
+    monkeypatch.setattr(runtime, "_publish_bundle", _skip_bundle_publish)
+    event = _accepted_sector_index_event(market="KOSPI", store_sequence=22)
+
+    assert await runtime.ingest_event(event) is True
+    assert await runtime.ingest_event(dict(event)) is False
+
+    diag = runtime.ingest_diagnostics()
+    assert diag["accepted_returns"] == 1
+    assert diag["false_returns"] == 1
+    assert diag["false_return_reason_counts"] == {"SECTOR_EVENT_NOT_NEWER": 1}
+    assert diag["false_returns_by_market"] == {
+        "KOSPI": {"SECTOR_EVENT_NOT_NEWER": 1}
+    }
+
+
+@pytest.mark.asyncio
+async def test_runtime_rejection_diagnostics_classifies_latest_event_state_rejected() -> None:
+    class _RejectingState:
+        def ingest(self, event) -> bool:
+            return False
+
+    runtime = ConsumerRuntime(state=_RejectingState())
+    event = {
+        "event_type": "TRADE_PRINT",
+        "symbol": "005930",
+        "source_time": "2026-10-24T10:00:00+09:00",
+        "received_at": "2026-10-24T10:00:01+09:00",
+        "data_quality": "PARTIAL",
+        "quality_report": {"gate_action": "DEGRADED"},
+        "lineage": {"store_sequence": 23},
+        "payload": {"private_test_detail": "must-not-be-exposed"},
+    }
+
+    assert await runtime.ingest_event(event) is False
+
+    diag = runtime.ingest_diagnostics()
+    assert diag["false_return_reason_counts"] == {
+        "LATEST_EVENT_STATE_REJECTED": 1
+    }
+    assert diag["false_returns_by_event_type"] == {
+        "TRADE_PRINT": {"LATEST_EVENT_STATE_REJECTED": 1}
+    }
+    assert "must-not-be-exposed" not in str(diag)
