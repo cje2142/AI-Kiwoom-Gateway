@@ -153,7 +153,7 @@ The added test function in `08_Tests/unit/consumer/test_issue22_shared_writer_po
 
 ### Grouped operator-run validation
 
-Use one fresh, uniquely named isolated clone pinned to the exact current head of this Draft PR. Keep the exact PR #46 parent SHA above as the base dependency. Require the expected added scope to be the existing test file plus this document and the updated grouped-bundle document; run `git diff --check`; then run:
+Use one fresh, uniquely named isolated clone pinned to the exact current head of this Draft PR. Keep the exact PR #46 parent SHA above as the base dependency. Require the expected changed-file scope against PR #46 base to be exactly the existing test file and this updated grouped-bundle document; run `git diff --check`; then run:
 
 ```powershell
 python -m pytest -q 08_Tests/unit/consumer/test_issue22_shared_writer_poller.py 08_Tests/unit/consumer/test_market_rest_bridge.py 08_Tests/unit/consumer/test_issue22_durable_feed_state.py
