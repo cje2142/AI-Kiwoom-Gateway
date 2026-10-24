@@ -801,4 +801,3 @@ def test_storage_writer_reports_busy_database_without_persisting_capture(tmp_pat
         lock_connection.close()
         store.finish_session(session_id=session_id, status="CLOSED")
         store.close()
-
