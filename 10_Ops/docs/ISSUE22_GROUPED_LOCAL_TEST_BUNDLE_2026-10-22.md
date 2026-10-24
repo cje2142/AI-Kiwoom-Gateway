@@ -234,7 +234,7 @@ Dependent branch: `fix/issue22-cadence-freshness-gate-20261024`
 Parent / base: PR #49 exact HEAD `d1b4881ac1b5dec647423051693561aa4893c0d8`
 Scope: pure gate evidence model, synthetic tests, policy note and grouped test instructions only.
 
-The candidate cadence is `MARKET_DATA_CADENCE_SECONDS = 600` while the maximum freshness age is `MAX_FRESHNESS_AGE_SECONDS = 300`. The gate now requires explicit `cadence_freshness_policy_resolved=True` evidence when cadence exceeds freshness. Default evidence stays blocked with `CADENCE_FRESHNESS_POLICY_UNRESOLVED`; malformed values produce both an invalid-evidence code and the unresolved blocker. Tests exercise both unresolved/resolved states and add the new field to the strict boolean type matrix.
+The candidate cadence is `MARKET_DATA_CADENCE_SECONDS = 600` while the maximum freshness age is `MAX_FRESHNESS_AGE_SECONDS = 300`. The gate now uses a non-waivable numeric guard: whenever cadence exceeds freshness it emits `CADENCE_EXCEEDS_FRESHNESS_LIMIT`, even if `cadence_freshness_policy_resolved=True`. When explicit resolution evidence is absent it additionally emits `CADENCE_FRESHNESS_POLICY_UNRESOLVED`; malformed values remain invalid and fail closed. Tests cover the `True` flag not bypassing the mismatch and clearing the numeric blocker only in a compatible test configuration.
 
 ### Single grouped local validation
 
@@ -247,3 +247,24 @@ python -m pytest -q 08_Tests/unit/consumer/test_issue22_shared_writer_poller.py 
 Expected count: **123 tests** = PR #49 verified 118 plus 3 malformed-value combinations for the new evidence field and 2 explicit unresolved/resolved parameter cases. This is an expectation only; do not mark PASS until the actual local summary and exit code match.
 
 Preserve the isolated clone and log on either outcome. No auto-fix/retry, GitHub Actions, provider requests, credentials, Production DB/config, Consumer/Adapter lifecycle, ports/PIDs, or main changes. This remains offline/synthetic acceptance, not evidence the live Consumer 404 is fixed or authorization to run Production.
+
+
+## Non-waivable cadence/freshness mismatch guard — follow-on Draft (2026-10-24)
+
+Dependent branch: `fix/issue22-nonwaivable-cadence-freshness-20261024`
+Parent / base: PR #50 exact HEAD `81e3c73a6fedf6b094b3eadc593683b0355984ae`
+Scope: pure policy module, synthetic regression tests, design note and grouped local validation instructions only.
+
+The prior boolean `cadence_freshness_policy_resolved=True` could remove the unresolved-evidence code while the numerical candidate still remained 600 seconds cadence versus 300 seconds maximum freshness. That flag is not proof that the numeric mismatch has been eliminated. A hard blocker `CADENCE_EXCEEDS_FRESHNESS_LIMIT` now remains whenever cadence exceeds the configured freshness age, regardless of the evidence checkbox. `CADENCE_FRESHNESS_POLICY_UNRESOLVED` is an additional blocker when no explicit resolution is recorded. Tests cover both flag values under mismatch and a compatible boundary configuration.
+
+### Single grouped local validation
+
+Pin PR #51 HEAD and exact base `81e3c73a6fedf6b094b3eadc593683b0355984ae`. Verify exactly the four expected changed files, run `git diff --check`, confirm the isolated tracked tree is clean before tests, then run once:
+
+```powershell
+python -m pytest -q 08_Tests/unit/consumer/test_issue22_shared_writer_poller.py 08_Tests/unit/consumer/test_market_rest_bridge.py 08_Tests/unit/consumer/test_issue22_durable_feed_state.py 08_Tests/unit/consumer/test_issue22_market_feed_supervisor.py
+```
+
+Expected count: **126 tests** = PR #50 verified 123 plus three parametrized hard-guard cases. This count is an expectation, not a pass claim.
+
+Preserve the isolated clone and log on either outcome. No auto-fix/retry, Actions, provider requests, credentials, Production DB/config, Consumer/Adapter lifecycle, ports/PIDs, or main changes. Do not change cadence/freshness constants in the implementation as part of this test patch. Issue #22 remains open and Production remains unauthorized.
