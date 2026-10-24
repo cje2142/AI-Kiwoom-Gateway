@@ -187,7 +187,11 @@ class ConsumerRuntime:
             await self._publish_bundle(asset=asset, symbol=symbol)
             return self._record_false_return(
                 "QUALITY_GATE_BLOCKED", event_type,
-                market=symbol if asset in {"market", "sector"} else None,
+                market=(
+                    symbol if asset == "market"
+                    else market_raw if asset == "sector"
+                    else None
+                ),
             )
 
         if event_type in _MARKET_EVENTS:
