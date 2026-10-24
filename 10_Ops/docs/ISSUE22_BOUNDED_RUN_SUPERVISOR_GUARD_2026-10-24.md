@@ -1,0 +1,51 @@
+# Issue #22 — Bounded run supervisor policy guard (2026-10-24)
+
+**Status: synthetic policy model only — not a scheduler and not Production authorization.**
+
+## Purpose
+
+The durable ledger and Consumer cursor from PR #46, composed with the existing writer/poller path in PR #47, still do not implement a Producer, scheduler, OAuth flow, or live operating-window guard. This slice makes the chosen time/budget/stop policy explicit and testable without adding any of those live capabilities.
+
+## Frozen candidate limits
+
+- Capture passes are planned at offsets 0, 600, 1200, 1800, 2400, and 3000 seconds.
+- A run ends at its 3600-second deadline. No seventh pass is planned at 3600 seconds.
+- Each pass has exactly six market-data request targets: KOSPI/KOSDAQ crossed with `ka90005`, `ka20001`, and `ka10051`.
+- The six-pass plan is 36 market-data request attempts, and the planner raises if this disagrees with the durable state-store budget constant.
+- Freshness maximum remains 300 seconds. The known incompatibility with a ten-minute cadence is not hidden or solved by relaxing freshness.
+- Two consecutive incomplete passes stop the modeled run.
+
+## Immediate terminal conditions
+
+The pure state transition maps these outcomes to immediate terminal reasons:
+- HTTP 429 → `HTTP_429_STOP`
+- Authentication failure → `AUTHENTICATION_FAILURE_STOP`
+- SQLite/storage lock failure → `STORAGE_LOCK_FAILURE_STOP`
+- Request ledger unavailable → `REQUEST_LEDGER_UNAVAILABLE_STOP`
+- Cancellation → `CANCELLED_STOP`
+- Run deadline reached → `RUN_DEADLINE_STOP`
+
+There is no retry state and no transition that starts another pass. Once stopped, subsequent outcomes leave the progress record unchanged.
+
+## Production readiness checklist only
+
+`production_gate_blockers` is a pure evidence/checklist function. Missing or unapproved evidence yields stable blocker codes. It never enables or starts a feed. By default it reports blocked because:
+- the OAuth numeric budget is unset and unapproved;
+- official market calendar and exact operating window are unresolved;
+- monitoring ownership is not confirmed;
+- a Production writer/scheduler integration has not been implemented and validated;
+- the historical 198 rejected-event issue is not explained;
+- stale-window behavior acceptance is outstanding;
+- the required synthetic acceptance and separate Production/maintenance authorizations are not all present.
+
+Even a zero-blocker checklist result is not a direct operation or service-control command. Any future Production work remains subject to separate explicit authorization.
+
+## Non-goals / safety boundary
+
+This package adds no provider client, HTTP dispatch, OAuth token code, scheduler, background task, config setting, production database access, service lifecycle action, port/PID operation, or GitHub Actions workflow. The run plan is deliberately named `build_synthetic_run_plan` and creates immutable in-memory values only.
+
+This design does not calculate or certify the official Korean market calendar. It does not set an OAuth budget. It does not explain the historical 198 rejected events, prove live Consumer GET recovery, or authorize Production operation.
+
+## Validation
+
+A single isolated operator-run PowerShell bundle should pin the current PR head and PR #47 parent, verify the expected four-file scope and `git diff --check`, then run the four focused test files documented in the grouped local test bundle. Expected count is documented there as an expectation only, not a pass claim. No changes should be made automatically if the bundle fails.
