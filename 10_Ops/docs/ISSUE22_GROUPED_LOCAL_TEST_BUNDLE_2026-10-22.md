@@ -59,3 +59,18 @@ Expected extra offline checks (not yet run at authoring time):
 The new diagnostics are process-local counters. They identify the pipeline rejection stage/category and intentionally avoid raw payload/secret content. They do not by themselves explain the internal business-rule cause of a false result from `ConsumerRuntime.ingest_event`, nor can they retroactively identify the cause of the previously observed 198 rejected events without running a reviewed version against comparable synthetic/live evidence.
 
 This patch is not a durable writer, not a Production poller, and does not approve Production requests. The single grouped local test bundle must pin the follow-on branch commit, confirm the #29 contract branch head independently, verify official config remains disabled, and run the focused pytest pair. Any failure means STOP and report exact failing test names; do not auto-fix in the same run.
+
+## WAL visibility and poller stop lifecycle acceptance — follow-on Draft branch
+
+Dependent test branch: `test/issue22-wal-lifecycle-acceptance-20261024`
+Base: PR #31 head `b3429b19cd35396c4d44ac76efb7409c586a7562`
+Scope: synthetic SQLite fixture and in-process poller only. No provider calls, production DB, config mutation, service lifecycle or Actions.
+
+Two more offline checks are added:
+- a second SQLite connection holds an uncommitted Raw row inside a WAL transaction; the read-only poller must not see or advance across it until commit, then must ingest it on the next pass;
+- the poller's bounded `stop()` signal exits its loop without production I/O or Raw writes.
+
+Expected focused suite count on this dependent branch: 32 tests (PR #31 baseline 30 + these 2 new cases). This is an expectation, not a pass claim. Run `git diff --check` against PR #31 base and then:
+`python -m pytest -q 08_Tests/unit/consumer/test_issue22_shared_writer_poller.py 08_Tests/unit/consumer/test_market_rest_bridge.py`
+
+If any case fails, stop and report exact failure; do not change code in the same run. This does not test a production writer, OS-level termination, restart cursor durability, 429/backoff, full-disk behavior or live Consumer wiring. It does not authorize recurring requests or config enablement.
