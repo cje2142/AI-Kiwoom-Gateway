@@ -90,3 +90,19 @@ Expected focused suite count on this branch: 35 tests (PR #41's 32-test baseline
 `python -m pytest -q 08_Tests/unit/consumer/test_issue22_shared_writer_poller.py 08_Tests/unit/consumer/test_market_rest_bridge.py`
 
 On failure, stop and report exact failing tests; do not edit code in the same run. Durable restart checkpoints, writer crash/session finalization, locked/full disk behavior and live Consumer recovery remain outside this patch.
+
+## Writer lock failure and session finalization acceptance — follow-on Draft branch
+
+Dependent test branch: `test/issue22-writer-lock-session-finalization-20261024`
+Base: PR #42 head `955630cadae14e14bb3a7f02782ab36d116d9f5f`
+Scope: synthetic SQLite only; no provider requests, Production DB access, config writes, process lifecycle or Actions.
+
+Three additional test instances are added:
+- session finalization persists each supported terminal state (`CLOSED` and `CRASHED`) and rejects a second finalization;
+- when a separate writer holds a SQLite WAL write reservation, the StorageWriter returns `COLLECTED_NOT_PERSISTED` with no Raw row persisted, then the lock is released in test cleanup;
+- local test uses a bounded connection busy timeout and only temporary test DBs.
+
+Expected focused suite count: 38 tests (PR #42's 35-test baseline plus 3 instances). This is an expectation, not a pass claim. Run `git diff --check` against PR #42 head and then:
+`python -m pytest -q 08_Tests/unit/consumer/test_issue22_shared_writer_poller.py 08_Tests/unit/consumer/test_market_rest_bridge.py`
+
+If a test fails, stop and report exact failures without auto-fixing during the run. These tests check low-level store/writer behavior only; they do not implement the durable Production collector, process crash handler, restart checkpoint, full-disk behavior or live Consumer feed.
