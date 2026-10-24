@@ -235,6 +235,18 @@ def _market_runtime_snapshot_diagnostics(consumer: ConsumerRuntime) -> dict:
         "received_at",
         "store_sequence",
     )
+    # The component summary is a separate allowlist: do not return arbitrary
+    # nested snapshot fields through a diagnostic endpoint.
+    safe_component_endpoints = {
+        "program_flow": "ka90005",
+        "primary_market_index": "ka20001",
+        "breadth": "ka20001",
+        "investor_flow": "ka10051",
+    }
+    safe_component_status_values = {
+        "MISSING", "INVALID", "PARTIAL", "COMPLETE", "VALID", "DEGRADED", "UNKNOWN"
+    }
+    safe_component_gate_actions = {"BLOCK", "DEGRADED", "ALLOW", "PASS"}
     for market in ("KOSPI", "KOSDAQ"):
         snapshot = consumer.market_snapshot(market)
         quality = consumer.quality_state(asset="market", symbol=market)
@@ -252,6 +264,39 @@ def _market_runtime_snapshot_diagnostics(consumer: ConsumerRuntime) -> dict:
         )
         readiness = bundle.get("readiness", {}) if isinstance(bundle, dict) else {}
 
+        raw_component_status = (
+            snapshot.get("component_status")
+            if isinstance(snapshot, dict)
+            else None
+        )
+        safe_component_status = None
+        if isinstance(snapshot, dict):
+            safe_component_status = {}
+            for component_name, source_endpoint in safe_component_endpoints.items():
+                raw_component = (
+                    raw_component_status.get(component_name)
+                    if isinstance(raw_component_status, dict)
+                    else None
+                )
+                raw_component = raw_component if isinstance(raw_component, dict) else {}
+                raw_status = raw_component.get("status")
+                status = (
+                    raw_status
+                    if isinstance(raw_status, str) and raw_status in safe_component_status_values
+                    else "UNKNOWN"
+                )
+                component = {
+                    "status": status,
+                    "source_endpoint": source_endpoint,
+                }
+                raw_gate_action = raw_component.get("gate_action")
+                if (
+                    isinstance(raw_gate_action, str)
+                    and raw_gate_action in safe_component_gate_actions
+                ):
+                    component["gate_action"] = raw_gate_action
+                safe_component_status[component_name] = component
+
         if snapshot is not None:
             reason_code = "SNAPSHOT_AVAILABLE"
         elif observed_events:
@@ -267,11 +312,7 @@ def _market_runtime_snapshot_diagnostics(consumer: ConsumerRuntime) -> dict:
                 if isinstance(snapshot_quality, dict) and snapshot is not None
                 else "MISSING"
             ),
-            "component_status": (
-                snapshot.get("component_status")
-                if isinstance(snapshot, dict)
-                else None
-            ),
+            "component_status": safe_component_status,
             "observed_event_count": len(observed_events),
             "observed_events": observed_events,
             "bundle_available": bundle is not None,
