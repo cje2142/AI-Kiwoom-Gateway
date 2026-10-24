@@ -91,6 +91,7 @@ def test_production_gate_is_blocked_by_default_and_returns_stable_reason_codes()
         "PRODUCER_SCHEDULER_NOT_VALIDATED",
         "HISTORICAL_REJECTION_REVIEW_INCOMPLETE",
         "STALE_WINDOW_BEHAVIOR_UNACCEPTED",
+        "CADENCE_FRESHNESS_POLICY_UNRESOLVED",
         "SYNTHETIC_ACCEPTANCE_NOT_CONFIRMED",
         "PRODUCTION_REQUEST_NOT_AUTHORIZED",
         "LIVE_MAINTENANCE_NOT_AUTHORIZED",
@@ -110,6 +111,7 @@ def test_production_gate_rejects_invalid_oauth_budget_even_when_other_evidence_i
         durable_writer_scheduler_validated=True,
         historical_rejection_review_complete=True,
         stale_window_behavior_accepted=True,
+        cadence_freshness_policy_resolved=True,
         synthetic_acceptance_passed=True,
         production_request_authorized=True,
         live_maintenance_authorized=True,
@@ -138,6 +140,7 @@ def test_production_gate_reports_no_blockers_only_when_all_evidence_fields_are_e
         durable_writer_scheduler_validated=True,
         historical_rejection_review_complete=True,
         stale_window_behavior_accepted=True,
+        cadence_freshness_policy_resolved=True,
         synthetic_acceptance_passed=True,
         production_request_authorized=True,
         live_maintenance_authorized=True,
@@ -218,6 +221,7 @@ _BOOLEAN_EVIDENCE_CASES = [
     ("durable_writer_scheduler_validated", "PRODUCER_SCHEDULER_EVIDENCE_INVALID", "PRODUCER_SCHEDULER_NOT_VALIDATED"),
     ("historical_rejection_review_complete", "HISTORICAL_REJECTION_REVIEW_EVIDENCE_INVALID", "HISTORICAL_REJECTION_REVIEW_INCOMPLETE"),
     ("stale_window_behavior_accepted", "STALE_WINDOW_BEHAVIOR_EVIDENCE_INVALID", "STALE_WINDOW_BEHAVIOR_UNACCEPTED"),
+    ("cadence_freshness_policy_resolved", "CADENCE_FRESHNESS_POLICY_EVIDENCE_INVALID", "CADENCE_FRESHNESS_POLICY_UNRESOLVED"),
     ("synthetic_acceptance_passed", "SYNTHETIC_ACCEPTANCE_EVIDENCE_INVALID", "SYNTHETIC_ACCEPTANCE_NOT_CONFIRMED"),
     ("production_request_authorized", "PRODUCTION_REQUEST_AUTHORIZATION_INVALID", "PRODUCTION_REQUEST_NOT_AUTHORIZED"),
     ("live_maintenance_authorized", "LIVE_MAINTENANCE_AUTHORIZATION_INVALID", "LIVE_MAINTENANCE_NOT_AUTHORIZED"),
@@ -234,6 +238,7 @@ def _complete_production_evidence() -> ProductionGateEvidence:
         durable_writer_scheduler_validated=True,
         historical_rejection_review_complete=True,
         stale_window_behavior_accepted=True,
+        cadence_freshness_policy_resolved=True,
         synthetic_acceptance_passed=True,
         production_request_authorized=True,
         live_maintenance_authorized=True,
@@ -268,3 +273,21 @@ def test_production_gate_fails_closed_for_invalid_evidence_object(
     assert production_gate_blockers(invalid_evidence) == (
         "PRODUCTION_GATE_EVIDENCE_INVALID",
     )
+
+
+
+@pytest.mark.parametrize(
+    ("resolved", "expects_blocker"),
+    [(False, True), (True, False)],
+)
+def test_production_gate_requires_explicit_cadence_freshness_resolution(
+    resolved: bool,
+    expects_blocker: bool,
+) -> None:
+    assert MARKET_DATA_CADENCE_SECONDS > MAX_FRESHNESS_AGE_SECONDS
+    evidence = replace(
+        _complete_production_evidence(),
+        cadence_freshness_policy_resolved=resolved,
+    )
+    blockers = production_gate_blockers(evidence)
+    assert ("CADENCE_FRESHNESS_POLICY_UNRESOLVED" in blockers) is expects_blocker

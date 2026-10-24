@@ -192,6 +192,7 @@ class ProductionGateEvidence:
     durable_writer_scheduler_validated: bool = False
     historical_rejection_review_complete: bool = False
     stale_window_behavior_accepted: bool = False
+    cadence_freshness_policy_resolved: bool = False
     synthetic_acceptance_passed: bool = False
     production_request_authorized: bool = False
     live_maintenance_authorized: bool = False
@@ -250,6 +251,14 @@ def production_gate_blockers(
         blockers.append("STALE_WINDOW_BEHAVIOR_EVIDENCE_INVALID")
     if evidence.stale_window_behavior_accepted is not True:
         blockers.append("STALE_WINDOW_BEHAVIOR_UNACCEPTED")
+
+    if type(evidence.cadence_freshness_policy_resolved) is not bool:
+        blockers.append("CADENCE_FRESHNESS_POLICY_EVIDENCE_INVALID")
+    if (
+        MARKET_DATA_CADENCE_SECONDS > MAX_FRESHNESS_AGE_SECONDS
+        and evidence.cadence_freshness_policy_resolved is not True
+    ):
+        blockers.append("CADENCE_FRESHNESS_POLICY_UNRESOLVED")
 
     if type(evidence.synthetic_acceptance_passed) is not bool:
         blockers.append("SYNTHETIC_ACCEPTANCE_EVIDENCE_INVALID")

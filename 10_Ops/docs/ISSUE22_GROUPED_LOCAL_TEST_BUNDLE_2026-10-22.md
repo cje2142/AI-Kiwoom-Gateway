@@ -226,3 +226,24 @@ python -m pytest -q 08_Tests/unit/consumer/test_issue22_shared_writer_poller.py 
 Expected focused count: **118 tests** (85 verified on the exact PR #48 head plus 33 new parameterized cases: 30 malformed boolean evidence combinations and 3 invalid evidence-object cases). This is an expectation, not a pass claim; record the real test summary and exit code.
 
 Do not use Actions, provider requests, credentials, Production DB/config access, Consumer/Adapter lifecycle controls, ports/PIDs, or main changes. Preserve the clone and logs on success or failure; no automatic fixes or retries in the same run. A passing local suite proves only the targeted synthetic/unit behavior. The Production gate, Issue #22 live Consumer 404, OAuth/session/monitoring approvals, and historical 198 rejections remain unresolved.
+
+
+## Cadence/freshness policy compatibility guard — follow-on Draft (2026-10-24)
+
+Dependent branch: `fix/issue22-cadence-freshness-gate-20261024`
+Parent / base: PR #49 exact HEAD `d1b4881ac1b5dec647423051693561aa4893c0d8`
+Scope: pure gate evidence model, synthetic tests, policy note and grouped test instructions only.
+
+The candidate cadence is `MARKET_DATA_CADENCE_SECONDS = 600` while the maximum freshness age is `MAX_FRESHNESS_AGE_SECONDS = 300`. The gate now requires explicit `cadence_freshness_policy_resolved=True` evidence when cadence exceeds freshness. Default evidence stays blocked with `CADENCE_FRESHNESS_POLICY_UNRESOLVED`; malformed values produce both an invalid-evidence code and the unresolved blocker. Tests exercise both unresolved/resolved states and add the new field to the strict boolean type matrix.
+
+### Single grouped local validation
+
+Pin the PR #50 head and base `d1b4881ac1b5dec647423051693561aa4893c0d8`. Confirm exactly the four expected files changed relative to the base, verify `git diff --check`, confirm the isolated tracked tree is clean before testing, and run the focused synthetic/unit test set once:
+
+```powershell
+python -m pytest -q 08_Tests/unit/consumer/test_issue22_shared_writer_poller.py 08_Tests/unit/consumer/test_market_rest_bridge.py 08_Tests/unit/consumer/test_issue22_durable_feed_state.py 08_Tests/unit/consumer/test_issue22_market_feed_supervisor.py
+```
+
+Expected count: **123 tests** = PR #49 verified 118 plus 3 malformed-value combinations for the new evidence field and 2 explicit unresolved/resolved parameter cases. This is an expectation only; do not mark PASS until the actual local summary and exit code match.
+
+Preserve the isolated clone and log on either outcome. No auto-fix/retry, GitHub Actions, provider requests, credentials, Production DB/config, Consumer/Adapter lifecycle, ports/PIDs, or main changes. This remains offline/synthetic acceptance, not evidence the live Consumer 404 is fixed or authorization to run Production.
