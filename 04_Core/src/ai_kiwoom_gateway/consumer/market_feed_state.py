@@ -205,8 +205,6 @@ class MarketFeedStateStore:
         market: str,
         endpoint: str,
         at_epoch: float | None = None,
-        max_attempts: int = DEFAULT_MARKET_REQUEST_LIMIT,
-        window_seconds: float = DEFAULT_REQUEST_WINDOW_SECONDS,
     ) -> int:
         """Durably reserve one request slot before dispatch; return window usage.
 
@@ -217,10 +215,10 @@ class MarketFeedStateStore:
         owner_id = self._identifier(owner_id, field="owner_id")
         if market not in _ALLOWED_MARKETS or endpoint not in _ALLOWED_ENDPOINTS:
             raise ValueError("market/endpoint is outside the approved read-only scope")
-        if isinstance(max_attempts, bool) or not isinstance(max_attempts, int) or max_attempts < 1:
-            raise ValueError("max_attempts must be a positive integer")
-        if not math.isfinite(window_seconds) or window_seconds <= 0:
-            raise ValueError("window_seconds must be finite and positive")
+        # The operator-approved ceiling is a code-level invariant, not a
+        # caller-tunable option. Failed or pre-dispatch reservations count.
+        max_attempts = DEFAULT_MARKET_REQUEST_LIMIT
+        window_seconds = DEFAULT_REQUEST_WINDOW_SECONDS
         now = self._finite_epoch(at_epoch, field="at_epoch")
         connection = self._connect_existing()
         try:
