@@ -56,3 +56,10 @@ A single isolated operator-run PowerShell bundle should pin the current PR head 
 Review found that Python truthiness could treat malformed values such as the string `"false"` or integer `1` as satisfied approvals. The checklist now accepts each approval/evidence flag only when its runtime type is exactly `bool`; malformed fields emit a stable `*_EVIDENCE_INVALID` blocker and still emit that requirement's ordinary missing/unapproved blocker. A non-`ProductionGateEvidence` input returns `PRODUCTION_GATE_EVIDENCE_INVALID`. Malformed OAuth attempt budgets remain blocked.
 
 This is a fail-closed validation hardening of the pure checklist only. It adds no scheduler, provider I/O, OAuth handling, config changes, live wiring, or Production authorization. A zero-blocker calculation remains only a checklist result and does not grant operational permission.
+
+
+## Cadence/freshness compatibility is an explicit Production-gate item — follow-on Draft (2026-10-24)
+
+The frozen candidate currently has a 600-second capture cadence and a 300-second maximum freshness age. These values do not by themselves establish that data remains inside the freshness window throughout an interval. The previous generic stale-window acceptance checkbox could be marked true without separately documenting the cadence/freshness decision.
+
+The pure gate now exposes `cadence_freshness_policy_resolved`, defaulting to false. While `MARKET_DATA_CADENCE_SECONDS > MAX_FRESHNESS_AGE_SECONDS`, the checklist returns `CADENCE_FRESHNESS_POLICY_UNRESOLVED` until the decision is explicitly marked resolved. Malformed evidence also fails closed. This addition does **not** choose a new cadence, relax freshness, derive an official session calendar, or enable Production. A human-reviewed policy decision and any supporting freshness semantics remain required; the flag is checklist evidence only.
