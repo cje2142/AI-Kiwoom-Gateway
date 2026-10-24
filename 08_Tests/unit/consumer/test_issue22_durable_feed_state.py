@@ -20,9 +20,17 @@ def _state(tmp_path: Path) -> MarketFeedStateStore:
     return MarketFeedStateStore(tmp_path / "market-feed-control.sqlite3")
 
 
-def _reserve(state: MarketFeedStateStore, index: int, *, at_epoch: float = 1000.0, limit: int = 36) -> int:
+def _reserve(
+    state: MarketFeedStateStore,
+    index: int,
+    *,
+    at_epoch: float = 1000.0,
+    limit: int = 36,
+    owner_id: str = "producer-a",
+) -> int:
     return state.reserve_market_request_attempt(
         attempt_id=f"attempt-{index}",
+        owner_id=owner_id,
         market="KOSPI" if index % 2 == 0 else "KOSDAQ",
         endpoint=("ka90005", "ka20001", "ka10051")[index % 3],
         at_epoch=at_epoch,
@@ -32,6 +40,7 @@ def _reserve(state: MarketFeedStateStore, index: int, *, at_epoch: float = 1000.
 
 def test_request_budget_counts_failed_or_unfinished_attempt_reservations_and_survives_reopen(tmp_path) -> None:
     state = _state(tmp_path)
+    state.acquire_producer_lease(owner_id="producer-a", at_epoch=1000.0, lease_seconds=3600.0)
     for index in range(36):
         assert _reserve(state, index) == index + 1
 
@@ -41,18 +50,26 @@ def test_request_budget_counts_failed_or_unfinished_attempt_reservations_and_sur
     with pytest.raises(MarketRequestBudgetExceeded):
         _reserve(restarted, 36)
 
-    # The exact rolling-window boundary frees the old attempts.
-    assert _reserve(restarted, 37, at_epoch=4600.0) == 1
+    # The exact rolling-window boundary frees the old attempts. The prior
+    # producer lease has expired, so a new owner explicitly acquires it.
+    restarted.acquire_producer_lease(
+        owner_id="producer-b", at_epoch=4600.0, lease_seconds=3600.0
+    )
+    assert _reserve(
+        restarted, 37, at_epoch=4600.0, owner_id="producer-b"
+    ) == 1
 
 
 def test_attempt_ids_are_unique_and_only_approved_readonly_scope_is_accepted(tmp_path) -> None:
     state = _state(tmp_path)
+    state.acquire_producer_lease(owner_id="producer-a", at_epoch=1000.0, lease_seconds=3600.0)
     _reserve(state, 1)
     with pytest.raises(DuplicateMarketRequestAttempt):
         _reserve(state, 1)
     with pytest.raises(ValueError, match="approved read-only scope"):
         state.reserve_market_request_attempt(
             attempt_id="account-endpoint-attempt",
+            owner_id="producer-a",
             market="KOSPI",
             endpoint="account_balance",
             at_epoch=1000.0,
@@ -61,11 +78,15 @@ def test_attempt_ids_are_unique_and_only_approved_readonly_scope_is_accepted(tmp
 
 def test_concurrent_request_reservations_do_not_exceed_atomic_budget(tmp_path) -> None:
     state = _state(tmp_path)
+    state.acquire_producer_lease(
+        owner_id="concurrent-producer", at_epoch=2000.0, lease_seconds=3600.0
+    )
 
     def attempt(index: int) -> str:
         try:
             state.reserve_market_request_attempt(
                 attempt_id=f"concurrent-{index}",
+                owner_id="concurrent-producer",
                 market="KOSPI" if index % 2 == 0 else "KOSDAQ",
                 endpoint=("ka90005", "ka20001", "ka10051")[index % 3],
                 at_epoch=2000.0,
@@ -157,3 +178,17 @@ def test_missing_state_database_fails_closed_instead_of_reinitializing(tmp_path)
     with pytest.raises(FileNotFoundError, match="state database is missing"):
         state.request_attempts_in_window(at_epoch=1000.0)
     assert not database.exists()
+
+
+
+def test_request_reservation_requires_a_current_producer_lease(tmp_path) -> None:
+    state = _state(tmp_path)
+    with pytest.raises(ProducerLeaseConflict, match="requires the current producer lease"):
+        state.reserve_market_request_attempt(
+            attempt_id="without-lease",
+            owner_id="unclaimed-producer",
+            market="KOSPI",
+            endpoint="ka90005",
+            at_epoch=1000.0,
+        )
+    assert state.request_attempts_in_window(at_epoch=1000.0) == 0
