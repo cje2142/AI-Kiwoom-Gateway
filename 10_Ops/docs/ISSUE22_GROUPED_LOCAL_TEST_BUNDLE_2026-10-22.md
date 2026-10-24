@@ -90,4 +90,3 @@ Expected focused suite count on this branch: 35 tests (PR #41's 32-test baseline
 `python -m pytest -q 08_Tests/unit/consumer/test_issue22_shared_writer_poller.py 08_Tests/unit/consumer/test_market_rest_bridge.py`
 
 On failure, stop and report exact failing tests; do not edit code in the same run. Durable restart checkpoints, writer crash/session finalization, locked/full disk behavior and live Consumer recovery remain outside this patch.
-
