@@ -199,3 +199,30 @@ python -m pytest -q 08_Tests/unit/consumer/test_issue22_shared_writer_poller.py 
 Expected focused test count: **85** = prior PR #47 evidence (50 passed) plus 35 parametrized/counted test cases in the new policy-guard file. This is an expectation, not a pass claim. Preserve the clone/logs on success or failure; no auto-fix or retry in the same run.
 
 Safety: synthetic/offline only; no GitHub Actions, provider requests, OAuth, Production DB/config access, Consumer/Adapter lifecycle, ports/PIDs or main changes. Keep this Draft PR and its dependencies open/unmerged, and keep Issue #22 open.
+
+
+## Strict Production-gate evidence type guard — follow-on Draft (2026-10-24)
+
+Dependent implementation branch: `fix/issue22-gate-evidence-types-20261024`
+Parent / base: PR #48 head `b5c198d9d0a5f108abf91eb6d9e8314caa3e9f87`
+Scope: pure policy checklist type-checking and synthetic unit tests only; no scheduler, provider client, OAuth, database, config mutation, service lifecycle or Actions.
+
+The next change hardens `production_gate_blockers` so that:
+- each approval/evidence field requires an actual Python `bool`; values such as `1`, `None`, or `"false"` cannot satisfy a gate;
+- malformed boolean fields report a stable field-specific invalid-evidence code **and** the normal missing/unapproved blocker;
+- invalid evidence objects fail closed with `PRODUCTION_GATE_EVIDENCE_INVALID`;
+- invalid/missing OAuth attempt budget remains blocked.
+
+### One grouped local validation run
+
+Pin PR #49's final head SHA and exact parent/base SHA `b5c198d9d0a5f108abf91eb6d9e8314caa3e9f87`. Verify that exactly these four files differ from that base, `git diff --check` passes, the isolated tracked tree is clean before tests, and the canonical local repository's HEAD/status are unchanged after testing.
+
+Run once in a fresh isolated clone with only that clone's `04_Core/src` on `PYTHONPATH`:
+
+```powershell
+python -m pytest -q 08_Tests/unit/consumer/test_issue22_shared_writer_poller.py 08_Tests/unit/consumer/test_market_rest_bridge.py 08_Tests/unit/consumer/test_issue22_durable_feed_state.py 08_Tests/unit/consumer/test_issue22_market_feed_supervisor.py
+```
+
+Expected focused count: **118 tests** (85 verified on the exact PR #48 head plus 33 new parameterized cases: 30 malformed boolean evidence combinations and 3 invalid evidence-object cases). This is an expectation, not a pass claim; record the real test summary and exit code.
+
+Do not use Actions, provider requests, credentials, Production DB/config access, Consumer/Adapter lifecycle controls, ports/PIDs, or main changes. Preserve the clone and logs on success or failure; no automatic fixes or retries in the same run. A passing local suite proves only the targeted synthetic/unit behavior. The Production gate, Issue #22 live Consumer 404, OAuth/session/monitoring approvals, and historical 198 rejections remain unresolved.
