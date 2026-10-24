@@ -18,6 +18,7 @@ from ai_kiwoom_gateway.consumer.market_rest_bridge import (
     SQLiteMarketCapturePoller,
 )
 from ai_kiwoom_gateway.consumer.runtime import ConsumerRuntime
+from ai_kiwoom_gateway.consumer.market_feed_state import MarketFeedStateStore
 from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
 from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
 from ai_kiwoom_gateway.storage.writer import StorageWriter
@@ -800,4 +801,121 @@ def test_storage_writer_reports_busy_database_without_persisting_capture(tmp_pat
             lock_connection.rollback()
         lock_connection.close()
         store.finish_session(session_id=session_id, status="CLOSED")
+        store.close()
+
+
+
+def test_poller_durable_checkpoint_survives_reconstruction_without_writing_source_db(tmp_path) -> None:
+    db = tmp_path / "durable-checkpoint-source.sqlite3"
+    state_db = tmp_path / "durable-checkpoint-state.sqlite3"
+    store = _open_store(db)
+    _create_session(store, "issue22-durable-checkpoint")
+    allocator = StoreSequenceAllocator(store.connection, range_size=16)
+    sequence = asyncio.run(
+        _write_one(
+            store,
+            allocator,
+            _capture(
+                endpoint="ka20001",
+                market="KOSPI",
+                session_id="issue22-durable-checkpoint",
+                collector_sequence=1,
+            ),
+        )
+    )
+    checkpoint = MarketFeedStateStore(state_db)
+    source_before = (
+        int(store.connection.execute("SELECT COUNT(*) FROM raw_capture").fetchone()[0]),
+        int(store.connection.execute(
+            "SELECT next_value FROM sequence_allocator WHERE name = 'store_sequence'"
+        ).fetchone()[0]),
+    )
+
+    first = SQLiteMarketCapturePoller(
+        MarketCaptureConsumerIngestor(ConsumerRuntime()),
+        database_path=db,
+        max_age_seconds=300,
+        start_after_sequence=0,
+        poll_interval_seconds=0.2,
+        checkpoint_store=checkpoint,
+        checkpoint_consumer_id="market-master",
+    )
+    try:
+        assert first.cursor == 0
+        assert asyncio.run(first.poll_once()) >= 1
+        assert first.cursor == sequence
+        assert checkpoint.get_cursor(
+            consumer_id="market-master",
+            source_id=first._source_id,
+        ) == sequence
+        assert first.diagnostics()["cursor_policy"] == "DURABLE_CHECKPOINT_AT_LEAST_ONCE"
+
+        # Reconstructing the poller represents process restart. The persisted
+        # checkpoint wins over the bootstrap cursor; previously processed rows
+        # are not silently replayed into a new in-memory runtime.
+        restarted = SQLiteMarketCapturePoller(
+            MarketCaptureConsumerIngestor(ConsumerRuntime()),
+            database_path=db,
+            max_age_seconds=300,
+            start_after_sequence=0,
+            poll_interval_seconds=0.2,
+            checkpoint_store=MarketFeedStateStore(state_db),
+            checkpoint_consumer_id="market-master",
+        )
+        assert restarted.cursor == sequence
+        assert asyncio.run(restarted.poll_once()) == 0
+        assert restarted.rows_seen == 0
+        source_after = (
+            int(store.connection.execute("SELECT COUNT(*) FROM raw_capture").fetchone()[0]),
+            int(store.connection.execute(
+                "SELECT next_value FROM sequence_allocator WHERE name = 'store_sequence'"
+            ).fetchone()[0]),
+        )
+        assert source_after == source_before
+    finally:
+        store.finish_session(session_id="issue22-durable-checkpoint", status="CLOSED")
+        store.close()
+
+
+def test_poller_stops_if_durable_checkpoint_write_fails(tmp_path) -> None:
+    db = tmp_path / "checkpoint-failure-source.sqlite3"
+    state_db = tmp_path / "checkpoint-failure-state.sqlite3"
+    store = _open_store(db)
+    _create_session(store, "issue22-checkpoint-failure")
+    allocator = StoreSequenceAllocator(store.connection, range_size=16)
+    asyncio.run(
+        _write_one(
+            store,
+            allocator,
+            _capture(
+                endpoint="ka20001",
+                market="KOSPI",
+                session_id="issue22-checkpoint-failure",
+                collector_sequence=1,
+            ),
+        )
+    )
+    checkpoint = MarketFeedStateStore(state_db)
+    poller = SQLiteMarketCapturePoller(
+        MarketCaptureConsumerIngestor(ConsumerRuntime()),
+        database_path=db,
+        max_age_seconds=300,
+        start_after_sequence=0,
+        checkpoint_store=checkpoint,
+        checkpoint_consumer_id="market-master",
+    )
+
+    try:
+        # Simulate lost checkpoint state. The poller must not create a fresh
+        # state DB or advance only its in-memory cursor.
+        state_db.unlink()
+        with pytest.raises(RuntimeError, match="checkpoint write failed"):
+            asyncio.run(poller.poll_once())
+        assert poller.cursor == 0
+        assert poller.checkpoint_write_failures == 1
+        assert poller.last_error == "CHECKPOINT_WRITE_FAILED"
+        assert poller.running is False
+        assert not state_db.exists()
+    finally:
+        store.finish_session(session_id="issue22-checkpoint-failure", status="CLOSED")
         store.close()
