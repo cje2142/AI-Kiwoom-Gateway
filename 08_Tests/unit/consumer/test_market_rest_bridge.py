@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import sqlite3
@@ -404,3 +405,100 @@ def test_diagnostics_endpoint_is_disabled_without_capture_db() -> None:
     assert response.status_code == 200
     assert response.json()["status"] == "DISABLED"
     assert response.json()["production_requests_enabled"] is False
+
+
+
+def _blocked_program_event() -> dict:
+    return {
+        "event_type": "PROGRAM_FLOW",
+        "symbol": None,
+        "market": "KOSPI",
+        "source_time": "2026-10-24T10:00:00+09:00",
+        "received_at": "2026-10-24T10:00:01+09:00",
+        "data_quality": "INVALID",
+        "quality_report": {
+            "gate_action": "BLOCK",
+            "continuity_status": "NOT_APPLICABLE",
+        },
+        "lineage": {"store_sequence": 10},
+        "payload": {"private_detail_must_not_be_exposed": "synthetic-only"},
+    }
+
+
+def _accepted_program_event() -> dict:
+    return {
+        "event_type": "PROGRAM_FLOW",
+        "symbol": None,
+        "market": "KOSPI",
+        "source_time": "2026-10-24T10:00:00+09:00",
+        "received_at": "2026-10-24T10:00:01+09:00",
+        "data_quality": "PARTIAL",
+        "quality_report": {
+            "gate_action": "DEGRADED",
+            "continuity_status": "NOT_APPLICABLE",
+        },
+        "lineage": {"store_sequence": 10},
+        "payload": {
+            "arbitrage": {"net_buy_amount": 100},
+            "non_arbitrage": {"net_buy_amount": 50},
+            "total": {"net_buy_amount": 150},
+            "context": {"kospi200_index_point": "1126.12", "basis": "0.15"},
+        },
+    }
+
+
+def test_market_ingest_diagnostics_distinguishes_disabled_feed_from_no_runtime_events() -> None:
+    with TestClient(create_app(ConsumerRuntime())) as client:
+        response = client.get("/v1/diagnostics/market-ingest")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "DISABLED"
+    assert body["production_requests_enabled"] is False
+    assert body["runtime_market_snapshots"]["read_only"] is True
+    assert body["runtime_market_snapshots"]["execution_enabled"] is False
+    assert body["runtime_market_snapshots"]["raw_payloads_exposed"] is False
+    for market in ("KOSPI", "KOSDAQ"):
+        state = body["runtime_market_snapshots"]["markets"][market]
+        assert state["snapshot_available"] is False
+        assert state["snapshot_completeness"] == "MISSING"
+        assert state["observed_event_count"] == 0
+        assert state["reason_code"] == "NO_MARKET_EVENTS_OBSERVED"
+
+
+def test_market_ingest_diagnostics_reports_observed_blocked_event_without_snapshot() -> None:
+    runtime = ConsumerRuntime()
+    asyncio.run(runtime.ingest_event(_blocked_program_event()))
+
+    with TestClient(create_app(runtime)) as client:
+        body = client.get("/v1/diagnostics/market-ingest").json()
+
+    state = body["runtime_market_snapshots"]["markets"]["KOSPI"]
+    assert state["snapshot_available"] is False
+    assert state["bundle_available"] is True
+    assert state["readiness_state"] == "HOLD"
+    assert state["observed_event_count"] == 1
+    assert state["reason_code"] == "OBSERVED_EVENTS_WITHOUT_SNAPSHOT"
+    assert state["observed_events"][0]["event_type"] == "PROGRAM_FLOW"
+    assert state["observed_events"][0]["gate_action"] == "BLOCK"
+    assert "payload" not in state["observed_events"][0]
+    assert "private_detail_must_not_be_exposed" not in str(state)
+
+
+def test_market_ingest_diagnostics_reports_available_partial_snapshot_and_generations() -> None:
+    runtime = ConsumerRuntime()
+    asyncio.run(runtime.ingest_event(_accepted_program_event()))
+
+    with TestClient(create_app(runtime)) as client:
+        body = client.get("/v1/diagnostics/market-ingest").json()
+
+    state = body["runtime_market_snapshots"]["markets"]["KOSPI"]
+    assert state["snapshot_available"] is True
+    assert state["snapshot_completeness"] == "PARTIAL"
+    assert state["bundle_available"] is True
+    assert state["readiness_state"] == "DEGRADED"
+    assert state["generation"] == 1
+    assert state["snapshot_generation"] == 1
+    assert state["reason_code"] == "SNAPSHOT_AVAILABLE"
+    assert state["component_status"]["primary_market_index"]["status"] == "MISSING"
+    assert state["component_status"]["investor_flow"]["status"] == "MISSING"

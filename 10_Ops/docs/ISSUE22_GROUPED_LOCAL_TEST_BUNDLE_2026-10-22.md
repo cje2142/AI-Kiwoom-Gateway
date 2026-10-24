@@ -268,3 +268,30 @@ python -m pytest -q 08_Tests/unit/consumer/test_issue22_shared_writer_poller.py 
 Expected count: **126 tests** = PR #50 verified 123 plus three parametrized hard-guard cases. This count is an expectation, not a pass claim.
 
 Preserve the isolated clone and log on either outcome. No auto-fix/retry, Actions, provider requests, credentials, Production DB/config, Consumer/Adapter lifecycle, ports/PIDs, or main changes. Do not change cadence/freshness constants in the implementation as part of this test patch. Issue #22 remains open and Production remains unauthorized.
+
+
+## Consumer 404 triage — runtime market-state diagnostics — follow-on Draft (2026-10-24)
+
+Dependent branch: `feat/issue22-runtime-market-state-diagnostics-20261024`
+Parent / base: PR #51 corrected exact HEAD `27e7d2cac11ffaeb123c62f031fff922c2ac9f2a`
+Scope: additive `/v1/diagnostics/market-ingest` runtime snapshot summary, tests in the already-included focused bridge test file, and documentation only. No live runtime wiring changes are required to existing snapshot routes, and HTTP 404 semantics remain unchanged.
+
+The diagnostics response adds `runtime_market_snapshots.markets.KOSPI` and `...KOSDAQ`, including:
+- whether a snapshot is present and, if present, its timestamp, completeness and component statuses;
+- a small allowlist of latest observed event fields (never payloads);
+- whether a Consumer bundle exists, readiness state and generation counters;
+- conservative reason codes: `NO_MARKET_EVENTS_OBSERVED`, `OBSERVED_EVENTS_WITHOUT_SNAPSHOT`, or `SNAPSHOT_AVAILABLE`.
+
+This makes disabled capture ingestion distinguishable from an empty runtime and from observed event state without a snapshot. It is diagnostic context, not a root-cause verdict: `OBSERVED_EVENTS_WITHOUT_SNAPSHOT` still requires checking gate actions, timestamps and component completeness.
+
+### Single grouped local validation
+
+Pin PR #52 HEAD and exact base `27e7d2cac11ffaeb123c62f031fff922c2ac9f2a`. Verify the expected four-file scope, run `git diff --check`, then run once in a new isolated clone:
+
+```powershell
+python -m pytest -q 08_Tests/unit/consumer/test_issue22_shared_writer_poller.py 08_Tests/unit/consumer/test_market_rest_bridge.py 08_Tests/unit/consumer/test_issue22_durable_feed_state.py 08_Tests/unit/consumer/test_issue22_market_feed_supervisor.py
+```
+
+Expected total: **129 tests** = PR #51 corrected head locally verified 126 plus three new synthetic API-diagnostics cases. Treat the count as an expectation, not a pass claim. Preserve clone/logs on any result and do not auto-fix/retry during the same run.
+
+No GitHub Actions, provider calls, credentials, production DB/config access, service lifecycle, ports/PIDs, main changes or merge. Issue #22 remains open until live route/snapshot and freshness evidence is obtained through separately authorized operations.

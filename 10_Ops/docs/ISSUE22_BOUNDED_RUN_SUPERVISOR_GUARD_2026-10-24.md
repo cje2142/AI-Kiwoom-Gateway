@@ -63,3 +63,15 @@ This is a fail-closed validation hardening of the pure checklist only. It adds n
 The frozen candidate currently has a 600-second capture cadence and a 300-second maximum freshness age. These values do not by themselves establish that data remains inside the freshness window throughout an interval. The previous generic stale-window acceptance checkbox could be marked true without separately documenting the cadence/freshness decision.
 
 The pure gate exposes `cadence_freshness_policy_resolved`, defaulting to false, but that checkbox is not allowed to override a numerical incompatibility. Whenever `MARKET_DATA_CADENCE_SECONDS > MAX_FRESHNESS_AGE_SECONDS`, the checklist always returns `CADENCE_EXCEEDS_FRESHNESS_LIMIT`; if no explicit review is recorded, it additionally returns `CADENCE_FRESHNESS_POLICY_UNRESOLVED`. Thus a `True` flag alone cannot make the current 600-second versus 300-second policy appear safe. The hard blocker can clear only when the modeled cadence is no greater than the modeled maximum freshness age. This code does **not** change either value, relax freshness, derive an official session calendar, or enable Production.
+
+
+## Read-only Consumer market-state diagnostics — follow-on Draft (2026-10-24)
+
+The existing `/v1/diagnostics/market-ingest` route reports whether capture ingestion is configured and exposes poller/ingestor counters, but it did not summarize the ConsumerRuntime's actual KOSPI/KOSDAQ snapshot presence. The route now includes an additive `runtime_market_snapshots` object for both markets: snapshot availability/time/completeness/component statuses, a compact allowlist of last-observed event metadata (event type, quality, gate action, timestamps, and store sequence), bundle readiness/generation counters, and a conservative reason code.
+
+Reason codes are deliberately limited to:
+- `NO_MARKET_EVENTS_OBSERVED`: runtime diagnostics currently contain no market event records for that market.
+- `OBSERVED_EVENTS_WITHOUT_SNAPSHOT`: event records exist but no snapshot is currently available; inspect quality/gate details rather than inferring one cause.
+- `SNAPSHOT_AVAILABLE`: an in-memory snapshot is present; its completeness and component statuses remain separately visible.
+
+The diagnostic object exposes no event payloads and performs no DB or provider I/O. It does not change snapshot endpoint status codes, configure the capture DB, or make a missing snapshot complete. Synthetic tests exercise disabled/no-event, blocked-event/no-snapshot, and available-but-partial scenarios.
