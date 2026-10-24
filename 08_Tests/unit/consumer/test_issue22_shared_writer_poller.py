@@ -504,3 +504,122 @@ def test_poller_diagnostics_identify_payload_hash_mismatch(tmp_path) -> None:
     finally:
         store.finish_session(session_id="issue22-hash-mismatch", status="CLOSED")
         store.close()
+
+
+def test_wal_poller_does_not_observe_uncommitted_writer_row_until_commit(tmp_path) -> None:
+    db = tmp_path / "wal-visibility.raw.sqlite3"
+    store = _open_store(db)
+    session_id = "issue22-wal-visibility"
+    _create_session(store, session_id)
+    allocator = StoreSequenceAllocator(store.connection, range_size=16)
+    writer_connection = None
+    try:
+        first_sequence = asyncio.run(
+            _write_one(
+                store,
+                allocator,
+                _capture(
+                    endpoint="ka20001",
+                    market="KOSPI",
+                    session_id=session_id,
+                    collector_sequence=1,
+                ),
+            )
+        )
+        runtime = ConsumerRuntime()
+        poller = SQLiteMarketCapturePoller(
+            MarketCaptureConsumerIngestor(runtime),
+            database_path=db,
+            max_age_seconds=60,
+            start_after_sequence=first_sequence,
+            poll_interval_seconds=0.2,
+        )
+
+        writer_connection = sqlite3.connect(
+            db, timeout=1.0, isolation_level=None
+        )
+        mode = str(writer_connection.execute("PRAGMA journal_mode").fetchone()[0]).lower()
+        assert mode == "wal"
+
+        row = dict(
+            store.connection.execute(
+                "SELECT * FROM raw_capture WHERE store_sequence = ?",
+                (first_sequence,),
+            ).fetchone()
+        )
+        row["capture_id"] = "synthetic-uncommitted-wal-row"
+        row["store_sequence"] = first_sequence + 1
+        row["collector_id"] = "issue22-uncommitted-writer"
+        row["collector_sequence"] = 1
+        row["request_id"] = "issue22-uncommitted-request"
+        columns = [
+            str(info[1])
+            for info in writer_connection.execute(
+                "PRAGMA table_info(raw_capture)"
+            ).fetchall()
+        ]
+        quoted_columns = ", ".join(f'"{column}"' for column in columns)
+        placeholders = ", ".join("?" for _ in columns)
+        insert_sql = (
+            f"INSERT INTO raw_capture ({quoted_columns}) "
+            f"VALUES ({placeholders})"
+        )
+
+        writer_connection.execute("BEGIN IMMEDIATE")
+        writer_connection.execute(insert_sql, [row[column] for column in columns])
+
+        # A WAL reader must see only committed rows while the writer holds
+        # a transaction. It must not advance its cursor through the hidden row.
+        assert asyncio.run(poller.poll_once()) == 0
+        assert poller.cursor == first_sequence
+        assert poller.rows_seen == 0
+        assert runtime.market_snapshot("KOSPI") is None
+
+        writer_connection.commit()
+        assert asyncio.run(poller.poll_once()) == 1
+        assert poller.cursor == first_sequence + 1
+        assert poller.rows_seen == 1
+        assert runtime.market_snapshot("KOSPI") is not None
+        assert poller.diagnostics()["read_only_database"] is True
+        assert poller.diagnostics()["production_requests_enabled"] is False
+    finally:
+        if writer_connection is not None:
+            if writer_connection.in_transaction:
+                writer_connection.rollback()
+            writer_connection.close()
+        store.finish_session(session_id=session_id, status="CLOSED")
+        store.close()
+
+
+def test_poller_run_stops_cleanly_after_stop_signal_without_production_io(tmp_path) -> None:
+    db = tmp_path / "poller-stop.raw.sqlite3"
+    store = _open_store(db)
+    session_id = "issue22-poller-stop"
+    _create_session(store, session_id)
+    poller = SQLiteMarketCapturePoller(
+        MarketCaptureConsumerIngestor(ConsumerRuntime()),
+        database_path=db,
+        max_age_seconds=60,
+        start_after_sequence=0,
+        poll_interval_seconds=0.2,
+    )
+
+    async def run_and_stop() -> None:
+        task = asyncio.create_task(poller.run())
+        await asyncio.sleep(0.05)
+        poller.stop()
+        await asyncio.wait_for(task, timeout=2.0)
+
+    try:
+        asyncio.run(run_and_stop())
+        assert poller.running is False
+        assert poller.read_errors == 0
+        assert poller.rows_seen == 0
+        assert poller.diagnostics()["production_requests_enabled"] is False
+        assert store.connection.execute(
+            "SELECT COUNT(*) FROM raw_capture"
+        ).fetchone()[0] == 0
+    finally:
+        store.finish_session(session_id=session_id, status="CLOSED")
+        store.close()
+
