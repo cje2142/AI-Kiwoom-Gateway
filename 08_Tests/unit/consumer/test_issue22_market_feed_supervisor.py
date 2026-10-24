@@ -1,0 +1,208 @@
+from __future__ import annotations
+
+from dataclasses import replace
+
+import pytest
+
+from ai_kiwoom_gateway.consumer.market_feed_state import (
+    DEFAULT_MARKET_REQUEST_LIMIT,
+)
+from ai_kiwoom_gateway.consumer.market_feed_supervisor import (
+    ENDPOINTS,
+    MARKETS,
+    MARKET_DATA_CADENCE_SECONDS,
+    MAX_CONSECUTIVE_INCOMPLETE_PASSES,
+    MAX_FRESHNESS_AGE_SECONDS,
+    MAX_PASSES_PER_RUN,
+    MAX_RUN_DURATION_SECONDS,
+    PLANNED_MARKET_REQUEST_ATTEMPTS,
+    REQUESTS_PER_PASS,
+    CycleOutcome,
+    ProductionGateEvidence,
+    RunProgress,
+    build_synthetic_run_plan,
+    must_stop_for_deadline,
+    production_gate_blockers,
+    record_cycle_outcome,
+)
+
+
+def test_synthetic_plan_has_six_passes_and_no_seventh_at_the_deadline() -> None:
+    start = 1_800_000_000.0
+    plan = build_synthetic_run_plan(start)
+
+    assert plan.started_at_epoch == start
+    assert plan.deadline_epoch == start + 3600
+    assert [item.ordinal for item in plan.passes] == [0, 1, 2, 3, 4, 5]
+    assert [item.offset_seconds for item in plan.passes] == [
+        0, 600, 1200, 1800, 2400, 3000
+    ]
+    assert all(item.offset_seconds < MAX_RUN_DURATION_SECONDS for item in plan.passes)
+    assert plan.planned_market_request_attempts == 36
+    assert plan.planned_market_request_attempts == DEFAULT_MARKET_REQUEST_LIMIT
+    assert PLANNED_MARKET_REQUEST_ATTEMPTS == DEFAULT_MARKET_REQUEST_LIMIT
+
+
+def test_each_synthetic_pass_has_exact_six_allowed_market_endpoint_pairs() -> None:
+    plan = build_synthetic_run_plan(1000.0)
+    expected = [
+        (market, endpoint)
+        for market in MARKETS
+        for endpoint in ENDPOINTS
+    ]
+    for planned_pass in plan.passes:
+        assert [(item.market, item.endpoint) for item in planned_pass.requests] == expected
+        assert len(planned_pass.requests) == REQUESTS_PER_PASS == 6
+
+
+@pytest.mark.parametrize("bad_start", [True, -1, float("nan"), float("inf"), "1000", None])
+def test_synthetic_plan_rejects_invalid_start_epoch(bad_start) -> None:
+    with pytest.raises(ValueError, match="started_at_epoch"):
+        build_synthetic_run_plan(bad_start)
+
+
+@pytest.mark.parametrize(
+    ("elapsed", "expected_stop"),
+    [(0, False), (3599, False), (3600, True), (3601, True), (-1, True)],
+)
+def test_deadline_guard_stops_at_sixty_minutes_and_on_backward_clock(
+    elapsed: int, expected_stop: bool
+) -> None:
+    start = 10_000.0
+    assert must_stop_for_deadline(start, start + elapsed) is expected_stop
+
+
+@pytest.mark.parametrize("bad_now", [True, -1, float("nan"), float("inf"), None])
+def test_deadline_guard_rejects_invalid_clock_value(bad_now) -> None:
+    with pytest.raises(ValueError, match="now_epoch"):
+        must_stop_for_deadline(1000.0, bad_now)
+
+
+def test_production_gate_is_blocked_by_default_and_returns_stable_reason_codes() -> None:
+    blockers = production_gate_blockers(ProductionGateEvidence())
+    assert blockers == (
+        "OAUTH_BUDGET_UNSET",
+        "OAUTH_BUDGET_NOT_APPROVED",
+        "OFFICIAL_MARKET_CALENDAR_UNVERIFIED",
+        "OPERATING_WINDOW_NOT_APPROVED",
+        "MONITORING_OWNER_UNCONFIRMED",
+        "PRODUCER_SCHEDULER_NOT_VALIDATED",
+        "HISTORICAL_REJECTION_REVIEW_INCOMPLETE",
+        "STALE_WINDOW_BEHAVIOR_UNACCEPTED",
+        "SYNTHETIC_ACCEPTANCE_NOT_CONFIRMED",
+        "PRODUCTION_REQUEST_NOT_AUTHORIZED",
+        "LIVE_MAINTENANCE_NOT_AUTHORIZED",
+    )
+
+
+@pytest.mark.parametrize("bad_budget", [0, -1, True, 1.5])
+def test_production_gate_rejects_invalid_oauth_budget_even_when_other_evidence_is_true(
+    bad_budget,
+) -> None:
+    full = ProductionGateEvidence(
+        oauth_budget_approved=True,
+        oauth_max_attempts_per_run=10,
+        official_market_calendar_verified=True,
+        operating_window_approved=True,
+        monitoring_owner_confirmed=True,
+        durable_writer_scheduler_validated=True,
+        historical_rejection_review_complete=True,
+        stale_window_behavior_accepted=True,
+        synthetic_acceptance_passed=True,
+        production_request_authorized=True,
+        live_maintenance_authorized=True,
+    )
+    blockers = production_gate_blockers(
+        replace(full, oauth_max_attempts_per_run=bad_budget)
+    )
+    assert "OAUTH_BUDGET_INVALID" in blockers
+    assert "OAUTH_BUDGET_UNSET" not in blockers
+
+
+def test_production_gate_still_requires_explicit_oauth_approval_for_positive_budget() -> None:
+    evidence = ProductionGateEvidence(oauth_max_attempts_per_run=10)
+    blockers = production_gate_blockers(evidence)
+    assert "OAUTH_BUDGET_NOT_APPROVED" in blockers
+    assert "OAUTH_BUDGET_INVALID" not in blockers
+
+
+def test_production_gate_reports_no_blockers_only_when_all_evidence_fields_are_explicit() -> None:
+    complete_evidence = ProductionGateEvidence(
+        oauth_budget_approved=True,
+        oauth_max_attempts_per_run=10,
+        official_market_calendar_verified=True,
+        operating_window_approved=True,
+        monitoring_owner_confirmed=True,
+        durable_writer_scheduler_validated=True,
+        historical_rejection_review_complete=True,
+        stale_window_behavior_accepted=True,
+        synthetic_acceptance_passed=True,
+        production_request_authorized=True,
+        live_maintenance_authorized=True,
+    )
+    # This is a pure checklist calculation only; it never starts a feed.
+    assert production_gate_blockers(complete_evidence) == ()
+
+
+def test_complete_passes_stop_at_six_and_never_schedule_a_seventh() -> None:
+    progress = RunProgress()
+    for _ in range(MAX_PASSES_PER_RUN):
+        progress = record_cycle_outcome(progress, CycleOutcome.COMPLETE)
+    assert progress.completed_passes == 6
+    assert progress.consecutive_incomplete_passes == 0
+    assert progress.stopped is True
+    assert progress.stop_reason == "MAX_PASSES_REACHED"
+    assert MAX_PASSES_PER_RUN == 6
+    assert MAX_CONSECUTIVE_INCOMPLETE_PASSES == 2
+
+
+def test_one_incomplete_pass_does_not_stop_but_a_complete_pass_resets_the_streak() -> None:
+    progress = record_cycle_outcome(RunProgress(), CycleOutcome.INCOMPLETE)
+    assert progress.completed_passes == 1
+    assert progress.consecutive_incomplete_passes == 1
+    assert progress.stopped is False
+
+    progress = record_cycle_outcome(progress, CycleOutcome.COMPLETE)
+    assert progress.completed_passes == 2
+    assert progress.consecutive_incomplete_passes == 0
+    assert progress.stopped is False
+
+
+def test_two_consecutive_incomplete_passes_stop_the_run() -> None:
+    progress = record_cycle_outcome(RunProgress(), CycleOutcome.INCOMPLETE)
+    progress = record_cycle_outcome(progress, CycleOutcome.INCOMPLETE)
+    assert progress.completed_passes == 2
+    assert progress.consecutive_incomplete_passes == 2
+    assert progress.stopped is True
+    assert progress.stop_reason == "TWO_CONSECUTIVE_INCOMPLETE_PASSES"
+
+
+@pytest.mark.parametrize(
+    ("outcome", "reason"),
+    [
+        (CycleOutcome.HTTP_429, "HTTP_429_STOP"),
+        (CycleOutcome.AUTHENTICATION_FAILURE, "AUTHENTICATION_FAILURE_STOP"),
+        (CycleOutcome.STORAGE_LOCK_FAILURE, "STORAGE_LOCK_FAILURE_STOP"),
+        (CycleOutcome.LEDGER_UNAVAILABLE, "REQUEST_LEDGER_UNAVAILABLE_STOP"),
+        (CycleOutcome.CANCELLED, "CANCELLED_STOP"),
+        (CycleOutcome.DEADLINE_REACHED, "RUN_DEADLINE_STOP"),
+    ],
+)
+def test_fatal_conditions_stop_immediately_without_retry_or_next_pass(
+    outcome: CycleOutcome, reason: str
+) -> None:
+    progress = RunProgress(completed_passes=1, consecutive_incomplete_passes=0)
+    stopped = record_cycle_outcome(progress, outcome)
+    assert stopped.stopped is True
+    assert stopped.stop_reason == reason
+    assert stopped.completed_passes == progress.completed_passes
+
+
+def test_stopped_run_progress_is_terminal_and_does_not_advance() -> None:
+    stopped = RunProgress(
+        completed_passes=2,
+        consecutive_incomplete_passes=2,
+        stopped=True,
+        stop_reason="TWO_CONSECUTIVE_INCOMPLETE_PASSES",
+    )
+    assert record_cycle_outcome(stopped, CycleOutcome.COMPLETE) == stopped
