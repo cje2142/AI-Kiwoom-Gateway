@@ -10,7 +10,6 @@ import math
 import sqlite3
 import time
 from pathlib import Path
-from typing import Any
 
 
 SCHEMA_VERSION = 1
@@ -230,11 +229,7 @@ class MarketFeedStateStore:
                 """SELECT owner_id, lease_until_epoch FROM producer_lease
                    WHERE lease_key = 'market-feed'"""
             ).fetchone()
-            if (
-                lease is None
-                or str(lease["owner_id"]) != owner_id
-                or float(lease["lease_until_epoch"]) <= now
-            ):
+            if lease is None or str(lease["owner_id"]) != owner_id:
                 raise ProducerLeaseConflict(
                     "request reservation requires the current producer lease"
                 )
@@ -249,6 +244,10 @@ class MarketFeedStateStore:
             # A backwards system clock must not make recent attempts disappear
             # from the window; conservatively anchor to the latest recorded time.
             effective_now = max(now, float(latest)) if latest is not None else now
+            if float(lease["lease_until_epoch"]) <= effective_now:
+                raise ProducerLeaseConflict(
+                    "request reservation requires the current producer lease"
+                )
             cutoff = effective_now - float(window_seconds)
             used = int(connection.execute(
                 """SELECT COUNT(*) FROM market_request_attempt
