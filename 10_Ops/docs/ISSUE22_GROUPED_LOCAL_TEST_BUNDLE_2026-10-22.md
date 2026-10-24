@@ -59,4 +59,3 @@ Expected extra offline checks (not yet run at authoring time):
 The new diagnostics are process-local counters. They identify the pipeline rejection stage/category and intentionally avoid raw payload/secret content. They do not by themselves explain the internal business-rule cause of a false result from `ConsumerRuntime.ingest_event`, nor can they retroactively identify the cause of the previously observed 198 rejected events without running a reviewed version against comparable synthetic/live evidence.
 
 This patch is not a durable writer, not a Production poller, and does not approve Production requests. The single grouped local test bundle must pin the follow-on branch commit, confirm the #29 contract branch head independently, verify official config remains disabled, and run the focused pytest pair. Any failure means STOP and report exact failing test names; do not auto-fix in the same run.
-
