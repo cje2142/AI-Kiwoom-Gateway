@@ -50,6 +50,7 @@ def create_app(
     async def market_ingest_diagnostics() -> dict:
         poller = getattr(app.state, "market_capture_poller", None)
         ingestor = getattr(app.state, "market_capture_ingestor", None)
+        runtime_market_snapshots = _market_runtime_snapshot_diagnostics(consumer)
         if poller is None or ingestor is None:
             return {
                 "status": "DISABLED",
@@ -57,6 +58,7 @@ def create_app(
                 "execution_enabled": False,
                 "production_requests_enabled": False,
                 "reason": "market_capture_db_not_configured",
+                "runtime_market_snapshots": runtime_market_snapshots,
             }
         return {
             "status": "READ_ONLY_CAPTURE_INGEST_ENABLED",
@@ -65,6 +67,7 @@ def create_app(
             "production_requests_enabled": False,
             "poller": poller.diagnostics(),
             "ingestor": ingestor.diagnostics(),
+            "runtime_market_snapshots": runtime_market_snapshots,
         }
 
     @app.get("/v1/stocks/{symbol}/snapshot")
@@ -213,6 +216,75 @@ def create_app(
             await consumer.hub.unsubscribe(topic, queue)
 
     return app
+
+
+def _market_runtime_snapshot_diagnostics(consumer: ConsumerRuntime) -> dict:
+    """Summarize in-memory market state without exposing event payloads.
+
+    Read-only diagnostics only: no capture DB query, provider request, runtime
+    mutation, or change to the snapshot endpoint's HTTP status semantics.
+    """
+    markets: dict[str, dict] = {}
+    safe_event_fields = (
+        "event_type",
+        "data_quality",
+        "gate_action",
+        "source_time",
+        "received_at",
+        "store_sequence",
+    )
+    for market in ("KOSPI", "KOSDAQ"):
+        snapshot = consumer.market_snapshot(market)
+        quality = consumer.quality_state(asset="market", symbol=market)
+        events = quality.get("events", [])
+        observed_events = [
+            {key: event.get(key) for key in safe_event_fields if key in event}
+            for event in events
+            if isinstance(event, dict)
+        ]
+        bundle = consumer.bundle(asset="market", symbol=market)
+        snapshot_quality = (
+            snapshot.get("data_quality", {})
+            if isinstance(snapshot, dict)
+            else {}
+        )
+        readiness = bundle.get("readiness", {}) if isinstance(bundle, dict) else {}
+
+        if snapshot is not None:
+            reason_code = "SNAPSHOT_AVAILABLE"
+        elif observed_events:
+            reason_code = "OBSERVED_EVENTS_WITHOUT_SNAPSHOT"
+        else:
+            reason_code = "NO_MARKET_EVENTS_OBSERVED"
+
+        markets[market] = {
+            "snapshot_available": snapshot is not None,
+            "snapshot_time": snapshot.get("snapshot_time") if isinstance(snapshot, dict) else None,
+            "snapshot_completeness": (
+                snapshot_quality.get("market_snapshot_completeness", "UNKNOWN")
+                if isinstance(snapshot_quality, dict) and snapshot is not None
+                else "MISSING"
+            ),
+            "component_status": (
+                snapshot.get("component_status")
+                if isinstance(snapshot, dict)
+                else None
+            ),
+            "observed_event_count": len(observed_events),
+            "observed_events": observed_events,
+            "bundle_available": bundle is not None,
+            "readiness_state": readiness.get("state") if isinstance(readiness, dict) else None,
+            "generation": bundle.get("generation") if isinstance(bundle, dict) else None,
+            "snapshot_generation": bundle.get("snapshot_generation") if isinstance(bundle, dict) else None,
+            "reason_code": reason_code,
+        }
+
+    return {
+        "markets": markets,
+        "read_only": True,
+        "execution_enabled": False,
+        "raw_payloads_exposed": False,
+    }
 
 
 def _safe_symbol(symbol: str) -> str:
