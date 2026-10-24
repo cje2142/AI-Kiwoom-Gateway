@@ -58,6 +58,74 @@ class ConsumerRuntime:
         self._quality: dict[tuple[str, str], dict[str, Any]] = {}
         self._generation: dict[tuple[str, str], int] = {}
         self._snapshot_generation: dict[tuple[str, str], int] = {}
+        self._ingest_true_returns = 0
+        self._ingest_false_returns = 0
+        self._ingest_false_reason_counts: dict[str, int] = {}
+        self._ingest_false_by_event_type: dict[str, dict[str, int]] = {}
+        self._ingest_false_by_market: dict[str, dict[str, int]] = {}
+        self._last_ingest_false_return: dict[str, str] | None = None
+
+    def ingest_diagnostics(self) -> dict[str, Any]:
+        """Return payload-free, process-local counts of boolean ingest results.
+
+        Exceptions are recorded by the calling bridge's failure diagnostics;
+        this method only classifies normal True/False returns.
+        """
+        return {
+            "component": "consumer-runtime",
+            "accepted_returns": self._ingest_true_returns,
+            "false_returns": self._ingest_false_returns,
+            "false_return_reason_counts": dict(sorted(self._ingest_false_reason_counts.items())),
+            "false_returns_by_event_type": {
+                event_type: dict(sorted(reasons.items()))
+                for event_type, reasons in sorted(self._ingest_false_by_event_type.items())
+            },
+            "false_returns_by_market": {
+                market: dict(sorted(reasons.items()))
+                for market, reasons in sorted(self._ingest_false_by_market.items())
+            },
+            "last_false_return": (
+                dict(self._last_ingest_false_return)
+                if self._last_ingest_false_return is not None
+                else None
+            ),
+            "counter_scope": "PROCESS_LOCAL_RESET_ON_RESTART",
+            "raw_payloads_exposed": False,
+            "read_only": True,
+            "execution_enabled": False,
+        }
+
+    def _record_false_return(
+        self,
+        reason_code: str,
+        event_type: str,
+        *,
+        market: Any = None,
+    ) -> bool:
+        self._ingest_false_returns += 1
+        self._ingest_false_reason_counts[reason_code] = (
+            self._ingest_false_reason_counts.get(reason_code, 0) + 1
+        )
+        known_event_types = _STOCK_EVENTS | _FUTURES_EVENTS | _MARKET_EVENTS | _SECTOR_EVENTS
+        event_bucket = event_type if event_type in known_event_types else "UNSUPPORTED"
+        by_type = self._ingest_false_by_event_type.setdefault(event_bucket, {})
+        by_type[reason_code] = by_type.get(reason_code, 0) + 1
+
+        market_bucket = market.upper() if isinstance(market, str) else None
+        if market_bucket in {"KOSPI", "KOSDAQ"}:
+            by_market = self._ingest_false_by_market.setdefault(market_bucket, {})
+            by_market[reason_code] = by_market.get(reason_code, 0) + 1
+        self._last_ingest_false_return = {
+            "reason_code": reason_code,
+            "event_type": event_bucket,
+        }
+        if market_bucket in {"KOSPI", "KOSDAQ"}:
+            self._last_ingest_false_return["market"] = market_bucket
+        return False
+
+    def _record_true_return(self) -> bool:
+        self._ingest_true_returns += 1
+        return True
 
     @property
     def has_data(self) -> bool:
@@ -67,28 +135,25 @@ class ConsumerRuntime:
         symbol_raw = event.get("symbol")
         event_type = str(event.get("event_type", ""))
         if event_type not in _STOCK_EVENTS | _FUTURES_EVENTS | _MARKET_EVENTS | _SECTOR_EVENTS:
-            return False
+            return self._record_false_return("UNSUPPORTED_EVENT_TYPE", event_type)
 
         if event_type in _MARKET_EVENTS:
             market_raw = event.get("market")
             if not isinstance(market_raw, str) or not market_raw:
-                return False
+                return self._record_false_return("MARKET_IDENTITY_MISSING", event_type)
             symbol = normalize_consumer_symbol(market_raw)
             asset = "market"
         elif event_type in _SECTOR_EVENTS:
             market_raw = event.get("market")
-            if (
-                not isinstance(market_raw, str)
-                or not market_raw
-                or not isinstance(symbol_raw, str)
-                or not symbol_raw
-            ):
-                return False
+            if not isinstance(market_raw, str) or not market_raw:
+                return self._record_false_return("SECTOR_MARKET_IDENTITY_MISSING", event_type)
+            if not isinstance(symbol_raw, str) or not symbol_raw:
+                return self._record_false_return("SECTOR_SYMBOL_MISSING", event_type, market=market_raw)
             symbol = _sector_key(market_raw, symbol_raw)
             asset = "sector"
         else:
             if not isinstance(symbol_raw, str) or not symbol_raw:
-                return False
+                return self._record_false_return("SYMBOL_MISSING", event_type)
             symbol = normalize_consumer_symbol(symbol_raw)
             asset = "stock" if event_type in _STOCK_EVENTS else "futures"
         key = (asset, symbol)
@@ -120,14 +185,21 @@ class ConsumerRuntime:
 
         if gate_action == "BLOCK":
             await self._publish_bundle(asset=asset, symbol=symbol)
-            return False
+            return self._record_false_return(
+                "QUALITY_GATE_BLOCKED", event_type,
+                market=(
+                    symbol if asset == "market"
+                    else market_raw if asset == "sector"
+                    else None
+                ),
+            )
 
         if event_type in _MARKET_EVENTS:
             market_key = (event_type, symbol)
             previous = self._market_event.get(market_key)
             if previous is not None and not _is_newer_market_event(event, previous):
                 await self._publish_bundle(asset=asset, symbol=symbol)
-                return False
+                return self._record_false_return("MARKET_EVENT_NOT_NEWER", event_type, market=symbol)
             self._market_event[market_key] = dict(event)
             snapshot = build_market_snapshot(
                 market=symbol,
@@ -136,7 +208,7 @@ class ConsumerRuntime:
                 investor_event=self._market_event.get(("MARKET_INVESTOR_FLOW", symbol)),
             )
             if snapshot is None:
-                return False
+                return self._record_false_return("MARKET_SNAPSHOT_NOT_BUILT", event_type, market=symbol)
             self._market[symbol] = snapshot
             self._snapshot_generation[key] = self._snapshot_generation.get(key, 0) + 1
             await self.hub.publish(
@@ -145,17 +217,17 @@ class ConsumerRuntime:
             )
             await self._publish_bundle(asset="market", symbol=symbol)
             await self._refresh_sector_market_reference(symbol)
-            return True
+            return self._record_true_return()
 
         if event_type in _SECTOR_EVENTS:
             sector_key = symbol
+            market_name, sector_code = _split_sector_key(sector_key)
             sector_event_key = (event_type, sector_key)
             previous = self._sector_event.get(sector_event_key)
             if previous is not None and not _is_newer_market_event(event, previous):
                 await self._publish_bundle(asset=asset, symbol=symbol)
-                return False
+                return self._record_false_return("SECTOR_EVENT_NOT_NEWER", event_type, market=market_name)
             self._sector_event[sector_event_key] = dict(event)
-            market_name, sector_code = _split_sector_key(sector_key)
             snapshot = build_sector_snapshot(
                 market=market_name,
                 sector_code=sector_code,
@@ -164,16 +236,16 @@ class ConsumerRuntime:
                 market_snapshot=self._market.get(market_name),
             )
             if snapshot is None:
-                return False
+                return self._record_false_return("SECTOR_SNAPSHOT_NOT_BUILT", event_type, market=market_name)
             self._sector[sector_key] = snapshot
             self._snapshot_generation[key] = self._snapshot_generation.get(key, 0) + 1
             await self.hub.publish(self.topic("sector", sector_key), snapshot)
             await self._publish_bundle(asset="sector", symbol=sector_key)
-            return True
+            return self._record_true_return()
 
         accepted = self.state.ingest(event)
         if not accepted:
-            return False
+            return self._record_false_return("LATEST_EVENT_STATE_REJECTED", event_type)
 
         self.features.ingest(event)
 
@@ -205,7 +277,7 @@ class ConsumerRuntime:
                     snapshot,
                 )
                 await self._publish_bundle(asset="futures", symbol=symbol)
-        return True
+        return self._record_true_return()
 
     def stock_snapshot(self, symbol: str) -> dict[str, Any] | None:
         value = self._stock.get(normalize_consumer_symbol(symbol))

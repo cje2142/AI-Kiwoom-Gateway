@@ -37,3 +37,12 @@ These tests still require operator-run Windows validation. The current tested ba
 - Request/hour budget, token issuance/refresh budget, operating window, maximum run duration, error burst policy, 429/backoff behavior, stop behavior, stale policy and monitoring owner require explicit approval.
 - A separate explicit maintenance authorization is required before enabling the official config or touching Consumer PID 21216 / port 18766.
 - Issue #22 remains open until fresh live KOSPI/KOSDAQ snapshots, freshness/quality state and route diagnostics are verified.
+
+
+## ConsumerRuntime false-return reason counters — follow-on Draft (2026-10-24)
+
+The runtime previously exposed only the boolean result of `ConsumerRuntime.ingest_event()`; the persisted-capture ingestor could therefore count `RUNTIME_REJECTED_EVENT` but could not distinguish the runtime branch that returned `False`. This follow-on adds sanitized process-local counters and exposes them as `consumer_runtime` on the existing read-only `/v1/diagnostics/market-ingest` route.
+
+Current false-return reason codes include `UNSUPPORTED_EVENT_TYPE`, `MARKET_IDENTITY_MISSING`, `SECTOR_MARKET_IDENTITY_MISSING`, `SECTOR_SYMBOL_MISSING`, `SYMBOL_MISSING`, `QUALITY_GATE_BLOCKED`, `MARKET_EVENT_NOT_NEWER`, `SECTOR_EVENT_NOT_NEWER`, `MARKET_SNAPSHOT_NOT_BUILT`, `SECTOR_SNAPSHOT_NOT_BUILT`, and `LATEST_EVENT_STATE_REJECTED`. Unknown input event types are normalized to `UNSUPPORTED`. Raw payloads or arbitrary unknown event-type text are not exposed.
+
+Counters are in-memory and reset when ConsumerRuntime restarts. They classify normal boolean returns only; exceptions remain in existing bridge failure diagnostics. They cannot retrospectively assign reasons to historical 198 rejections. This instrumentation does not change event acceptance, snapshot response codes, capture settings, or Production permissions.

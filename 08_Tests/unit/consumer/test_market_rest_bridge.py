@@ -502,3 +502,83 @@ def test_market_ingest_diagnostics_reports_available_partial_snapshot_and_genera
     assert state["reason_code"] == "SNAPSHOT_AVAILABLE"
     assert state["component_status"]["primary_market_index"]["status"] == "MISSING"
     assert state["component_status"]["investor_flow"]["status"] == "MISSING"
+
+
+@pytest.mark.asyncio
+async def test_runtime_rejection_diagnostics_classifies_unsupported_event_without_payload() -> None:
+    runtime = ConsumerRuntime()
+    assert await runtime.ingest_event({
+        "event_type": "UNRECOGNIZED_PRIVATE_TEXT",
+        "payload": {"private_detail_must_not_be_exposed": "fixture"},
+    }) is False
+    diag = runtime.ingest_diagnostics()
+    assert diag["false_returns"] == 1
+    assert diag["false_return_reason_counts"] == {"UNSUPPORTED_EVENT_TYPE": 1}
+    assert diag["false_returns_by_event_type"] == {"UNSUPPORTED": {"UNSUPPORTED_EVENT_TYPE": 1}}
+    assert diag["last_false_return"] == {"reason_code": "UNSUPPORTED_EVENT_TYPE", "event_type": "UNSUPPORTED"}
+    assert "private_detail_must_not_be_exposed" not in str(diag)
+    assert diag["raw_payloads_exposed"] is False
+
+
+@pytest.mark.asyncio
+async def test_runtime_rejection_diagnostics_classifies_missing_market_identity() -> None:
+    runtime = ConsumerRuntime()
+    event = _accepted_program_event()
+    event["market"] = None
+    assert await runtime.ingest_event(event) is False
+    diag = runtime.ingest_diagnostics()
+    assert diag["false_return_reason_counts"] == {"MARKET_IDENTITY_MISSING": 1}
+    assert diag["false_returns_by_event_type"]["PROGRAM_FLOW"] == {"MARKET_IDENTITY_MISSING": 1}
+    assert diag["false_returns_by_market"] == {}
+
+
+@pytest.mark.asyncio
+async def test_runtime_rejection_diagnostics_classifies_quality_gate_block_by_market() -> None:
+    runtime = ConsumerRuntime()
+    assert await runtime.ingest_event(_blocked_program_event()) is False
+    diag = runtime.ingest_diagnostics()
+    assert diag["false_return_reason_counts"] == {"QUALITY_GATE_BLOCKED": 1}
+    assert diag["false_returns_by_market"] == {"KOSPI": {"QUALITY_GATE_BLOCKED": 1}}
+    assert diag["last_false_return"] == {"reason_code": "QUALITY_GATE_BLOCKED", "event_type": "PROGRAM_FLOW", "market": "KOSPI"}
+
+
+@pytest.mark.asyncio
+async def test_runtime_rejection_diagnostics_classifies_non_monotonic_market_event() -> None:
+    runtime = ConsumerRuntime()
+    assert await runtime.ingest_event(_accepted_program_event()) is True
+    stale = _accepted_program_event()
+    stale["payload"]["total"]["net_buy_amount"] = 999999
+    assert await runtime.ingest_event(stale) is False
+    diag = runtime.ingest_diagnostics()
+    assert diag["accepted_returns"] == 1
+    assert diag["false_returns"] == 1
+    assert diag["false_return_reason_counts"] == {"MARKET_EVENT_NOT_NEWER": 1}
+    assert diag["false_returns_by_market"] == {"KOSPI": {"MARKET_EVENT_NOT_NEWER": 1}}
+
+
+@pytest.mark.asyncio
+async def test_runtime_rejection_diagnostics_classifies_missing_sector_market() -> None:
+    runtime = ConsumerRuntime()
+    event = {
+        "event_type": "SECTOR_INDEX", "market": None, "symbol": "001",
+        "source_time": "2026-10-24T10:00:00+09:00",
+        "received_at": "2026-10-24T10:00:01+09:00",
+        "data_quality": "PARTIAL", "quality_report": {"gate_action": "DEGRADED"},
+        "payload": {},
+    }
+    assert await runtime.ingest_event(event) is False
+    assert runtime.ingest_diagnostics()["false_return_reason_counts"] == {"SECTOR_MARKET_IDENTITY_MISSING": 1}
+
+
+def test_market_ingest_diagnostics_exposes_runtime_false_return_reason_counts() -> None:
+    import asyncio
+    runtime = ConsumerRuntime()
+    asyncio.run(runtime.ingest_event(_blocked_program_event()))
+    with TestClient(create_app(runtime)) as client:
+        body = client.get("/v1/diagnostics/market-ingest").json()
+    diag = body["consumer_runtime"]
+    assert diag["false_returns"] == 1
+    assert diag["false_return_reason_counts"] == {"QUALITY_GATE_BLOCKED": 1}
+    assert diag["false_returns_by_market"]["KOSPI"] == {"QUALITY_GATE_BLOCKED": 1}
+    assert diag["counter_scope"] == "PROCESS_LOCAL_RESET_ON_RESTART"
+    assert "private_detail_must_not_be_exposed" not in str(diag)
