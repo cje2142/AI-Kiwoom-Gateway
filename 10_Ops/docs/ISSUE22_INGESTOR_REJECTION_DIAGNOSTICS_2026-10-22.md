@@ -46,3 +46,10 @@ The runtime previously exposed only the boolean result of `ConsumerRuntime.inges
 Current false-return reason codes include `UNSUPPORTED_EVENT_TYPE`, `MARKET_IDENTITY_MISSING`, `SECTOR_MARKET_IDENTITY_MISSING`, `SECTOR_SYMBOL_MISSING`, `SYMBOL_MISSING`, `QUALITY_GATE_BLOCKED`, `MARKET_EVENT_NOT_NEWER`, `SECTOR_EVENT_NOT_NEWER`, `MARKET_SNAPSHOT_NOT_BUILT`, `SECTOR_SNAPSHOT_NOT_BUILT`, and `LATEST_EVENT_STATE_REJECTED`. Unknown input event types are normalized to `UNSUPPORTED`. Raw payloads or arbitrary unknown event-type text are not exposed.
 
 Counters are in-memory and reset when ConsumerRuntime restarts. They classify normal boolean returns only; exceptions remain in existing bridge failure diagnostics. They cannot retrospectively assign reasons to historical 198 rejections. This instrumentation does not change event acceptance, snapshot response codes, capture settings, or Production permissions.
+
+
+## Follow-on reason-code branch coverage — Draft PR #54 (2026-10-24)
+
+PR #54 adds synthetic coverage for six branches not directly exercised by the initial PR #53 focused tests: missing sector symbol, missing stock symbol, market snapshot builder returning no snapshot, sector snapshot builder returning no snapshot, stale/non-monotonic sector event, and latest-event state rejecting an event. The last two are isolated with a deterministic fake/monkeypatch; these tests verify the reason counter contract rather than a live data path.
+
+This is test hardening only; PR #54 does not change the diagnostics implementation. Do not infer live readiness or historical root cause from the suite. A local result must be recorded only after the single grouped run reports its actual count/exit code.
