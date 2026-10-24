@@ -622,4 +622,3 @@ def test_poller_run_stops_cleanly_after_stop_signal_without_production_io(tmp_pa
     finally:
         store.finish_session(session_id=session_id, status="CLOSED")
         store.close()
-
