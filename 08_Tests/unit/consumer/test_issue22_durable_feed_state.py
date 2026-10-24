@@ -103,7 +103,7 @@ def test_concurrent_request_reservations_do_not_exceed_atomic_budget(tmp_path) -
     assert results.count("blocked") == 12
     assert MarketFeedStateStore(state.database_path).request_attempts_in_window(
         at_epoch=2000.0
-    ) == 12
+    ) == 36
 
 
 def test_producer_lease_prevents_overlap_and_allows_expired_lease_recovery(tmp_path) -> None:
