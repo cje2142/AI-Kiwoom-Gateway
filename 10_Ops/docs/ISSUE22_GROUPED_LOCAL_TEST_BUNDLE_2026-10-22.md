@@ -320,3 +320,37 @@ python -m pytest -q 08_Tests/unit/consumer/test_issue22_shared_writer_poller.py 
 Expected count: **135 tests** = PR #52 verified 129 plus six new reason-counter/API tests. This is an expectation, not a pass claim. Preserve clone/logs on either result, do not retry or auto-fix in the same run, and verify the canonical repo HEAD/status remain unchanged.
 
 No Actions, provider requests, credentials, Production DB/config, service lifecycle, ports/PIDs, main changes or merge. Keep dependent PRs Draft/open/unmerged and Issue #22 open.
+
+
+## Remaining ConsumerRuntime false-return branch coverage — follow-on Draft PR #54 (2026-10-24)
+
+Dependent Draft PR: #53
+Exact base / PR #53 head: `0bfae4f62baaf96134619878a8978697e0a86ab0`
+Branch: `test/issue22-runtime-rejection-reason-coverage-20261024`
+
+This test-only follow-on adds six synthetic tests for reason branches not directly exercised by PR #53's original six tests:
+- `SECTOR_SYMBOL_MISSING`
+- `SYMBOL_MISSING`
+- `MARKET_SNAPSHOT_NOT_BUILT`
+- `SECTOR_SNAPSHOT_NOT_BUILT`
+- `SECTOR_EVENT_NOT_NEWER`
+- `LATEST_EVENT_STATE_REJECTED`
+
+Builder outputs and the state rejection are controlled with local monkeypatches/fakes; no provider, database, live Consumer, service lifecycle, ports/PIDs or production configuration are involved. Tests also assert safe market grouping and that arbitrary payload details are not returned by the diagnostics counters.
+
+### One grouped operator-run validation
+
+Pin the exact PR #54 head SHA provided by the PR metadata and the exact base above. Verify exactly these three files differ from the base:
+- `08_Tests/unit/consumer/test_market_rest_bridge.py`
+- `10_Ops/docs/ISSUE22_INGESTOR_REJECTION_DIAGNOSTICS_2026-10-22.md`
+- `10_Ops/docs/ISSUE22_GROUPED_LOCAL_TEST_BUNDLE_2026-10-22.md`
+
+Run `git diff --check`, confirm the isolated tracked tree is clean before pytest, and run the focused bundle once from the isolated repository root with its `04_Core/src` on `PYTHONPATH`:
+
+```powershell
+python -m pytest -q 08_Tests/unit/consumer/test_issue22_shared_writer_poller.py 08_Tests/unit/consumer/test_market_rest_bridge.py 08_Tests/unit/consumer/test_issue22_durable_feed_state.py 08_Tests/unit/consumer/test_issue22_market_feed_supervisor.py
+```
+
+Expected count: **141 tests** = the previously operator-verified 135 on PR #53 plus six new reason-branch tests. This is an expectation only, not a pass claim. Preserve the clone and logs on either result; do not auto-fix or retry during the same run. Confirm the canonical local repository HEAD/status remain unchanged.
+
+This remains offline/synthetic test evidence only. It does not prove live Consumer 404 recovery or explain historical `events_rejected=198`. No Actions, live calls, production configuration writes, main changes, or merges. Keep PR #54 Draft/open/unmerged, its dependency PR #53 open, and Issue #22 open.
