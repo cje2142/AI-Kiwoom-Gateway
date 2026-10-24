@@ -919,3 +919,14 @@ def test_poller_stops_if_durable_checkpoint_write_fails(tmp_path) -> None:
     finally:
         store.finish_session(session_id="issue22-checkpoint-failure", status="CLOSED")
         store.close()
+
+
+
+def test_poller_refuses_freshness_ceiling_above_300_seconds() -> None:
+    with pytest.raises(ValueError, match="300-second policy ceiling"):
+        SQLiteMarketCapturePoller(
+            MarketCaptureConsumerIngestor(ConsumerRuntime()),
+            database_path=Path("unused-synthetic-path.sqlite3"),
+            max_age_seconds=300.1,
+            start_after_sequence=0,
+        )
