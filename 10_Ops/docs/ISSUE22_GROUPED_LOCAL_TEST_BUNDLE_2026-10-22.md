@@ -378,3 +378,14 @@ The recent log triage established a likely old-runtime source mismatch for `/v1/
 7. `events_rejected=198`: synthetic tests cannot retroactively explain it. Do not assign a reason without retained per-event evidence from the original run; log this as historically not recoverable if evidence was not persisted.
 
 These are follow-on test/review items, not verified defects or permissions to alter production behavior. No runtime implementation or official config should be changed as part of this test-only follow-on.
+
+
+## Current PR #54 head validation correction
+
+Current PR #54 HEAD is now `21c646472d8d3849661c2140984e7ea131f0c630`, with the same exact base `0bfae4f62baaf96134619878a8978697e0a86ab0` and the same three-file scope. The previous `TEST_PASS_141` result was run on the earlier HEAD `69179964b714b452834ca6e1c73e79b9745cfac8`, and does not validate the current HEAD. This is a documentation-only follow-up, but the grouped command should still be rerun against the current exact refs before marking the updated PR validated.
+
+Run once in an isolated clone, with `04_Core/src` added to `PYTHONPATH`:
+```powershell
+python -m pytest -q 08_Tests/unit/consumer/test_issue22_shared_writer_poller.py 08_Tests/unit/consumer/test_market_rest_bridge.py 08_Tests/unit/consumer/test_issue22_durable_feed_state.py 08_Tests/unit/consumer/test_issue22_market_feed_supervisor.py
+```
+Expected count remains 141; expectation only until observed. Preserve the clone/logs; do not use Actions or auto-fix/retry in the same run.
