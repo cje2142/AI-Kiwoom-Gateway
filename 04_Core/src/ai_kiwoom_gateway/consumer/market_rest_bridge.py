@@ -1,8 +1,9 @@
 """Read-only ingestion adapter for existing REST market captures.
 
 The poller never issues provider REST requests. It reads immutable persisted
-Raw captures only; an explicit store-sequence start is required so startup
-never silently replays historical market state.
+Raw captures only. A bootstrap sequence is required on first start; when a
+sidecar checkpoint store is configured, later starts resume from its durable
+cursor without silently resetting to an arbitrary historical sequence.
 """
 from __future__ import annotations
 
@@ -38,6 +39,7 @@ _MARKET_EVENT_TYPES = {
     "ka10051": "MARKET_INVESTOR_FLOW",
 }
 _ALLOWED_MARKETS = {"KOSPI", "KOSDAQ"}
+MAX_MARKET_CAPTURE_AGE_SECONDS = 300.0
 FreshnessGate = Callable[[Mapping[str, Any], list[dict[str, Any]]], bool]
 
 
@@ -283,11 +285,12 @@ class MarketCaptureConsumerIngestor:
 
 
 class SQLiteMarketCapturePoller:
-    """Poll an existing Raw DB in read-only mode from an explicit sequence.
+    """Poll a Raw DB read-only, optionally persisting the consumer cursor.
 
-    No default cursor is allowed: silently beginning at sequence zero would
-    replay historical records into an empty ConsumerRuntime on process restart.
-    A durable restart checkpoint is intentionally out of scope for this patch.
+    The sidecar checkpoint is separate from the source DB. A checkpoint is
+    advanced after each row was ingested or rejected, so processing is
+    at-least-once: a crash after ingestion but before checkpoint commit may
+    replay one row. This is not an exactly-once guarantee.
     """
 
     def __init__(
@@ -304,6 +307,8 @@ class SQLiteMarketCapturePoller:
     ) -> None:
         if not math.isfinite(max_age_seconds) or max_age_seconds <= 0:
             raise ValueError("max_age_seconds must be finite and positive")
+        if max_age_seconds > MAX_MARKET_CAPTURE_AGE_SECONDS:
+            raise ValueError("max_age_seconds must not exceed the 300-second policy ceiling")
         if not math.isfinite(poll_interval_seconds) or poll_interval_seconds < 0.2:
             raise ValueError("poll_interval_seconds must be at least 0.2")
         if not 1 <= batch_size <= 1000:
