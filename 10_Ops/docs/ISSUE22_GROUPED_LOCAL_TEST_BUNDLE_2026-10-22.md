@@ -134,3 +134,33 @@ python -m pytest -q 08_Tests/unit/consumer/test_issue22_shared_writer_poller.py 
 ```
 
 Do not run this bundle until the implementation has been reviewed and the local-validation step is separately approved. Do not use Actions, live provider endpoints, actual capture databases, Consumer/Adapter lifecycle, official config writes, or port/PID controls. If any test fails, stop and report the exact failure rather than auto-fixing during the same run. Preserve the clone and logs on either pass or failure.
+
+## Integrated synthetic feed lifecycle acceptance — follow-on Draft (2026-10-24)
+
+Dependent implementation/test branch: `test/issue22-synthetic-feed-lifecycle-20261024`
+Parent pinned PR #46 HEAD: `be356a3c885526e82c50d04d0002de339126bf99`
+Scope: synthetic-only integration acceptance of the PR #46 state ledger/producer lease/durable cursor with the existing single `StorageWriter`, `StoreSequenceAllocator`, SQLite Raw store, and read-only Consumer poller. No provider client or scheduler is introduced by this test.
+
+The added test function in `08_Tests/unit/consumer/test_issue22_shared_writer_poller.py` simulates two full capture cycles (12 local fixtures total):
+- reserves each market-data request attempt durably before the injected synthetic dispatcher returns a local fixture;
+- reconstructs the state-store object between cycles and confirms the ledger/producer lease do not reset;
+- uses one capture session, one Raw SQLite file, one allocator, and one serialized writer across both cycles;
+- checks strictly increasing unique persisted sequences, 12 durable request reservations, and both KOSPI/KOSDAQ structural snapshots complete after the six required endpoint/market combinations;
+- checks the read-only poller does not mutate Raw row count, sequence allocator value, or session metadata, and its cursor is stored in the sidecar state DB;
+- verifies producer lease release and terminal session status `CLOSED`.
+
+**Expected suite count on this follow-on head: 50** (the exact PR #46 head above previously verified 49 passed, 1 warning + this one additional integrated test). This 50-test count is a prediction until a local operator-run bundle confirms the result.
+
+### Grouped operator-run validation
+
+Use one fresh, uniquely named isolated clone pinned to the exact current head of this Draft PR. Keep the exact PR #46 parent SHA above as the base dependency. Require the expected added scope to be the existing test file plus this document and the updated grouped-bundle document; run `git diff --check`; then run:
+
+```powershell
+python -m pytest -q 08_Tests/unit/consumer/test_issue22_shared_writer_poller.py 08_Tests/unit/consumer/test_market_rest_bridge.py 08_Tests/unit/consumer/test_issue22_durable_feed_state.py
+```
+
+Tests use only `tmp_path` SQLite files and synthetic captures. The injected dispatcher never performs I/O. No network/provider requests, credentials, Production database, official config writes, Consumer/Adapter lifecycle actions, port/PID controls, or GitHub Actions are part of this validation. Preserve the clone/logs on failure; do not auto-fix or retry in the same run.
+
+### Explicitly out of scope / still blocked
+
+This test proves only local composition of existing primitives for synthetic fixtures. It does not add or validate a Production collector, provider client, scheduler, market-session/holiday calendar, OAuth issuance/refresh budget, live HTTP 429/backoff handling, monitoring/owner handoff, or live Consumer integration. Official config remains disabled, both execution flags remain false, and Issue #22 must remain open. PR must remain Draft/unmerged pending review and the single grouped local validation result.
