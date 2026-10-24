@@ -300,7 +300,7 @@ def test_production_gate_requires_explicit_cadence_freshness_resolution(
         cadence_freshness_policy_resolved=resolved,
     )
     blockers = production_gate_blockers(evidence)
-    assert ("CADENCE_FRESHNESS_POLICY_UNRESOLVED" in blockers) is expects_blocker 
+    assert ("CADENCE_FRESHNESS_POLICY_UNRESOLVED" in blockers) is expects_blocker
 
 
 @pytest.mark.parametrize(
