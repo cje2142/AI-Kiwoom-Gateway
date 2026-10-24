@@ -334,19 +334,11 @@ class SQLiteMarketCapturePoller:
         self.batch_size = batch_size
         self._checkpoint_store = checkpoint_store
         self._checkpoint_consumer_id = checkpoint_consumer_id
-        self._source_id = hashlib.sha256(
-            str(self.database_path).encode("utf-8")
-        ).hexdigest()
-        if checkpoint_store is None:
-            self.cursor = start_after_sequence
-        else:
-            # A supplied start cursor seeds only a brand-new checkpoint. On
-            # restart, the persisted checkpoint is authoritative.
-            self.cursor = checkpoint_store.load_or_initialize_cursor(
-                consumer_id=str(checkpoint_consumer_id),
-                source_id=self._source_id,
-                start_after_sequence=int(start_after_sequence),
-            )
+        source_stat = self.database_path.stat()
+        source_identity = (
+            f"{self.database_path}|{source_stat.st_dev}|{source_stat.st_ino}"
+        )
+        self._source_id = hashlib.sha256(source_identity.encode("utf-8")).hexdigest()
         self.running = False
         self.rows_seen = 0
         self.rows_rejected_stale = 0
@@ -359,6 +351,18 @@ class SQLiteMarketCapturePoller:
         self.last_error: str | None = None
         self._database_uri = self.database_path.as_uri() + "?mode=ro"
         self._verify_readable_schema()
+        if checkpoint_store is None:
+            self.cursor = start_after_sequence
+        else:
+            # A supplied start cursor seeds only a brand-new checkpoint. On
+            # restart, the persisted checkpoint is authoritative. The source
+            # identity includes the file identity so replacing the DB at the
+            # same path does not silently reuse an old cursor.
+            self.cursor = checkpoint_store.load_or_initialize_cursor(
+                consumer_id=str(checkpoint_consumer_id),
+                source_id=self._source_id,
+                start_after_sequence=start_after_sequence,
+            )
         if self.ingestor.freshness_gate is None:
             self.ingestor.freshness_gate = self._freshness_gate
 
@@ -534,7 +538,10 @@ class SQLiteMarketCapturePoller:
                     await self.poll_once()
                 except Exception as exc:
                     self.read_errors += 1
-                    self.last_error = type(exc).__name__
+                    # A checkpoint write failure stops this poller and keeps
+                    # its specific fail-closed reason visible in diagnostics.
+                    if self.running:
+                        self.last_error = type(exc).__name__
                 await asyncio.sleep(self.poll_interval_seconds)
         finally:
             self.running = False
