@@ -64,3 +64,29 @@ No Production data-collection values should be marked approved until the followi
 This packet prepares a decision and test boundary only. It does not fix the live KOSPI/KOSDAQ Consumer 404, establish that the deployed Consumer has the candidate PR #53 code, or retrospectively explain the historical `events_rejected=198`. Keep Issue #22 open, PRs #53/#54 and this documentation PR Draft/open/unmerged, the official capture configuration disabled, and execution/order flags false.
 
 No GitHub Actions, provider calls, OAuth, production database access, service lifecycle, ports/PIDs, main changes or merges are part of this plan.
+
+
+## Operator handoff addendum — grouped read-only local preflight (2026-10-25 KST)
+
+This addendum records the next operator task after rechecking Issue #22 and PR refs. It does not authorize HTTP observation.
+
+### Ref check
+- PR #52/#53/#54 dependency refs are aligned.
+- PR #55 remains at HEAD `3642a6588331f947ea2cde9ce6ca3096b44d8499`, base SHA `69179964b714b452834ca6e1c73e79b9745cfac8`; current PR #54 HEAD is `2ddd5350c58adc72b7f4c9b637426890649746d6`. Compare reports #55 base behind by 2 commits / diverged from current #54 HEAD. Do not retarget without reviewing changed diff.
+- PR #56 remains at HEAD `ed7ea78b59f5dcc1bf8aac8559140b5f275d2192`, base SHA `2ddd5350c58adc72b7f4c9b637426890649746d6`; its 142-test offline result is retained and must not be rerun without a changed ref or a targeted reason.
+
+### Current local task (operator-run; read-only only)
+Run one PowerShell bundle against the existing canonical checkout solely to:
+1. Record exact local branch/HEAD and compare local source files against local HEAD (without fetch/reset/checkout).
+2. Count tracked changes and untracked paths without printing or modifying those paths; preserve the one known tracked change and 3,162 untracked entries.
+3. Read process/listener state for port 18766 and the existing configured PID record, without stopping, starting, restarting or controlling any process.
+4. Inspect source and ops configuration locations read-only to report whether the current local runner includes diagnostics and the optional capture poller; do not output credentials or whole configuration values.
+5. Inspect existing log file names and bounded relevant lines only if available, redacting likely sensitive values; do not infer missing facts.
+6. Write a timestamped report to a new, unique folder under `D:\\chatgpr`, never into the repository; never overwrite or clean prior logs/runs.
+
+The bundle MUST NOT send HTTP requests; MUST NOT call providers/OAuth; MUST NOT access Production DB contents; MUST NOT alter source/config/ports/PIDs/firewall; MUST NOT run tests; MUST NOT use GitHub Actions. If state cannot be read safely, record BLOCKED and stop that sub-check. No automated service launch.
+
+### Post-run decision gate
+After the operator returns the report, compare observed listener/PID/source/version/log evidence. Only then decide whether to request separate explicit approval for the five one-time loopback GETs. Any authorized probe must use exactly the routes, timeouts, no-redirect/no-retry rules, allowlisted output and overall 30-second limit already specified above. If listener absent, skip probe; do not start Consumer.
+
+Live recovery remains unproven. Historical `events_rejected=198` remains unexplained absent retained per-event evidence. Keep Issue #22 open, PR #52–#56 Draft/open/unmerged, official capture disabled, execution/order authorization false.
