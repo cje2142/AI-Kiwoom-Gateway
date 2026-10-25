@@ -382,10 +382,23 @@ These are follow-on test/review items, not verified defects or permissions to al
 
 ## Current PR #54 head validation correction
 
-Current PR #54 HEAD is now `21c646472d8d3849661c2140984e7ea131f0c630`, with the same exact base `0bfae4f62baaf96134619878a8978697e0a86ab0` and the same three-file scope. The previous `TEST_PASS_141` result was run on the earlier HEAD `69179964b714b452834ca6e1c73e79b9745cfac8`, and does not validate the current HEAD. This is a documentation-only follow-up, but the grouped command should still be rerun against the current exact refs before marking the updated PR validated.
+Current PR #54 HEAD is `2ddd5350c58adc72b7f4c9b637426890649746d6`, with exact base `0bfae4f62baaf96134619878a8978697e0a86ab0` and the same three-file scope. The isolated grouped validation was rerun against this HEAD on 2026-10-24: ref pin, base ancestry, scope and `git diff --check` all PASS; pytest returned **141 passed, 1 warning in 4.06s**, exit code 0. Run root: `D:\\chatgpr\\AI-Kiwoom-Gateway-PR54-grouped-validation-20261024-183734-516`; log: `D:\\chatgpr\\AI-Kiwoom-Gateway-PR54-grouped-validation-20261024-183734-516\\validation.log`. This establishes offline/synthetic coverage only, not live Consumer recovery or the historical `events_rejected=198` cause.
 
-Run once in an isolated clone, with `04_Core/src` added to `PYTHONPATH`:
+
+## Follow-on: nested diagnostic component-status allowlist (2026-10-24)
+
+Review identified that the earlier runtime diagnostic helper copied `snapshot.component_status` wholesale even though the response contract said it should expose only allowlisted metadata. The follow-on branch replaces that pass-through with four fixed component names, fixed source endpoint identifiers, a bounded status vocabulary (unknown values become `UNKNOWN`), and a bounded gate-action vocabulary. Arbitrary extra nested keys and values are omitted.
+
+A hostile synthetic test injects unknown component names, unknown status/gate strings, and private marker values; it asserts that none escape into the diagnostics response. No snapshot route behavior, event acceptance, runtime configuration, capture cadence/freshness policy, or production path is changed.
+
+### Single grouped local validation for this follow-on
+
+- Base / PR #54 HEAD: `2ddd5350c58adc72b7f4c9b637426890649746d6`
+- Expected scope: exactly the Consumer API helper, its focused unit-test file, and this grouped-validation note (three files).
+- Run in a fresh isolated clone after verifying the exact PR head, changed-file scope and `git diff --check`:
+
 ```powershell
 python -m pytest -q 08_Tests/unit/consumer/test_issue22_shared_writer_poller.py 08_Tests/unit/consumer/test_market_rest_bridge.py 08_Tests/unit/consumer/test_issue22_durable_feed_state.py 08_Tests/unit/consumer/test_issue22_market_feed_supervisor.py
 ```
-Expected count remains 141; expectation only until observed. Preserve the clone/logs; do not use Actions or auto-fix/retry in the same run.
+
+Expected count: **142 tests** (the previously observed 141 on PR #54 HEAD plus one new sanitization regression test). This is an expectation until a new local run reports it. Preserve the clone and log on either result; do not use GitHub Actions or automatically retry/fix in the same run.

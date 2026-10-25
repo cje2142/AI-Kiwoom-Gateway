@@ -762,3 +762,61 @@ async def test_runtime_rejection_diagnostics_classifies_latest_event_state_rejec
         "TRADE_PRINT": {"LATEST_EVENT_STATE_REJECTED": 1}
     }
     assert "must-not-be-exposed" not in str(diag)
+
+
+def test_market_ingest_diagnostics_allowlists_nested_component_status(monkeypatch) -> None:
+    runtime = ConsumerRuntime()
+    private_marker = "PRIVATE_NESTED_COMPONENT_DETAIL_DO_NOT_EXPOSE"
+    injected_snapshot = {
+        "market": "KOSPI",
+        "snapshot_time": "2026-10-24T10:00:00+09:00",
+        "data_quality": {"market_snapshot_completeness": "PARTIAL"},
+        "component_status": {
+            "program_flow": {
+                "status": "PARTIAL",
+                "gate_action": "DEGRADED",
+                "source_endpoint": "private-endpoint-value",
+                "unexpected_nested_field": private_marker,
+            },
+            "primary_market_index": {
+                "status": private_marker,
+                "gate_action": private_marker,
+                "source_endpoint": private_marker,
+            },
+            "unexpected_component": {"private": private_marker},
+        },
+    }
+
+    monkeypatch.setattr(runtime, "market_snapshot", lambda market: injected_snapshot)
+    monkeypatch.setattr(
+        runtime, "quality_state", lambda *, asset, symbol: {"events": []}
+    )
+    monkeypatch.setattr(runtime, "bundle", lambda *, asset, symbol: None)
+
+    with TestClient(create_app(runtime)) as client:
+        response = client.get("/v1/diagnostics/market-ingest")
+
+    assert response.status_code == 200
+    state = response.json()["runtime_market_snapshots"]["markets"]["KOSPI"]
+    components = state["component_status"]
+    assert components["program_flow"] == {
+        "status": "PARTIAL",
+        "source_endpoint": "ka90005",
+        "gate_action": "DEGRADED",
+    }
+    assert components["primary_market_index"] == {
+        "status": "UNKNOWN",
+        "source_endpoint": "ka20001",
+    }
+    assert components["breadth"] == {
+        "status": "UNKNOWN",
+        "source_endpoint": "ka20001",
+    }
+    assert components["investor_flow"] == {
+        "status": "UNKNOWN",
+        "source_endpoint": "ka10051",
+    }
+    assert "unexpected_component" not in components
+    assert "unexpected_nested_field" not in str(components)
+    assert "private-endpoint-value" not in str(components)
+    assert private_marker not in str(state)
