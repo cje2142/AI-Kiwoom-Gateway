@@ -820,4 +820,3 @@ def test_market_ingest_diagnostics_allowlists_nested_component_status(monkeypatc
     assert "unexpected_nested_field" not in str(components)
     assert "private-endpoint-value" not in str(components)
     assert private_marker not in str(state)
-
