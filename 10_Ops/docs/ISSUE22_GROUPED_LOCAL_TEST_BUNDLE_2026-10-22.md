@@ -402,3 +402,31 @@ python -m pytest -q 08_Tests/unit/consumer/test_issue22_shared_writer_poller.py 
 ```
 
 Expected count: **142 tests** (the previously observed 141 on PR #54 HEAD plus one new sanitization regression test). This is an expectation until a new local run reports it. Preserve the clone and log on either result; do not use GitHub Actions or automatically retry/fix in the same run.
+
+## API-only Consumer diagnostics mode — follow-on Draft PR #57 (2026-10-25)
+
+Dependent base: PR #56 exact HEAD `ed7ea78b59f5dcc1bf8aac8559140b5f275d2192`.
+Branch: `feat/issue22-consumer-api-only-diagnostics-20261025`.
+
+The runner adds an opt-in `--disable-openapi-bridges` argument. Default behavior remains unchanged. When the flag is explicitly supplied, the runner does not schedule either the stock or futures bridge task that polls `127.0.0.1:18765`. With no `--market-capture-db` argument, the market-capture poller also remains absent. Startup emits `OPENAPI_BRIDGES=DISABLED_BY_FLAG`.
+
+This mode is intended only to isolate Consumer HTTP route/runtime diagnostics from Adapter availability. It may show `/health` and `/v1/capabilities` responding while the capture-ingest diagnostics correctly report `DISABLED` and KOSPI/KOSDAQ snapshots remain 404 because the in-memory runtime has no market events. It does **not** validate the stock/futures bridges, live market capture ingestion, or fix the missing-snapshot root cause. It does not start Adapter, issue Kiwoom OAuth/provider requests, read a capture DB, or enable execution/orders.
+
+### One grouped local validation
+
+Use a fresh isolated clone of the PR #57 head, verify exact head/base ancestry and exactly these three paths relative to base:
+- `09_Validation/tools/run_consumer_api.py`
+- `08_Tests/unit/consumer/test_run_consumer_api.py`
+- `10_Ops/docs/ISSUE22_GROUPED_LOCAL_TEST_BUNDLE_2026-10-22.md`
+
+Run `git diff --check`, ensure the isolated tracked tree is clean before pytest, set only that clone's `04_Core/src` on `PYTHONPATH`, then run once:
+
+```powershell
+python -m pytest -q 08_Tests/unit/consumer/test_issue22_shared_writer_poller.py 08_Tests/unit/consumer/test_market_rest_bridge.py 08_Tests/unit/consumer/test_issue22_durable_feed_state.py 08_Tests/unit/consumer/test_issue22_market_feed_supervisor.py 08_Tests/unit/consumer/test_run_consumer_api.py
+```
+
+Expected count: **145 tests** = the 142 previously recorded at PR #56 HEAD plus three new parser/startup-mode tests. This is an expectation only, not a pass claim; record actual count and exit code. The test monkeypatches `uvicorn.run` and the task factory; it must not launch a web server or issue local HTTP.
+
+### Runtime authorization boundary
+
+This feature is only a safer *option* for a later runtime observation. This PR does not authorize the operator to start a process or send HTTP. A separate explicit approval is still required before a bounded process run, and the exact command must include `--disable-openapi-bridges` and omit `--market-capture-db`. Keep Issue #22 open, all PRs Draft/open/unmerged, main unchanged, official capture disabled, execution/orders false, and cadence/freshness hard gate intact.
