@@ -133,22 +133,29 @@ Until that approval record exists, implementation work and runtime re-validation
 - No values change as a result of this draft.
 
 
-## 8. Review worksheet — operator decision not yet supplied
+## 8. Operator-review worksheet — PENDING until policy-owner decisions are supplied
 
-This worksheet is intentionally blank. It records the review choices to be made by the policy owner; the recommendations above must not be interpreted as accepted decisions.
+This table is prepared to make the next review step executable as a decision-recording task. It does not record approval or infer consent from prior requests to continue the engineering workflow.
 
-| ID | Topic | Recommendation to review | Decision (ACCEPT / REJECT / DEFER) | Rationale / evidence | Owner | Approval timestamp |
+| ID | Topic | Recommended default for review | Decision (ACCEPT / REJECT / DEFER) | Rationale / evidence | Owner | Approval timestamp |
 |---|---|---|---|---|---|---|
-| P1 | Missing/unverified provider `source_time` | Keep `UNVERIFIED/BLOCKED`; no inferred timestamp substitution | **PENDING** | Not supplied | Not supplied | Not supplied |
-| P2 | Market freshness clock | Use validated source time for market freshness; keep receive age separate | **PENDING** | Not supplied | Not supplied | Not supplied |
-| P3 | 300s freshness vs 600s cadence | Keep 300s gate; do not call 600s cadence fresh; calculate viable cadence from documented request/token budgets before approval | **PENDING** | Not supplied | Not supplied | Not supplied |
-| P4 | Session/holiday / last-known data | Keep session state separate from data quality; no silent pass for executable use | **PENDING** | Not supplied | Not supplied | Not supplied |
-| P5 | Timezone / clock skew / future timestamps | Define from evidence; fail closed until validated; no invented tolerance | **PENDING** | Not supplied | Not supplied | Not supplied |
-| P6 | DB identity / source path | Require exact source DB identity and a separate checkpoint DB | **PENDING** | Not supplied | Not supplied | Not supplied |
-| P7 | Durable cursor / replay | Validate at-least-once semantics and crash boundaries; do not claim exactly-once | **PENDING** | Not supplied | Not supplied | Not supplied |
-| P8 | Request / OAuth budgets | No new Production/OAuth calls; require explicit bounded authorization and numeric ceilings | **PENDING** | Not supplied | Not supplied | Not supplied |
-| P9 | Error handling / stop rules | Fail closed for 429, auth, lock, malformed data, deadline and unexpected routes; no unapproved retries | **PENDING** | Not supplied | Not supplied | Not supplied |
-| P10 | Recovery declaration | Keep `NOT_DECLARED_OPERATOR_REVIEW_REQUIRED` until all approved gates pass | **PENDING** | Not supplied | Not supplied | Not supplied |
+| P1 | Missing/unverified provider `source_time` | Keep `UNVERIFIED/BLOCKED`; never substitute request/receive/capture/audit times | **PENDING** | Six of six stored rows missing/unverified source time | PENDING | PENDING |
+| P2 | Market-freshness clock | Use validated provider source time for market freshness; track receive age separately | **PENDING** | Latest audit only establishes receive/capture age | PENDING | PENDING |
+| P3 | Freshness gate and cadence | Preserve 300-second gate; do not claim 600-second cadence guarantees freshness; calculate alternatives only after documented budgets | **PENDING** | Current cadence/gate conflict and latest audit fail | PENDING | PENDING |
+| P4 | Session/holiday/last-known data | Separate session state from data quality; no silent pass for executable decisions | **PENDING** | Official calendar/window and stale-window acceptance unresolved | PENDING | PENDING |
+| P5 | Timezone/clock/future timestamps | Define mapping and tolerance from evidence; fail closed meanwhile | **PENDING** | No approved numeric skew tolerance | PENDING | PENDING |
+| P6 | DB identity/source path | Require exact source DB identity and a separate checkpoint DB | **PENDING** | Must prove the evidence applies to the intended input DB | PENDING | PENDING |
+| P7 | Durable cursor/replay | Validate at-least-once semantics and crash boundaries; do not claim exactly-once | **PENDING** | Candidate implementation is synthetic/offline | PENDING | PENDING |
+| P8 | Request/OAuth budgets | No new Production/OAuth calls without a separate approval naming exact numeric limits and endpoint scope | **PENDING** | Previous one-time bounded capture has been consumed | PENDING | PENDING |
+| P9 | Error/stop/retry rules | Fail closed for 429, auth, lock, malformed data, deadline, and unexpected response; no unapproved retries | **PENDING** | Numeric retry/budget policy not approved | PENDING | PENDING |
+| P10 | Recovery declaration | Keep `NOT_DECLARED_OPERATOR_REVIEW_REQUIRED` until all approved gates pass | **PENDING** | No current source-time/freshness pass or live recovery evidence | PENDING | PENDING |
 
-### Decision rule
-No row becomes approved merely because it has a recommendation, test, historical result, PR, or this document. A decision is valid only when the policy owner records an explicit choice, rationale/evidence, responsible owner, and timestamp. Until then: no implementation, no runtime re-validation, no config changes, no Production/OAuth calls, and no recovery declaration.
+### Decision submission format
+For every row, the policy owner must provide:
+- Decision: `ACCEPT`, `REJECT` (with replacement decision), or `DEFER`.
+- Rationale and evidence.
+- Responsible owner.
+- Any numeric parameters and units, with source/rate-limit basis.
+- Approval timestamp.
+
+An omitted item stays `PENDING`. A `DEFER` leaves the relevant control fail-closed. No rows may be marked approved merely because this worksheet was written or the engineering workflow is continuing. Until the decision record is supplied, implementation, local tests, runtime re-validation, configuration change, Production/OAuth calls, and recovery declaration remain blocked.
