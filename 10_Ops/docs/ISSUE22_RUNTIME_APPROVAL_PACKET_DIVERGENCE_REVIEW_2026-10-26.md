@@ -36,3 +36,22 @@ Reasons:
 
 ## 6. Boundary
 No GitHub Actions, PR retarget, merge, main edits, local worktree modifications, tests, Consumer/Poller lifecycle actions, provider/OAuth requests, source-time backfill, gate/config changes, or recovery declaration were performed by this review.
+
+## 7. Follow-up checkpoint — current refs reconfirmed (2026-10-26 KST)
+
+A subsequent read-only connector pass reconfirmed the following refs and the previous disposition:
+
+- PR #54: open/draft/unmerged; head `2ddd5350c58adc72b7f4c9b637426890649746d6`.
+- PR #55: open/draft/unmerged; head `4ea0d9a126784c4f10d795d527b4804dc726b229`, base `2ddd5350c58adc72b7f4c9b637426890649746d6`.
+- Comparing PR #55 head against the recorded base again returns `diverged`, 2 commits ahead / 2 behind. Its only changed file is the historical approval-packet document. The packet is not a current authorization and is not to be retargeted or merged automatically.
+- PR #56: open/draft/unmerged; head `ed7ea78b59f5dcc1bf8aac8559140b5f275d2192`, base `2ddd5350c58adc72b7f4c9b637426890649746d6`. The compare shows four commits ahead, zero behind, and the previously reviewed three-file scope (Consumer app, bridge test, grouped test-bundle document).
+- The PR #56 exact-head offline result remains the previously recorded operator-run result: 142 passed, 1 warning, exit code 0; no rerun was performed. This does not prove live recovery.
+- Policy P1–P10 remains pending. No owner decision was found in the latest Issue #22 comments.
+
+### Decision / next action
+
+Keep PR #55 as historical proposal only. Do not repeat the same five loopback GETs: the existing record says the earlier bounded authorization was consumed, and the newer grouped audit already establishes that the six captured source-time fields are missing/unverified and freshness fails. No additional runtime probe or Production/OAuth request is justified by this read-only comparison.
+
+The next useful engineering step remains blocked on policy-owner decisions for P1–P10. Once supplied, update the decision record and perform GitHub-only mapping of only accepted decisions. Local work is not required at this gate. If later required, deliver one grouped PowerShell block for an isolated pinned worktree; preserve the canonical checkout and all existing untracked files.
+
+No tests, local work, Actions, PR ref mutation/retarget, merge, main edit, provider/OAuth request, Consumer/Poller lifecycle action, configuration change, or recovery declaration occurred during this follow-up.
