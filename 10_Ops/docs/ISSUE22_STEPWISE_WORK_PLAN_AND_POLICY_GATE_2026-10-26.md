@@ -72,8 +72,48 @@ Issue: #22 — Investigate Consumer market snapshot 404 for KOSPI/KOSDAQ
 - 정적/synthetic PASS와 사용자 PC 실제 실행, 실제 운영 결과를 서로 구분한다.
 - 300초 freshness, source_time missing 상태, execution/orders disabled, recovery NOT_DECLARED를 승인 없는 변경 없이 유지한다.
 
+
+## 3단계 — 기준 소스와 기존 PR의 오프라인 설계-코드-테스트 매핑 (GitHub 검토 완료, 런타임/실행 검증 미완료)
+
+### 검토 범위와 기준
+- Pinned source: `cc4d749c024caf7a659a876cbb8f28470c81b33b`.
+- PR #46–#57의 정확한 head/base SHA 및 변경 파일을 GitHub read-only 조회로 확인했다. 신규 PR/코드 변경은 만들지 않았다.
+- PR #46–#54 및 #56/#57은 각 지정 base에 대해 commit ancestry가 앞서 있으나, 이는 자동 승인이나 테스트 성공의 증거가 아니다.
+- PR #55는 current PR #54 head 대비 base/head가 diverged (2 commits ahead / 2 behind)인 것으로 확인됐다. Retarget/merge 금지; 별도 diff review 필요.
+- PR #45는 `main` 기반 문서 검토 초안이며, PR #46–#57 사이 dependency chain은 Draft/open/unmerged 상태다.
+
+### 설계-코드-테스트 매핑
+| Concern | Existing candidate evidence | Verified by GitHub source review | Remaining gap / decision |
+|---|---|---|---|
+| Raw provider source timestamp | Pinned `raw_builder.py`; PR #46 bridge and PR #52 tests | Raw event mapping preserves missing source time as `None` and quality `MISSING`; test asserts `RECEIVED_AT_ONLY_NO_SOURCE_TIMESTAMP`. | Source-time semantics remain unverified in six real capture rows. Never treat received-age as source freshness or backfill timestamps. |
+| 300-second freshness gate | PR #46 `market_rest_bridge.py`; PR #48–#51 supervisor/guard | Candidate poller caps `max_age_seconds` at 300; supervisor uses six passes at 600-second offsets and keeps 300-second maximum; mismatch is not waived. | 600s cadence cannot guarantee age <=300s continuously. Source timestamp/freshness policy and actual cadence/budget must be decided before operation. |
+| Database isolation and durable cursor | PR #46 `market_feed_state.py` + unit tests; PR #47 poller lifecycle tests | Sidecar state DB/checkpoint, source identity checks, monotonic cursor, atomic request-attempt ledger and producer lease exist as candidate code. | Restart semantics are at-least-once, not exactly-once; source DB identity/checkpoint pairing and crash-after-ingest semantics require acceptance and Windows validation. |
+| Bounded run / request budget / stop | PR #48 supervisor + PR #49–#51 guard hardening/tests | Synthetic run model plans 6 passes × 6 targets = 36 attempts in 3600 seconds; terminal conditions include 429/auth/storage lock/deadline; no retry transition. | OAuth budget, market calendar/session, monitoring owner, stale-window policy and production writer/scheduler are still unapproved or absent. Do not infer live readiness from zero blockers in a synthetic model. |
+| Runtime ingest rejection diagnostics | PR #52–#54 | Read-only diagnostics and process-local sanitized counters identify ingest rejection stages; test coverage is extended for false-return reasons. | Counters reset on process restart and cannot retrospectively explain historical `events_rejected=198`. Preserve this as unexplained without per-event evidence. |
+| Diagnostic response allowlist | PR #56 | Nested component summaries use a separate allowlist; candidate tests cover sanitization. | Diagnostics only describe the runtime actually executing them; code on a Draft branch does not prove deployment. |
+| API-only observation tool | PR #57 | Runner explicitly supports no-capture-DB API-only mode; tests cover the opt-in runner flag/routes. | No live observation is authorized now. Existing historical run only proved its own runtime returned health/capabilities/diagnostics 200, zero events, and snapshot 404; it did not prove upstream root cause or recovery. |
+| Test/validation bundle | PR #46–#57 test-bundle docs | Bundle history separates focused synthetic checks from runtime probes and lists bounded requirements. | Previous wrapper defects show need for one actual Windows PowerShell end-to-end run in an isolated, pinned worktree if/when approved; do not use the dirty canonical checkout. |
+
+### PR dependency/status decision
+- PR #46–#54 and #56–#57 remain Draft/open/unmerged. These form a dependent series; keep their current refs unchanged while the policy review is pending.
+- PR #55 requires special review because it diverges from current PR #54 base/head. Do not retarget or merge automatically.
+- Existing local status at `D:\\chatgpr\\AI-Kiwoom-Gateway` remains: branch `tooling/safe-offline-local-validation-20261014`, HEAD `090c5c8ac04bc4c7ddb7325d1df31e26abc5338f`, 1 tracked dirty line, 3,162 untracked files. Preserve them and do not run tests in this checkout.
+- No GitHub Actions were invoked. No local command was run for this stage.
+
+### 3단계 판정
+**PARTIAL — GitHub source/ref and design mapping complete; Windows end-to-end validation and policy approval outstanding.**
+The review narrows concrete gaps but does not prove Production readiness, live-feed recovery, or the root cause of Consumer snapshot 404.
+
+### 다음 단계
+1. Keep policy rows pending until explicitly accepted/rejected/deferred by the policy owner.
+2. On GitHub only, inspect PR #55 divergence and related approval-packet content against current PR #54 and #56; record whether the packet is stale or requires a new review copy. Do not retarget PRs.
+3. After policy and scope review, prepare one consolidated local validation command for a separate isolated worktree pinned to the selected exact SHA. Do not fetch/checkout/reset or test in the existing canonical checkout; do not include runtime GETs unless separately authorized.
+4. Continue to prohibit Production calls, OAuth, Consumer/Poller lifecycle, config changes, main edits, merges, GitHub Actions, and any recovery declaration.
+
+
 ## 현재 다음 작업
-1. 정책 권고 초안 작성 완료. 상태는 OWNER REVIEW PENDING이며 승인된 정책이나 설정 변경은 없다.
-2. 정책 소유자가 초안의 각 결정을 accept/reject/defer로 기록한 후, 승인된 항목만 기준 소스 커밋과 기존 PR 후보에 대해 GitHub-only 코드/테스트 매핑으로 연결한다.
-3. 로컬 검증이 꼭 필요하다는 구체적 근거가 생기면, 모든 read-only preflight와 offline test를 단일 PowerShell 묶음으로 제공한다. canonical checkout과 3,162개 미추적 파일을 보존하며, 새 출력 경로를 사용한다.
-4. Production API/OAuth 호출, Consumer/Poller lifecycle, gate 설정 변경, main 수정/초기화, PR 병합 및 GitHub Actions는 별도 승인 없이는 금지한다.
+1. 3단계 GitHub-only 오프라인 설계-코드-테스트 매핑 완료. 판정은 PARTIAL이며, 운영자 정책 승인과 실제 Windows 격리 검증은 아직 남아 있다.
+2. 정책 소유자가 권고안의 항목별 accept/reject/defer를 기록한다.
+3. GitHub-only로 PR #55의 divergence 및 승인 패킷의 최신성을 검토한다. PR을 자동 retarget/merge하지 않는다.
+4. 선택된 정확한 SHA와 안전한 격리 위치가 확인된 후에만 필요한 모든 read-only preflight 및 offline tests를 하나의 PowerShell 묶음으로 제공한다. 지정 canonical checkout의 1개 dirty tracked change와 3,162개 untracked files는 보존한다.
+5. Production API/OAuth 호출, Consumer/Poller lifecycle, gate/config 변경, main 수정/초기화, PR 병합 및 GitHub Actions는 별도 승인 없이는 금지.
