@@ -149,3 +149,38 @@ The review narrows concrete gaps but does not prove Production readiness, live-f
 Next required input is ACCEPT / REJECT / DEFER for each P1–P10, with rationale/evidence, owner, applicable numeric parameters/units, stop behavior, and approval timestamp. Until then, do not implement, change config, run local tests, or run runtime probes. Do not repeat the prior five loopback GETs merely to show progress; existing evidence says the prior bounded authorization was consumed and the source-time/freshness audit remains failed.
 
 If Windows validation is later justified after policy decisions, prepare one complete PowerShell block using a separate isolated worktree pinned to the selected SHA; preserve `D:\\chatgpr\\AI-Kiwoom-Gateway`, its existing one tracked change, and 3,162 untracked files. No GitHub Actions, `main` edits, PR retarget/merge, Production/OAuth calls, Consumer/Poller lifecycle, configuration/DB changes, source-time backfill, or recovery declaration.
+
+## 6단계 — 정책 인터뷰 P1–P10 완료 및 후속 게이트 (2026-10-27 KST)
+
+### P10 결정과 최종 정책 상태
+- 사용자가 “추천대로 작업 진행”하도록 지시하여, 마지막 인터뷰 P10에 추천안 A를 적용했다. 결정은 **운영 복구를 선언하지 않고 `NOT_DECLARED_OPERATOR_REVIEW_REQUIRED`를 유지하며, 별도 승인된 신선한 증거가 모든 게이트를 통과할 때만 복구를 재검토한다**는 정책이다.
+- P10 기록 시각: `2026-10-27T08:36:59+09:00`.
+- 정책 문서 commit: `8b0858dca9f08bd615cbd48759191f0a822bee7e`.
+- 정책 문서 재조회에서 정식 P1–P10 모두 결정 기록이 있는 것을 확인했다. P1–P9는 사용자가 인터뷰에서 A를 선택했고, P10은 “추천대로”라는 명시 지시에 따라 권고안 A를 채택했다.
+- 이 결정은 **정책 결정 완료**를 뜻할 뿐, 실제 운영 복구 선언, Production/OAuth 호출 허가, Consumer/Poller 시작 권한, 코드 또는 설정 변경 승인이 아니다.
+
+### 종합 정책 의미
+1. 원본 `source_time` 누락/미검증은 `UNVERIFIED/BLOCKED`로 유지하며 수신·캡처·요청·감사 시각으로 대체하지 않는다.
+2. 시장 최신성은 검증된 provider source_time으로 판정하고 receive/capture age는 전송 진단으로 분리한다.
+3. 기존 300초 최신성 게이트를 유지한다. 600초 cadence를 최신성 보장으로 간주하지 않는다.
+4. 근거가 확보되기 전에는 수집 주기·요청 한도를 바꾸지 않는다. API별 제한, OAuth/token 예산 및 처리 지연을 문서화한 뒤 별도 결정한다.
+5. 장 운영/휴장 상태를 데이터 품질과 분리하고 stale/unverified 데이터가 실행 가능 판정을 통과하지 못하게 한다.
+6. timestamp mapping, timezone, clock source 및 skew tolerance가 증거로 확인되기 전까지 fail-closed를 유지한다. 숫자 허용 오차를 임의로 만들지 않는다.
+7. 정확한 DB 절대 경로와 파일/인스턴스 identity를 입증한다. 불일치하면 중단하고 기존 DB를 교체/초기화/마이그레이션하지 않는다.
+8. 체크포인트는 검증된 이벤트가 commit된 후에만 전진시킨다. 실패 시 마지막 정상 체크포인트를 유지하고 at-least-once replay/crash boundaries를 검증한다. exactly-once는 증명 없이는 주장하지 않는다.
+9. endpoint allowlist, 요청/token 상한, deadline, retry policy, unique output path 및 stop conditions의 별도 승인 전까지 Production/provider/OAuth 호출은 금지한다. 이 정책 인터뷰 결과는 실행 승인이 아니다.
+10. 복구는 별도 승인된 최신 증거가 source-time, freshness, session, persistence/checkpoint 및 stop-rule 게이트를 모두 통과해야 검토할 수 있다. 오프라인/synthetic PASS만으로 복구를 선언하지 않는다.
+
+### 기록 및 검증
+- 정책 워크시트의 최종 저장본을 다시 읽어 P10 canonical row와 primary recovery-declaration row가 ACCEPT이고, P1–P10 요약에 정책 인터뷰가 완료된 것으로 표시되는 것을 확인했다.
+- 기존 condensed worksheet의 legacy 번호 중복은 canonical P5–P10의 별칭임을 명시했다. P9의 요청 예산/stop-rule 별도 행은 canonical P9에 대응한다. 이는 추가 승인이나 새로운 정책을 만들지 않는다.
+- 이번 단계에서 로컬 명령이나 테스트는 실행하지 않았다.
+
+### 다음 작업 권고 (GitHub-only 우선)
+1. Accepted P1–P10 정책을 pinned source `cc4d749c024caf7a659a876cbb8f28470c81b33b` 및 관련 PR #46–#57 후보에 대조하는 **최종 오프라인 설계-코드-테스트 매핑**을 GitHub에서 먼저 작성한다. 각 규칙을 기존 구현/테스트/미해결 증거에 매핑하고 필요한 최소 격차만 제시한다. 새 기능 PR을 진행 상황 표시 목적으로 만들지 않는다.
+2. 매핑 검토가 끝난 뒤에만 Windows PowerShell 오프라인 검증의 필요성과 정확한 대상 SHA를 확정한다. 필요 시 모든 preflight와 오프라인 테스트를 단 하나의 PowerShell 명령 묶음으로 제공하며, 별도 격리 worktree를 사용한다.
+3. 정책 동의만으로는 runtime probe를 수행하지 않는다. Producer/Consumer lifecycle, Production/OAuth, DB/config write, GitHub Actions, main 변경, PR retarget/merge는 별도 권한 없이는 계속 금지한다.
+
+**현재 판정: 정책 인터뷰 P1–P10 기록 완료 / 구현·Windows 통합 검증 미완료 / 운영 복구 미입증.** Issue #22는 OPEN을 유지한다. 기존 canonical local checkout `D:\\chatgpr\\AI-Kiwoom-Gateway`의 기록된 branch/HEAD, tracked change 1개와 untracked 3,162개를 보존하고 로컬에서 직접 테스트하지 않는다.
+
+(이전 섹션의 “정책 소유자 결정 대기”는 2026-10-26 시점의 기록이며, 이 6단계가 2026-10-27 인터뷰 완료 상태를 덮어쓰지 않고 후속 상태로 정정한다.)
