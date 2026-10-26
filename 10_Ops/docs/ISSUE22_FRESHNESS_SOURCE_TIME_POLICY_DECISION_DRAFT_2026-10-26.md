@@ -60,6 +60,44 @@ Before implementation, an operator/policy owner must record one explicit decisio
 
 Until that approval record exists, implementation work and runtime re-validation remain blocked. Code and tests should be reviewed offline only; no GitHub Actions are to be invoked.
 
-## 5. Current next step
+## 5. Recommended direction (proposal only; not approved configuration)
 
-Review the table and make explicit policy choices. In particular, resolve whether missing source time remains fail-closed and whether the 300-second freshness gate is retained with an appropriately shorter capture cadence, or whether a formally different freshness contract is intended. No values change as a result of this draft.
+The recommended path is **fail-closed, preserve current gates, and resolve evidence/policy gaps before implementation**:
+
+1. **Provider source time:** Keep market-freshness and decision eligibility `UNVERIFIED/BLOCKED` when source time is missing, malformed, incomparable, or not demonstrably mapped to the provider's actual observation time. Never backfill it from request, receive, capture-complete, or audit time.
+2. **Freshness gate:** Keep the existing 300-second gate unchanged. Calculate market-data age from a validated provider source timestamp at the actual decision time. Report receive/capture age separately as a transport/ingestion diagnostic; do not use it as a substitute for market freshness.
+3. **Cadence conflict:** Treat the current 600-second cadence as **incompatible with a guaranteed 300-second maximum age**. Do not label the current feed fresh or enable market decisions on this evidence. Do not set a new cadence until the provider's per-endpoint limits, total cycle cost, OAuth budget, retries, and processing overhead are documented. Then propose a cadence with operational margin below the 300-second gate for an explicit owner decision.
+4. **Market sessions:** Keep session/calendar state separate from data quality. Outside-session or holiday snapshots may be shown as clearly labelled last-known data only if approved for non-executable display; they must not silently pass the executable freshness gate.
+5. **Timestamps and clocks:** Define the source field mapping, timezone, normalization, clock source, future-time handling, and tolerance from evidence. Until that contract is verified, fail closed; do not invent a skew threshold.
+6. **Persistence and restart:** Verify database identity/path and design durable cursor/checkpoint, transaction, duplicate/replay and crash-recovery semantics offline before permitting a poller to run. Do not reset, replace, or migrate the existing database as part of this investigation.
+7. **Budgets and stop rules:** Keep Production/OAuth calls prohibited. Any later bounded runtime request must have a separate, explicit approval that names endpoint allowlist, count/time limits, token budget, output path, retry policy, and deterministic stop rules.
+8. **Recovery:** Keep `NOT_DECLARED_OPERATOR_REVIEW_REQUIRED`. Only new, explicitly authorized evidence passing source-time, freshness, session, persistence, and stop-rule gates can support a later recovery review.
+
+### Proposed next-work sequence
+
+- **A. Review approval packet (GitHub-only):** Policy owner records accept/reject/defer for each recommendation, rationale, evidence requirement, responsible owner, and any required numeric parameter. Until then, all rows remain pending.
+- **B. Offline implementation mapping (after policy review):** On the pinned source commit and existing PR candidates, map every accepted policy to existing code/tests and identify the smallest actual gap. Do not create a new feature PR just to continue activity.
+- **C. One grouped local validation (only if the offline review requires it):** Deliver one PowerShell block containing all needed read-only preflight and offline tests. Preserve the current checkout and all 3,162 untracked files; use a unique output directory and capture each command's exit code. Do not issue repeated small local command batches.
+- **D. Runtime check (separate authorization only):** No Production API/OAuth calls or Consumer/Poller lifecycle actions until the operator separately approves the exact bounded scope.
+
+These are recommendations for review, **not a policy-owner approval**. No setting, code, database, process, permission, recovery status, or Issue state changes because of this section.
+
+## 6. Required approval record
+
+Before implementation, an operator/policy owner must record one explicit decision for every table row:
+1. Approved choice, rejected choice, or “remain blocked / no change”.
+2. Rationale and supporting evidence.
+3. Any numeric parameters, with units and responsible owner.
+4. Failure / stop behavior.
+5. Test and evidence required to verify the decision.
+6. Approval identity and timestamp.
+
+Until that approval record exists, implementation work and runtime re-validation remain blocked. Code and tests should be reviewed offline only; no GitHub Actions are to be invoked.
+
+## 7. Current status and next step
+
+- Policy recommendations: **DRAFTED — OWNER REVIEW PENDING**.
+- Approved policy/configuration changes: **NONE**.
+- Next step: review and record explicit decisions for the policy table; only then do an offline code/test mapping against the pinned source.
+- Local work: none required for this policy review. If local validation becomes necessary, all required read-only checks and offline tests will be provided together in one PowerShell block.
+- No values change as a result of this draft.
