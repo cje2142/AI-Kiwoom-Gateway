@@ -112,8 +112,8 @@ The review narrows concrete gaps but does not prove Production readiness, live-f
 
 
 ## 현재 다음 작업
-1. 3단계 GitHub-only 오프라인 설계-코드-테스트 매핑 완료. 판정은 PARTIAL이며, 운영자 정책 승인과 실제 Windows 격리 검증은 아직 남아 있다.
-2. 정책 소유자가 권고안의 항목별 accept/reject/defer를 기록한다.
-3. GitHub-only로 PR #55의 divergence 및 승인 패킷의 최신성을 검토한다. PR을 자동 retarget/merge하지 않는다.
-4. 선택된 정확한 SHA와 안전한 격리 위치가 확인된 후에만 필요한 모든 read-only preflight 및 offline tests를 하나의 PowerShell 묶음으로 제공한다. 지정 canonical checkout의 1개 dirty tracked change와 3,162개 untracked files는 보존한다.
+1. 3단계 GitHub-only 오프라인 설계-코드-테스트 매핑 완료. 판정은 PARTIAL이며, 정책 승인과 실제 Windows 격리 검증은 아직 남아 있다.
+2. PR #55 승인 패킷 divergence 검토 완료. 문서는 역사적 제안으로 보존하고, 현재 실행 승인 용도로는 재검토 전까지 사용하지 않는다. PR을 retarget/merge하지 않는다.
+3. 다음은 정책 소유자의 권고안 항목별 accept/reject/defer 기록이다. 승인 전에는 코드 구현이나 운영 검증으로 넘어가지 않는다.
+4. 로컬 검증이 꼭 필요하다는 구체적 이유가 확정되면, 지정 경로 `D:\\chatgpr\\AI-Kiwoom-Gateway`는 변경하지 않고 별도 격리 작업 위치에서 필요한 read-only preflight와 offline tests를 단일 PowerShell 묶음으로 제공한다. 1 tracked dirty line와 3,162 untracked files는 보존한다.
 5. Production API/OAuth 호출, Consumer/Poller lifecycle, gate/config 변경, main 수정/초기화, PR 병합 및 GitHub Actions는 별도 승인 없이는 금지.
