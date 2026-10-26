@@ -22,11 +22,11 @@ The successful storage/transport checks do not establish source-time validity or
 
 ## 2. Decision table
 
-Every row remains **PENDING OWNER/OPERATOR DECISION**. The suggested defaults below are fail-closed recommendations, not approved configuration.
+**Decision status:** P1 is **ACCEPTED (option A)** by explicit interview response at `2026-10-27T08:12:57+09:00`; P2–P10 remain **PENDING OWNER/OPERATOR DECISION**. The suggested defaults remain recommendations, not configuration changes.
 
 | Decision | Current evidence / conflict | Fail-closed proposal for review | Alternative requiring explicit approval | Status |
 |---|---|---|---|---|
-| Missing provider `source_time` | Six of six raw capture rows have source time missing/unverified. | Keep freshness/market decision `UNVERIFIED` or `BLOCKED`; do not synthesize source time from request, receive, capture-complete, or audit timestamps. | Accept a documented provider field mapping only after schema evidence and offline tests prove semantics. | PENDING |
+| Missing provider `source_time` | Six of six raw capture rows have source time missing/unverified. | Keep freshness/market decision `UNVERIFIED` or `BLOCKED`; do not synthesize source time from request, receive, capture-complete, or audit timestamps. | Accept a documented provider field mapping only after schema evidence and offline tests prove semantics. | ACCEPT — option A; fail closed on missing/unverified source time (`2026-10-27T08:12:57+09:00`) |
 | Freshness clock | Receive/capture timestamps measure when the gateway observed the payload, not necessarily when the market observation was valid. | For market-freshness decisions, require a trustworthy source timestamp; keep missing/invalid/future-out-of-tolerance timestamps blocked. Record receive time separately for transport diagnostics. | A separately named receive-age/transport-liveness metric may be introduced, but it must not be relabeled as market freshness. | PENDING |
 | 300-second gate vs 600-second cadence | A 600-second capture interval cannot guarantee continuous satisfaction of a 300-second max-age gate. Latest observed age is far above the gate. | Preserve the 300-second gate. Do not call an observation fresh merely because a capture completed successfully. Keep the freshness audit failing until fresh evidence meets the approved rule. | Owner may approve a faster cadence or a formally revised freshness policy; either choice requires an explicit recorded decision and impact assessment before changing settings. | PENDING |
 | Market hours, holidays, and out-of-session data | Session state and holiday-calendar behavior have not been demonstrated by the grouped audit. | Distinguish market-session state from data-quality state. A closed market must not silently turn stale or unverified data into fresh data for executable decisions. | Permit a labeled last-known snapshot for non-executable display only under an explicitly approved rule. | PENDING |
@@ -85,11 +85,11 @@ These are recommendations for review, **not a policy-owner approval**. No settin
 
 ## Policy owner decision worksheet — P1–P10 (2026-10-26 KST)
 
-**Status: all rows PENDING. This table is a blank decision record, not an approval.** Do not change official settings or infer operator consent from this proposal.
+**Status: P1 ACCEPT (option A); P2–P10 remain PENDING.** This worksheet records the explicit interview decision for P1 only. No other decision is inferred; official settings remain unchanged.
 
 | ID | Decision to record | Recommended default for review | Decision | Rationale / evidence | Owner / approval time |
 |---|---|---|---|---|---|
-| P1 | Provider `source_time` missing/invalid | Keep `UNVERIFIED/BLOCKED`; never synthesize from receive/capture/request time | PENDING | Six of six captured rows missing/unverified source time | PENDING |
+| P1 | Provider `source_time` missing/invalid | Keep `UNVERIFIED/BLOCKED`; never synthesize from receive/capture/request time | ACCEPT | Operator selected option A: fail closed; never replace missing source time with request/receive/capture/audit time. Evidence: six of six captured rows missing/unverified source time. | Project operator — explicit interview decision, 2026-10-27T08:12:57+09:00 |
 | P2 | Freshness age basis | Use validated provider source time for market freshness; track receive age separately | PENDING | Latest audit is transport-age evidence only; not source-time proof | PENDING |
 | P3 | 300-second freshness gate | Preserve existing 300-second gate | PENDING | Gate has not passed in latest grouped audit | PENDING |
 | P4 | Capture cadence vs freshness | Keep current value unchanged until request/token/cycle budgets are evidenced; do not claim 600-second cadence guarantees 300-second freshness | PENDING | Current 600-second cadence is incompatible with a guaranteed max age of 300 seconds | PENDING |
@@ -133,13 +133,13 @@ Until that approval record exists, implementation work and runtime re-validation
 - No values change as a result of this draft.
 
 
-## 8. Operator-review worksheet — PENDING until policy-owner decisions are supplied
+## 8. Operator-review worksheet — per-row decision status
 
-This table is prepared to make the next review step executable as a decision-recording task. It does not record approval or infer consent from prior requests to continue the engineering workflow.
+This table records the explicit interview decision for P1 only. P2–P10 remain pending; no decision or approval is inferred for undecided rows.
 
 | ID | Topic | Recommended default for review | Decision (ACCEPT / REJECT / DEFER) | Rationale / evidence | Owner | Approval timestamp |
 |---|---|---|---|---|---|---|
-| P1 | Missing/unverified provider `source_time` | Keep `UNVERIFIED/BLOCKED`; never substitute request/receive/capture/audit times | **PENDING** | Six of six stored rows missing/unverified source time | PENDING | PENDING |
+| P1 | Missing/unverified provider `source_time` | Keep `UNVERIFIED/BLOCKED`; never substitute request/receive/capture/audit times | **ACCEPT** | Operator selected option A: keep market freshness/decision eligibility `UNVERIFIED/BLOCKED`; never substitute request/receive/capture/audit time. Evidence: six of six stored rows missing/unverified source time. | Project operator — explicit interview decision | 2026-10-27T08:12:57+09:00 |
 | P2 | Market-freshness clock | Use validated provider source time for market freshness; track receive age separately | **PENDING** | Latest audit only establishes receive/capture age | PENDING | PENDING |
 | P3 | Freshness gate and cadence | Preserve 300-second gate; do not claim 600-second cadence guarantees freshness; calculate alternatives only after documented budgets | **PENDING** | Current cadence/gate conflict and latest audit fail | PENDING | PENDING |
 | P4 | Session/holiday/last-known data | Separate session state from data quality; no silent pass for executable decisions | **PENDING** | Official calendar/window and stale-window acceptance unresolved | PENDING | PENDING |
