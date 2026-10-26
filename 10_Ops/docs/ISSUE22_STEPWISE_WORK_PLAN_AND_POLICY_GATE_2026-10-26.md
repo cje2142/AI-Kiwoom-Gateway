@@ -25,11 +25,17 @@ Issue: #22 — Investigate Consumer market snapshot 404 for KOSPI/KOSDAQ
 - 기존 DB/log/output, canonical checkout, main 및 PR은 변경하지 않는다.
 - 완료 증거: Issue comments #6406441619, #6406464328, #6406483939, #6411702729, #6411757180, #6411843325.
 
-### 1단계 — 로컬 경로 및 증거 위치 확인 (다음)
-단일 PowerShell 묶음으로 지정 저장소의 존재, branch/HEAD/status 요약, 필수 산출물 폴더의 존재/파일 목록, 최신 감사 출력 요약을 읽기 전용으로 확인한다.
-- 금지: fetch/checkout/reset/clean, 파일 삭제/수정, 서비스 시작, provider/API 요청.
-- dirty/untracked 수만 기록; 경로 수천 개의 이름을 출력하지 않는다.
-- 완료 기준: 실제 지정 경로, checkout SHA/state, 캡처와 감사 보고서 존재 여부를 로그로 확인.
+### 1단계 — 로컬 경로 및 증거 위치 확인 (완료, 2026-10-26)
+수정 없는 PowerShell 상태 확인을 실행해 지정 경로와 기존 증거를 확인했다.
+- Repo: `D:\chatgpr\AI-Kiwoom-Gateway`
+- Local branch: `tooling/safe-offline-local-validation-20261014`
+- Local HEAD: `090c5c8ac04bc4c7ddb7325d1df31e26abc5338f` (`test: add stock symbol launcher regression coverage`, 2026-10-15)
+- Working state summary: tracked dirty lines = 1; untracked file count = 3,162. Untracked path names were not enumerated and must be preserved.
+- Required-file check: `raw_builder.py`, `schema_v0.1.sql`, and `run_consumer_api.py` exist in the local checkout; `04_Core/src/ai_kiwoom_gateway/consumer/market_rest_bridge.py` is absent at this checkout.
+- GitHub source verification: `market_rest_bridge.py` exists at reviewed source commit `cc4d749c024caf7a659a876cbb8f28470c81b33b` (blob `4114662d8a9710a722aff8b6dbc66c7225c17495`) and on `main`; it is absent from the `consumer` directory at local HEAD `090c5c8ac04bc4c7ddb7325d1df31e26abc5338f`. Comparison of `main` against that local HEAD reports divergent history (157 commits ahead / 14 behind for the local commit relative to main); do not reconcile by checkout/reset.
+- Evidence folders and all seven named core files in the capture, post-capture review, and grouped audit directories exist. Latest grouped audit remains `OFFLINE_POLICY_AUDIT_FAIL`, `FAIL_OR_UNAVAILABLE`, freshness gate 300 seconds, recovery `NOT_DECLARED_OPERATOR_REVIEW_REQUIRED`.
+- Prohibited actions not taken: fetch/checkout/reset/clean, file changes/deletion, process lifecycle, provider/API calls, or GitHub Actions.
+- Completion criterion met: local path, branch/HEAD, dirty/untracked counts, required-source presence, evidence presence, and gate statuses recorded. The checkout is not a trusted current implementation baseline; preserve it as-is.
 
 ### 2단계 — 정책 결정(설계 전용, 이번 문서에서 미승인)
 반드시 검토/승인할 결정:
@@ -66,6 +72,6 @@ Issue: #22 — Investigate Consumer market snapshot 404 for KOSPI/KOSDAQ
 - 300초 freshness, source_time missing 상태, execution/orders disabled, recovery NOT_DECLARED를 승인 없는 변경 없이 유지한다.
 
 ## 현재 다음 작업
-1. 지정 로컬 경로 및 증거 존재 여부를 비파괴적으로 확인 (1단계).
-2. 이 결과를 Issue #22에 기록.
-3. 다음은 코드 작업이 아니라 2단계 freshness/source_time/cadence 정책 결정 기록을 검토하는 단계.
+1. 1단계 로컬 상태 확인 완료. 결과를 Issue #22와 이 문서에 기록한다.
+2. 2단계는 freshness/source_time/cadence 및 저장·재시작·요청 예산 정책의 검토용 초안 작성이다. 초안은 승인된 정책이 아니며 설정을 변경하지 않는다.
+3. 정책 소유자의 명시적 결정 전까지 구현, 운영 전환, Production API/OAuth 호출, Consumer/Poller lifecycle 및 gate 설정 변경을 금지한다.
