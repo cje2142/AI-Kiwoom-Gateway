@@ -126,3 +126,26 @@ The review narrows concrete gaps but does not prove Production readiness, live-f
 3. 정책 결정이 제출되면 항목별 결정 기록을 GitHub 문서에 반영하고, 승인된 결정에 맞춰 오프라인 설계/테스트 매핑을 갱신한다.
 4. 로컬 검증 필요성이 확정된 경우에만 별도 격리 위치에서 read-only preflight와 offline tests를 하나의 PowerShell 묶음으로 제공한다. `D:\\chatgpr\\AI-Kiwoom-Gateway`의 현재 branch/HEAD/dirty/untracked 상태는 그대로 보존한다.
 5. Production API/OAuth calls, Consumer/Poller lifecycle, freshness/config changes, main edits/resets, PR merges, GitHub Actions, and recovery declaration remain prohibited without separate explicit approval.
+
+## 5단계 — 후속 GitHub-only refs/승인 패킷 검토 (2026-10-26 KST)
+
+### 수행 및 증거
+- Re-read handoff, P1–P10 policy worksheet, this plan, and PR #55 approval-packet document.
+- Read-only fetched current PR metadata and ran exact commit comparisons. No PR base/head refs were changed.
+- PR #54 head: `2ddd5350c58adc72b7f4c9b637426890649746d6`, Draft/Open/Unmerged.
+- PR #55 head: `4ea0d9a126784c4f10d795d527b4804dc726b229`, base `2ddd5350c58adc72b7f4c9b637426890649746d6`, Draft/Open/Unmerged. Compare returns `diverged`, 2 ahead / 2 behind; the only changed file is the historical runtime-observation approval packet. Do not retarget or treat it as current authorization.
+- PR #56 head: `ed7ea78b59f5dcc1bf8aac8559140b5f275d2192`, base `2ddd5350c58adc72b7f4c9b637426890649746d6`, Draft/Open/Unmerged. Compare returns 4 ahead / 0 behind with the previously reviewed three-file scope. Retain existing exact-head operator result: 142 passed, 1 warning, exit 0; no rerun.
+- Latest Issue #22 comments contain no policy-owner decision for P1–P10.
+
+### Documentation update
+- Updated `10_Ops/docs/ISSUE22_RUNTIME_APPROVAL_PACKET_DIVERGENCE_REVIEW_2026-10-26.md` with the post-review refs and the decision to keep PR #55 as historical proposal only.
+- Review-note commit: `9d7c7be78f97dd7a10e664ca8d91f9e9b110d6d8`.
+- Posted and re-fetched an Issue #22 comment recording the same findings and next gate: comment ID `6414595693`.
+- This follow-up used GitHub-only reads and documentation writes on the documentation branch. No local command was run.
+
+### Gate / next action
+**Status: PARTIAL — ref comparison and recording complete; policy-owner decision still blocks implementation.**
+
+Next required input is ACCEPT / REJECT / DEFER for each P1–P10, with rationale/evidence, owner, applicable numeric parameters/units, stop behavior, and approval timestamp. Until then, do not implement, change config, run local tests, or run runtime probes. Do not repeat the prior five loopback GETs merely to show progress; existing evidence says the prior bounded authorization was consumed and the source-time/freshness audit remains failed.
+
+If Windows validation is later justified after policy decisions, prepare one complete PowerShell block using a separate isolated worktree pinned to the selected SHA; preserve `D:\\chatgpr\\AI-Kiwoom-Gateway`, its existing one tracked change, and 3,162 untracked files. No GitHub Actions, `main` edits, PR retarget/merge, Production/OAuth calls, Consumer/Poller lifecycle, configuration/DB changes, source-time backfill, or recovery declaration.
