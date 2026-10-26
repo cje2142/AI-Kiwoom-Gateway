@@ -37,15 +37,16 @@ Issue: #22 — Investigate Consumer market snapshot 404 for KOSPI/KOSDAQ
 - Prohibited actions not taken: fetch/checkout/reset/clean, file changes/deletion, process lifecycle, provider/API calls, or GitHub Actions.
 - Completion criterion met: local path, branch/HEAD, dirty/untracked counts, required-source presence, evidence presence, and gate statuses recorded. The checkout is not a trusted current implementation baseline; preserve it as-is.
 
-### 2단계 — 정책 결정(설계 전용, 이번 문서에서 미승인)
-반드시 검토/승인할 결정:
-1. source_time 누락 시 기본 처리: BLOCKED/UNVERIFIED 유지 여부 (기본값은 계속 fail-closed).
-2. 300초 freshness를 지킬 수 있는 capture cadence 및 실제 의사결정 시점의 age 평가 방식.
-3. 시장 운영시간/휴장일, 시계 오차, receive-time만 있는 데이터, 누락 수신 시각의 fail-closed 동작.
-4. 입력 DB 경로와 파일 동일성 확인, durable start cursor/checkpoint, 재시작/중복 수신 의미.
-5. 분당/시간당 endpoint 요청 및 OAuth 토큰 한도, HTTP 429/auth/storage lock/deadline 중단 규칙, 로그·보관·모니터링 책임자.
-- 600초/300초 수치, request budget 및 공식 설정은 본 문서에서 변경하지 않는다.
-- 완료 기준: 각 항목의 근거, 대안, 영향, 승인 상태가 명시된 별도 리뷰 가능 결정 기록. 승인 전 구현/운영 전환 금지.
+### 2단계 — 정책 권고안 작성 및 승인 게이트 (권고안 작성 완료, 운영자 승인 대기)
+권고 방향은 fail-closed 유지, 기존 300초 기준 유지, 근거 없는 timestamp 대체 금지, cadence/limits 검토 전 운영 전환 금지다.
+1. source_time 누락/비정상 시 BLOCKED/UNVERIFIED 유지. 요청/수신/캡처 완료/감사 시각으로 대체하지 않는다.
+2. 300초 freshness gate를 유지하고, 검증된 provider source_time을 실제 의사결정 시점에서 평가한다. receive/capture age는 transport 진단 지표로 분리한다.
+3. 기존 600초 cadence는 300초 최대 경과 보장과 양립하지 않으므로 신선 상태로 간주하지 않는다. 새 cadence는 endpoint 제한, 총 요청·OAuth 예산, 처리 지연 및 여유 시간을 근거로 제안하되, 명시 승인 전에는 값을 변경하지 않는다.
+4. session/holiday state, clock/timezone/future-time tolerance, DB identity/path, durable cursor/checkpoint와 replay, retry/stop rules의 계약을 증거 기반으로 정의한다.
+5. Recovery는 `NOT_DECLARED_OPERATOR_REVIEW_REQUIRED` 유지. 새 Production/OAuth 검증은 별도 승인 전 금지.
+- 관련 초안: `10_Ops/docs/ISSUE22_FRESHNESS_SOURCE_TIME_POLICY_DECISION_DRAFT_2026-10-26.md`.
+- 모든 권고는 **미승인 제안**이며, 공식 설정이나 코드를 변경하지 않는다.
+- 완료 기준: 정책 소유자가 각 항목을 accept/reject/defer로 기록하고 근거, 책임자, 검증 증거 및 승인 시각을 남긴다. 승인 전 구현/운영 전환 금지.
 
 ### 3단계 — 설계 적합성 오프라인 검토 (2단계 승인 이후)
 - 기존 고정 소스 SHA와 PR 후보들의 ancestry/scope를 읽기 전용으로 검증.
@@ -72,6 +73,7 @@ Issue: #22 — Investigate Consumer market snapshot 404 for KOSPI/KOSDAQ
 - 300초 freshness, source_time missing 상태, execution/orders disabled, recovery NOT_DECLARED를 승인 없는 변경 없이 유지한다.
 
 ## 현재 다음 작업
-1. 1단계 로컬 상태 확인 완료. 결과를 Issue #22와 이 문서에 기록한다.
-2. 2단계는 freshness/source_time/cadence 및 저장·재시작·요청 예산 정책의 검토용 초안 작성이다. 초안은 승인된 정책이 아니며 설정을 변경하지 않는다.
-3. 정책 소유자의 명시적 결정 전까지 구현, 운영 전환, Production API/OAuth 호출, Consumer/Poller lifecycle 및 gate 설정 변경을 금지한다.
+1. 정책 권고 초안 작성 완료. 상태는 OWNER REVIEW PENDING이며 승인된 정책이나 설정 변경은 없다.
+2. 정책 소유자가 초안의 각 결정을 accept/reject/defer로 기록한 후, 승인된 항목만 기준 소스 커밋과 기존 PR 후보에 대해 GitHub-only 코드/테스트 매핑으로 연결한다.
+3. 로컬 검증이 꼭 필요하다는 구체적 근거가 생기면, 모든 read-only preflight와 offline test를 단일 PowerShell 묶음으로 제공한다. canonical checkout과 3,162개 미추적 파일을 보존하며, 새 출력 경로를 사용한다.
+4. Production API/OAuth 호출, Consumer/Poller lifecycle, gate 설정 변경, main 수정/초기화, PR 병합 및 GitHub Actions는 별도 승인 없이는 금지한다.
