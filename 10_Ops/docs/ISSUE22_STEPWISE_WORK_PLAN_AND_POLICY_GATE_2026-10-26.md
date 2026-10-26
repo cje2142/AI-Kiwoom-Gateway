@@ -21,7 +21,7 @@ Issue: #22 — Investigate Consumer market snapshot 404 for KOSPI/KOSDAQ
 
 ### 0단계 — 기존 상태 고정 (완료, 2026-10-26)
 - Issue/PR 기록, bounded-capture 산출물 및 최신 그룹 감사 결과 확인.
-- 로컬 지정 경로는 D:\chatgpr\AI-Kiwoom-Gateway로 인계돼 있음. 현 PC의 실제 경로/branch/HEAD/dirty 상태는 다음 단일 로컬 확인 전까지 미확인.
+- 로컬 지정 경로/branch/HEAD/dirty 상태는 1단계 확인에서 기록했다. 지정 checkout은 검토 기준 소스 및 main과 다르고 tracked/untracked 변경이 있으므로 그대로 보존한다.
 - 기존 DB/log/output, canonical checkout, main 및 PR은 변경하지 않는다.
 - 완료 증거: Issue comments #6406441619, #6406464328, #6406483939, #6411702729, #6411757180, #6411843325.
 
