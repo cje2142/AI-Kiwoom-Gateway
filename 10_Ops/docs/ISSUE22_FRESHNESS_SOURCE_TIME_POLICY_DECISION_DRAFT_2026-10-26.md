@@ -82,6 +82,36 @@ The recommended path is **fail-closed, preserve current gates, and resolve evide
 
 These are recommendations for review, **not a policy-owner approval**. No setting, code, database, process, permission, recovery status, or Issue state changes because of this section.
 
+
+## Policy owner decision worksheet — P1–P10 (2026-10-26 KST)
+
+**Status: all rows PENDING. This table is a blank decision record, not an approval.** Do not change official settings or infer operator consent from this proposal.
+
+| ID | Decision to record | Recommended default for review | Decision | Rationale / evidence | Owner / approval time |
+|---|---|---|---|---|---|
+| P1 | Provider `source_time` missing/invalid | Keep `UNVERIFIED/BLOCKED`; never synthesize from receive/capture/request time | PENDING | Six of six captured rows missing/unverified source time | PENDING |
+| P2 | Freshness age basis | Use validated provider source time for market freshness; track receive age separately | PENDING | Latest audit is transport-age evidence only; not source-time proof | PENDING |
+| P3 | 300-second freshness gate | Preserve existing 300-second gate | PENDING | Gate has not passed in latest grouped audit | PENDING |
+| P4 | Capture cadence vs freshness | Keep current value unchanged until request/token/cycle budgets are evidenced; do not claim 600-second cadence guarantees 300-second freshness | PENDING | Current 600-second cadence is incompatible with a guaranteed max age of 300 seconds | PENDING |
+| P5 | Market session / holiday / last-known display | Separate session state from data-quality state; do not allow stale data to pass executable gate | PENDING | Official calendar, operating window and stale-window acceptance unresolved | PENDING |
+| P6 | Timestamp timezone / clock / future-time tolerance | Fail closed until mapping, timezone and tolerance are supported by evidence | PENDING | No approved numeric skew tolerance | PENDING |
+| P7 | Database identity and path | Require resolved path and evidence of exact DB identity; do not replace/reset DB | PENDING | Production-readiness evidence must bind to the intended source DB | PENDING |
+| P8 | Cursor/checkpoint/restart/replay | Require durable monotonic checkpoint; document at-least-once replay and transaction semantics | PENDING | Candidate implementation is synthetic/offline; restart edge cases require validation | PENDING |
+| P9 | Request/OAuth budget and stop rules | No Production/OAuth calls until exact endpoint, total request/token, time/deadline, retry and stop rules are explicitly approved | PENDING | Prior one-time bounded capture already consumed; ongoing budgets unapproved | PENDING |
+| P10 | Recovery declaration | Keep `NOT_DECLARED_OPERATOR_REVIEW_REQUIRED` until separately approved evidence passes all gates | PENDING | No fresh source-time and freshness pass; offline tests do not prove live recovery | PENDING |
+
+### Decision submission format
+
+For each P1–P10, the policy owner should record:
+- `ACCEPT`, `REJECT`, or `DEFER` (a rejected recommendation must include the approved alternative; `DEFER` keeps the relevant control fail-closed).
+- Evidence and rationale.
+- Responsible owner.
+- Any numeric parameter and its unit, including its source/rate-limit basis.
+- Approval timestamp.
+
+No row should be marked accepted solely because this worksheet or the synthetic PR tests exist. Until the decision record is complete, implementation and runtime re-validation remain blocked.
+
+
 ## 6. Required approval record
 
 Before implementation, an operator/policy owner must record one explicit decision for every table row:
