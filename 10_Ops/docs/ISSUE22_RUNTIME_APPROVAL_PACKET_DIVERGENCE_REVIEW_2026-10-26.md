@@ -10,7 +10,7 @@ This review does not authorize any local HTTP requests, provider/OAuth calls, pr
 ## 2. Exact refs checked
 - PR #54 current head: `2ddd5350c58adc72b7f4c9b637426890649746d6`.
 - PR #55 head: `4ea0d9a126784c4f10d795d527b4804dc726b229`.
-- PR #55 base SHA: `2ddd5350c58adc72b7f4c9b637426890649746d6` when its metadata was fetched, but compare against the current PR #54 head reported `diverged`, 2 commits ahead / 2 behind. (Use the exact compare report rather than assuming the base label means it is current.)
+- PR #55 latest metadata base SHA: `2ddd5350c58adc72b7f4c9b637426890649746d6`, matching the PR #54 head SHA observed in the same review; PR #55 head is `4ea0d9a126784c4f10d795d527b4804dc726b229`. A commit compare of the PR #55 head against the recorded base SHA reports `diverged`, 2 commits ahead / 2 behind. Preserve both facts; do not infer that a matching base label makes its head current or safe to merge.
 - PR #56 head: `ed7ea78b59f5dcc1bf8aac8559140b5f275d2192`, based on PR #54 head.
 - PR #55 changed-file scope: one new document, `10_Ops/docs/ISSUE22_RUNTIME_OBSERVATION_APPROVAL_PACKET_2026-10-24.md`.
 - PR #55 remains Draft / Open / Unmerged. No refs were altered during this review.
