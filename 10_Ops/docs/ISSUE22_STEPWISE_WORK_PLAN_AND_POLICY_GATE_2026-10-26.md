@@ -111,8 +111,17 @@ The review narrows concrete gaps but does not prove Production readiness, live-f
 4. Continue to prohibit Production calls, OAuth, Consumer/Poller lifecycle, config changes, main edits, merges, GitHub Actions, and any recovery declaration.
 
 
+
+## 4단계 — 정책 결정표 준비 (기록 양식 완료, 운영자 승인 대기)
+
+- 정책 초안에 P1–P10 결정표를 추가했다. 모든 행은 `PENDING` 상태이며, 이 문서는 정책 승인이나 실행 권한이 아니다.
+- 각 행에는 `ACCEPT / REJECT / DEFER`, 근거/증거, 책임자, 수치와 단위(해당 시), 승인 시각을 기록해야 한다.
+- `DEFER` 또는 미기재는 기존 fail-closed 동작을 유지한다. 권고안을 자동 승인으로 해석하지 않는다.
+- 정책 기록이 완성되기 전에는 코드 구현, local tests, runtime re-validation으로 진행하지 않는다. GitHub에서 가능한 읽기 전용 ref/document 검토만 진행한다.
+
+
 ## 현재 다음 작업
-1. 정책 초안에 항목별 결정표(P1–P10)를 추가했다. 모든 행은 **PENDING**이며, 권고를 승인으로 간주하지 않는다.
+1. 정책 초안에 P1–P10 항목별 결정표를 추가했다. 모든 행은 **PENDING**이며, 권고를 승인으로 간주하지 않는다.
 2. **다음은 운영자/정책 소유자의 명시적 결정 기록**이다: 각 P1–P10에 대해 ACCEPT/REJECT/DEFER, 근거, 책임자, 승인 시각을 기록한다. 이 대화만으로 운영자 승인이나 수치 결정을 임의로 생성하지 않는다.
 3. 정책 결정 후에만 선택된 PR/SHA의 오프라인 테스트를 별도 격리 작업 위치에서 실행하도록 PowerShell 명령을 한 번에 구성한다. 지정 로컬 경로 `D:\\chatgpr\\AI-Kiwoom-Gateway`와 1개 tracked dirty change, 3,162개 untracked files를 보존한다.
 4. Production API/OAuth 호출, Consumer/Poller lifecycle, freshness/config 변경, main 수정/초기화, PR 병합 및 GitHub Actions는 별도 승인 없이는 금지.
