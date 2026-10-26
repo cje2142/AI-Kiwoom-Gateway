@@ -22,7 +22,7 @@ The successful storage/transport checks do not establish source-time validity or
 
 ## 2. Decision table
 
-**Decision status:** P1 is **ACCEPTED (option A)** at `2026-10-27T08:12:57+09:00`; P2 is **ACCEPTED (option A)** at `2026-10-27T08:15:24+09:00`; P3 is **ACCEPTED (option A)** by explicit interview response at `2026-10-27T08:17:53+09:00`; P4–P10 remain **PENDING OWNER/OPERATOR DECISION**. These decisions record policy only; no configuration or runtime behavior changed.
+**Decision status:** P1 is **ACCEPTED (option A)** at `2026-10-27T08:12:57+09:00`; P2 is **ACCEPTED (option A)** at `2026-10-27T08:15:24+09:00`; P3 is **ACCEPTED (option A)** at `2026-10-27T08:17:53+09:00`; P4 (capture cadence vs freshness in the original P1–P10 worksheet) is **ACCEPTED (option A)** at `2026-10-27T08:19:57+09:00`; P5–P10 remain **PENDING OWNER/OPERATOR DECISION**. These decisions record policy only; no configuration or runtime behavior changed. The legacy condensed table's separately labelled session/holiday P4 remains pending.
 
 | Decision | Current evidence / conflict | Fail-closed proposal for review | Alternative requiring explicit approval | Status |
 |---|---|---|---|---|
@@ -85,14 +85,14 @@ These are recommendations for review, **not a policy-owner approval**. No settin
 
 ## Policy owner decision worksheet — P1–P10 (2026-10-26 KST)
 
-**Status: P1–P3 ACCEPT (option A); P4–P10 remain PENDING.** This worksheet records only the explicit interview decisions for P1, P2 and P3. No other decision is inferred; official settings remain unchanged.
+**Original P1–P10 decision worksheet status: P1–P4 ACCEPT (option A); P5–P10 remain PENDING.** P4 here means capture cadence vs freshness. The alternate condensed operator-review table below uses a legacy numbering where its P4 row is session/holiday behavior; that separate session/holiday decision remains PENDING and is not approved by the P4 cadence answer. Official settings remain unchanged.
 
 | ID | Decision to record | Recommended default for review | Decision | Rationale / evidence | Owner / approval time |
 |---|---|---|---|---|---|
 | P1 | Provider `source_time` missing/invalid | Keep `UNVERIFIED/BLOCKED`; never synthesize from receive/capture/request time | ACCEPT | Operator selected option A: fail closed; never replace missing source time with request/receive/capture/audit time. Evidence: six of six captured rows missing/unverified source time. | Project operator — explicit interview decision, 2026-10-27T08:12:57+09:00 |
 | P2 | Freshness age basis | Use validated provider source time for market freshness; track receive age separately | ACCEPT | Interview choice A: use validated provider `source_time` for market freshness; keep receive/capture age separate and never use it as a substitute. Evidence: latest audit establishes transport age only. | Project operator — explicit interview decision, 2026-10-27T08:15:24+09:00 |
 | P3 | 300-second freshness gate | Preserve existing 300-second gate | ACCEPT | Interview choice A: keep the 300-second limit unchanged; if freshness cannot be proven, continue blocking rather than weakening the gate to fit the 600-second cadence. | Project operator — explicit interview decision, 2026-10-27T08:17:53+09:00 |
-| P4 | Capture cadence vs freshness | Keep current value unchanged until request/token/cycle budgets are evidenced; do not claim 600-second cadence guarantees 300-second freshness | PENDING | Current 600-second cadence is incompatible with a guaranteed max age of 300 seconds | PENDING |
+| P4 | Capture cadence vs freshness | Keep current value unchanged until request/token/cycle budgets are evidenced; do not claim 600-second cadence guarantees 300-second freshness | ACCEPT | Interview choice A: keep current cadence and request limits unchanged for now; do not claim the 600-second cadence guarantees the 300-second gate. Analyze alternatives only after endpoint limits, OAuth/token budget, cycle cost and processing delay are evidenced. | Project operator — explicit interview decision, 2026-10-27T08:19:57+09:00 |
 | P5 | Market session / holiday / last-known display | Separate session state from data-quality state; do not allow stale data to pass executable gate | PENDING | Official calendar, operating window and stale-window acceptance unresolved | PENDING |
 | P6 | Timestamp timezone / clock / future-time tolerance | Fail closed until mapping, timezone and tolerance are supported by evidence | PENDING | No approved numeric skew tolerance | PENDING |
 | P7 | Database identity and path | Require resolved path and evidence of exact DB identity; do not replace/reset DB | PENDING | Production-readiness evidence must bind to the intended source DB | PENDING |
@@ -135,7 +135,7 @@ Until that approval record exists, implementation work and runtime re-validation
 
 ## 8. Operator-review worksheet — per-row decision status
 
-This table records the explicit interview decisions for P1 and P2 only. P3–P10 remain pending; no decision or approval is inferred for undecided rows.
+This alternate condensed table retains legacy numbering and is not the authoritative interview numbering for P4. The explicit interview decision P4 applies to capture cadence in the original P1–P10 decision worksheet only. The session/holiday row labelled P4 in this condensed table remains PENDING. No session/holiday, clock, database, cursor, budget, stop-rule or recovery decision is inferred.
 
 | ID | Topic | Recommended default for review | Decision (ACCEPT / REJECT / DEFER) | Rationale / evidence | Owner | Approval timestamp |
 |---|---|---|---|---|---|---|
