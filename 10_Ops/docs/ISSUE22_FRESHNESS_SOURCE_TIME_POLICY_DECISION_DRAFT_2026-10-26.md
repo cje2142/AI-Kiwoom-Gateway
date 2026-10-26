@@ -101,3 +101,24 @@ Until that approval record exists, implementation work and runtime re-validation
 - Next step: review and record explicit decisions for the policy table; only then do an offline code/test mapping against the pinned source.
 - Local work: none required for this policy review. If local validation becomes necessary, all required read-only checks and offline tests will be provided together in one PowerShell block.
 - No values change as a result of this draft.
+
+
+## 8. Review worksheet — operator decision not yet supplied
+
+This worksheet is intentionally blank. It records the review choices to be made by the policy owner; the recommendations above must not be interpreted as accepted decisions.
+
+| ID | Topic | Recommendation to review | Decision (ACCEPT / REJECT / DEFER) | Rationale / evidence | Owner | Approval timestamp |
+|---|---|---|---|---|---|---|
+| P1 | Missing/unverified provider `source_time` | Keep `UNVERIFIED/BLOCKED`; no inferred timestamp substitution | **PENDING** | Not supplied | Not supplied | Not supplied |
+| P2 | Market freshness clock | Use validated source time for market freshness; keep receive age separate | **PENDING** | Not supplied | Not supplied | Not supplied |
+| P3 | 300s freshness vs 600s cadence | Keep 300s gate; do not call 600s cadence fresh; calculate viable cadence from documented request/token budgets before approval | **PENDING** | Not supplied | Not supplied | Not supplied |
+| P4 | Session/holiday / last-known data | Keep session state separate from data quality; no silent pass for executable use | **PENDING** | Not supplied | Not supplied | Not supplied |
+| P5 | Timezone / clock skew / future timestamps | Define from evidence; fail closed until validated; no invented tolerance | **PENDING** | Not supplied | Not supplied | Not supplied |
+| P6 | DB identity / source path | Require exact source DB identity and a separate checkpoint DB | **PENDING** | Not supplied | Not supplied | Not supplied |
+| P7 | Durable cursor / replay | Validate at-least-once semantics and crash boundaries; do not claim exactly-once | **PENDING** | Not supplied | Not supplied | Not supplied |
+| P8 | Request / OAuth budgets | No new Production/OAuth calls; require explicit bounded authorization and numeric ceilings | **PENDING** | Not supplied | Not supplied | Not supplied |
+| P9 | Error handling / stop rules | Fail closed for 429, auth, lock, malformed data, deadline and unexpected routes; no unapproved retries | **PENDING** | Not supplied | Not supplied | Not supplied |
+| P10 | Recovery declaration | Keep `NOT_DECLARED_OPERATOR_REVIEW_REQUIRED` until all approved gates pass | **PENDING** | Not supplied | Not supplied | Not supplied |
+
+### Decision rule
+No row becomes approved merely because it has a recommendation, test, historical result, PR, or this document. A decision is valid only when the policy owner records an explicit choice, rationale/evidence, responsible owner, and timestamp. Until then: no implementation, no runtime re-validation, no config changes, no Production/OAuth calls, and no recovery declaration.
