@@ -112,8 +112,7 @@ The review narrows concrete gaps but does not prove Production readiness, live-f
 
 
 ## 현재 다음 작업
-1. 3단계 GitHub-only 오프라인 설계-코드-테스트 매핑은 완료, 판정은 PARTIAL이다. 운영자 정책 승인 및 실제 Windows 격리 검증은 미완료다.
-2. PR #55 승인 패킷은 현재 PR #54와 비교 시 divergence가 확인되어, 역사적 제안으로 보존한다. 자동 retarget/merge하지 않는다.
-3. **다음 작업: 정책 권고안에 대해 항목별 accept/reject/defer 결정과 근거를 기록한다.** 승인 전에는 코드 구현이나 운영 검증으로 진행하지 않는다.
-4. 로컬 검증이 필요하다는 구체적 사유가 생기면 지정 경로 `D:\\chatgpr\\AI-Kiwoom-Gateway`를 변경하지 않고, 분리된 격리 작업 위치에서 필요한 read-only preflight와 offline tests를 하나의 PowerShell 묶음으로 제공한다. 기존 1개 tracked dirty line과 3,162개 untracked files는 보존한다.
-5. Production API/OAuth 호출, Consumer/Poller lifecycle, freshness/config 변경, main 수정/초기화, PR 병합 및 GitHub Actions는 별도 승인 없이는 금지.
+1. 정책 초안에 항목별 결정표(P1–P10)를 추가했다. 모든 행은 **PENDING**이며, 권고를 승인으로 간주하지 않는다.
+2. **다음은 운영자/정책 소유자의 명시적 결정 기록**이다: 각 P1–P10에 대해 ACCEPT/REJECT/DEFER, 근거, 책임자, 승인 시각을 기록한다. 이 대화만으로 운영자 승인이나 수치 결정을 임의로 생성하지 않는다.
+3. 정책 결정 후에만 선택된 PR/SHA의 오프라인 테스트를 별도 격리 작업 위치에서 실행하도록 PowerShell 명령을 한 번에 구성한다. 지정 로컬 경로 `D:\\chatgpr\\AI-Kiwoom-Gateway`와 1개 tracked dirty change, 3,162개 untracked files를 보존한다.
+4. Production API/OAuth 호출, Consumer/Poller lifecycle, freshness/config 변경, main 수정/초기화, PR 병합 및 GitHub Actions는 별도 승인 없이는 금지.
