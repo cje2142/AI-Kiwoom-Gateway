@@ -341,6 +341,7 @@ try:
         report["normalized_event_count"] = normalized_event_count
         report["missing_source_time_event_count"] = missing_source_time_count
         report["quality_gate_action_counts"] = dict(sorted(quality_actions.items()))
+        report["quality_gate_block_count"] = quality_actions.get("BLOCK", 0)
         report["source_time_quality_counts"] = dict(sorted(source_qualities.items()))
         report["market_endpoint_pairs_found"] = sorted(pairs)
         report["missing_market_endpoint_pairs"] = missing_pairs
@@ -407,6 +408,7 @@ print("NORMALIZATION_PASS=" + str(report.get("normalization_pass")))
 print("NORMALIZATION_FAIL=" + str(report.get("normalization_fail")))
 print("NORMALIZED_EVENT_COUNT=" + str(report.get("normalized_event_count")))
 print("MISSING_SOURCE_TIME_EVENT_COUNT=" + str(report.get("missing_source_time_event_count")))
+print("QUALITY_GATE_BLOCK_COUNT=" + str(report.get("quality_gate_block_count", 0)))
 print("MARKET_ENDPOINT_PAIRS_FOUND=" + str(len(report.get("market_endpoint_pairs_found", []))))
 print("MISSING_MARKET_ENDPOINT_PAIRS=" + str(len(report.get("missing_market_endpoint_pairs", []))))
 print("RECEIVED_AT_300S_REFERENCE=" + str(report.get("received_at_300_second_reference_status", "UNAVAILABLE")))
@@ -485,6 +487,9 @@ try {
                 "NORMALIZATION_FAIL=$($Report.normalization_fail)"
                 "NORMALIZED_EVENT_COUNT=$($Report.normalized_event_count)"
                 "MISSING_SOURCE_TIME_EVENT_COUNT=$($Report.missing_source_time_event_count)"
+                "QUALITY_GATE_BLOCK_COUNT=$($Report.quality_gate_block_count)"
+                "MANIFEST_CAPTURE_COMPLETED_AT_MAX_AGE_SEC=$($Report.manifest_capture_completed_at_age_summary.maximum_age_seconds)"
+                "MANIFEST_COMPLETED_AT_MAX_AGE_SEC=$($Report.manifest_completed_at_age_summary.maximum_age_seconds)"
                 "MARKET_ENDPOINT_PAIRS_FOUND=$(@($Report.market_endpoint_pairs_found).Count)"
                 "MISSING_MARKET_ENDPOINT_PAIRS=$(@($Report.missing_market_endpoint_pairs).Count)"
                 "RECEIVED_AT_300_SECOND_REFERENCE_STATUS=$($Report.received_at_300_second_reference_status)"
