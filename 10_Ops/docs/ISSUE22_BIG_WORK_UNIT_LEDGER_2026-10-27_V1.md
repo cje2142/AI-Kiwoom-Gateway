@@ -27,6 +27,18 @@ Decision after rereading the V22 handoff, this ledger, BWU-05 checklist, runtime
 - Actions, PR merges/retargets, `main` changes, Issue closure, local commands, HTTP/provider/OAuth calls, Production DB content access, and runtime lifecycle actions were not performed.
 - Next single task: obtain explicit, reviewable decisions and evidence for the individual entry-gate fields; remain blocked where anything is missing.
 
+## R1 code-candidate review slice completed — 2026-10-27 KST
+
+The scoped GitHub-only review of PR #56 patch and its recorded exact-head offline validation has now been appended to the R1 technical review note:
+- Review note: [ISSUE22_BWU05_R1_TECHNICAL_REVIEW_2026-10-27_V1.md](ISSUE22_BWU05_R1_TECHNICAL_REVIEW_2026-10-27_V1.md)
+- Review-note commit: `c2fbe363ddabfb8ceedbc5cf6f2c721a410a6360`
+- Review-note blob after read-back: `6f89bd6940b25e8e8607316a2afd9425780a4194`
+- PR #56 exact head: `ed7ea78b59f5dcc1bf8aac8559140b5f275d2192`
+- Recorded offline evidence: 142 passed, 1 warning, exit 0; exact scope/diff checks passed; live probe was not run.
+- Review slice disposition: **COMPLETE for candidate patch and existing offline evidence only**.
+- R1 overall remains **PARTIAL / BLOCKED** because loaded runtime identity, approved config hash/flags, valid input path/cursor/max age, freshness/cadence reconciliation, session/request/OAuth budget and runtime permissions remain unresolved.
+- No local command or Actions was run; no merge, retarget, `main` change, live runtime/HTTP/provider/OAuth request or Production DB content access occurred.
+
 ## R1 technical review checkpoint — candidate lineage identified, approval still blocked (2026-10-27 KST)
 
 Review note: [R1 Technical Review V1](ISSUE22_BWU05_R1_TECHNICAL_REVIEW_2026-10-27_V1.md)
