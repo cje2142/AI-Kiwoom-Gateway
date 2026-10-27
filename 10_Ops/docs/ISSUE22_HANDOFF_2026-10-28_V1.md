@@ -115,3 +115,44 @@ No PowerShell batch is supplied now. If separate approvals later pass and local 
 ## Suggested prompt to resume in a new chat
 
 “Continue AI-Kiwoom-Gateway Issue #22 from `10_Ops/docs/ISSUE22_HANDOFF_2026-10-28_V1.md` on branch `docs/issue22-stepwise-plan-20261026`. Read this handoff plus the detailed handoff, work-unit ledger, I-11 policy interview and source-owner packet template. The latest completed work is the read-only PR #55 approval-packet/current-ref cross-check, recorded in the handoff and ledger. Next, wait for and field-review the complete non-secret I-11 source-owner packet; if absent/incomplete, maintain I-11 B/BLOCKED and do not run local or runtime work. Preserve all constraints: no Actions, no main/PR changes, no local commands, no HTTP/API/OAuth/DB operations, no capture or service operations, official P1–P10 unchanged and freshness max 300 seconds. Record each big work unit in GitHub, issue a checkpoint comment, and verify readback. If local work becomes separately authorized later, group it into one PowerShell batch against a fresh isolated clone/worktree and preserve the canonical checkout `D:\chatgpr\AI-Kiwoom-Gateway`.”
+
+## Next-stage planning checkpoint — grouped local run remains gated (2026-10-28 KST)
+
+This checkpoint follows the read-only I-11 intake recheck and Issue #22 comment [#6456285795](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6456285795).
+
+### Current decision
+
+- No complete non-secret source/data-owner packet or independent reviewer role/date was found in the reviewed repository/Issue #22 records. This is a bounded search result, not proof that no external record exists.
+- I-11 remains **B — DEFER SOURCE ACCESS**. The template is not a submitted packet and is not authorization.
+- R1 PARTIAL/BLOCKED; R2 and R3 BLOCKED; R4 NOT READY; R5 grouped local batch NOT AUTHORIZED; R6 HTTP observation NOT AUTHORIZED; R7 E1–E12 recovery NOT PROVEN; R8 NOT READY.
+- Therefore **no runnable PowerShell command is issued at this checkpoint**. Do not inspect or modify the canonical checkout.
+
+### Single grouped PowerShell batch — preparation contract for a later, explicitly authorized stage
+
+When, and only when, the source-owner packet is complete and accepted for next-gate review; R1–R3 evidence is fully documented; R4 is independently marked READY; and exact separate local execution authorization is recorded, prepare one operator-invoked PowerShell batch targeting a **fresh isolated clone/worktree**. Preserve canonical `D:\\chatgpr\\AI-Kiwoom-Gateway` unchanged and preserve all prior logs, run folders, untracked files and artifacts.
+
+The future batch must be restricted to:
+1. Pin and verify the approved source SHA/base ancestry and repository identity in the isolated worktree.
+2. Perform only specifically authorized offline/diff/scope checks still needed for that exact ref; do not rerun historical bundles without a concrete evidence gap.
+3. Verify reviewed config revision/hash and explicitly safe flags without mutating configuration or enabling capture.
+4. Perform read-only metadata inspection only if the exact source, path, field scope and separate access permission are approved; no DB content dump/copy/export/backfill.
+5. Produce a redacted transcript and a manifest of exit codes, exact refs, checks, and artifact paths. Stop on any identity mismatch, missing approval, nonzero required check, unexpected diff, stale/missing timestamp evidence or uncertainty.
+6. Never issue HTTP/provider/OAuth requests, start/restart services, change process/port/PID/firewall state, enable capture, mutate the database/configuration, or invoke GitHub Actions unless separately and explicitly authorized at their own gates. Current project constraints do not authorize these operations.
+
+### Hard stop / entry criteria
+
+No batch is authorized until all of the following are recorded with evidence, owner/reviewer and date:
+- Completed non-secret I-11 packet: environment classification; exact logical source/run provenance; accountable owner; narrow metadata scope/exclusions; read-only/no-copy/no-write/no-migration controls; retention/evidence handling; owner decision; independent reviewer/date.
+- R1 exact code candidate and independently verifiable loaded-runtime identity, approved config hash and safe flags.
+- R2 approved real input provenance/path, explicit non-backfill cursor, positive max-age policy, timestamp and `received_at` semantics.
+- R3 official KRX calendar/operating window, provider/API identity, explicit request and OAuth budgets, fail-closed/error/stop rules, monitoring owner/runbook.
+- Cadence demonstrably compatible with the immutable **300-second maximum freshness**; current 600-second cadence is incompatible and 240 seconds remains unapproved.
+- R4 cross-gate review explicitly READY, plus separate exact local execution authorization.
+- Canonical checkout and existing artifacts remain preserved; work is isolated.
+
+### Next big work unit
+
+Wait for and review the actual source/environment owner packet field-by-field. If it remains absent/incomplete/contradictory/ambiguous/secret-bearing, keep I-11 B/BLOCKED and stop. If acceptable, reassess R1–R3 and R4 as separate gates; do not treat I-11 acceptance as execution authorization.
+
+Guardrails unchanged: no Actions; no `main` or PR changes/merges/retargets; Issue #22 stays OPEN; official P1–P10 unchanged; maximum freshness 300 seconds; capture disabled; `READ_ONLY`; `execution_enabled=false`; `orders_authorized=false`. Consumer 404 root cause and E1–E12 end-to-end recovery remain NOT PROVEN.
+
