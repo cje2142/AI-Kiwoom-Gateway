@@ -426,3 +426,22 @@ Answer I-07 in the interview document. Provide only an already-approved non-secr
 
 ### Safeguards unchanged
 No GitHub Actions; no PR merge/retarget/state changes; no `main` edit; no Issue closure; no local commands in this step; no DB/provider/OAuth/HTTP requests; no service/process/port/PID/firewall actions. Preserve official P1–P10, max freshness 300 seconds, `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`, and capture-disabled state. Issue #22 remains OPEN.
+
+
+## Follow-up interview I-08 opened — runtime/API identity and operating budget evidence (2026-10-27 KST)
+
+I-07 (approved evidence root and existing retention-policy reference) remains unanswered and blocked. No reply was found in the latest Issue #22 comments retrieved. Do not assume A/B/C and do not use a historical report path as an approved destination.
+
+The next R1/R3 evidence bundle is now recorded in the R3 interview as I-08. It requests only non-secret evidence for the actual API/auth variant, loaded runtime/source and configuration identity, applicable official rate-limit source, proposed request/OAuth/session budgets, source-time/received-at semantics and feasible cadence under the unchanged 300-second freshness limit, plus the real operator/runbook/evidence governance references. Recommendation: defer numeric operating limits if the exact variant and evidence are not available; no value should be invented.
+
+Interview update commit: `cd047a5b8b12ba268f28706e92986e69ed4de84b`; read-back blob: `5a7a94bea98ac72e9b6e4db88aed95b944930c19`. I-08 is a request, not approval. It does not grant local, DB, HTTP, provider/OAuth, service lifecycle or capture activation permission.
+
+### Next major-stage ordering (unchanged)
+1. Collect the I-07 reply or leave evidence path/retention BLOCKED.
+2. Collect I-08 evidence or explicitly defer; retain BLOCKED fields where unavailable.
+3. Complete independent R1 runtime/config identity and cadence/freshness feasibility; complete R2 input provenance/cursor/max-age/timestamp approvals; finish all remaining R3 evidence and permissions.
+4. Only after all R1–R3 entries are evidenced and authorized, perform R4 cross-gate review.
+5. Only after R4 PASS and a separate explicit authorization, prepare one consolidated PowerShell batch for `D:\\chatgpr\\AI-Kiwoom-Gateway`, targeting a fresh isolated clone/worktree. Preserve the canonical checkout's changes and all historical artifacts, and prove its before/after state. Until then no executable operational batch is authorized.
+6. Keep the optional five-GET observation separately gated. If a fresh preflight finds no listener or source/config identity cannot be independently proven, skip the probe; never start/restart Consumer to create a listener.
+
+Issue #22 remains OPEN. PR #52–#56 remain Draft/Open/Unmerged. No Actions, local commands, DB/provider/OAuth/HTTP calls, service/process/port/PID/firewall operations, merges, retargets, PR-state changes, `main` modifications or issue closure were performed. Preserve official P1–P10, max freshness 300 seconds, `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`, and capture-disabled state.
