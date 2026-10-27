@@ -283,3 +283,30 @@ Official KRX guidance lists regular equity trading as 09:00–15:30 KST and orde
 I-03 is only a proposed time-window decision, not permission to activate a collector or run any local/runtime operation. The 600-second cadence still conflicts with the unchanged 300-second freshness maximum; I-03 does not change or approve any cadence.
 
 Issue #22 remains OPEN. Preserve the canonical local checkout at `D:\\chatgpr\\AI-Kiwoom-Gateway`. No local command, Actions, DB/HTTP/provider/OAuth action, process/service/port/PID change, merge, PR retarget, `main` change, or Issue closure occurred.
+
+
+## R3 approval interview I-03 decision recorded — regular session window only (2026-10-27 KST)
+
+The operator explicitly answered: **`I-03: A` — 09:00–15:30 KST only on official KRX trading days.**
+
+Interview document updated and fetched back:
+- File: [R3 Operations Policy Approval Interview V1](ISSUE22_BWU05_R3_POLICY_INTERVIEW_2026-10-27_V1.md)
+- Commit: `be9cd5ccd8a229b36a85d1e76acc69fb3dabd58f`
+- Read-back blob: `ac169d5dede0b9a402bf289e6436d517a324825a`
+
+Decision scope: proposed allowed time window only, using the previously approved official KRX calendar source and checking applicable official notices. No recurring schedule, collection activation, provider/OAuth calls, DB access, service lifecycle, HTTP observation, config mutation, or local execution is authorized.
+
+## Next approval interview — I-04 provider/data request limits (OPEN)
+
+Reviewed official Kiwoom sources and distinguished API products:
+- Kiwoom Open API+ (OCX/TR) published limit: 5 TR/sec, 100/min, 1,000/hour; source: https://www3.kiwoom.com/h/customer/download/VOpenApiInfoView?dummyVal=0
+- Kiwoom REST API, domestic stocks: 5 order TR/sec and 5 inquiry TR/sec per account/token; domestic-stock mock trading is 1 TR/sec per account/token; source: https://openapi.kiwoom.com/intro
+- Kiwoom REST API token validity is described as 24 hours; this does not decide OAuth issuance/refresh budget: https://openapi.kiwoom.com/intro/serviceInfo
+
+These product-specific ceilings must not be conflated. R1 still has not independently pinned the exact source/runtime API type, so no provider-specific numeric maximum is asserted as the system's applied quota. The current design notes contain a draft 36 data requests per 60-minute bounded run (six targets/pass, six passes); 240-second cadence would need 90 requests/hour across six targets, while 600-second cadence violates the unchanged 300-second freshness maximum. Neither 36 nor 90 is approved to run.
+
+The recommendation recorded for I-04: apply only the exact official ceiling for the API type proven by R1, serialize calls with provisional pacing no faster than one request/second and no bursts/parallelism, keep app-level hourly/run quota **unset** until cadence/freshness and actual provider identity are reconciled, and preserve zero auto-retries under I-01. This is a proposed policy choice, not a runtime authorization.
+
+Awaiting answer: `I-04: A` (recommended conservative staged policy), `I-04: B` (retain 36 requests per 60-minute run as design-only), or `I-04: C` (defer). OAuth budget is a separate future interview.
+
+R3 remains BLOCKED; R1/R2 remain independently blocked; R4 review is not ready; R5/R6 are not authorized; BWU-06 recovery is not proven. The 300-second freshness maximum and official P1–P10 rules are unchanged. Preserve `D:\\chatgpr\\AI-Kiwoom-Gateway`; no local commands, Actions, DB/HTTP/provider/OAuth operations, lifecycle/config actions, merges, PR retargets, `main` changes or Issue closure occurred. Issue #22 remains OPEN.
