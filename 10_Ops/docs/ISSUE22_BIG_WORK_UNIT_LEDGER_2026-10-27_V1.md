@@ -445,3 +445,24 @@ Interview update commit: `cd047a5b8b12ba268f28706e92986e69ed4de84b`; read-back b
 6. Keep the optional five-GET observation separately gated. If a fresh preflight finds no listener or source/config identity cannot be independently proven, skip the probe; never start/restart Consumer to create a listener.
 
 Issue #22 remains OPEN. PR #52–#56 remain Draft/Open/Unmerged. No Actions, local commands, DB/provider/OAuth/HTTP calls, service/process/port/PID/firewall operations, merges, retargets, PR-state changes, `main` modifications or issue closure were performed. Preserve official P1–P10, max freshness 300 seconds, `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`, and capture-disabled state.
+
+
+## Recommended decisions applied; R2 cursor gate opened (2026-10-27 KST)
+
+The operator requested proceeding with recommendations. The safe/default outcomes are now recorded in the R3 interview:
+- **I-07: C — DEFER.** No approved evidence root or existing retention-policy reference was supplied; both remain BLOCKED. No historical run folder is adopted by inference.
+- **I-08: B — DEFER numeric budgets/cadence.** Runtime/API identity and applicable provider-budget evidence are not independently established; no rate quota, OAuth budget, or cadence is invented.
+- Interview decision update: `dea7e157162389c853002e6b87d56adecd5c1c97`; current interview blob `2425319413984986b8f3b34cfd567e9896ffbbc1`.
+
+### Next single major task: I-09 — explicit non-backfill starting cursor
+I-09 is open in the interview. The prior bounded audit observed historical sequence values but does not establish a valid cursor for future ingestion. Do not set `start_after_sequence` to a guessed number, including the largest historical sequence seen. The source owner must provide a non-negative sequence, source/run provenance and reviewer evidence; otherwise leave the cursor unset/BLOCKED.
+
+### Existing consulting evidence and status
+- The bounded audit recorded payload integrity 6/6 PASS, normalization 4 PASS / 2 FAIL (both `ka90005`), four produced events with missing `source_time` / `DEGRADED`, and all six `received_at` age estimates ~88,482 seconds, so the 300-second freshness check failed and data eligibility remained BLOCKED.
+- The two focused `ka90005` normalization failures were traced to timezone lookup errors; the no-install environment probe reported PATH-selected Python 3.12.10 without `tzdata` and unable to resolve `Asia/Seoul`. This is not proof of Consumer 404 root cause or end-to-end recovery.
+- Latest PR #52–#56 metadata check still showed all Draft/Open/Unmerged; no merge, retarget, state change or Actions was performed.
+- R1 PARTIAL/BLOCKED, R2 BLOCKED, R3 BLOCKED, R4 not ready, R5 local batch NOT AUTHORIZED, R6 HTTP probe NOT AUTHORIZED, R7 E1–E12 recovery NOT PROVEN, and R8 final handoff/closure NOT READY.
+
+No local command, DB read, provider/OAuth/HTTP request, process/service/port/PID/firewall action, config write or evidence cleanup was performed. The canonical checkout `D:\\chatgpr\\AI-Kiwoom-Gateway` and all previous artifacts must be preserved. Future local work, only after all entry gates and separate permissions pass, must be a single operator-invoked PowerShell batch in a fresh isolated clone/worktree with before/after canonical-checkout preservation evidence.
+
+No GitHub Actions; no PR merge/retarget/state changes; no `main` changes; Issue #22 stays OPEN. Preserve official P1–P10, maximum freshness 300 seconds, `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false` and capture-disabled state.
