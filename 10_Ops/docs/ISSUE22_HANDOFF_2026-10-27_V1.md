@@ -110,3 +110,20 @@ The next big work unit is owner-packet receipt and field-by-field review against
 Consulting evidence remains historical and does not prove the Consumer 404 cause: payload integrity 6/6 PASS; normalization 4 PASS / 2 FAIL (both `ka90005`); four emitted events missing `source_time`; six `received_at` ages around 88,482 seconds (~24.6 hours), beyond the 300-second maximum; timezone/tzdata failure is only a normalization environment finding; `events_rejected=198` remains unexplained. Consumer snapshot 404 root cause and E1–E12 end-to-end recovery remain NOT PROVEN.
 
 Hard constraints unchanged: no GitHub Actions; no `main`/PR changes; no local execution; no HTTP/API/OAuth/DB access; no service/process/port/PID/firewall operations; no capture activation; official P1–P10 unchanged; maximum freshness 300 seconds; capture disabled; `READ_ONLY`; `execution_enabled=false`; `orders_authorized=false`. Issue #22 remains OPEN.
+
+
+## Read-only consulting cross-check — PR refs and evidence scope (2026-10-28 KST)
+
+A read-only recheck of PR #52–#56 was completed; no PR was modified and no workflow/Actions was run. All five remain **Draft / Open / Unmerged** at the refs returned during this check:
+
+- PR #52 HEAD `6f13694b61706d4b23973e2088183614921ab58a`; recorded exact-head offline result: 129 passed. This is offline coverage, not live recovery.
+- PR #53 HEAD `0bfae4f62baaf96134619878a8978697e0a86ab0`; recorded exact-head offline result: 135 passed. This is offline coverage, not live recovery.
+- PR #54 HEAD `2ddd5350c58adc72b7f4c9b637426890649746d6`; recorded exact-head offline result: 141 passed, 1 warning. This is offline coverage, not live recovery.
+- PR #55 current HEAD at read time: `4ea0d9a126784c4f10d795d527b4804dc726b229`, base `2ddd5350c58adc72b7f4c9b637426890649746d6`. This differs from older handoff comments that cite HEAD `3642a6588331f947ea2cde9ce6ca3096b44d8499`; therefore do **not** apply the older validation/approval packet result to the current head without exact-ref validation. Its earlier HTTP probe attempt stopped before making a request and established no live statuses.
+- PR #56 HEAD `ed7ea78b59f5dcc1bf8aac8559140b5f275d2192`; recorded exact-head offline result: 142 passed, 1 warning. This is offline coverage, not live recovery.
+
+The PR #55 ref discrepancy is a documentation/evidence pinning concern only. It does not authorize a new local test or HTTP probe. The current Issue #22 input gate remains **I-11 B — DEFER SOURCE ACCESS**, because no complete owner packet and independent reviewer/date were found in the reviewed records. R1 PARTIAL/BLOCKED; R2/R3 BLOCKED; R4 NOT READY; local PowerShell batch NOT AUTHORIZED; HTTP observation NOT AUTHORIZED; E1–E12 recovery NOT PROVEN.
+
+Next big work unit remains receipt and field-by-field review of the completed non-secret I-11 owner packet. After that gate, the PR #55 exact-ref documentation/validation discrepancy may be assessed as a separate planning task if it remains relevant; do not rerun old test bundles or perform live observation under current constraints.
+
+Keep the canonical local checkout `D:\\chatgpr\\AI-Kiwoom-Gateway` uninspected and unchanged until separate approvals. No GitHub Actions, no `main`/PR changes, no local commands, no HTTP/API/OAuth/DB operations, no service/process/port/PID/firewall action, no capture activation. Preserve official P1–P10, max freshness 300 seconds, capture disabled, `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`. Consumer 404 root cause and end-to-end recovery remain NOT PROVEN.
