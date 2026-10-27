@@ -605,3 +605,20 @@ Receive the completed non-secret owner packet and review every required field ag
 - Consulting findings remain historical only: payload integrity 6/6 PASS; normalization 4 PASS / 2 FAIL (both `ka90005`); four `source_time` omissions; six `received_at` ages ~88,482 seconds (~24.6 hours), exceeding 300 seconds; timezone/tzdata failure is a normalization environment finding; `events_rejected=198` remains unexplained. None proves Consumer 404 root cause or end-to-end recovery.
 
 No GitHub Actions, `main`/PR changes, local commands, HTTP/API/OAuth/DB operations, service/process/port/PID/firewall operations, capture activation or Issue closure. Keep official P1–P10 unchanged, maximum freshness 300 seconds, capture disabled, `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`. Canonical path `D:\\chatgpr\\AI-Kiwoom-Gateway` remains uninspected and unchanged. No PowerShell batch is authorized until R1–R3, R4 and exact separate execution authorization pass. Issue #22 remains OPEN; Consumer 404 root cause and E1–E12 recovery are NOT PROVEN.
+
+
+## BWU — PR evidence-pin cross-check completed (2026-10-28 KST)
+
+A read-only metadata/comment recheck of PR #52–#56 was completed. No PR was modified and no GitHub Actions/workflow was run. All five are currently Draft/Open/Unmerged at the refs observed during this check:
+
+- #52 HEAD `6f13694b61706d4b23973e2088183614921ab58a`; recorded exact-head offline test result 129 passed.
+- #53 HEAD `0bfae4f62baaf96134619878a8978697e0a86ab0`; recorded exact-head offline test result 135 passed.
+- #54 HEAD `2ddd5350c58adc72b7f4c9b637426890649746d6`; recorded exact-head offline test result 141 passed, 1 warning.
+- #55 current HEAD `4ea0d9a126784c4f10d795d527b4804dc726b229`, base `2ddd5350c58adc72b7f4c9b637426890649746d6`. This differs from older notes citing HEAD `3642a6588331f947ea2cde9ce6ca3096b44d8499`. Do not assume earlier validation/approval results apply to the currently observed HEAD until exact-ref evidence is reconciled. The older HTTP probe attempt ended before a request was made and produced no live status evidence.
+- #56 HEAD `ed7ea78b59f5dcc1bf8aac8559140b5f275d2192`; recorded exact-head offline test result 142 passed, 1 warning.
+
+Offline tests support only their exact tested revisions and do not prove live Consumer state, HTTP response status, the 404 cause, or end-to-end E1–E12 recovery. PR #55’s current-ref mismatch is recorded as a documentation/evidence pinning issue, not permission to run a test or HTTP probe. No historical bundle is rerun under the current constraints.
+
+The I-11 source-owner packet is still absent in reviewed GitHub records; I-11 remains B — DEFER SOURCE ACCESS. R1 PARTIAL/BLOCKED; R2/R3 BLOCKED; R4 NOT READY; local batch NOT AUTHORIZED; HTTP observation NOT AUTHORIZED; R7 E1–E12 recovery NOT PROVEN. Next big work unit remains receipt and field-by-field review of the complete non-secret owner packet. After that, separately reassess whether PR #55 exact-ref validation evidence needs reconciliation.
+
+No GitHub Actions, no `main`/PR changes, no local commands, no HTTP/API/OAuth/DB access, no service/process/port/PID/firewall operations, no capture activation. Preserve canonical local path `D:\\chatgpr\\AI-Kiwoom-Gateway` without inspection/modification until approved. Keep official P1–P10 unchanged, max freshness 300 seconds, capture disabled, `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`. Issue #22 remains OPEN; Consumer 404 cause and end-to-end recovery remain NOT PROVEN.
