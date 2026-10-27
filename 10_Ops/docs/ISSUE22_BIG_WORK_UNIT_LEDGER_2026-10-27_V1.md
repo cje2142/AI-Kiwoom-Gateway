@@ -396,3 +396,33 @@ This decision covers governance/retention only. It does not authorize monitoring
 
 ### Single next operator decision
 Answer I-07 in the interview document. Provide only an already-approved non-secret evidence root plus an existing policy reference, or choose B/C; if not known, choose C and keep the path blocked. No live/local action is authorized by this decision.
+
+
+## Stepwise recommendation applied — I-07 remains pending; next gate package reconciled (2026-10-27 KST)
+
+### Fresh GitHub recheck
+- Re-read Issue #22 (still OPEN), the latest returned comments, R1 technical review, R2 input review, R3 operations review, R3 interview and this ledger. No I-07 operator reply was present in the returned latest Issue comments.
+- I-07 remains **OPEN / AWAITING OPERATOR INPUT**. Do not select A, B or C on the operator's behalf. If no approved path/policy is known, C is the safe recommendation and the fields remain BLOCKED.
+- The previously saved interview/ledger I-07 records are present on read-back: interview blob `fdd5d7fbf3b2f01a1d7315593eb16c7d287cc418`; ledger blob `314e9200105ef637f8cf58f3b43e2b0ad0253ce4`. The issue checkpoint comment is [#6443365821](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6443365821).
+
+### Updated interpretation of the consulting evidence
+- Existing offline/synthetic test evidence for PR #56 is 142 passed, 1 warning on its exact recorded HEAD. This remains source-level/offline evidence, not runtime recovery.
+- Existing bounded audit: 6/6 payload integrity checks passed; normalization 4 PASS / 2 FAIL (both `ka90005`); four resulting events had missing `source_time` and `DEGRADED` quality; all six received-at age estimates were about 88,482 seconds (~24.6 h), failing the unchanged 300-second freshness gate. Eligibility remains BLOCKED.
+- Focused two-row `ka90005` diagnosis failed at timezone conversion with `ZoneInfoNotFoundError > ModuleNotFoundError`; a same-day environment probe confirmed PATH-selected Python 3.12.10 lacked `tzdata` and could not resolve `Asia/Seoul`. This local dependency finding is not the Consumer 404 root cause and does not prove recovery.
+- Historical `events_rejected=198` remains unexplained without original per-event evidence. Last recorded local preflight found no listener on `127.0.0.1:18766`; the bounded five-GET probe remains unauthorized and no Consumer lifecycle action is allowed.
+
+### Remaining cross-gate blockers (do not mark R4 ready)
+- **R1 PARTIAL/BLOCKED:** PR #56 HEAD `ed7ea78b59f5dcc1bf8aac8559140b5f275d2192` is a code-review candidate only. Loaded runtime identity and runtime config hash/safe flags remain unproven. The 600-second candidate cadence conflicts with 300-second max freshness; 240 seconds is not approved.
+- **R2 BLOCKED:** despite the historical DB path used for the prior audit, the gate still needs explicit provenance/owner/scope, approved non-negative cursor, justified positive `max_age_sec`, timestamp/received-at semantics, and reviewer/date. No cursor or max age may be guessed.
+- **R3 BLOCKED:** I-01–I-06 decisions are governance policy only. Missing items still include a documented provider/API variant plus numeric run/session/hour request and OAuth budgets, actual run operator/monitoring/contact route/runbook, approved evidence root/retention policy reference, and separate HTTP/service-lifecycle permissions if ever required.
+- **R4 not ready; R5 one-shot local batch NOT AUTHORIZED; R6 HTTP observation NOT AUTHORIZED; R7 E1–E12 recovery NOT PROVEN; R8 final handoff/closure NOT READY.**
+
+### Next major-work sequence
+1. Record the operator's I-07 response only; if path/policy are unknown, preserve BLOCKED.
+2. Continue remaining R3 missing evidence as one decision at a time; do not repeat I-01–I-06 or conflate policy preference with operational authorization.
+3. Resolve R1 runtime/config/source identity and freshness/cadence feasibility; resolve R2 approved input/cursor/timestamp semantics. Only when every required R1–R3 field has evidence and approval, perform one R4 cross-gate review.
+4. After R4 passes and a separate explicit operator authorization exists, produce one consolidated PowerShell batch for the assigned canonical local project path `D:\\chatgpr\\AI-Kiwoom-Gateway`, executing only approved work against a fresh isolated clone/worktree. Preserve the canonical checkout's historical changes and all prior logs/artifacts; verify before/after identity without reset/clean/delete. Until then, do not run or provide an executable operational batch.
+5. Never run the five-GET probe unless separately authorized, the listener is already present at a fresh preflight, and matching source/config identity is independently proven. If not, skip; never start/restart Consumer.
+
+### Safeguards unchanged
+No GitHub Actions; no PR merge/retarget/state changes; no `main` edit; no Issue closure; no local commands in this step; no DB/provider/OAuth/HTTP requests; no service/process/port/PID/firewall actions. Preserve official P1–P10, max freshness 300 seconds, `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`, and capture-disabled state. Issue #22 remains OPEN.
