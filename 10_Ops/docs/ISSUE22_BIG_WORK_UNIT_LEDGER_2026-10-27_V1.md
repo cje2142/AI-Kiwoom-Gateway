@@ -187,3 +187,33 @@ Acceptance/status matrix: [BWU-06 E1–E12 evidence acceptance matrix](https://g
 - Keep official capture disabled and execution/order authorization false unless separate approved change evidence says otherwise.
 - No service start/restart to enable the probe; no provider/OAuth calls, production DB content access, or unapproved config writes.
 - Preserve all existing local changes, 3,162 untracked entries and prior logs/reports.
+
+
+## R3 operations-policy review checkpoint — design completed, decisions still blocked (2026-10-27 KST)
+
+Created and fetched back: [BWU-05 R3 Operations Policy Review V1](ISSUE22_BWU05_R3_OPERATIONS_POLICY_REVIEW_2026-10-27_V1.md)
+- Commit: `a756b2b50f44bc1c1c45dc5b5a6a8ddf4f30ed32`
+- Read-back blob: `23a3ceff76f3a05b88bfc50dbc6f6dcc8e1ee2eb`
+- The review converts missing R3 operating decisions into a register: authoritative session/holiday calendar and owner; allowed operating windows; sourced numeric request/session/hour ceilings; OAuth issue/refresh budget; retry and stop-on-429/auth-failure behavior; fail-closed stale/malformed/schema/duplicate-sequence handling; storage-lock/persistence/cursor stops; monitoring/log-retention/runbook owner; stop/rollback criteria; and separate lifecycle/probe permissions.
+- Design-level recommendation: fail closed; do not invent numeric budgets; stop on 429/authentication failure or persistence/cursor uncertainty; no collection outside an explicitly approved window; do not start/restart Consumer to enable a probe.
+- No operational value was approved by the note. Existing 600s cadence still conflicts with the unchanged 300s maximum freshness; 240s remains an unapproved proposal.
+- R3 outcome: **DOCUMENTATION REVIEW COMPLETE; R3 DECISIONS BLOCKED / NOT APPROVED**. R1 overall remains PARTIAL/BLOCKED, R2 remains BLOCKED, BWU-05 remains BLOCKED/NOT READY, and BWU-06 remains RECOVERY NOT PROVEN.
+- No local commands were run. The canonical checkout `D:\\chatgpr\\AI-Kiwoom-Gateway` remains the designated local path and must be preserved; no local state was revalidated during this GitHub-only stage.
+- No Actions, database access, HTTP/provider/OAuth calls, runtime lifecycle, config edits, merge, PR retarget, `main` change, or Issue closure occurred.
+
+## Remaining stage order after R3
+
+| Order | Stage | Current status | Next completion condition |
+|---|---|---|---|
+| R1 | Candidate/runtime identity, config, timestamp semantics and freshness design | PARTIAL / BLOCKED | Reviewer pins approved source/config evidence and a runtime identity method; resolve time semantics without changing the 300s maximum. |
+| R2 | Raw DB provenance, cursor and max age | BLOCKED | Environment/data owner provides the exact approved path/provenance and authorizes metadata-only read; reviewer supplies explicit cursor and positive max age. |
+| R3 | Operations policy and permissions | Design review complete; decisions BLOCKED | Responsible owner supplies sourced calendar/window, numeric request/OAuth budgets, stop/retry and monitoring/runbook choices, plus any separate permission decisions. |
+| R4 | Cross-gate decision checkpoint | NOT READY | Reconcile R1–R3 with evidence URIs, decision owner/date and exact values; if any required gate is missing, remain blocked. |
+| R5 | One grouped isolated local batch | NOT AUTHORIZED | Only after R4 passes: one run in a fresh isolated clone/worktree, pinned refs, remaining-needed offline tests, approved metadata-only check, transcript and canonical before/after integrity proof. |
+| R6 | Optional bounded HTTP observation | NOT AUTHORIZED / conditional | Separate explicit approval, fresh preflight sees an already-existing listener, and independent source/config identity proven; otherwise skip. Never start/restart Consumer. |
+| R7 | E1–E12 integrated recovery adjudication | BLOCKED / RECOVERY NOT PROVEN | Actual evidence for all gates, no waived gates; historical events_rejected=198 remains unresolved without original event evidence. |
+| R8 | Final handoff / potential Issue closure | NOT READY | Keep Issue #22 OPEN until E1–E12 are reviewed and pass. |
+
+## Current single next action
+
+Request explicit R1–R3 operator/reviewer inputs and evidence. No local batch is available yet; do not prepare or execute a speculative command batch. The local path stays `D:\\chatgpr\\AI-Kiwoom-Gateway`, with the previously recorded branch/HEAD/status and 3,162 untracked entries treated as historical preservation notes, not as a fresh inspection.
