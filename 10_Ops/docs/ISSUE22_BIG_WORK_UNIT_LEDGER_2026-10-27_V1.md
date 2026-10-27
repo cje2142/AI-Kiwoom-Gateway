@@ -516,3 +516,14 @@ No local command, DB access, provider/OAuth/HTTP request, service/process/port/P
 - Keep official P1–P10 unchanged; freshness maximum 300 seconds; capture disabled; `READ_ONLY`; `execution_enabled=false`; `orders_authorized=false`.
 
 **Next big work unit:** wait for the source/data owner to provide the complete non-secret I-11 evidence packet, then review it as a separate gate. Do not start local or runtime work merely because B is recorded. R1–R3 and R4 plus exact separate execution authorization must independently pass before any grouped PowerShell batch is considered. The Consumer 404 cause and end-to-end recovery remain NOT PROVEN.
+
+
+## BWU next-step evaluation — I-11 evidence remains unavailable (2026-10-27 KST)
+
+Re-read the handoff, I-11 policy interview and this ledger on `docs/issue22-stepwise-plan-20261026`, then compared current Issue #22 and its newest checkpoints. The current records consistently show I-11 B — DEFER SOURCE ACCESS. No complete source/data-owner evidence packet is present in the reviewed GitHub records. A repository search for I-11 owner/source provenance did not surface a separate evidence packet either; this is a bounded search result, not proof that no external owner record exists.
+
+**Recommendation applied:** do not advance to local execution or runtime verification. Keep I-11 source identity/path/read scope BLOCKED; R2 BLOCKED; R3 BLOCKED; R4 NOT READY; local PowerShell batch NOT AUTHORIZED; HTTP observation NOT AUTHORIZED. Do not invent environment classification, source path, cursor, timestamp semantics, or operational permissions. The next valid gate is receipt and review of the complete non-secret I-11 owner packet. Only after that may the next approval gate be evaluated.
+
+Consulting evidence retained without upgrading the claim: historical payload integrity 6/6 PASS; normalization 4 PASS / 2 FAIL (both ka90005); four emitted events lacked source_time; six received-at age estimates ~88,482 seconds (~24.6 hours), exceeding the immutable 300-second limit; the focused timezone/tzdata error is a normalization-environment finding only; events_rejected=198 remains unexplained. None proves the Consumer snapshot 404 root cause or E1–E12 end-to-end recovery.
+
+Local checkout path for any future separately approved work remains `D:\\chatgpr\\AI-Kiwoom-Gateway`; do not inspect or modify it now. No PowerShell batch is authorized or supplied at this gate. Any eventual local steps must be grouped into one operator-invoked PowerShell batch in a fresh isolated clone/worktree only after R1–R3 evidence gates, R4 review, and exact separate execution authorization pass. No GitHub Actions, no `main` or PR changes, no local commands, no HTTP/API/OAuth/DB operations, no capture activation. Preserve official P1–P10, freshness maximum 300 seconds, `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`. Issue #22 stays OPEN; 404 cause and end-to-end recovery remain NOT PROVEN.
