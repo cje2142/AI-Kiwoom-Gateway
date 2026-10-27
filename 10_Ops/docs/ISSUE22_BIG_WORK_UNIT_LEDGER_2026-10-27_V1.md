@@ -341,3 +341,26 @@ Recommended I-05 A (internal design proposal, not provider-mandated): one shared
 Awaiting operator answer: `I-05: A`, `I-05: B`, or `I-05: C`. I-05 is a token-policy decision only; credential access, token storage/config change, provider/OAuth call, collection activation, DB access, service lifecycle, HTTP observation, and local work remain unapproved.
 
 R3 remains BLOCKED pending I-05 and other decisions/evidence; R1/R2 remain independently blocked. The 300-second freshness maximum and official P1–P10 rules are unchanged. Preserve `D:\\chatgpr\\AI-Kiwoom-Gateway`; no local commands, Actions, DB/HTTP/provider/OAuth actions, runtime/config change, process/service/port/PID action, PR merge/retarget, `main` change, or Issue closure occurred. Issue #22 remains OPEN.
+
+
+## R3 approval interview I-05 decision recorded — token-policy design only (2026-10-27 KST)
+
+The operator explicitly selected **`I-05: A`**: one token manager per approved environment/credential identity; reuse valid tokens; coordinate concurrent issuance/renewal; at most one planned renewal attempt five minutes before recorded `expires_dt` as a provisional internal design value; no automatic token-request retries; stop dependent collection and request operator review on token/auth/429/malformed/ambiguous outcomes.
+
+Interview document updated and fetched back:
+- File: [R3 Operations Policy Approval Interview V1](ISSUE22_BWU05_R3_POLICY_INTERVIEW_2026-10-27_V1.md)
+- Commit: `772f322f8cf663388e3fbbb91d434221e5f91e17`
+- Read-back blob: `3cdc6a8fcd31c1275bb140e996ffa4f86023b549`
+
+Scope is the token-policy design only. The five-minute margin is provisional, not provider-mandated; no real OAuth call, credential access, token storage/config change, API type selection, service/process lifecycle, capture/collection activation, DB access, HTTP observation, or local execution is authorized. No secrets or token values are to be logged. R1 API/auth identity remains unresolved; R3 overall remains BLOCKED.
+
+## Next approval interview — I-06 monitoring accountability and log retention (OPEN)
+
+The interview record now asks only for monitoring responsibility and evidence-retention policy.
+- **Recommended I-06 A:** the human operator who explicitly invokes a future approved bounded run is accountable for watching results and responding to fail-closed stops; preserve redacted manifest/transcript/timestamps/pinned refs/gate matrix through Issue #22 review/closure; after closure, follow an existing organizational retention policy. If the approved evidence location or retention policy does not exist, leave that field BLOCKED and do not guess a path or duration. No individual is named by this recommendation.
+- I-06 B: require the actual named owner/backup/alert route, approved evidence path, retention duration or policy reference, and deletion authority before any run.
+- I-06 C: defer.
+
+This is governance/retention only; it does not authorize monitoring automation, alerts integration, local/runtime work, DB/provider/OAuth/HTTP actions, config edits or lifecycle operations. Canonical path `D:\\chatgpr\\AI-Kiwoom-Gateway` remains protected and existing artifacts must be preserved.
+
+R3 remains BLOCKED; R1/R2 remain independently blocked; R4 is not ready; R5/R6 not authorized; BWU-06 recovery NOT PROVEN. Issue #22 remains OPEN. No local commands, Actions, credentials/tokens, OAuth, DB, HTTP, runtime lifecycle, merge, PR retarget, `main` change, or Issue closure occurred.
