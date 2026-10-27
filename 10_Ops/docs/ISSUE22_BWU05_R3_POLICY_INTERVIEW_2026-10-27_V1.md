@@ -1,6 +1,6 @@
 # Issue #22 — R3 Operations Policy Approval Interview (2026-10-27 KST)
 
-Status: **I-01 DECIDED; I-02 OPEN — NO RUNTIME/LOCAL AUTHORIZATION IMPLIED**
+Status: **I-01/I-02 DECIDED; I-03 OPEN — NO RUNTIME/LOCAL AUTHORIZATION IMPLIED**
 Repository: `cje2142/AI-Kiwoom-Gateway`
 Tracking branch: `docs/issue22-stepwise-plan-20261026`
 Issue #22 remains OPEN.
@@ -90,3 +90,47 @@ Reply with exactly one:
 Optional note: specify the responsible owner or authoritative source reference. Do not supply credentials or private data.
 
 After I-02 is recorded, the next interview will address the allowed operating window separately. No operating hours are decided by I-02.
+
+
+## Interview I-02 — recorded decision (2026-10-27 KST)
+
+**Operator decision: `I-02: A` — ACCEPTED, LIMITED TO THE CALENDAR SOURCE.**
+
+Use the official KRX holiday/trading calendar as the primary authority and check applicable official KRX notices for exceptional changes. Do not infer open/closed status from weekdays alone and do not treat an unsourced third-party calendar as authoritative.
+
+Reference selected in the interview: https://open.krx.co.kr/contents/MKD/01/0110/01100305/MKD01100305.jsp
+
+**Scope restriction:** this is a calendar-source decision only. It does not designate an internal owner, set allowed operating hours, approve an automated calendar fetch, select request budgets, enable collection, authorize runtime/service operations, authorize a probe, or authorize a local batch. R3 overall remains BLOCKED pending the remaining decisions/evidence.
+
+## Interview I-03 — allowed operating window (OPEN)
+
+### Decision requested — time window only
+
+Select the proposed clock-time window during which a future, separately approved market-data collection process may be permitted to operate on official KRX trading days. This interview does not authorize the process to run, specify request frequency/budget, change the 300-second freshness maximum, or approve runtime activation.
+
+Official KRX market guidance lists the regular equity-market trading session as **09:00–15:30 KST** and regular-session order receipt from **08:30–15:30 KST**:
+- KRX trading hours: https://global.krx.co.kr/contents/GLB/06/0602/0602010201/GLB0602010201T1.jsp
+- KRX holiday/trading calendar: https://open.krx.co.kr/contents/MKD/01/0110/01100305/MKD01100305.jsp
+
+### Recommended choice A — regular-session-only window
+
+Proposed allowed window: **09:00–15:30 KST, only on trading days confirmed by the official KRX calendar**. No collection before 09:00, after 15:30, on holidays, or on an ambiguous/exceptional calendar state. Check official notices for exceptions. This deliberately excludes pre-market order-receipt time and after-hours sessions to reduce scope. The actual implementation must still satisfy the unchanged 300-second freshness gate and separately approved request/OAuth budgets; the recorded 600-second cadence remains incompatible and is not changed or approved by this interview.
+
+### Alternative B — include official regular-session order-receipt window
+
+Proposed allowed window: **08:30–15:30 KST**, only on official KRX trading days, because KRX lists 08:30 as regular-session order-receipt start. This is broader than A and requires evidence that the source is meaningful/available during that time and the freshness design can meet 300 seconds. It does not include off-hours trading.
+
+### Alternative C — defer
+
+Do not decide the window; keep R3 blocked.
+
+### Operator reply
+
+Reply with exactly one:
+- `I-03: A` — 09:00–15:30 KST regular trading session only (recommended);
+- `I-03: B` — 08:30–15:30 KST including the regular-session order-receipt window;
+- `I-03: C` — defer.
+
+Optional note: include the reason or an authoritative source reference. This decision is limited to the proposed clock-time window. It does not grant a service start/restart, collection activation, HTTP probe, provider/OAuth calls, database access, or local execution.
+
+No local commands, GitHub Actions, DB/HTTP/provider/OAuth operation, config edits, process/service/port/PID changes, PR merge/retarget, `main` change or Issue closure were performed as part of this record.
