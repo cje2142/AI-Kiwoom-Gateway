@@ -503,3 +503,16 @@ Interview update: commit `041f514816bfaf0b279d7a357f00780a04cf1a31`; returned bl
 - R1 PARTIAL/BLOCKED; R2 BLOCKED; R3 BLOCKED; R4 not ready; R5 local batch NOT AUTHORIZED; R6 HTTP observation NOT AUTHORIZED; R7 E1–E12 recovery NOT PROVEN; R8 not ready.
 
 No local command, DB access, provider/OAuth/HTTP request, service/process/port/PID/firewall operation, package install, config change, GitHub Actions, PR merge/retarget/state change, `main` edit or Issue closure was performed. Preserve `D:\\chatgpr\\AI-Kiwoom-Gateway` and all historical artifacts. Any future local work must be a single operator-invoked PowerShell batch in a fresh isolated clone/worktree, after evidence gates and R4 pass and the precise local operation is separately authorized. Keep capture disabled, `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`, P1–P10 unchanged and freshness maximum 300 seconds. Issue #22 remains OPEN.
+
+
+## BWU — I-11 source/raw-input evidence decision completed (2026-10-27 KST)
+
+**Disposition: I-11 B — DEFER SOURCE ACCESS.** The reviewed handoff, interview, ledger and current Issue #22 body did not contain a complete source/data-owner evidence packet covering environment classification, exact source/run provenance and owner, approved metadata-only read scope, evidence of no copy/write/migration, and reviewer/date. No source identity, path or scope is inferred from historical use.
+
+- Interview decision record commit: `b5a39824a102db7859d66c906832c983fa47c507` (read-back confirmed).
+- I-11 source identity/path and metadata inspection scope: **BLOCKED**.
+- R2: **BLOCKED**; R4: **NOT READY**; R5 local batch: **NOT AUTHORIZED**; R6 HTTP observation: **NOT AUTHORIZED**; R7 E1–E12 end-to-end recovery: **NOT PROVEN**; R8: **NOT READY**.
+- No GitHub Actions, local commands, DB access, HTTP/provider/OAuth requests, service/process/port/PID/firewall actions, config changes, capture activation, PR changes, `main` changes or Issue closure.
+- Keep official P1–P10 unchanged; freshness maximum 300 seconds; capture disabled; `READ_ONLY`; `execution_enabled=false`; `orders_authorized=false`.
+
+**Next big work unit:** wait for the source/data owner to provide the complete non-secret I-11 evidence packet, then review it as a separate gate. Do not start local or runtime work merely because B is recorded. R1–R3 and R4 plus exact separate execution authorization must independently pass before any grouped PowerShell batch is considered. The Consumer 404 cause and end-to-end recovery remain NOT PROVEN.
