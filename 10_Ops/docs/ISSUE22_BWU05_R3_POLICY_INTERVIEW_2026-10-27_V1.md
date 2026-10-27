@@ -1,6 +1,6 @@
 # Issue #22 — R3 Operations Policy Approval Interview (2026-10-27 KST)
 
-Status: **I-01/I-02 DECIDED; I-03 OPEN — NO RUNTIME/LOCAL AUTHORIZATION IMPLIED**
+Status: **I-01/I-02/I-03 DECIDED; I-04 OPEN — NO RUNTIME/LOCAL AUTHORIZATION IMPLIED**
 Repository: `cje2142/AI-Kiwoom-Gateway`
 Tracking branch: `docs/issue22-stepwise-plan-20261026`
 Issue #22 remains OPEN.
@@ -134,3 +134,55 @@ Reply with exactly one:
 Optional note: include the reason or an authoritative source reference. This decision is limited to the proposed clock-time window. It does not grant a service start/restart, collection activation, HTTP probe, provider/OAuth calls, database access, or local execution.
 
 No local commands, GitHub Actions, DB/HTTP/provider/OAuth operation, config edits, process/service/port/PID changes, PR merge/retarget, `main` change or Issue closure were performed as part of this record.
+
+
+## Interview I-03 — recorded decision (2026-10-27 KST)
+
+**Operator decision: `I-03: A` — ACCEPTED, LIMITED TO THE PROPOSED OPERATING WINDOW.**
+
+For a future, separately approved bounded collection run, the proposed allowed clock-time window is **09:00–15:30 KST on trading days confirmed by the official KRX holiday/trading calendar**, checking applicable official KRX exception notices. No collection outside that window is included in this decision.
+
+**Scope restriction:** this is a policy time-window decision only. It does not authorize an actual run, recurring schedule, collector/capture activation, provider/OAuth calls, DB access, service/process lifecycle, HTTP probe, config mutation, or local command. Request limits and OAuth budget remain separate decisions. R3 overall remains BLOCKED.
+
+## Interview I-04 — provider/data request limits (OPEN)
+
+### Official provider limits identified — do not conflate API variants
+
+The applicable maximum must be identified from the exact API type used by the approved producer/runtime; the figures below are provider-published ceilings, not the recommended application budget:
+
+- **Kiwoom Open API+ (OCX/TR):** official Kiwoom page lists up to **5 TR calls/second, 100/minute, and 1,000/hour**; it warns that excessive/abnormal queries can cause access blocking. Source: https://www3.kiwoom.com/h/customer/download/VOpenApiInfoView?dummyVal=0 (page section “키움 Open API+”, TR call limit).
+- **Kiwoom REST API, domestic stocks:** official service page lists **5 order TR/s and 5 inquiry TR/s per account/token**; the same page specifies **1 TR/s per account/token for domestic-stock mock-trading requests**. Source: https://openapi.kiwoom.com/intro (section “API 호출 횟수 제한”).
+- These are different API products with different documented quota semantics. Do not combine them into one assumed cap. The provider/runtime API identity is still not independently approved in R1. The Kiwoom REST API access token is described as valid for 24 hours; token issuance/refresh budget remains a separate interview and is not decided here: https://openapi.kiwoom.com/intro/serviceInfo.
+
+### Existing project design constraint
+
+The current Issue #22/PR #55 design notes model six data targets per pass and at most six passes in a 60-minute bounded run (36 data requests). The same notes state that a 240-second cadence would imply 15 passes/hour or 90 data requests/hour for six targets/pass. The existing 600-second cadence conflicts with the unchanged 300-second freshness maximum; 240 seconds remains unapproved. Thus the current 36-request model cannot by itself resolve the freshness/cadence gate. Do not alter cadence or the request ledger as part of this interview.
+
+### Recommended choice A — provider-specific hard ceiling + fail-closed application budget (recommended)
+
+1. First pin and independently review the exact provider/API type and its current official rate-limit documentation; do not apply REST API figures to Open API+ or vice versa.
+2. Treat the applicable official provider limit as an absolute outer ceiling, never as the target rate. Serialize requests and use a provisional pacing of **no more than 1 request/second**, with no bursts and no parallel requests, until exact source/runtime identity and required throughput are approved. If the applicable provider rules are stricter, the stricter limit wins.
+3. Keep the app-level per-hour/per-run quota **NOT APPROVED / unset** until the target count, source timestamp/received_at semantics, cadence compatible with 300 seconds, allowed session window and provider identity are reconciled. Do not treat the existing 36 or proposed 90 requests/hour as approved.
+4. Automatic retries remain zero under I-01. On HTTP 429 or authentication/authorization error, stop and require operator review.
+5. No provider or OAuth calls, collector activation, runtime action, DB access or local work is authorized by choosing this policy.
+
+Why recommended: it recognizes the official product-specific ceilings without inventing a quota, avoids overloading the provider, and refuses to treat a rate-limit choice as solving the independent freshness/cadence conflict.
+
+### Alternative B — retain the current design draft cap (design-only)
+
+Accept **at most 36 data requests per 60-minute bounded run**, six configured targets per pass, no more than six passes/run, no retries. This remains a draft internal budget only. It does not authorize execution and does not satisfy the 300-second freshness gate with the recorded 600-second cadence. Do not silently increase this to 90/hour.
+
+### Alternative C — defer all request-limit decisions
+
+Leave rate/pacing and application quotas unset until R1 provider/API identity and cadence/freshness evidence are complete. R3 remains blocked.
+
+### Operator reply
+
+Reply with exactly one:
+- `I-04: A` — provider-specific official outer ceiling plus provisional serial pacing ≤1 request/second; keep internal hourly/run quota unset until R1 and the freshness design are resolved (recommended);
+- `I-04: B` — retain the draft cap of 36 data requests per 60-minute bounded run, for design only;
+- `I-04: C` — defer all request-limit decisions.
+
+Optional note: specify the exact provider/API type or official policy reference if already known. Do not include credentials, token values, account numbers, or private payloads. **This interview does not decide OAuth issuance/refresh budget**, which remains a later separate interview.
+
+No local commands, GitHub Actions, DB reads, provider/OAuth calls, HTTP requests, config edits, process/service/port/PID operations, PR merges/retargets, `main` changes or Issue closure were performed to add this interview.
