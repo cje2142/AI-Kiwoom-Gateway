@@ -1,0 +1,117 @@
+# AI-Kiwoom-Gateway Issue #22 — New Chat Handoff (2026-10-28 KST)
+
+## Purpose and resume point
+
+This is the current concise handoff for continuing Issue #22 in a new chat. It supplements (does not replace) the existing detailed handoff, policy interview, work-unit ledger, and source-owner packet template.
+
+- Repository: `cje2142/AI-Kiwoom-Gateway`
+- Issue #22: https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22
+- Working documentation branch: `docs/issue22-stepwise-plan-20261026`
+- Canonical local checkout to preserve: `D:\chatgpr\AI-Kiwoom-Gateway`
+- Previous handoff: `10_Ops/docs/ISSUE22_HANDOFF_2026-10-27_V1.md`
+- Work-unit ledger: `10_Ops/docs/ISSUE22_BIG_WORK_UNIT_LEDGER_2026-10-27_V1.md`
+- Operations/policy interview: `10_Ops/docs/ISSUE22_BWU05_R3_POLICY_INTERVIEW_2026-10-27_V1.md`
+- I-11 packet template: `10_Ops/docs/ISSUE22_I11_SOURCE_OWNER_EVIDENCE_PACKET_TEMPLATE_2026-10-27_V1.md`
+- PR #55 approval packet under review: `10_Ops/docs/ISSUE22_RUNTIME_OBSERVATION_APPROVAL_PACKET_2026-10-24.md` in PR #55.
+
+Issue #22 remains OPEN. Consumer KOSPI/KOSDAQ snapshot 404 root cause and E1–E12 end-to-end recovery remain **NOT PROVEN**.
+
+## Non-negotiable guardrails
+
+1. Do not run GitHub Actions or workflows.
+2. Do not modify `main`, merge/retarget/change the state of PRs, or close Issue #22.
+3. Do not inspect or modify the canonical local checkout; no local commands are authorized at this gate.
+4. No HTTP observation/probe, provider API/OAuth/token call, DB content read/write/copy/dump, credential access, config mutation, capture activation, service/process/port/PID/firewall action, or service start/restart.
+5. Preserve all historical artifacts, logs, run folders, untracked files, and existing local changes.
+6. Keep capture disabled; `READ_ONLY`; `execution_enabled=false`; `orders_authorized=false`; official P1–P10 rules unchanged.
+7. Maximum freshness remains 300 seconds. The historical 600-second cadence conflicts with this ceiling; 240 seconds remains unapproved. Do not invent quota, cursor, source identity, timestamp semantics, environment classification, or authorization.
+8. Never upload Production DB data, raw event payloads, secrets, tokens, keys, or other sensitive contents to GitHub.
+
+## Latest completed big work unit — PR #55 approval-packet exact-ref cross-check
+
+A read-only check examined PR #55 current metadata and its exact changed file. PR #55 is Draft/Open/Unmerged, with one changed file:
+`10_Ops/docs/ISSUE22_RUNTIME_OBSERVATION_APPROVAL_PACKET_2026-10-24.md`.
+
+- Current PR #55 HEAD: `4ea0d9a126784c4f10d795d527b4804dc726b229`
+- Current base (PR #54 HEAD): `2ddd5350c58adc72b7f4c9b637426890649746d6`
+- Historical predecessor HEAD in the approval-packet addendum: `3642a6588331f947ea2cde9ce6ca3096b44d8499`
+- Historical predecessor base: `69179964b714b452834ca6e1c73e79b9745cfac8`
+
+The older SHA values in the packet's 2026-10-25 addendum are historical context, not the current PR refs. No exact-current-HEAD offline test result was found in reviewed records. The predecessor's recorded offline test result (141 passed, 1 warning) applies only to the exact revision tested; do not apply it to current HEAD. The prior optional HTTP probe stopped before the first request and produced no live HTTP status evidence.
+
+The discrepancy has been recorded in the handoff and work-unit ledger. PR #55 itself, all PR refs/state, and `main` were left unchanged. No Actions or runtime/local operations were run.
+
+## Current PR evidence snapshot
+
+Last recorded read-only cross-check on 2026-10-28:
+
+| PR | HEAD SHA | Recorded offline result | Evidence limit |
+|---|---|---|---|
+| #52 | `6f13694b61706d4b23973e2088183614921ab58a` | 129 passed | Exact tested ref only; not live recovery |
+| #53 | `0bfae4f62baaf96134619878a8978697e0a86ab0` | 135 passed | Exact tested ref only; not live recovery |
+| #54 | `2ddd5350c58adc72b7f4c9b637426890649746d6` | 141 passed, 1 warning | Exact tested ref only; not live recovery |
+| #55 | `4ea0d9a126784c4f10d795d527b4804dc726b229` | No current-HEAD test evidence found | Previous SHA result cannot be reused |
+| #56 | `ed7ea78b59f5dcc1bf8aac8559140b5f275d2192` | 142 passed, 1 warning | Exact tested ref only; not live recovery |
+
+These PRs were last recorded as Draft/Open/Unmerged. Recheck current metadata before relying on this snapshot. No PR test result establishes live Consumer responses, the 404 root cause, or E1–E12 recovery. Do not merge, retarget, or edit any of these PRs.
+
+## I-11 owner-source packet and gate status
+
+**I-11 disposition: B — DEFER SOURCE ACCESS.** A completed source/data-owner evidence packet and independent reviewer/date were not found in the reviewed GitHub records. This is a bounded repository/issue search result; it does not prove external evidence does not exist. The template is only an intake aid and is not permission.
+
+Required evidence to reconsider I-11:
+1. Explicit environment classification: synthetic / validation / production, with evidence.
+2. Exact logical source/run provenance and accountable owner.
+3. Narrow metadata-only read scope and explicit exclusions.
+4. Evidence of read-only / no-copy / no-write / no-migration boundaries.
+5. Approved evidence destination and retention reference, or explicitly marked BLOCKED.
+6. Owner decision plus independent reviewer role/date.
+7. No secrets, raw payloads, Production DB contents, or credentials.
+
+Missing, ambiguous, contradictory, or secret-bearing fields keep I-11 B/BLOCKED. Do not infer source/path/cursor/timestamp semantics from historical records.
+
+### Consulting evidence — historical only
+
+- Payload integrity: 6/6 PASS.
+- Normalization: 4 PASS / 2 FAIL, both `ka90005`.
+- Four emitted events lacked `source_time` and were DEGRADED.
+- Six `received_at` age estimates were approximately 88,482 seconds (~24.6 hours), beyond the unchanged 300-second maximum.
+- `tzdata` / `Asia/Seoul` failure in a historical PATH-selected Python 3.12.10 environment is a normalization-environment/dependency finding only.
+- Historical `events_rejected=198` remains unexplained without original per-event evidence.
+
+None of these findings proves the Consumer snapshot 404 root cause or end-to-end recovery.
+
+### Current gates
+
+- R1: PARTIAL/BLOCKED
+- R2: BLOCKED
+- R3: BLOCKED
+- R4: NOT READY
+- R5 grouped local PowerShell batch: NOT AUTHORIZED
+- R6 HTTP observation: NOT AUTHORIZED
+- R7 E1–E12 end-to-end recovery: NOT PROVEN
+- R8: NOT READY
+
+## Next big work unit
+
+**Receive and field-review the complete, non-secret I-11 source-owner packet.**
+
+1. Wait for the accountable source/environment owner to provide the completed packet using the existing template.
+2. Review every required field and evidence reference; record any omission/ambiguity and keep I-11 B/BLOCKED if incomplete.
+3. If and only if the packet is acceptable, reassess I-11 as an input gate. R1–R3 and R4 remain separate gates; a completed packet itself is not execution authorization.
+4. After the owner packet gate, reassess whether the PR #55 exact-ref validation evidence needs further reconciliation. No test rerun or HTTP request is authorized by this handoff.
+
+No PowerShell batch is supplied now. If separate approvals later pass and local work is explicitly authorized, group the authorized local steps into one operator-invoked PowerShell batch against a **fresh isolated clone/worktree**, preserve `D:\chatgpr\AI-Kiwoom-Gateway` and prior artifacts, and do not invoke Actions. Do not run anything before the gates and exact execution authorization pass.
+
+## Working method for the next chat
+
+- Work one big work unit at a time.
+- First read this handoff, then the detailed handoff, work-unit ledger, I-11 policy interview, packet template, current Issue #22 and relevant PR refs.
+- Use GitHub read-only evidence first. Do not assume a tool call succeeded; read back after every write.
+- For every completed big work unit: write the result to the relevant handoff/ledger, add a concise checkpoint to Issue #22, and verify saved content and refs.
+- Report only verified changes. Keep local work grouped for one later PowerShell batch only after authorization.
+- Maintain all guardrails above. Issue #22 stays OPEN; PRs remain untouched; Consumer 404 root cause and E1–E12 recovery remain NOT PROVEN.
+
+## Suggested prompt to resume in a new chat
+
+“Continue AI-Kiwoom-Gateway Issue #22 from `10_Ops/docs/ISSUE22_HANDOFF_2026-10-28_V1.md` on branch `docs/issue22-stepwise-plan-20261026`. Read this handoff plus the detailed handoff, work-unit ledger, I-11 policy interview and source-owner packet template. The latest completed work is the read-only PR #55 approval-packet/current-ref cross-check, recorded in the handoff and ledger. Next, wait for and field-review the complete non-secret I-11 source-owner packet; if absent/incomplete, maintain I-11 B/BLOCKED and do not run local or runtime work. Preserve all constraints: no Actions, no main/PR changes, no local commands, no HTTP/API/OAuth/DB operations, no capture or service operations, official P1–P10 unchanged and freshness max 300 seconds. Record each big work unit in GitHub, issue a checkpoint comment, and verify readback. If local work becomes separately authorized later, group it into one PowerShell batch against a fresh isolated clone/worktree and preserve the canonical checkout `D:\chatgpr\AI-Kiwoom-Gateway`.”
