@@ -234,3 +234,25 @@ Created and fetched back: [R3 Operations Policy Approval Interview V1](ISSUE22_B
 - Current interview: **I-01 — R3-06/R3-07 fail-closed / retry policy**; awaiting operator response.
 - After this specific answer is recorded, proceed to I-02: official session/holiday calendar and allowed collection window.
 - Do not mark R3 approved until all R3 decisions and evidence are received. R1 and R2 blockers remain independent and must also pass before R4.
+
+
+## R3 approval interview I-01 decision recorded — limited fail-closed policy choice (2026-10-27 KST)
+
+The operator explicitly answered: **`R3-06/R3-07: A` — fail closed on error, freshness, and persistence-integrity uncertainty.**
+
+Interview record updated and fetched back:
+- File: [R3 Operations Policy Approval Interview V1](ISSUE22_BWU05_R3_POLICY_INTERVIEW_2026-10-27_V1.md)
+- Commit: `9b11bb730dd50da8165100e4e9e076902ecc1d5b`
+- Read-back blob: `f926592d843428d98d46f7f8267d7a2056718980`
+
+Decision scope: stop on stale/missing required timestamp, malformed payload/schema, sequence/cursor inconsistency, HTTP 429/authentication failure, or storage/persistence uncertainty; no automatic retry, skipping, cursor reset/move, backfill, or publishing stale/incomplete data as fresh. Preserve redacted diagnostics; resume only after operator review and separate explicit approval.
+
+This records the policy choice only; it does not prove implementation/test, and does not authorize DB access, provider/OAuth calls, capture activation, service/process lifecycle, HTTP probe, config change, or local commands. R1 and R2 remain blocked; R3 overall remains BLOCKED because the calendar/window, budgets, monitoring owner/runbook and other policy decisions are still outstanding. 300-second maximum freshness and official P1–P10 rules are unchanged.
+
+## Next approval interview — I-02 calendar source (OPEN)
+
+The next single decision asks which source should be treated as authoritative for trading-session/holiday calendar policy. Recommendation recorded in the interview document: official KRX holiday/trading calendar as primary, checking applicable official KRX notices for exceptions; no weekday-only inference and no unsourced third-party authority. This is **source selection only**, not an operating-window or runtime approval.
+- Official KRX holiday page: https://open.krx.krx.co.kr/contents/MKD/01/0110/01100305/MKD01100305.jsp
+- Awaiting operator answer: `I-02: A`, `I-02: B`, or `I-02: C`.
+
+Issue #22 remains OPEN. Canonical local path remains `D:\\chatgpr\\AI-Kiwoom-Gateway` and is not to be reset, cleaned, checked out, or modified. No local commands, Actions, DB/provider/OAuth/HTTP operation, runtime lifecycle, merge, PR retarget, `main` change, or issue closure occurred.
