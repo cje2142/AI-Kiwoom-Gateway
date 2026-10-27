@@ -675,3 +675,11 @@ Next single BWU: receive and field-review the complete non-secret owner packet. 
 
 Protected invariants unchanged: no Actions; no main/PR modifications, merge or retarget; Issue #22 OPEN; official P1–P10 unchanged; max freshness 300 seconds; capture disabled; READ_ONLY; execution_enabled=false; orders_authorized=false. Canonical checkout remains uninspected and unchanged. Consumer 404 cause and E1–E12 recovery remain NOT PROVEN.
 
+## BWU checkpoint — project-owner friendly decision workflow documented (2026-10-28 KST)
+
+The project-level authority clarified that they are not a gateway specialist and requests plain explanations, recommendations, and explicit approvals only when truly needed. Added [I-11 Plain-Language Decision Guide](ISSUE22_I11_PLAIN_LANGUAGE_DECISION_GUIDE_2026-10-28_V1.md) to separate policy decisions the project authority can make from technical facts that require owner/operator evidence.
+
+Recommended defaults documented: least-privilege metadata-only scope for next-gate review; fail-closed stop on uncertainty; preserve 300-second maximum freshness; no inference of environment/source/build/path/cursor/timestamp/read-only controls; no execution authorization implied by the guide or by a generic “continue” request. Evidence-required unknowns remain BLOCKED.
+
+Current state unchanged: I-11 B — DEFER SOURCE ACCESS; R1 PARTIAL/BLOCKED; R2/R3 BLOCKED; R4 NOT READY; R5 local PowerShell NOT AUTHORIZED; R6 HTTP observation NOT AUTHORIZED; R7 E1–E12 NOT PROVEN; R8 NOT READY. No local/HTTP/API/OAuth/DB work or Actions was performed. Canonical checkout `D:\\chatgpr\\AI-Kiwoom-Gateway` remains uninspected and unchanged. P1–P10 unchanged; max freshness 300 seconds; capture disabled; READ_ONLY; execution_enabled=false; orders_authorized=false. Issue #22 remains OPEN and recovery remains NOT PROVEN.
+
