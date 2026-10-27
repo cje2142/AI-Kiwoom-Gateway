@@ -27,6 +27,16 @@ Decision after rereading the V22 handoff, this ledger, BWU-05 checklist, runtime
 - Actions, PR merges/retargets, `main` changes, Issue closure, local commands, HTTP/provider/OAuth calls, Production DB content access, and runtime lifecycle actions were not performed.
 - Next single task: obtain explicit, reviewable decisions and evidence for the individual entry-gate fields; remain blocked where anything is missing.
 
+## Latest stage checkpoint — BWU-05 decision request recorded (2026-10-27 KST)
+
+Created and fetched back: [BWU-05 Operator Decision Request V1](ISSUE22_BWU05_DECISION_REQUEST_2026-10-27_V1.md)
+- Commit: `85acaab5f62924129cb5c9bec034890588f773d8`
+- Blob: `b569a43897f5e454c20b80a7ff5b50af8745e831`
+- The record lists decision requests D1–D12: candidate/runtime identity, safe config, Raw DB path, cursor, max age, cadence/freshness evidence, request/OAuth/error budgets, monitoring, service lifecycle permission, HTTP observation permission, and local batch authorization.
+- **This is a request for review, not an approval.** No missing value is filled by guess.
+- Current stage outcome: GitHub-only decision packet completed; operator decisions remain outstanding; BWU-05 remains BLOCKED / NOT READY and BWU-06 remains RECOVERY NOT PROVEN.
+- Next task: collect explicit D1–D12 decisions/evidence from the responsible operator/reviewer; keep local commands and runtime operations blocked until entry gates are resolved.
+
 ## Remaining ordered major stages after BWU-05 gate review — 2026-10-27 KST
 
 This ordered plan is a stage register, not an authorization. Complete one stage at a time and append a checkpoint after each stage.
