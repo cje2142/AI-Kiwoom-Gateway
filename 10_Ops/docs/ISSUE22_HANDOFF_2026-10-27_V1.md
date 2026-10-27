@@ -55,3 +55,21 @@ Continue Issue #22 (KOSPI/KOSDAQ Consumer market snapshot 404) through documente
 
 ## Suggested prompt for the new chat
 “Continue AI-Kiwoom-Gateway Issue #22 from `10_Ops/docs/ISSUE22_HANDOFF_2026-10-27_V1.md` on branch `docs/issue22-stepwise-plan-20261026`. First verify the handoff, interview and ledger. Follow the safe recommendation for I-11; if no complete owner evidence packet exists, record B/defer in the interview, ledger and Issue #22 and verify readback. Preserve all hard constraints: no Actions, no main/PR changes, no local commands or runtime/HTTP/provider/OAuth/DB operations, no capture, no changes to P1–P10 or 300-second freshness maximum. Do one big work unit at a time and keep any future local PowerShell work grouped until separately authorized.”
+
+
+## Current state reconciliation — I-11 decision read-back (2026-10-27 KST)
+
+This section supersedes earlier status lines in this handoff that described I-11 as OPEN. The I-11 evidence decision has since been recorded as **B — DEFER SOURCE ACCESS** because no complete source/data-owner evidence packet was present in the reviewed GitHub records. The policy interview's I-11 outcome and ledger decision have both been re-fetched from `docs/issue22-stepwise-plan-20261026` and confirmed present; Issue #22 comment [#issuecomment-6444091721](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6444091721) was also re-read and confirmed.
+
+### Current gate state (authoritative for this handoff)
+- I-11 B — defer source access; source identity/path and metadata-only inspection scope remain BLOCKED.
+- I-07 C; I-08 B; I-09 B; I-10 B remain deferred as documented. No owner values or source paths are inferred.
+- R1 PARTIAL/BLOCKED; R2 BLOCKED; R3 BLOCKED; R4 NOT READY; R5 local PowerShell batch NOT AUTHORIZED; R6 HTTP observation NOT AUTHORIZED; R7 E1–E12 end-to-end recovery NOT PROVEN; R8 NOT READY.
+- Next big work unit: wait for the original data/environment owner to provide the complete non-secret I-11 evidence packet (environment classification, exact source/run provenance and owner, approved metadata-only read scope, evidence of no copy/write/migration, reviewer/date). Review it before changing I-11 status. If it remains unavailable, maintain B/BLOCKED and do not proceed to local/runtime access.
+
+### Consulting/evidence findings to preserve
+- Historical audit: payload integrity 6/6 PASS; normalization 4 PASS / 2 FAIL (both ka90005); four emitted events lacked source_time and were DEGRADED; six received-at age estimates were about 88,482 seconds (~24.6 hours), far beyond the 300-second maximum, so decision eligibility remained BLOCKED.
+- Focused ka90005 diagnosis reported ZoneInfoNotFoundError / ModuleNotFoundError for tzdata and inability to resolve Asia/Seoul in the PATH-selected Python 3.12.10 environment. This is only a historical normalization environment/dependency finding; it is not proof of the Consumer snapshot 404 root cause or end-to-end recovery.
+- Historical events_rejected=198 remains unexplained without original per-event evidence. Prior loopback listener absence and prior HTTP probe initialization failure do not authorize a new probe or service start.
+
+All guard rails remain unchanged: no GitHub Actions; no main/PR changes; no local command or checkout inspection; no HTTP/API/OAuth/DB access; capture disabled; READ_ONLY; execution_enabled=false; orders_authorized=false; official P1–P10 unchanged; maximum freshness 300 seconds. Issue #22 stays OPEN. The Consumer 404 cause and end-to-end recovery remain NOT PROVEN.
