@@ -1,7 +1,7 @@
-# AI-Kiwoom-Gateway Issue #22 — read-only current-state preflight
-# This script performs NO HTTP requests. It does not start/stop processes, modify source/config,
-# use providers/OAuth, access Production DB contents, run tests, or contact GitHub.
-# It preserves repository state and writes sanitized evidence only to a new D:\chatgpr folder.
+# AI-Kiwoom-Gateway Issue #22 — bounded read-only current-state preflight
+# NO HTTP requests, provider/OAuth calls, Production DB access, tests, source/config changes,
+# process/service control, Git fetch/reset/checkout, or cleanup.
+# Writes a new sanitized report folder under D:\chatgpr only.
 
 $ErrorActionPreference = 'Stop'
 $RepoRoot = 'D:\chatgpr\AI-Kiwoom-Gateway'
@@ -64,16 +64,7 @@ function Get-SafeJsonPid {
     return 'PID_FIELD_NOT_FOUND'
 }
 
-function Redact-LogLine {
-    param([Parameter(Mandatory=$true)][string]$Line)
-    $safe = $Line
-    $safe = [regex]::Replace($safe, '(?i)(app[_-]?secret|app[_-]?key|access[_-]?token|refresh[_-]?token|authorization|password|client[_-]?secret)(\s*[:=]\s*)[^,\s;]+', '$1$2[REDACTED]')
-    $safe = [regex]::Replace($safe, '(?i)Bearer\s+[A-Za-z0-9._~+/=-]+', 'Bearer [REDACTED]')
-    $safe = [regex]::Replace($safe, '(?i)(https?://)[^/\s:@]+:[^/\s@]+@', '$1[REDACTED]@')
-    return $safe
-}
-
-Add-ReportLine 'SCRIPT_VERSION=ISSUE22_READ_ONLY_CURRENT_STATE_PREFLIGHT'
+Add-ReportLine 'SCRIPT_VERSION=ISSUE22_READ_ONLY_CURRENT_STATE_PREFLIGHT_V2'
 Add-ReportLine 'HTTP_REQUESTS=0'
 Add-ReportLine 'PROVIDER_OR_OAUTH_CALLS=0'
 Add-ReportLine 'PRODUCTION_DB_CONTENT_ACCESS=0'
@@ -91,7 +82,7 @@ try {
     }
     New-Item -ItemType Directory -Path $RunRoot -ErrorAction Stop | Out-Null
 } catch {
-    Add-ReportLine "PREFLIGHT_STATUS=BLOCKED_OUTPUT_ROOT"
+    Add-ReportLine 'PREFLIGHT_STATUS=BLOCKED_OUTPUT_ROOT'
     Add-ReportLine "FAILURE_TYPE=$($_.Exception.GetType().Name)"
     exit 20
 }
@@ -104,20 +95,20 @@ if (-not (Test-Path -LiteralPath $RepoRoot -PathType Container)) {
     exit 21
 }
 
-# 1. Repository identity and non-mutating worktree inventory. Do not print changed paths.
+# 1. Read-only repository identity and status counts. Changed paths are never printed.
 $top = Invoke-GitReadOnly -GitArgs @('rev-parse', '--show-toplevel')
 $branch = Invoke-GitReadOnly -GitArgs @('branch', '--show-current')
 $head = Invoke-GitReadOnly -GitArgs @('rev-parse', 'HEAD')
-Add-ReportLine "GIT_TOPLEVEL_STATUS=$(if ($top.ExitCode -eq 0) {'PASS'} else {'BLOCKED'})"
+if ($top.ExitCode -eq 0) { Add-ReportLine 'GIT_TOPLEVEL_STATUS=PASS' } else { Add-ReportLine 'GIT_TOPLEVEL_STATUS=BLOCKED' }
 Add-ReportLine "GIT_BRANCH=$([string]::Join('', $branch.Output))"
 Add-ReportLine "GIT_HEAD=$([string]::Join('', $head.Output))"
-
 if ($top.ExitCode -ne 0 -or $head.ExitCode -ne 0) {
     $Partial = $true
     Add-ReportLine 'REPOSITORY_IDENTITY_STATUS=BLOCKED'
 } else {
     Add-ReportLine 'REPOSITORY_IDENTITY_STATUS=PASS'
 }
+
 $originMain = Invoke-GitReadOnly -GitArgs @('rev-parse', '--verify', 'refs/remotes/origin/main')
 if ($originMain.ExitCode -eq 0) {
     Add-ReportLine "LOCAL_ORIGIN_MAIN_TRACKING_SHA=$([string]::Join('', $originMain.Output))"
@@ -141,7 +132,7 @@ if ($status.ExitCode -eq 0) {
     Add-ReportLine 'WORKTREE_STATUS=BLOCKED'
 }
 
-# 2. Compare only the known source/config files against local HEAD; never print diffs.
+# 2. Compare selected worktree files with local HEAD. Do not fetch or print diffs.
 $relativeFiles = @(
     '04_Core/src/ai_kiwoom_gateway/consumer/app.py',
     '09_Validation/tools/run_consumer_api.py',
@@ -154,14 +145,14 @@ foreach ($relative in $relativeFiles) {
     if ($comparison -eq 'COMPARISON_BLOCKED') { $Partial = $true }
 }
 
-# 3. Route/runner markers: report booleans only, never source contents.
+# 3. Output only boolean source markers.
 $appPath = Join-Path $RepoRoot '04_Core\src\ai_kiwoom_gateway\consumer\app.py'
 $runnerPath = Join-Path $RepoRoot '09_Validation\tools\run_consumer_api.py'
 if (Test-Path -LiteralPath $appPath -PathType Leaf) {
     $appText = Get-Content -LiteralPath $appPath -Raw
     Add-ReportLine "APP_DIAGNOSTICS_ROUTE_PRESENT=$([bool]$appText.Contains('/v1/diagnostics/market-ingest'))"
     Add-ReportLine "APP_MARKET_SNAPSHOT_ROUTE_MARKER_PRESENT=$([bool]$appText.Contains('/v1/markets/{market}/snapshot'))"
-    Add-ReportLine "APP_EMPTY_SNAPSHOT_404_MARKER_PRESENT=$([bool]($appText.Contains('market_snapshot(market)') -or $appText.Contains('market_snapshot')))"
+    Add-ReportLine "APP_MARKET_SNAPSHOT_MARKER_PRESENT=$([bool]$appText.Contains('market_snapshot'))"
 } else {
     $Partial = $true
     Add-ReportLine 'APP_SOURCE_MARKERS=BLOCKED_FILE_NOT_FOUND'
@@ -177,7 +168,7 @@ if (Test-Path -LiteralPath $runnerPath -PathType Leaf) {
     Add-ReportLine 'RUNNER_SOURCE_MARKERS=BLOCKED_FILE_NOT_FOUND'
 }
 
-# 4. Read only the allowlisted, non-secret fields from the versioned ops config.
+# 4. Read an explicit allowlist of non-secret Ops configuration fields only.
 $configPath = Join-Path $RepoRoot '10_Ops\config\ops_config_v0.1.json'
 $opsRoot = $null
 if (Test-Path -LiteralPath $configPath -PathType Leaf) {
@@ -206,7 +197,7 @@ if (Test-Path -LiteralPath $configPath -PathType Leaf) {
     Add-ReportLine 'OPS_CONFIG_READ_STATUS=FILE_NOT_FOUND'
 }
 
-# 5. Current TCP state for local port 18766 and PID presence only; no connection attempt.
+# 5. Read current TCP rows for the configured port; do not attempt a connection.
 $tcpRows = @()
 $tcpSource = 'Get-NetTCPConnection'
 try {
@@ -219,194 +210,13 @@ try {
         $netstatCode = $LASTEXITCODE
         if ($netstatCode -ne 0) { throw 'NETSTAT_FAILED' }
         foreach ($entry in $netstatLines) {
-            $lineMatch = [regex]::Match($entry, '^\s*TCP\s+(\S+)\s+(\S+)\s+(\S+)\s+(\d+)\s*
-        Add-ReportLine 'TCP_STATE_QUERY_STATUS=PASS_FALLBACK'
-    } catch {
-        $Partial = $true
-        Add-ReportLine "TCP_STATE_QUERY_STATUS=BLOCKED_$($_.Exception.GetType().Name)"
-    }
-}
-Add-ReportLine "TCP_STATE_QUERY_SOURCE=$tcpSource"
-Add-ReportLine "TCP_ROW_COUNT=$($tcpRows.Count)"
-$listenerRows = @($tcpRows | Where-Object { "$($_.State)" -match '^(?i:Listen|Listening)$' })
-Add-ReportLine "PORT_18766_LISTENER_COUNT=$($listenerRows.Count)"
-if ($listenerRows.Count -eq 0) {
-    Add-ReportLine 'PORT_18766_STATUS=NO_LISTENER_OBSERVED'
-} else {
-    Add-ReportLine 'PORT_18766_STATUS=LISTENER_OBSERVED_READ_ONLY'
-}
-foreach ($row in $tcpRows) {
-    $stateText = [string]$row.State
-    $localAddress = [string]$row.LocalAddress
-    $localPort = [string]$row.LocalPort
-    $pidValue = [string]$row.OwningProcess
-    Add-ReportLine ("TCP_ROW_STATE={0};LOCAL={1}:{2};PID={3}" -f $stateText,$localAddress,$localPort,$pidValue)
-    if ($pidValue -match '^\d+$' -and [int]$pidValue -gt 0) {
-        try {
-            $proc = Get-Process -Id ([int]$pidValue) -ErrorAction Stop
-            Add-ReportLine "TCP_ROW_PID_PROCESS=PID_$pidValue;PROCESS_NAME=$($proc.ProcessName)"
-        } catch {
-            Add-ReportLine "TCP_ROW_PID_PROCESS=PID_$pidValue;PROCESS_STATUS=NOT_FOUND"
-        }
-    }
-}
-
-# 6. Existing PID/ops record inventory under the configured runtime ops directory only.
-if ($null -ne $opsRoot -and (Test-Path -LiteralPath $opsRoot -PathType Container)) {
-    $recordFiles = @(Get-ChildItem -LiteralPath $opsRoot -File -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -match '(?i)(consumer|pid)' } | Select-Object -First 20)
-    Add-ReportLine "OPS_ROOT_CANDIDATE_FILE_COUNT=$($recordFiles.Count)"
-    foreach ($file in $recordFiles) {
-        Add-ReportLine "OPS_ROOT_CANDIDATE_FILE=$($file.Name)"
-        if ($file.Extension -eq '.json') {
-            $pidValue = Get-SafeJsonPid -Path $file.FullName
-            if ($pidValue -match '^\d+$') {
-                $exists = $false
-                try { Get-Process -Id ([int]$pidValue) -ErrorAction Stop | Out-Null; $exists = $true } catch { $exists = $false }
-                Add-ReportLine "PID_RECORD=$($file.Name);PID=$pidValue;PROCESS_PRESENT=$exists"
-            } else {
-                Add-ReportLine "PID_RECORD=$($file.Name);SAFE_PID_STATUS=$pidValue"
-            }
-        }
-    }
-} else {
-    Add-ReportLine 'OPS_ROOT_PID_RECORD_INVENTORY=NOT_AVAILABLE'
-}
-
-# 7. Check known prior issue-specific diagnostic logs; show only bounded relevant lines with redaction.
-$relevantPattern = '(?i)(18766|LISTENER|NO_LISTENER|PID|diagnostics/market-ingest|markets/KOSPI/snapshot|markets/KOSDAQ/snapshot|HTTP.?404|market.?capture|SOURCE_HEAD|BRANCH|HEAD)'
-foreach ($logPath in $KnownEvidenceLogs) {
-    if (-not (Test-Path -LiteralPath $logPath -PathType Leaf)) {
-        Add-ReportLine "KNOWN_LOG=NOT_FOUND;NAME=$(Split-Path -Leaf $logPath)"
-        continue
-    }
-    $item = Get-Item -LiteralPath $logPath
-    Add-ReportLine "KNOWN_LOG=FOUND;NAME=$($item.Name);BYTES=$($item.Length);LAST_WRITE_UTC=$($item.LastWriteTimeUtc.ToString('o'))"
-    try {
-        $matches = @(Select-String -LiteralPath $logPath -Pattern $relevantPattern -ErrorAction Stop | Select-Object -Last 8)
-        Add-ReportLine "KNOWN_LOG_RELEVANT_LINE_COUNT=$($matches.Count);NAME=$($item.Name)"
-        foreach ($match in $matches) {
-            $safeLine = Redact-LogLine -Line ([string]$match.Line)
-            if ($safeLine.Length -gt 500) { $safeLine = $safeLine.Substring(0,500) + '[TRUNCATED]' }
-            Add-ReportLine "KNOWN_LOG_LINE=$($item.Name);$safeLine"
-        }
-    } catch {
-        $Partial = $true
-        Add-ReportLine "KNOWN_LOG_READ_STATUS=BLOCKED_$($_.Exception.GetType().Name);NAME=$($item.Name)"
-    }
-}
-
-Add-ReportLine "RUN_ROOT=$RunRoot"
-Add-ReportLine "REPORT_PATH=$ReportPath"
-if ($Partial) {
-    Add-ReportLine 'PREFLIGHT_STATUS=PARTIAL_REVIEW_REQUIRED'
-    Add-ReportLine 'EXIT_CODE=12'
-    $script:ReportLines | Set-Content -LiteralPath $ReportPath -Encoding UTF8
-    exit 12
-}
-Add-ReportLine 'PREFLIGHT_STATUS=COMPLETE_READ_ONLY'
-Add-ReportLine 'HTTP_PROBE_AUTHORIZED_BY_THIS_SCRIPT=NO'
-Add-ReportLine 'EXIT_CODE=0'
-$script:ReportLines | Set-Content -LiteralPath $ReportPath -Encoding UTF8
-exit 0
-)
-            if ($lineMatch.Success) {
-                $localEndpoint = $lineMatch.Groups[1].Value
-                $state = $lineMatch.Groups[3].Value
-                $pidValue = [int]$lineMatch.Groups[4].Value
-                $portMatch = [regex]::Match($localEndpoint, ':(\d+)
-        Add-ReportLine 'TCP_STATE_QUERY_STATUS=PASS_FALLBACK'
-    } catch {
-        $Partial = $true
-        Add-ReportLine "TCP_STATE_QUERY_STATUS=BLOCKED_$($_.Exception.GetType().Name)"
-    }
-}
-Add-ReportLine "TCP_STATE_QUERY_SOURCE=$tcpSource"
-Add-ReportLine "TCP_ROW_COUNT=$($tcpRows.Count)"
-$listenerRows = @($tcpRows | Where-Object { "$($_.State)" -match '^(?i:Listen|Listening)$' })
-Add-ReportLine "PORT_18766_LISTENER_COUNT=$($listenerRows.Count)"
-if ($listenerRows.Count -eq 0) {
-    Add-ReportLine 'PORT_18766_STATUS=NO_LISTENER_OBSERVED'
-} else {
-    Add-ReportLine 'PORT_18766_STATUS=LISTENER_OBSERVED_READ_ONLY'
-}
-foreach ($row in $tcpRows) {
-    $stateText = [string]$row.State
-    $localAddress = [string]$row.LocalAddress
-    $localPort = [string]$row.LocalPort
-    $pidValue = [string]$row.OwningProcess
-    Add-ReportLine ("TCP_ROW_STATE={0};LOCAL={1}:{2};PID={3}" -f $stateText,$localAddress,$localPort,$pidValue)
-    if ($pidValue -match '^\d+$' -and [int]$pidValue -gt 0) {
-        try {
-            $proc = Get-Process -Id ([int]$pidValue) -ErrorAction Stop
-            Add-ReportLine "TCP_ROW_PID_PROCESS=PID_$pidValue;PROCESS_NAME=$($proc.ProcessName)"
-        } catch {
-            Add-ReportLine "TCP_ROW_PID_PROCESS=PID_$pidValue;PROCESS_STATUS=NOT_FOUND"
-        }
-    }
-}
-
-# 6. Existing PID/ops record inventory under the configured runtime ops directory only.
-if ($null -ne $opsRoot -and (Test-Path -LiteralPath $opsRoot -PathType Container)) {
-    $recordFiles = @(Get-ChildItem -LiteralPath $opsRoot -File -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -match '(?i)(consumer|pid)' } | Select-Object -First 20)
-    Add-ReportLine "OPS_ROOT_CANDIDATE_FILE_COUNT=$($recordFiles.Count)"
-    foreach ($file in $recordFiles) {
-        Add-ReportLine "OPS_ROOT_CANDIDATE_FILE=$($file.Name)"
-        if ($file.Extension -eq '.json') {
-            $pidValue = Get-SafeJsonPid -Path $file.FullName
-            if ($pidValue -match '^\d+$') {
-                $exists = $false
-                try { Get-Process -Id ([int]$pidValue) -ErrorAction Stop | Out-Null; $exists = $true } catch { $exists = $false }
-                Add-ReportLine "PID_RECORD=$($file.Name);PID=$pidValue;PROCESS_PRESENT=$exists"
-            } else {
-                Add-ReportLine "PID_RECORD=$($file.Name);SAFE_PID_STATUS=$pidValue"
-            }
-        }
-    }
-} else {
-    Add-ReportLine 'OPS_ROOT_PID_RECORD_INVENTORY=NOT_AVAILABLE'
-}
-
-# 7. Check known prior issue-specific diagnostic logs; show only bounded relevant lines with redaction.
-$relevantPattern = '(?i)(18766|LISTENER|NO_LISTENER|PID|diagnostics/market-ingest|markets/KOSPI/snapshot|markets/KOSDAQ/snapshot|HTTP.?404|market.?capture|SOURCE_HEAD|BRANCH|HEAD)'
-foreach ($logPath in $KnownEvidenceLogs) {
-    if (-not (Test-Path -LiteralPath $logPath -PathType Leaf)) {
-        Add-ReportLine "KNOWN_LOG=NOT_FOUND;NAME=$(Split-Path -Leaf $logPath)"
-        continue
-    }
-    $item = Get-Item -LiteralPath $logPath
-    Add-ReportLine "KNOWN_LOG=FOUND;NAME=$($item.Name);BYTES=$($item.Length);LAST_WRITE_UTC=$($item.LastWriteTimeUtc.ToString('o'))"
-    try {
-        $matches = @(Select-String -LiteralPath $logPath -Pattern $relevantPattern -ErrorAction Stop | Select-Object -Last 8)
-        Add-ReportLine "KNOWN_LOG_RELEVANT_LINE_COUNT=$($matches.Count);NAME=$($item.Name)"
-        foreach ($match in $matches) {
-            $safeLine = Redact-LogLine -Line ([string]$match.Line)
-            if ($safeLine.Length -gt 500) { $safeLine = $safeLine.Substring(0,500) + '[TRUNCATED]' }
-            Add-ReportLine "KNOWN_LOG_LINE=$($item.Name);$safeLine"
-        }
-    } catch {
-        $Partial = $true
-        Add-ReportLine "KNOWN_LOG_READ_STATUS=BLOCKED_$($_.Exception.GetType().Name);NAME=$($item.Name)"
-    }
-}
-
-Add-ReportLine "RUN_ROOT=$RunRoot"
-Add-ReportLine "REPORT_PATH=$ReportPath"
-if ($Partial) {
-    Add-ReportLine 'PREFLIGHT_STATUS=PARTIAL_REVIEW_REQUIRED'
-    Add-ReportLine 'EXIT_CODE=12'
-    $script:ReportLines | Set-Content -LiteralPath $ReportPath -Encoding UTF8
-    exit 12
-}
-Add-ReportLine 'PREFLIGHT_STATUS=COMPLETE_READ_ONLY'
-Add-ReportLine 'HTTP_PROBE_AUTHORIZED_BY_THIS_SCRIPT=NO'
-Add-ReportLine 'EXIT_CODE=0'
-$script:ReportLines | Set-Content -LiteralPath $ReportPath -Encoding UTF8
-exit 0
-)
-                if ($portMatch.Success -and [int]$portMatch.Groups[1].Value -eq $TargetPort) {
-                    $tcpRows += [pscustomobject]@{ LocalAddress=$localEndpoint; LocalPort=$TargetPort; State=$state; OwningProcess=$pidValue }
+            $parts = @(([string]$entry).Trim().Split([char[]]@(' ', [char]9), [StringSplitOptions]::RemoveEmptyEntries))
+            if ($parts.Count -ge 5 -and $parts[0] -eq 'TCP' -and $parts[1].EndsWith(':' + [string]$TargetPort)) {
+                $tcpRows += [pscustomobject]@{
+                    LocalAddress = $parts[1]
+                    LocalPort = $TargetPort
+                    State = $parts[3]
+                    OwningProcess = [int]$parts[4]
                 }
             }
         }
@@ -418,7 +228,7 @@ exit 0
 }
 Add-ReportLine "TCP_STATE_QUERY_SOURCE=$tcpSource"
 Add-ReportLine "TCP_ROW_COUNT=$($tcpRows.Count)"
-$listenerRows = @($tcpRows | Where-Object { "$($_.State)" -match '^(?i:Listen|Listening)$' })
+$listenerRows = @($tcpRows | Where-Object { "$($_.State)" -eq 'Listen' -or "$($_.State)" -eq 'Listening' })
 Add-ReportLine "PORT_18766_LISTENER_COUNT=$($listenerRows.Count)"
 if ($listenerRows.Count -eq 0) {
     Add-ReportLine 'PORT_18766_STATUS=NO_LISTENER_OBSERVED'
@@ -430,7 +240,7 @@ foreach ($row in $tcpRows) {
     $localAddress = [string]$row.LocalAddress
     $localPort = [string]$row.LocalPort
     $pidValue = [string]$row.OwningProcess
-    Add-ReportLine ("TCP_ROW_STATE={0};LOCAL={1}:{2};PID={3}" -f $stateText,$localAddress,$localPort,$pidValue)
+    Add-ReportLine ("TCP_ROW_STATE={0};LOCAL={1}:{2};PID={3}" -f $stateText, $localAddress, $localPort, $pidValue)
     if ($pidValue -match '^\d+$' -and [int]$pidValue -gt 0) {
         try {
             $proc = Get-Process -Id ([int]$pidValue) -ErrorAction Stop
@@ -441,7 +251,7 @@ foreach ($row in $tcpRows) {
     }
 }
 
-# 6. Existing PID/ops record inventory under the configured runtime ops directory only.
+# 6. Read only likely PID/Consumer records under the configured Ops root.
 if ($null -ne $opsRoot -and (Test-Path -LiteralPath $opsRoot -PathType Container)) {
     $recordFiles = @(Get-ChildItem -LiteralPath $opsRoot -File -ErrorAction SilentlyContinue |
         Where-Object { $_.Name -match '(?i)(consumer|pid)' } | Select-Object -First 20)
@@ -463,8 +273,8 @@ if ($null -ne $opsRoot -and (Test-Path -LiteralPath $opsRoot -PathType Container
     Add-ReportLine 'OPS_ROOT_PID_RECORD_INVENTORY=NOT_AVAILABLE'
 }
 
-# 7. Check known prior issue-specific diagnostic logs; show only bounded relevant lines with redaction.
-$relevantPattern = '(?i)(18766|LISTENER|NO_LISTENER|PID|diagnostics/market-ingest|markets/KOSPI/snapshot|markets/KOSDAQ/snapshot|HTTP.?404|market.?capture|SOURCE_HEAD|BRANCH|HEAD)'
+# 7. Inspect only metadata and counts from existing known logs; never print log content.
+$relevantTokens = @('18766','LISTENER','NO_LISTENER','PID','diagnostics/market-ingest','markets/KOSPI/snapshot','markets/KOSDAQ/snapshot','404','market-capture','SOURCE_HEAD','BRANCH','HEAD')
 foreach ($logPath in $KnownEvidenceLogs) {
     if (-not (Test-Path -LiteralPath $logPath -PathType Leaf)) {
         Add-ReportLine "KNOWN_LOG=NOT_FOUND;NAME=$(Split-Path -Leaf $logPath)"
@@ -473,13 +283,18 @@ foreach ($logPath in $KnownEvidenceLogs) {
     $item = Get-Item -LiteralPath $logPath
     Add-ReportLine "KNOWN_LOG=FOUND;NAME=$($item.Name);BYTES=$($item.Length);LAST_WRITE_UTC=$($item.LastWriteTimeUtc.ToString('o'))"
     try {
-        $matches = @(Select-String -LiteralPath $logPath -Pattern $relevantPattern -ErrorAction Stop | Select-Object -Last 8)
-        Add-ReportLine "KNOWN_LOG_RELEVANT_LINE_COUNT=$($matches.Count);NAME=$($item.Name)"
-        foreach ($match in $matches) {
-            $safeLine = Redact-LogLine -Line ([string]$match.Line)
-            if ($safeLine.Length -gt 500) { $safeLine = $safeLine.Substring(0,500) + '[TRUNCATED]' }
-            Add-ReportLine "KNOWN_LOG_LINE=$($item.Name);$safeLine"
+        $lines = @(Get-Content -LiteralPath $logPath -ErrorAction Stop)
+        $matchCount = 0
+        foreach ($line in $lines) {
+            foreach ($token in $relevantTokens) {
+                if ($line.IndexOf($token, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                    $matchCount++
+                    break
+                }
+            }
         }
+        Add-ReportLine "KNOWN_LOG_RELEVANT_LINE_COUNT=$matchCount;NAME=$($item.Name)"
+        Add-ReportLine 'KNOWN_LOG_CONTENT_PRINTED=0'
     } catch {
         $Partial = $true
         Add-ReportLine "KNOWN_LOG_READ_STATUS=BLOCKED_$($_.Exception.GetType().Name);NAME=$($item.Name)"
@@ -491,11 +306,11 @@ Add-ReportLine "REPORT_PATH=$ReportPath"
 if ($Partial) {
     Add-ReportLine 'PREFLIGHT_STATUS=PARTIAL_REVIEW_REQUIRED'
     Add-ReportLine 'EXIT_CODE=12'
-    $script:ReportLines | Set-Content -LiteralPath $ReportPath -Encoding UTF8
+    $ReportLines | Set-Content -LiteralPath $ReportPath -Encoding UTF8
     exit 12
 }
 Add-ReportLine 'PREFLIGHT_STATUS=COMPLETE_READ_ONLY'
 Add-ReportLine 'HTTP_PROBE_AUTHORIZED_BY_THIS_SCRIPT=NO'
 Add-ReportLine 'EXIT_CODE=0'
-$script:ReportLines | Set-Content -LiteralPath $ReportPath -Encoding UTF8
+$ReportLines | Set-Content -LiteralPath $ReportPath -Encoding UTF8
 exit 0
