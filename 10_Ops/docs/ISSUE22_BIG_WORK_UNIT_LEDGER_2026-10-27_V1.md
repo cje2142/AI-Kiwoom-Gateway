@@ -256,3 +256,30 @@ The next single decision asks which source should be treated as authoritative fo
 - Awaiting operator answer: `I-02: A`, `I-02: B`, or `I-02: C`.
 
 Issue #22 remains OPEN. Canonical local path remains `D:\\chatgpr\\AI-Kiwoom-Gateway` and is not to be reset, cleaned, checked out, or modified. No local commands, Actions, DB/provider/OAuth/HTTP operation, runtime lifecycle, merge, PR retarget, `main` change, or issue closure occurred.
+
+
+## R3 approval interview I-02 decision recorded — official KRX calendar source only (2026-10-27 KST)
+
+The operator explicitly answered: **`I-02: A` — use the official KRX holiday/trading calendar as primary and check applicable official KRX exception notices.**
+
+Interview record updated and fetched back:
+- File: [R3 Operations Policy Approval Interview V1](ISSUE22_BWU05_R3_POLICY_INTERVIEW_2026-10-27_V1.md)
+- Commit: `9dcbddb371d4bba2fdd0b27e92520c20b38207dd`
+- Read-back blob: `4c7148384568e9095d34bd3ae1eb6831b11344d4`
+
+Decision scope is calendar source only. It does not name an internal owner, choose operating hours, authorize calendar fetching, set request/OAuth budgets, enable collection, or authorize service lifecycle, HTTP probe, database access, config change or local work. R3 remains BLOCKED; R1/R2 remain independently blocked.
+
+## Next approval interview — I-03 allowed operating window (OPEN)
+
+The interview document now asks only the allowed clock-time window for a future separately approved collection process:
+- **Recommended I-03 A:** 09:00–15:30 KST on official KRX trading days only (regular trading session).
+- **Alternative I-03 B:** 08:30–15:30 KST on official KRX trading days (include regular-session order-receipt start).
+- **I-03 C:** defer.
+
+Official KRX guidance lists regular equity trading as 09:00–15:30 KST and order receipt as 08:30–15:30 KST:
+- https://global.krx.co.kr/contents/GLB/06/0602/0602010201/GLB0602010201T1.jsp
+- Calendar reference: https://open.krx.co.kr/contents/MKD/01/0110/01100305/MKD01100305.jsp
+
+I-03 is only a proposed time-window decision, not permission to activate a collector or run any local/runtime operation. The 600-second cadence still conflicts with the unchanged 300-second freshness maximum; I-03 does not change or approve any cadence.
+
+Issue #22 remains OPEN. Preserve the canonical local checkout at `D:\\chatgpr\\AI-Kiwoom-Gateway`. No local command, Actions, DB/HTTP/provider/OAuth action, process/service/port/PID change, merge, PR retarget, `main` change, or Issue closure occurred.
