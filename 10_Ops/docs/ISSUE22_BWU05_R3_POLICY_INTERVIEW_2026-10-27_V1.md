@@ -418,3 +418,32 @@ No further input review until the environment/data owner supplies a complete evi
 - `I-10: C` — stop/defer R2.
 
 I-10 is an input-policy decision only; it does not authorize SQLite access, local commands, provider/OAuth/HTTP calls, service lifecycle, capture activation, configuration writes, or changes to the 300-second maximum.
+
+
+## Interview I-10 — recorded safe recommendation outcome (2026-10-27 KST)
+
+The operator asked to follow the recommendation. No source-owner evidence was supplied for timestamp semantics, timestamp precedence, a positive `max_age_sec`, or end-to-end latency feasibility. Therefore the safe outcome is **I-10: B — defer; timestamp semantics and `max_age_sec` remain BLOCKED**. No value is inferred from the historical audit.
+
+The maximum freshness ceiling remains 300 seconds and is not waived. The existing 600-second cadence remains incompatible; 240 seconds remains unapproved. Do not start a poller or use `received_at` alone to relabel old data as fresh. Proceed to the next input gate only as documentation/approval work.
+
+Scope: policy and planning record only. It authorizes no local command, SQLite access, DB read/write, provider/OAuth/HTTP request, service lifecycle, collector/capture activation, config change, GitHub Actions, PR merge/retarget/state change, `main` edit or Issue closure.
+
+## Interview I-11 — source/raw-input identity and read-only scope (OPEN; R2 input gate)
+
+The prior audit used an exact historical raw DB path but it did not by itself approve continued access or prove that the file is the right source for a future run. The R2 gate must record source provenance and purpose before any subsequent local inspection.
+
+### Recommended choice A — have the environment/data owner identify the approved source and read-only metadata scope
+Provide: (1) environment classification (synthetic/validation/production), (2) exact source file/run provenance and owner, (3) the approved scope of a metadata-only inspection, (4) evidence that no copy/write/migration is involved, and (5) reviewer/date. Do not attach Production data or raw payloads to GitHub.
+
+### Alternative B — defer source access
+Keep source identity/path and metadata check BLOCKED until the owner supplies the above. This is the recommended choice when an approval packet is not available.
+
+### Alternative C — stop R2
+Suspend all further input investigation pending formal owner review.
+
+### Operator reply
+- `I-11: A — environment: <synthetic/validation/production>; source/run evidence: <non-secret reference>; owner/reviewer/date: <role/date>; read-only scope: <metadata-only scope>`
+- `I-11: B` — defer source access; keep the source/path/scope BLOCKED;
+- `I-11: C` — stop/defer R2.
+
+I-11 does not authorize database access or local execution by itself. A separate execution authorization and R4 approval remain required. Never copy, dump, or write Production DB content based on this interview.
