@@ -484,3 +484,22 @@ Interview update commit: `f2dd49f74508080bcc131ff8620883a7b465d687`; returned co
 - R1 PARTIAL/BLOCKED; R2 BLOCKED; R3 BLOCKED; R4 not ready; R5 local batch NOT AUTHORIZED; R6 HTTP observation NOT AUTHORIZED; R7 recovery NOT PROVEN; R8 not ready.
 
 No local commands, DB reads/writes, Provider/OAuth/HTTP requests, service/process/port/PID/firewall operations, package installs, config changes, GitHub Actions, PR merge/retarget/state changes, `main` changes or Issue closure were performed. Keep canonical checkout `D:\\chatgpr\\AI-Kiwoom-Gateway` and all previous artifacts unchanged. Future local work remains one consolidated, operator-invoked PowerShell batch in a fresh isolated clone/worktree, but only after the R1–R3 evidence gates, R4 review, and separate permissions all pass. Preserve P1–P10, max freshness 300 seconds, `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`, and capture-disabled state. Issue #22 remains OPEN.
+
+
+## I-10 recommendation applied; I-11 source provenance gate opened (2026-10-27 KST)
+
+No owner evidence was supplied for source_time/received_at semantics, timestamp precedence, a justified positive `max_age_sec`, or latency/cadence feasibility. Thus **I-10: B — defer** is recorded in the interview; timestamp semantics and `max_age_sec` remain BLOCKED. Do not use historical rows to infer these values. The maximum freshness ceiling remains 300 seconds; the 600-second cadence conflict remains unresolved; 240 seconds remains unapproved.
+
+The next input gate, **I-11**, is open for the approved input identity and read-only scope: environment classification (synthetic/validation/production), exact source/run provenance and owner, approval of metadata-only inspection, no copy/write/migration, and reviewer/date. A historical DB path used in an earlier bounded audit does not independently authorize future reads. If the evidence packet is unavailable, keep path/scope BLOCKED.
+
+Interview update: commit `041f514816bfaf0b279d7a357f00780a04cf1a31`; returned blob `08aca1d38cfc20b4a4fa90aca2ae0e8e62fc2a33`.
+
+### Current disposition
+- I-07 C: approved evidence destination and retention policy still BLOCKED.
+- I-08 B: request/OAuth budgets and cadence deferred pending independent API/runtime identity.
+- I-09 B: cursor unset/BLOCKED pending owner provenance.
+- I-10 B: timestamp semantics and max-age unset/BLOCKED pending source-owner evidence.
+- I-11 OPEN: source identity/provenance and read-only scope.
+- R1 PARTIAL/BLOCKED; R2 BLOCKED; R3 BLOCKED; R4 not ready; R5 local batch NOT AUTHORIZED; R6 HTTP observation NOT AUTHORIZED; R7 E1–E12 recovery NOT PROVEN; R8 not ready.
+
+No local command, DB access, provider/OAuth/HTTP request, service/process/port/PID/firewall operation, package install, config change, GitHub Actions, PR merge/retarget/state change, `main` edit or Issue closure was performed. Preserve `D:\\chatgpr\\AI-Kiwoom-Gateway` and all historical artifacts. Any future local work must be a single operator-invoked PowerShell batch in a fresh isolated clone/worktree, after evidence gates and R4 pass and the precise local operation is separately authorized. Keep capture disabled, `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`, P1–P10 unchanged and freshness maximum 300 seconds. Issue #22 remains OPEN.
