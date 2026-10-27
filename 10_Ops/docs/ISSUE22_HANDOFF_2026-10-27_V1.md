@@ -1,0 +1,57 @@
+# AI-Kiwoom-Gateway Issue #22 — Handoff / New Chat Resume (2026-10-27 KST)
+
+## Goal and scope
+Continue Issue #22 (KOSPI/KOSDAQ Consumer market snapshot 404) through documented, evidence-gated big work units. Root cause and end-to-end recovery remain **NOT PROVEN**. This handoff is a summary of the latest documented state, not operational authorization.
+
+- Issue: https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22
+- Working documentation branch: `docs/issue22-stepwise-plan-20261026`
+- Canonical local checkout to preserve: `D:\chatgpr\AI-Kiwoom-Gateway`
+- Interview: `10_Ops/docs/ISSUE22_BWU05_R3_POLICY_INTERVIEW_2026-10-27_V1.md`
+- Big-work-unit ledger: `10_Ops/docs/ISSUE22_BIG_WORK_UNIT_LEDGER_2026-10-27_V1.md`
+
+## Hard constraints
+1. No GitHub Actions.
+2. Do not merge, retarget, change state of PRs, modify `main`, or close Issue #22.
+3. No local commands, checkout inspection, service/process/port/PID/firewall operations, or runtime lifecycle actions until separately approved.
+4. No HTTP observation, provider API/OAuth call, credential/token access, DB content read/write/copy/dump, config mutation, or capture activation without separate explicit authorization.
+5. Preserve the canonical local checkout, historical artifacts/run folders/logs, and recorded untracked changes. Historical count of 3,162 untracked entries is old evidence, not a fresh inspection.
+6. Keep capture disabled; `READ_ONLY`; `execution_enabled=false`; `orders_authorized=false`; official P1–P10 rules unchanged.
+7. Maximum freshness is immutable at 300 seconds. Historical 600-second cadence conflicts with this ceiling; 240 seconds is not approved. Do not invent timestamp semantics, cursor, quotas, or API identity.
+8. Never attach Production DB data/raw payloads to GitHub.
+
+## Evidence and consulting findings
+- Prior preflight: no listener at `127.0.0.1:18766`; do not start/restart Consumer merely to create one. Five-GET HTTP probe is not authorized.
+- Bounded read-only historical audit: SQLite quick-check/schema PASS; manifest NOT_FOUND; payload integrity 6/6 PASS; normalization 4 PASS / 2 FAIL (both `ka90005`); 4 emitted events lacked `source_time` and were DEGRADED; six received-at age estimates were about 88,482 seconds (~24.6 hours), far beyond 300 seconds; decision eligibility BLOCKED.
+- Focused 2-row `ka90005` diagnostic: `MarketCaptureIngestionError > ZoneInfoNotFoundError > ModuleNotFoundError`; PATH-selected Python 3.12.10 environment lacked `tzdata` and could not resolve `Asia/Seoul`. This is a local normalization environment/dependency finding only, not proof of the Consumer snapshot 404 root cause or integrated recovery.
+- Historical `events_rejected=198` remains unexplained without original per-event evidence.
+- PR #52–#56 last recorded as Draft/Open/Unmerged; do not change them.
+
+## Latest interview/ledger state
+- I-07 C: defer; evidence destination and retention policy remain BLOCKED.
+- I-08 B: defer numeric request/OAuth budgets and cadence pending independently evidenced provider/API/runtime identity.
+- I-09 B: defer; `start_after_sequence` remains unset/BLOCKED pending exact non-negative cursor, source/run provenance, reviewer/date. Do not infer from historical rows.
+- I-10 B: defer; timestamp semantics/precedence and justified positive `max_age_sec` remain BLOCKED. Freshness maximum stays 300 seconds; no use of `received_at` alone to label stale underlying data fresh.
+- I-11 OPEN: owner must provide environment classification (synthetic/validation/production), exact source/run provenance and owner, approved metadata-only read scope, evidence no copy/write/migration, and reviewer/date. Until then source identity/path/scope remain BLOCKED. I-11 does not itself authorize DB access or local execution.
+- R1 PARTIAL/BLOCKED; R2 BLOCKED; R3 BLOCKED; R4 not ready; R5 local batch NOT AUTHORIZED; R6 HTTP observation NOT AUTHORIZED; R7 E1–E12 recovery NOT PROVEN; R8 not ready.
+
+## Latest documentation commits / blobs
+- Interview I-10 outcome and I-11 opening: commit `041f514816bfaf0b279d7a357f00780a04cf1a31`, interview blob `08aca1d38cfc20b4a4fa90aca2ae0e8e62fc2a33`.
+- Ledger latest readback blob: `b2b20bba77310fbb896555117e47e0006da4d8a1` (contains I-10 B, I-11 OPEN and disposition list).
+- Both documents were read back and the I-10 outcome / I-11 opening were confirmed present.
+- Issue #22 remains OPEN. Do not infer a fresh issue comment count from old snapshots.
+
+## Next big work unit
+**BWU next: close the I-11 evidence decision (documentation only).**
+1. Request/record I-11 A only if the data/environment owner provides the complete non-secret evidence packet and explicit reviewer/date.
+2. Otherwise record I-11 B (recommended default): defer source access; keep source/path/scope BLOCKED.
+3. Update interview + ledger + Issue #22 checkpoint, then read back and verify.
+4. Do not proceed to local PowerShell batch, database access, HTTP probe, provider/OAuth call, or runtime validation merely because the interview is recorded. R2 and R4 must independently pass, and exact execution scope must be separately authorized.
+
+## Working method
+- Work one big work unit at a time. For each: inspect current GitHub evidence; apply the safest supported recommendation; record in the interview and ledger; post a checkpoint comment to Issue #22; read back and verify; then state the next big work unit and blockers.
+- Keep local operations grouped into one PowerShell batch only after the required gates and authorization pass. Use `D:\chatgpr\AI-Kiwoom-Gateway` as the canonical path but do not modify it; any future validation should use a fresh isolated clone/worktree if approved.
+- Report only verified changes. If a tool times out, do not assume the operation succeeded; retry with a bounded read and verify.
+- No PowerShell batch is provided now because local work is not authorized and the safety gates are not met.
+
+## Suggested prompt for the new chat
+“Continue AI-Kiwoom-Gateway Issue #22 from `10_Ops/docs/ISSUE22_HANDOFF_2026-10-27_V1.md` on branch `docs/issue22-stepwise-plan-20261026`. First verify the handoff, interview and ledger. Follow the safe recommendation for I-11; if no complete owner evidence packet exists, record B/defer in the interview, ledger and Issue #22 and verify readback. Preserve all hard constraints: no Actions, no main/PR changes, no local commands or runtime/HTTP/provider/OAuth/DB operations, no capture, no changes to P1–P10 or 300-second freshness maximum. Do one big work unit at a time and keep any future local PowerShell work grouped until separately authorized.”
