@@ -296,3 +296,29 @@ Optional note: provide a non-secret owner/role, approved path or existing retent
 **This interview only decides governance/retention policy.** It grants no permission for monitoring automation, alerts integration, local commands, service/process lifecycle, collector/capture activation, DB reads, provider/OAuth calls, HTTP requests, config changes, GitHub Actions, PR merges/retargets, `main` changes or Issue closure.
 
 No local commands, GitHub Actions, DB reads, provider/OAuth calls, HTTP requests, config edits, process/service/port/PID operations, PR merges/retargets, `main` changes or Issue closure were performed to record I-05 or open I-06.
+
+
+## Interview I-07 — approved evidence destination and retention-policy reference (OPEN; governance only)
+
+Date: 2026-10-27 KST. Scope: identify the approved location for redacted run evidence and the existing organizational retention/deletion policy reference required by the already-recorded I-06:A choice. This interview does not authorize a local run, database read, runtime access, probe, credential access, service lifecycle, or monitoring automation.
+
+### Why this is the next gate
+I-06:A is recorded, but it explicitly leaves the evidence path and retention policy BLOCKED if no approved path/policy is identified. R1–R3/R4/R5/R6 remain blocked independently. Do not infer a destination from historical report folders or issue comments.
+
+### Recommended choice A — use only an already-approved isolated evidence location and existing retention policy
+Provide the exact approved evidence root and the identifier/link/name of the existing retention/deletion policy. If either is unknown, leave it BLOCKED and do not run. This is recommended because it completes the governance handoff without inventing a destination or duration.
+
+### Alternative B — require formal approval first
+No destination or retention policy is usable until the environment owner explicitly approves both in writing; record approving role/date and scope, then reassess the gate.
+
+### Alternative C — defer
+Leave the path and retention reference BLOCKED; no local execution until resolved.
+
+### Operator reply
+Reply with one:
+- `I-07: A — approved evidence root: <path>; retention policy reference: <policy ID/link/name>` (use only non-secret approved information);
+- `I-07: B` — require an explicit owner approval before any path/policy is adopted;
+- `I-07: C` — defer.
+
+Do not include credentials, tokens, personal contact details, private market payloads or Production DB contents. An I-07 answer covers evidence-destination governance only. It does not authorize R5 local batch, R6 HTTP observation, service lifecycle, provider/OAuth calls, capture activation, or Issue closure.
+
