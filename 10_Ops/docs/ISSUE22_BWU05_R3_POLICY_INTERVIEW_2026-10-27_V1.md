@@ -382,3 +382,39 @@ Reply with one:
 - `I-09: C` — stop/defer R2
 
 This is an input-provenance decision only. It does not authorize SQLite access, local commands, poller execution, provider/OAuth/HTTP calls, service lifecycle, or cursor/config writes. Do not guess a cursor based on historical rows.
+
+
+## Interview I-09 — recorded safe recommendation outcome (2026-10-27 KST)
+
+The operator requested following the recommendations. No source-owner-provided cursor value, source/run provenance, or reviewer approval was supplied. Therefore the safe outcome is **I-09: B — defer; cursor remains unset/BLOCKED**. This is a workflow decision to avoid guessing, not a claim that an actual cursor has been supplied or approved.
+
+No `start_after_sequence` is selected here. The historical audit's sequence values are not sufficient provenance for future incremental ingestion. Do not configure or execute the poller until the source owner provides the exact non-negative cursor with evidence and R2/R4 gates pass.
+
+Scope: documentation only. It authorizes no local command, SQLite access, DB read/write, poller execution, provider/OAuth/HTTP call, service lifecycle, config mutation, capture activation, GitHub Actions, PR changes, `main` changes or Issue closure.
+
+## Interview I-10 — input timestamp semantics and max-age approval (OPEN; R2 input gate)
+
+The existing audit observed missing `source_time` on four generated events and historical `received_at` ages exceeding the unchanged 300-second threshold. No `max_age_sec` or timestamp-precedence rule may be invented from those stale rows.
+
+### Recommended choice A — ask the input/data owner to provide exact source-time semantics and a bounded max age
+Required non-secret evidence:
+1. Meaning, timezone and producer of `source_time`; meaning, timezone and capture point for `received_at`.
+2. Precedence/validation rules when either timestamp is missing, malformed or contradictory.
+3. A concrete positive `max_age_sec`, with rationale and reviewer/source evidence, constrained so the effective freshness limit never exceeds the immutable 300-second ceiling.
+4. Evidence that collection cadence, endpoint count, request latency and normalization latency can satisfy the required freshness in the approved KRX session window.
+5. The owner/reviewer and decision date.
+
+If any field is missing, keep R2 blocked; do not treat `received_at` alone as proof that the underlying market event is fresh.
+
+### Alternative B — defer and keep freshness input blocked
+Leave timestamp semantics and `max_age_sec` unset until the source/data owner supplies evidence (recommended when evidence is not available).
+
+### Alternative C — stop/defer R2
+No further input review until the environment/data owner supplies a complete evidence packet.
+
+### Operator reply
+- `I-10: A` — supply non-secret timestamp semantics, positive `max_age_sec`, provenance/reviewer and feasibility evidence;
+- `I-10: B` — defer; keep timestamp semantics and `max_age_sec` BLOCKED;
+- `I-10: C` — stop/defer R2.
+
+I-10 is an input-policy decision only; it does not authorize SQLite access, local commands, provider/OAuth/HTTP calls, service lifecycle, capture activation, configuration writes, or changes to the 300-second maximum.
