@@ -352,3 +352,33 @@ Reply with one:
 - `I-08: C` — stop this approval track.
 
 No secrets, App Key/App Secret/token, private payload, Production DB content or personal contact details should be included. An I-08 response is an evidence/policy decision only; it does not authorize local commands, DB access, HTTP observation, provider/OAuth calls, service lifecycle, capture activation, config changes, GitHub Actions, PR changes, `main` changes or Issue closure.
+
+
+## Follow-up interview decisions recorded by applying the documented safe recommendation (2026-10-27 KST)
+
+The operator asked to proceed with the recommendations. Because no approved destination or retention-policy reference was supplied, the safe recommendation for I-07 is recorded as **C — defer; keep both fields BLOCKED**. This does not claim that the operator provided a storage path or policy.
+
+Because no independently reviewed runtime/API identity or applicable provider-budget evidence was supplied, the safe recommendation for I-08 is recorded as **B — defer numeric limits/cadence until runtime/provider identity is independently evidenced**. Do not invent a quota, token budget, API variant, or cadence.
+
+Scope of these records: documentation/policy sequencing only. They authorize no local batch, DB access, HTTP probe, provider/OAuth call, Consumer/Adapter lifecycle, collector/capture activation, configuration change, GitHub Actions, PR merge/retarget, `main` change, or Issue closure.
+
+## Interview I-09 — explicit non-backfill starting cursor (OPEN; R2 input gate)
+
+The previous bounded audit observed historical sequences, but those observations do not establish a safe cursor for future collection. No cursor may be inferred from the highest sequence seen in a prior audit.
+
+### Recommended choice A — obtain the source owner's explicit cursor and provenance
+Provide the exact non-negative `start_after_sequence`, the source/run identity to which that sequence belongs, and the evidence/reviewer confirming that this does not silently backfill, skip required data, or overlap prior persisted work. Leave the field BLOCKED until those exact items are available.
+
+### Alternative B — keep cursor unset and defer
+Do not configure or run the poller until the source owner supplies a reviewed cursor and provenance.
+
+### Alternative C — stop/defer R2
+Leave R2 BLOCKED until the input provenance and cursor question is addressed through a formal owner decision.
+
+### Operator reply
+Reply with one:
+- `I-09: A — start_after_sequence: <non-negative integer>; source/run provenance: <non-secret evidence reference>; reviewer: <role/date>`
+- `I-09: B` — defer; cursor remains unset/BLOCKED (recommended when provenance is not at hand)
+- `I-09: C` — stop/defer R2
+
+This is an input-provenance decision only. It does not authorize SQLite access, local commands, poller execution, provider/OAuth/HTTP calls, service lifecycle, or cursor/config writes. Do not guess a cursor based on historical rows.
