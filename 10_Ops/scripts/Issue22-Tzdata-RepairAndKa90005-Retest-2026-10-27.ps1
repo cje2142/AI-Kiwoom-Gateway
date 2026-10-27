@@ -400,8 +400,19 @@ try {
     $InstallOutput = & $VenvPython -m pip install --disable-pip-version-check --no-input --no-cache-dir --no-deps --only-binary=:all: tzdata 2>&1 | Out-String
     $InstallExitCode = $LASTEXITCODE
     if ($InstallExitCode -ne 0) {
+        $InstallFailureClass = 'UNKNOWN_INSTALL_FAILURE'
+        if ($InstallOutput -match '(?i)No matching distribution|Could not find a version') {
+            $InstallFailureClass = 'PACKAGE_NOT_AVAILABLE_FROM_CONFIGURED_INDEX'
+        } elseif ($InstallOutput -match '(?i)CERTIFICATE_VERIFY_FAILED|SSL:|certificate verify failed') {
+            $InstallFailureClass = 'TLS_CERTIFICATE_OR_TRUST_FAILURE'
+        } elseif ($InstallOutput -match '(?i)401 Unauthorized|403 Forbidden|authentication required|credentials') {
+            $InstallFailureClass = 'PACKAGE_INDEX_AUTHORIZATION_FAILURE'
+        } elseif ($InstallOutput -match '(?i)proxy|timed out|connection refused|temporary failure|name or service not known|network is unreachable') {
+            $InstallFailureClass = 'NETWORK_OR_PROXY_FAILURE'
+        }
         Write-Output 'TZDATA_INSTALL=FAIL'
         Write-Output "TZDATA_INSTALL_EXIT_CODE=$InstallExitCode"
+        Write-Output "TZDATA_INSTALL_FAILURE_CLASS=$InstallFailureClass"
         throw 'TZDATA_INSTALL_FAILED_IN_NEW_VENV'
     }
     Write-Output 'TZDATA_INSTALL=PASS'
