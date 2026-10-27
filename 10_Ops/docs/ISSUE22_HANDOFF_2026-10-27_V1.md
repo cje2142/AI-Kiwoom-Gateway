@@ -157,3 +157,10 @@ The current file contains a historical 2026-10-25 addendum that describes predec
 Current I-11 remains B — DEFER SOURCE ACCESS; no complete owner packet or independent reviewer/date is present in inspected GitHub records. R1 PARTIAL/BLOCKED; R2/R3 BLOCKED; R4 NOT READY; R5 local PowerShell batch NOT AUTHORIZED; R6 HTTP observation NOT AUTHORIZED; R7 E1–E12 NOT PROVEN; R8 NOT READY. Preserve canonical checkout `D:\\chatgpr\\AI-Kiwoom-Gateway` without inspecting or modifying it. Official P1–P10 unchanged; maximum freshness 300 seconds; capture disabled; `READ_ONLY`; `execution_enabled=false`; `orders_authorized=false`. Issue #22 remains OPEN.
 
 **Next BWU:** wait for the original source/environment owner to submit a complete non-secret I-11 packet and review it field-by-field against the documented template. If the packet is still unavailable, no operational work is authorized; preserve I-11 B/BLOCKED. After an acceptable packet only, evaluate R1–R3 and R4 as separate gates. Local work, if later authorized explicitly, must be grouped into one PowerShell run against a fresh isolated clone/worktree; canonical checkout and prior artifacts must be preserved. No PowerShell command is provided at this gate.
+
+
+## Current new-chat resume pointer (2026-10-28 KST)
+
+A dated, compact resume snapshot is now available at `10_Ops/docs/ISSUE22_HANDOFF_2026-10-28_V1.md` on this branch. Creation commit: `36a1ccdaa5586f90a9d4221bd5a2c2be28221c38`; read-back blob: `58a25580c486ccd6dd21891108685d481f460222`.
+
+Use that file as the first-read entry point for a new chat, alongside this detailed handoff, the work-unit ledger, I-11 policy interview, and owner packet template. It records the PR #55 current-ref review, unchanged gate state, next big work unit, guardrails, and a resume prompt. It does not grant runtime or local execution authorization.
