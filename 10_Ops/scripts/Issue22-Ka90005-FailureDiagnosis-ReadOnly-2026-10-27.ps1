@@ -206,8 +206,9 @@ try:
     print("DIAG_PASS_COUNT=" + str(pass_count))
     print("DIAG_FAIL_COUNT=" + str(fail_count))
     print("TRIAGE_STATUS=TARGETED_READ_ONLY_DIAG_COMPLETE")
-    # A finding of invalid inputs is a completed diagnosis, not a recovery/pass.
-    sys.exit(0 if all(r for r in [True]) else 12)
+    print("NOTE=EXIT_0_MEANS_DIAGNOSTIC_COMPLETED_NOT_AUDIT_PASS_OR_RECOVERY")
+    # Invalid inputs can be a useful diagnosis; the script exit reports execution, not data eligibility.
+    sys.exit(0)
 except SystemExit:
     raise
 except Exception as exc:
