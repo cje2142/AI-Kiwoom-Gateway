@@ -55,3 +55,27 @@ Related:
 - `10_Ops/docs/ISSUE22_BIG_WORK_UNIT_LEDGER_2026-10-27_V1.md`
 - `10_Ops/docs/ISSUE22_RUNTIME_ACCEPTANCE_AUTHORIZATION_PACKET_2026-10-27_V1.md`
 - `10_Ops/docs/ISSUE22_BWU05_ENTRY_GATE_CHECKLIST_2026-10-27_V1.md`
+
+## Operator run evidence record (template; fill only after an authorized run)
+Use one row per gate and record artifact path/URI plus evidence timestamp. Do not fill PASS based on this template alone.
+
+| Gate | Status (NOT_RUN / PASS / PARTIAL / BLOCKED / FAIL) | Evidence reference | Observed timestamp (KST) | Reviewer / note |
+|---|---|---|---|---|
+| E1 — Source identity | NOT_RUN | TBD | TBD | Must tie running build to approved SHA |
+| E2 — Safe execution posture | NOT_RUN | TBD | TBD | Must prove read-only and order/execution safeguards |
+| E3 — Runtime listener / observation | BLOCKED | Prior preflight: no listener observed | 2026-10-27 KST; point-in-time | Fresh preflight required before any separately approved observation |
+| E4 — Diagnostics endpoint | NOT_RUN | TBD | TBD | No HTTP observation approved or performed |
+| E5 — KOSPI snapshot | NOT_RUN | TBD | TBD | Freshness and completeness not proven |
+| E6 — KOSDAQ snapshot | NOT_RUN | TBD | TBD | Freshness and completeness not proven |
+| E7 — Capture input/cursor | BLOCKED | No approved Raw DB path/cursor recorded | TBD | Must not infer a path or cursor |
+| E8 — Freshness/cadence | BLOCKED | Recorded 600s cadence / 300s max freshness conflict | 2026-10-27 KST; prior design | No cadence change approved; 240s remains proposal only |
+| E9 — Persistence/manifest | NOT_RUN | TBD | TBD | Required manifest consistency not proven |
+| E10 — Rejection accounting | PARTIAL | Historical aggregate `events_rejected=198`; original per-event evidence not available in current handoff | Historical | Historical cause remains unexplained |
+| E11 — Operational stop controls | BLOCKED | Required budgets/owner/stop policy not approved | TBD | Do not infer operational limits |
+| E12 — Repository integrity | PARTIAL | Prior local preflight recorded; no new local work executed in this stage | 2026-10-27 KST; prior report | Reconfirm before/after only in future authorized isolated batch |
+
+### Current evidence status summary
+- This table is a status snapshot from recorded evidence, not a live system query.
+- The E3, E7, E8, and E11 blockers prevent BWU-05 from entering execution.
+- E1, E4, E5, E6, E9 remain NOT_RUN / NOT_PROVEN.
+- Do not label BWU-06 PASS or recovery proven until a future authorized run has concrete references for all E1–E12.
