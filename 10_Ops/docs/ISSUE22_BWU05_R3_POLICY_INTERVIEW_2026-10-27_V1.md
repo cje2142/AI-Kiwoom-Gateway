@@ -1,6 +1,6 @@
 # Issue #22 — R3 Operations Policy Approval Interview (2026-10-27 KST)
 
-Status: **I-01/I-02/I-03 DECIDED; I-04 OPEN — NO RUNTIME/LOCAL AUTHORIZATION IMPLIED**
+Status: **I-01/I-02/I-03/I-04 DECIDED; I-05 OPEN — NO RUNTIME/LOCAL AUTHORIZATION IMPLIED**
 Repository: `cje2142/AI-Kiwoom-Gateway`
 Tracking branch: `docs/issue22-stepwise-plan-20261026`
 Issue #22 remains OPEN.
@@ -184,5 +184,59 @@ Reply with exactly one:
 - `I-04: C` — defer all request-limit decisions.
 
 Optional note: specify the exact provider/API type or official policy reference if already known. Do not include credentials, token values, account numbers, or private payloads. **This interview does not decide OAuth issuance/refresh budget**, which remains a later separate interview.
+
+No local commands, GitHub Actions, DB reads, provider/OAuth calls, HTTP requests, config edits, process/service/port/PID operations, PR merges/retargets, `main` changes or Issue closure were performed to add this interview.
+
+
+## Interview I-04 — recorded decision (2026-10-27 KST)
+
+**Operator decision: `I-04: A` — ACCEPTED, LIMITED TO REQUEST-PACING POLICY DESIGN.**
+
+Record the following policy choice only:
+1. For any future approved run, first pin and independently review the exact provider/API variant and then apply only that variant's current official documented hard limits. Do not conflate Open API+ (OCX/TR) limits with REST API limits.
+2. Use a provisional serialized pacing ceiling of **no more than 1 data request/second**, with no bursts or parallel requests, unless the applicable official limit is stricter (in which case the stricter limit wins).
+3. Keep internal per-hour/per-run request quotas **unset/not approved** until R1 provider/runtime identity and the 300-second freshness/cadence design are reconciled.
+4. Preserve I-01's zero automatic retries and stop-on-429/authentication-failure behavior.
+
+**Scope restriction:** this is request-pacing policy design only. It does not prove the runtime API variant, choose an internal hourly/run quota, authorize provider requests, authorize token issuance/refresh, activate collection, authorize DB access, service lifecycle, HTTP observation, config changes, or local commands. Existing 600-second cadence remains incompatible with the unchanged 300-second freshness maximum; 240 seconds remains unapproved.
+
+## Interview I-05 — OAuth token issuance/renewal budget (OPEN)
+
+### Official documentation check
+
+Kiwoom's REST API service guide describes OAuth 2.0 Client Credentials authentication, the token endpoint `POST /oauth2/token` (`au10001`), and an `expires_dt` field. It states the access token is valid for 24 hours and must be reissued every 24 hours:
+- Service guide: https://openapi.kiwoom.com/intro/serviceInfo
+- Token endpoint specification: https://openapi.kiwoom.com/guide/apiguide
+
+The pages reviewed document token validity and the request/response schema, but **do not specify a numeric issuance/renewal request limit in the content reviewed**. This is not proof that no separate contractual/platform restriction exists; do not invent an official OAuth quota. Also, R1 has not independently confirmed whether the runtime provider variant is REST API or Open API+; this interview concerns only the REST OAuth 2.0 flow as described above, and must be revisited if R1 identifies a different auth model.
+
+### Recommended choice A — single-flight, reuse, one planned renewal, fail closed (recommended)
+
+Proposed internal policy, not an official Kiwoom-issued rate limit:
+1. Use one shared token manager per approved environment/credential identity; concurrent workers must share the same in-memory token acquisition/renewal result rather than each requesting a token.
+2. Reuse the active token and its recorded `expires_dt`; do not issue a token per market, endpoint, poll, or retry.
+3. Plan one renewal attempt at most per token lifecycle, **5 minutes before the recorded `expires_dt`** as a provisional safety margin, only after the applicable environment/API identity and secret-handling approach are approved. The five-minute margin is a design proposal, not a provider-mandated value.
+4. No automatic token-request retry. If token issuance/renewal returns an error, 429, auth failure, malformed response, or ambiguous result, stop dependent collection and require operator review. Do not spin in a refresh loop.
+5. Never log App Key, App Secret, or token. Do not store token material in the Issue, ledger, validation transcript or other unapproved artifact.
+6. Do not run a token request as part of this interview. This choice does not authorize a provider/OAuth call or collection/runtime activation.
+
+No numeric official issuance quota is inferred. With a continuously running process and a 24-hour token, the design intent is approximately one initial acquisition and then one scheduled renewal per token lifecycle, not an extra token call for each request. Restarts, concurrent instances and provider-specific rules must be addressed in implementation review before approval.
+
+### Alternative B — acquire only on startup/expired token
+
+Reuse a valid cached token; request a new token only at startup when no valid token exists or once the current token expires. One attempt per event, no automatic retry. This has a lower proactive-refresh assumption but may interrupt collection at expiry; no token call is authorized by selecting this design.
+
+### Alternative C — defer
+
+Leave OAuth issuance/renewal budget unset until R1 confirms the auth model and the responsible operator obtains any applicable official OAuth quota/contract guidance. R3 remains blocked.
+
+### Operator reply
+
+Reply with exactly one:
+- `I-05: A` — single-flight token reuse, one planned renewal 5 minutes before `expires_dt`, no automatic retry, stop dependent collection on auth/token uncertainty (recommended);
+- `I-05: B` — reuse token and acquire only at startup when missing/invalid or after expiry, one attempt per event, no automatic retry;
+- `I-05: C` — defer all OAuth budget decisions.
+
+Optional note: provide an official policy reference or approved internal credential/token handling design. Never include secret/token values, account numbers, or private payloads. **I-05 is a policy choice only; it does not authorize any OAuth call, credential access, token storage/config change, service lifecycle, collection activation, DB access, HTTP observation, or local execution.**
 
 No local commands, GitHub Actions, DB reads, provider/OAuth calls, HTTP requests, config edits, process/service/port/PID operations, PR merges/retargets, `main` changes or Issue closure were performed to add this interview.
