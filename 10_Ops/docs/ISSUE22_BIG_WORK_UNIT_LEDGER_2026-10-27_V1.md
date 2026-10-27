@@ -310,3 +310,34 @@ The recommendation recorded for I-04: apply only the exact official ceiling for 
 Awaiting answer: `I-04: A` (recommended conservative staged policy), `I-04: B` (retain 36 requests per 60-minute run as design-only), or `I-04: C` (defer). OAuth budget is a separate future interview.
 
 R3 remains BLOCKED; R1/R2 remain independently blocked; R4 review is not ready; R5/R6 are not authorized; BWU-06 recovery is not proven. The 300-second freshness maximum and official P1–P10 rules are unchanged. Preserve `D:\\chatgpr\\AI-Kiwoom-Gateway`; no local commands, Actions, DB/HTTP/provider/OAuth operations, lifecycle/config actions, merges, PR retargets, `main` changes or Issue closure occurred. Issue #22 remains OPEN.
+
+
+## R3 approval interview I-04 decision recorded — request-pacing policy only (2026-10-27 KST)
+
+The operator explicitly selected **`I-04: A`**:
+- Apply only the official hard limit for the exact API variant independently established under R1; do not conflate Open API+ and REST API rules.
+- Design provisional serialized pacing at no more than 1 data request/second, no bursts or parallel calls; if the applicable official limit is stricter, use the stricter limit.
+- Leave internal per-hour/per-run quotas unset until provider identity and the freshness/cadence design compatible with the unchanged 300-second maximum are reconciled.
+- Keep automatic retries disabled under I-01; stop on HTTP 429/authentication failure.
+
+Interview document updated and fetched back:
+- File: [R3 Operations Policy Approval Interview V1](ISSUE22_BWU05_R3_POLICY_INTERVIEW_2026-10-27_V1.md)
+- Commit: `4b4fffa1dbe6bb3fdeb29626505ebcffa3189b66`
+- Read-back blob: `9364d2315958221ee73616f1a0742cdfa093f222`
+
+This is request-pacing policy design only. It does not confirm the actual provider/API variant, approve an internal hourly/run quota, authorize provider requests or OAuth token issuance/renewal, activate capture, or authorize DB/runtime/HTTP/local operations.
+
+## Next approval interview — I-05 OAuth token issuance/renewal budget (OPEN)
+
+Official Kiwoom REST API sources were checked:
+- Service guide says OAuth 2.0 Client Credentials is used, the token endpoint is `POST /oauth2/token`, and token validity is 24 hours with reissue every 24 hours: https://openapi.kiwoom.com/intro/serviceInfo
+- Token endpoint specification (`au10001`) and `expires_dt` response field: https://openapi.kiwoom.com/guide/apiguide
+- The publicly visible pages reviewed do not give a numeric token-issuance/renewal call quota. This does not prove that no separate quota/contract rule exists; no official issuance quota is invented. R1 has not independently confirmed runtime API/auth model.
+
+Recommended I-05 A (internal design proposal, not provider-mandated): one shared token manager per approved environment/credential identity; reuse the active token; coordinate concurrent workers (single-flight); at most one planned renewal five minutes before recorded `expires_dt` (five minutes is provisional design margin); no automatic token-call retries; on token/authorization/429/ambiguous result stop dependent collection for operator review; never log or persist secrets/tokens into unapproved artifacts. No OAuth request is authorized by this recommendation.
+- I-05 B: reuse token, acquire only at startup if missing/invalid or after expiry, one attempt/event, no automatic retry.
+- I-05 C: defer pending exact auth-model/provider identity and any applicable official OAuth quota guidance.
+
+Awaiting operator answer: `I-05: A`, `I-05: B`, or `I-05: C`. I-05 is a token-policy decision only; credential access, token storage/config change, provider/OAuth call, collection activation, DB access, service lifecycle, HTTP observation, and local work remain unapproved.
+
+R3 remains BLOCKED pending I-05 and other decisions/evidence; R1/R2 remain independently blocked. The 300-second freshness maximum and official P1–P10 rules are unchanged. Preserve `D:\\chatgpr\\AI-Kiwoom-Gateway`; no local commands, Actions, DB/HTTP/provider/OAuth actions, runtime/config change, process/service/port/PID action, PR merge/retarget, `main` change, or Issue closure occurred. Issue #22 remains OPEN.
