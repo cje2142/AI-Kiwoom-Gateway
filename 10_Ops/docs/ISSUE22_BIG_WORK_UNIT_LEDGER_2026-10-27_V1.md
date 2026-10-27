@@ -364,3 +364,15 @@ The interview record now asks only for monitoring responsibility and evidence-re
 This is governance/retention only; it does not authorize monitoring automation, alerts integration, local/runtime work, DB/provider/OAuth/HTTP actions, config edits or lifecycle operations. Canonical path `D:\\chatgpr\\AI-Kiwoom-Gateway` remains protected and existing artifacts must be preserved.
 
 R3 remains BLOCKED; R1/R2 remain independently blocked; R4 is not ready; R5/R6 not authorized; BWU-06 recovery NOT PROVEN. Issue #22 remains OPEN. No local commands, Actions, credentials/tokens, OAuth, DB, HTTP, runtime lifecycle, merge, PR retarget, `main` change, or Issue closure occurred.
+
+
+## I-06 decision recorded — monitoring accountability and evidence retention (2026-10-27 KST)
+
+The operator explicitly selected **`I-06: A`**:
+- The human operator who explicitly invokes a future separately approved bounded run is accountable for monitoring its result, responding to fail-closed stops, and ensuring the evidence record is complete.
+- Preserve a redacted run manifest, stdout/stderr transcript, timestamps, pinned source/config identity, result summary and gate matrix through Issue #22 final review/closure.
+- After Issue #22 closure, follow the existing organizational retention/deletion policy.
+- If the approved isolated-run evidence location or applicable retention policy is not identified, keep that field BLOCKED; do not invent a path, duration, named individual, or alert route.
+- Do not place credentials, tokens, unredacted private payloads or Production DB contents in GitHub comments, committed files or transcripts.
+
+This decision covers governance/retention only. It does not authorize monitoring automation, alerts integration, local commands, service/process lifecycle, collector/capture activation, DB reads, provider/OAuth calls, HTTP requests, config changes or other runtime work. R1/R2 remain independently BLOCKED; R3 remains BLOCKED for any remaining required evidence/decisions; R4 is not ready; R5/R6 remain unauthorized; BWU-06 recovery remains NOT PROVEN. Issue #22 stays OPEN. Preserve P1–P10, max freshness 300 seconds, fail-closed behavior, READ_ONLY and disabled execution/orders. No Actions, merge/retarget, main change, local/runtime operation, provider/OAuth/DB/HTTP action, or Issue closure was performed.
