@@ -14,6 +14,8 @@ $ExpectedDbLastWriteUtc = [datetime]::Parse('2026-10-26T00:49:58.0890270Z').ToUn
 $SourceRoot = 'D:\chatgpr\Issue22-RawCapture-NormalizerDryRun-20261025-224127-516216\source-pinned'
 $ExpectedSourceHead = 'cc4d749c024caf7a659a876cbb8f28470c81b33b'
 $OldPythonPath = $env:PYTHONPATH
+$OldPythonHome = $env:PYTHONHOME
+$OldPythonNoUserSite = $env:PYTHONNOUSERSITE
 $OldPipRequireVenv = $env:PIP_REQUIRE_VIRTUALENV
 $WorkerTempPath = $null
 $TranscriptStarted = $false
@@ -384,6 +386,10 @@ try {
     Write-Output 'PACKAGE_INSTALL_SCOPE=NEW_VENV_ONLY'
     Write-Output "RUN_ROOT=$RunRoot"
 
+    # Keep ambient Python path/home/site settings out of venv creation, pip, and the timezone probe.
+    $env:PYTHONPATH = $null
+    $env:PYTHONHOME = $null
+    $env:PYTHONNOUSERSITE = '1'
     $VenvOutput = & $BasePython -m venv $VenvPath 2>&1 | Out-String
     $VenvExitCode = $LASTEXITCODE
     if ($VenvExitCode -ne 0 -or -not (Test-Path -LiteralPath $VenvPython -PathType Leaf)) { throw 'VIRTUAL_ENV_CREATION_FAILED' }
@@ -449,6 +455,8 @@ catch {
 }
 finally {
     $env:PYTHONPATH = $OldPythonPath
+    $env:PYTHONHOME = $OldPythonHome
+    $env:PYTHONNOUSERSITE = $OldPythonNoUserSite
     $env:PIP_REQUIRE_VIRTUALENV = $OldPipRequireVenv
     if ($WorkerTempPath -and (Test-Path -LiteralPath $WorkerTempPath -PathType Leaf)) {
         try {
