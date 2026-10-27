@@ -55,7 +55,7 @@ Interpretation:
 - Offline test results do not prove live recovery or explain historical events_rejected=198.
 
 ### BWU-04 — Future runtime acceptance and authorization packet
-Status: IN PROGRESS — GitHub-only preparation; must be completed before any future live run.
+Status: COMPLETE — design/acceptance packet documented and fetched back from GitHub. Runtime execution remains blocked.
 Deliverable required:
 1. Exact source ref and independent method to establish the running process loaded that ref.
 2. Explicitly reviewed READ_ONLY config; no credential values in logs.
@@ -95,7 +95,7 @@ Required evidence before any recovery declaration:
 Issue #22 stays OPEN until these evidence gates pass. Historical normalization success is not proof of live recovery.
 
 ## Next single task
-Complete BWU-04 as a GitHub-only decision/acceptance packet. No local commands, HTTP, or service lifecycle operations in this step. Once its decision fields are fully written, post the packet to Issue #22 and present the remaining work units and any approval questions as explicit blockers.
+BWU-05 remains BLOCKED. No local commands should run until the missing approval fields are supplied and reviewed. When eligible, gather all required local validation into one grouped run against a fresh isolated clone/worktree pinned to exact refs. The current no-listener state means any HTTP probe stays skipped, and this packet grants no service-start or HTTP authorization.
 
 ## Hard guardrails
 - Do not run GitHub Actions.
