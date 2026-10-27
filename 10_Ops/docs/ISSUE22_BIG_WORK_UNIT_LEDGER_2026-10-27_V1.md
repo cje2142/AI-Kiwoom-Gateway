@@ -11,6 +11,22 @@ The previous local read-only preflight ended with `EXIT_CODE=0` and found no lis
 
 This V2 ledger incorporates the latest GitHub-only deliverables: BWU-05 entry-gate checklist, BWU-06 E1–E12 acceptance/status matrix, and the five-phase one-shot local grouped-run manifest.
 
+## BWU-05 gate review checkpoint — 2026-10-27 KST
+
+Review record: [BWU-05 Entry-Gate Review V1](ISSUE22_BWU05_ENTRY_GATE_REVIEW_2026-10-27_V1.md)
+- Saved commit: `11afa8efde315ac9263ac85d86eef510a9561fb3`
+- Read-back blob: `af04a719f1fe8941a966c20197f5f30ac8ae69e6`
+- Issue checkpoint comment: [#6435336881](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6435336881)
+
+Decision after rereading the V22 handoff, this ledger, BWU-05 checklist, runtime acceptance/authorization packet, E1–E12 matrix, grouped-run manifest, Issue #22, and PR #52–#56 metadata:
+- BWU-05 remains **BLOCKED / NOT READY**; no local command may be run yet.
+- BWU-06 remains **BLOCKED / RECOVERY NOT PROVEN**.
+- Still unresolved: approved source SHA/ancestry and independent runtime identity; reviewed config hash and explicit safe flags/capture state; approved Raw DB path and read-only metadata; explicit non-backfill cursor and positive max age; timestamp/received_at semantics and cadence compatible with the unchanged 300-second freshness ceiling; official session calendar, request/OAuth/error budgets, stop behavior; monitoring owner/runbook; separate lifecycle/probe authorization.
+- Existing 600-second cadence remains incompatible with the 300-second maximum; 240 seconds remains an unapproved proposal. No listener was observed at the last recorded preflight, so do not probe or start/restart Consumer to create one.
+- PR #52–#56 metadata was rechecked as Draft/Open/Unmerged. Offline tests are not live recovery evidence. Historical `events_rejected=198` remains unexplained.
+- Actions, PR merges/retargets, `main` changes, Issue closure, local commands, HTTP/provider/OAuth calls, Production DB content access, and runtime lifecycle actions were not performed.
+- Next single task: obtain explicit, reviewable decisions and evidence for the individual entry-gate fields; remain blocked where anything is missing.
+
 ## Big work unit register
 
 ### BWU-00 — Preserve repository and safety boundaries
