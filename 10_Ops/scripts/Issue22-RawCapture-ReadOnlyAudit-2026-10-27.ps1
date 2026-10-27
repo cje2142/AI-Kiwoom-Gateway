@@ -380,6 +380,10 @@ try:
         report["audit_status"] = "AUDIT_ERROR"
         report["error_type"] = type(exc).__name__
         exit_code = 12
+except Exception as exc:
+    report["audit_status"] = "AUDIT_ERROR"
+    report["error_type"] = type(exc).__name__
+    exit_code = 12
 finally:
     if conn is not None:
         conn.close()
@@ -448,7 +452,7 @@ try {
         Write-Output 'MANIFEST_METADATA=NOT_FOUND; DB AUDIT WILL CONTINUE'
     }
 
-    [System.IO.File]::WriteAllText($WorkerPath, $PythonWorker, (New-Object System.Text.UTF8Encoding($false)))
+    [System.IO.File]::WriteAllText($WorkerPath, $PythonWorker, [System.Text.UTF8Encoding]::new($false))
     $env:PYTHONPATH = Join-Path $SourceRoot '04_Core\src'
     Write-Output 'SOURCE_PIN_CHECK=PASS'
     Write-Output "SOURCE_HEAD=$Head"
