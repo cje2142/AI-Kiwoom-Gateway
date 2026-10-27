@@ -5,7 +5,7 @@ Purpose: make the remaining BWU-05 entry conditions reviewable in one place. Thi
 ## Current gate state
 Decision: **BWU-05 NOT READY — DO NOT RUN LOCAL BATCH**.
 Latest observed local preflight had no listener on `127.0.0.1:18766`. The probe must stay skipped; do not start/restart Consumer to create a listener.
-Existing cadence 600 seconds conflicts with unchanged maximum freshness 300 seconds. No override or policy change is permitted by this checklist.
+Existing cadence 600 seconds conflicts with unchanged maximum freshness 300 seconds. This conflicts with the requested collector's freshness gate; no override or policy change is permitted by this checklist. Note that a previously discussed 240-second cadence is only an unapproved proposal, not an accepted configuration. Any cadence choice must be assessed alongside the source freshness semantics, session/request budget, and monitoring requirements.
 
 ## Required decisions / evidence
 Every item must be resolved with an exact value plus evidence/reviewer before the grouped batch is considered:
