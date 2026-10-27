@@ -27,6 +27,19 @@ Decision after rereading the V22 handoff, this ledger, BWU-05 checklist, runtime
 - Actions, PR merges/retargets, `main` changes, Issue closure, local commands, HTTP/provider/OAuth calls, Production DB content access, and runtime lifecycle actions were not performed.
 - Next single task: obtain explicit, reviewable decisions and evidence for the individual entry-gate fields; remain blocked where anything is missing.
 
+## R1 technical review checkpoint — candidate lineage identified, approval still blocked (2026-10-27 KST)
+
+Review note: [R1 Technical Review V1](ISSUE22_BWU05_R1_TECHNICAL_REVIEW_2026-10-27_V1.md)
+- Review commit: `156d7921097b60fc0755cb2ea399061ea2d0f5c3`
+- Review blob: `9f56850b050380041e92f8443e95a3f236caae12`
+- Proposed **code-review candidate only**: PR #56 HEAD `ed7ea78b59f5dcc1bf8aac8559140b5f275d2192`.
+- Declared dependency chain: #56 base #54 HEAD `2ddd5350c58adc72b7f4c9b637426890649746d6`; #54 base #53 HEAD `0bfae4f62baaf96134619878a8978697e0a86ab0`; #53 base #52 HEAD `6f13694b61706d4b23973e2088183614921ab58a`; #52 base `27e7d2cac11ffaeb123c62f031fff922c2ac9f2a`. GitHub compare reports candidate #56 head 12 commits ahead / 0 behind that #52 base, with six files in the compare response.
+- This improves the R1 source-candidate metadata review only. PR #56 remains Draft/Open/Unmerged. This is **not** approval of the running source, proof of the loaded build, config approval or runtime authorization.
+- Fresh review of Issue #22 comments did not find D1–D12 decisions after the previous decision-request record. Absence in retrieved comments is not evidence of rejection.
+- R1 status: source-candidate lineage PARTIAL; independent runtime identity, approved config hash/flags, and cadence/freshness reconciliation remain BLOCKED.
+- **BWU-05 remains BLOCKED / NOT READY; BWU-06 remains RECOVERY NOT PROVEN.**
+- Next single task: responsible operator/reviewer confirms or rejects this code-review candidate and supplies the remaining exact identity/config/freshness decisions. No local command is authorized until the full gate is approved.
+
 ## Latest stage checkpoint — BWU-05 decision request recorded (2026-10-27 KST)
 
 Created and fetched back: [BWU-05 Operator Decision Request V1](ISSUE22_BWU05_DECISION_REQUEST_2026-10-27_V1.md)
