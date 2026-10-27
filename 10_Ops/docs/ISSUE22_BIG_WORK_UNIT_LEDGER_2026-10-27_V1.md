@@ -252,7 +252,7 @@ This records the policy choice only; it does not prove implementation/test, and 
 ## Next approval interview — I-02 calendar source (OPEN)
 
 The next single decision asks which source should be treated as authoritative for trading-session/holiday calendar policy. Recommendation recorded in the interview document: official KRX holiday/trading calendar as primary, checking applicable official KRX notices for exceptions; no weekday-only inference and no unsourced third-party authority. This is **source selection only**, not an operating-window or runtime approval.
-- Official KRX holiday page: https://open.krx.krx.co.kr/contents/MKD/01/0110/01100305/MKD01100305.jsp
+- Official KRX holiday page: https://open.krx.co.kr/contents/MKD/01/0110/01100305/MKD01100305.jsp
 - Awaiting operator answer: `I-02: A`, `I-02: B`, or `I-02: C`.
 
 Issue #22 remains OPEN. Canonical local path remains `D:\\chatgpr\\AI-Kiwoom-Gateway` and is not to be reset, cleaned, checked out, or modified. No local commands, Actions, DB/provider/OAuth/HTTP operation, runtime lifecycle, merge, PR retarget, `main` change, or issue closure occurred.
