@@ -27,6 +27,17 @@ Decision after rereading the V22 handoff, this ledger, BWU-05 checklist, runtime
 - Actions, PR merges/retargets, `main` changes, Issue closure, local commands, HTTP/provider/OAuth calls, Production DB content access, and runtime lifecycle actions were not performed.
 - Next single task: obtain explicit, reviewable decisions and evidence for the individual entry-gate fields; remain blocked where anything is missing.
 
+## R2 input provenance review checkpoint — design review complete, input gate still blocked (2026-10-27 KST)
+
+Review note: [BWU-05 R2 Input Approval Review V1](ISSUE22_BWU05_R2_INPUT_APPROVAL_REVIEW_2026-10-27_V1.md)
+- Commit: `82bee2741d58c039b6ef8d8d58fb57432a96c634`
+- Read-back blob: `3677b36a9efa766a011f44d33fb39a83e52a45d1`
+- The current approval packet, grouped-run manifest, entry checklist, R1 review and decision request were read. GitHub code search for Raw SQLite / `start_after_sequence` / `max_age_sec` and `SQLiteMarketCapturePoller` returned no indexed matches; this does not prove no references exist and was not used to infer any value.
+- R2 gate outcome: **DESIGN REVIEW COMPLETE; R2 BLOCKED / NO INPUT APPROVAL**. No approved real Raw SQLite path, cursor or concrete `max_age_sec` is recorded.
+- Recommendation: environment owner must provide exact path/provenance and authorize metadata-only read-only inspection; data owner/reviewer must supply cursor and max-age rationale; preserve 300-second maximum and do not approve 240-second cadence without the full timing/budget review.
+- No database access/copy/dump, local command, Actions, HTTP/provider/OAuth request, runtime lifecycle, merge, PR retarget, `main` change or Issue closure occurred.
+- Next single task: obtain exact path/provenance, explicit cursor/max-age decision and timestamp semantics from the responsible operator/reviewer; remain blocked until evidence and approval are recorded.
+
 ## R1 code-candidate review slice completed — 2026-10-27 KST
 
 The scoped GitHub-only review of PR #56 patch and its recorded exact-head offline validation has now been appended to the R1 technical review note:
