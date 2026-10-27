@@ -662,3 +662,16 @@ Current I-11 remains B — DEFER SOURCE ACCESS; no complete owner packet or inde
 Created `10_Ops/docs/ISSUE22_HANDOFF_2026-10-28_V1.md` on `docs/issue22-stepwise-plan-20261026` as the compact entry point for resuming in a new chat. Commit: `36a1ccdaa5586f90a9d4221bd5a2c2be28221c38`; read-back blob: `58a25580c486ccd6dd21891108685d481f460222`.
 
 The backup summarizes PR #55 exact-ref discrepancy, PR #52–#56 last recorded evidence, I-11 B/BLOCKED, R1–R8 gates, consulting evidence limits, next big work unit, operating constraints, and a ready-to-copy resume prompt. It is a documentation backup only and does not authorize local, HTTP, provider/OAuth, database, or runtime work. No PR/main state change or Actions execution.
+
+## BWU checkpoint — I-11 remains blocked; grouped-run contract documented (2026-10-28 KST)
+
+Reviewed current handoff, ledger, I-11 packet template, R3 policy interview, Issue #22 and current issue comments. The completed source/data-owner evidence packet and independent reviewer/date were not found in the reviewed GitHub records; this bounded result does not establish that no external packet exists.
+
+Disposition remains **I-11 B — DEFER SOURCE ACCESS**. Gates: R1 PARTIAL/BLOCKED; R2/R3 BLOCKED; R4 NOT READY; R5 local batch NOT AUTHORIZED; R6 HTTP observation NOT AUTHORIZED; R7 E1–E12 recovery NOT PROVEN; R8 NOT READY. See Issue checkpoint [#6456285795](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6456285795).
+
+Added a future-stage preparation contract to the 2026-10-28 handoff so local work can be grouped into one PowerShell batch only after all entry gates pass. This does not provide or authorize a runnable batch. Any future batch must target a fresh isolated clone/worktree, preserve canonical `D:\\chatgpr\\AI-Kiwoom-Gateway` and prior artifacts, pin exact refs, run only authorized offline checks still required, produce redacted evidence, and fail closed. HTTP/provider/OAuth/DB operations, service lifecycle, capture activation, config writes and Actions remain unauthorized under current constraints.
+
+Next single BWU: receive and field-review the complete non-secret owner packet. If absent/incomplete/ambiguous/contradictory/secret-bearing, retain I-11 B/BLOCKED. A complete packet only enables a separate R1–R3/R4 gate review and does not authorize local/runtime execution.
+
+Protected invariants unchanged: no Actions; no main/PR modifications, merge or retarget; Issue #22 OPEN; official P1–P10 unchanged; max freshness 300 seconds; capture disabled; READ_ONLY; execution_enabled=false; orders_authorized=false. Canonical checkout remains uninspected and unchanged. Consumer 404 cause and E1–E12 recovery remain NOT PROVEN.
+
