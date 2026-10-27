@@ -156,3 +156,13 @@ Wait for and review the actual source/environment owner packet field-by-field. I
 
 Guardrails unchanged: no Actions; no `main` or PR changes/merges/retargets; Issue #22 stays OPEN; official P1–P10 unchanged; maximum freshness 300 seconds; capture disabled; `READ_ONLY`; `execution_enabled=false`; `orders_authorized=false`. Consumer 404 root cause and E1–E12 end-to-end recovery remain NOT PROVEN.
 
+## User-facing decision workflow — plain-language guidance (2026-10-28 KST)
+
+The project-level authority has clarified that they are not a gateway specialist. For future gates, explain in plain Korean what is being asked, why it matters, the recommended option, its risks, exactly what it authorizes, and what remains blocked. Do not present unexplained technical choices as a quiz. When approval is genuinely required, provide a recommended default and ask for an explicit, scope-limited decision.
+
+Guide: [ISSUE22_I11_PLAIN_LANGUAGE_DECISION_GUIDE_2026-10-28_V1.md](ISSUE22_I11_PLAIN_LANGUAGE_DECISION_GUIDE_2026-10-28_V1.md).
+
+Important boundary: the user’s project authority can decide project policy, but it does not create evidence for live source/build identity, environment classification, database path, cursor/timestamp semantics, or read-only/no-copy controls. Do not infer those technical facts; request evidence from the responsible operator/source-environment owner or keep them BLOCKED. A generic request to continue is not separate execution authorization.
+
+Recommended safe posture: consider only a narrowly scoped metadata-only proposal for next-gate review; fail closed on uncertainty; preserve the maximum freshness of 300 seconds; keep capture disabled, READ_ONLY, execution_enabled=false and orders_authorized=false. I-11 remains B — DEFER SOURCE ACCESS until the actual non-secret evidence packet and independent reviewer/date are available. A packet does not itself authorize execution.
+
