@@ -322,3 +322,33 @@ Reply with one:
 
 Do not include credentials, tokens, personal contact details, private market payloads or Production DB contents. An I-07 answer covers evidence-destination governance only. It does not authorize R5 local batch, R6 HTTP observation, service lifecycle, provider/OAuth calls, capture activation, or Issue closure.
 
+
+
+## Follow-up interview I-08 — API/runtime identity and remaining operating-budget evidence (OPEN; no activation)
+
+I-07 remains unanswered, so its evidence destination/retention fields remain BLOCKED. This follow-up requests one distinct R1/R3 input bundle only; it does not approve a run or supersede the R1/R2/R3 entry gates.
+
+### Purpose
+R1 has a code-review candidate (PR #56 HEAD `ed7ea78b59f5dcc1bf8aac8559140b5f275d2192`) but no independently verified loaded runtime/config identity. Without the actual API/auth variant and operating-budget evidence, it is not safe to assign provider request/OAuth quotas or choose a polling cadence. The prior 600-second cadence conflicts with the unchanged 300-second freshness maximum; 240 seconds remains unapproved.
+
+### Recommended choice A — provide an evidence bundle before numerical approval
+Provide non-secret evidence references and explicit decisions for:
+1. The actual API/auth variant used by this deployment (REST API versus Open API+), with source/config revision evidence and a method to independently identify any loaded runtime. Candidate PR SHA alone is not sufficient.
+2. The provider-published hard limit applicable to that exact variant and any account/token-specific restrictions; separate source reference from the internal pacing design.
+3. Proposed maximum requests per bounded run/session/hour and OAuth issuance/renewal budget, including rationale and evidence. Leave numeric limits BLOCKED if the API/auth variant or provider rules are uncertain.
+4. Source-time and received-at semantics, target count, request/normalization latency evidence and a feasible schedule consistent with max freshness 300 seconds. Do not select 240 seconds or retain 600 seconds by default.
+5. An accountable run operator/monitoring role, approved stop/runbook route, approved evidence root and retention policy reference. I-07 must be answered separately; this interview does not replace it.
+
+### Alternative B — defer numeric operating limits
+Keep the internal request/OAuth budgets and cadence unset until an authorized reviewer supplies the exact source/config/runtime and provider evidence.
+
+### Alternative C — stop this approval track
+Leave R1/R3 fields BLOCKED and do not proceed to R4.
+
+### Operator reply
+Reply with one:
+- `I-08: A` — supply the evidence references and exact non-secret values above (missing items remain BLOCKED);
+- `I-08: B` — defer numeric budgets/cadence until runtime/provider identity is independently evidenced (recommended when evidence is not at hand);
+- `I-08: C` — stop this approval track.
+
+No secrets, App Key/App Secret/token, private payload, Production DB content or personal contact details should be included. An I-08 response is an evidence/policy decision only; it does not authorize local commands, DB access, HTTP observation, provider/OAuth calls, service lifecycle, capture activation, config changes, GitHub Actions, PR changes, `main` changes or Issue closure.
