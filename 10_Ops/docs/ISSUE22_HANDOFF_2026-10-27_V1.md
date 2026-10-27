@@ -127,3 +127,20 @@ The PR #55 ref discrepancy is a documentation/evidence pinning concern only. It 
 Next big work unit remains receipt and field-by-field review of the completed non-secret I-11 owner packet. After that gate, the PR #55 exact-ref documentation/validation discrepancy may be assessed as a separate planning task if it remains relevant; do not rerun old test bundles or perform live observation under current constraints.
 
 Keep the canonical local checkout `D:\\chatgpr\\AI-Kiwoom-Gateway` uninspected and unchanged until separate approvals. No GitHub Actions, no `main`/PR changes, no local commands, no HTTP/API/OAuth/DB operations, no service/process/port/PID/firewall action, no capture activation. Preserve official P1–P10, max freshness 300 seconds, capture disabled, `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`. Consumer 404 root cause and end-to-end recovery remain NOT PROVEN.
+
+
+## BWU checkpoint — PR #55 exact-ref scope cross-check (2026-10-28 KST)
+
+A read-only recheck of PR #52–#56 metadata and changed-file lists was completed. All five remain Draft/Open/Unmerged; no PR/branch/main state changed.
+
+- PR #52 HEAD `6f13694b61706d4b23973e2088183614921ab58a`, 4 changed files; recorded exact-head offline result 129 passed.
+- PR #53 HEAD `0bfae4f62baaf96134619878a8978697e0a86ab0`, 5 changed files; recorded exact-head offline result 135 passed.
+- PR #54 HEAD `2ddd5350c58adc72b7f4c9b637426890649746d6`, 3 changed files; recorded exact-head offline result 141 passed, 1 warning.
+- PR #55 HEAD `4ea0d9a126784c4f10d795d527b4804dc726b229`, base `2ddd5350c58adc72b7f4c9b637426890649746d6`, 1 changed file: `10_Ops/docs/ISSUE22_RUNTIME_OBSERVATION_APPROVAL_PACKET_2026-10-24.md`. This differs from older notes citing HEAD `3642a6588331f947ea2cde9ce6ca3096b44d8499`; do not assign the older exact-head validation/approval result to this current head without evidence matching this exact SHA. The historical HTTP probe attempt stopped before sending a request and yielded no live status evidence.
+- PR #56 HEAD `ed7ea78b59f5dcc1bf8aac8559140b5f275d2192`, 3 changed files; recorded exact-head offline result 142 passed, 1 warning.
+
+Offline test results apply only to their exact tested revisions. They do not prove live Consumer responses, the 404 root cause, or E1–E12 recovery. The PR #55 head/validation mismatch is a bounded evidence-pin discrepancy; it does not authorize a local rerun or HTTP probe.
+
+I-11 remains B — DEFER SOURCE ACCESS because the reviewed GitHub records contain no complete source-owner packet or independent reviewer/date. R1 PARTIAL/BLOCKED; R2/R3 BLOCKED; R4 NOT READY; local PowerShell batch NOT AUTHORIZED; HTTP observation NOT AUTHORIZED; E1–E12 recovery NOT PROVEN.
+
+Next big work unit: obtain and review the completed non-secret I-11 owner packet. After that gate, reconcile PR #55 exact-ref evidence only if still relevant, without merging or retargeting. Keep canonical path `D:\\chatgpr\\AI-Kiwoom-Gateway` untouched until R1–R3, R4 and exact separate execution authorization pass. No GitHub Actions, no `main`/PR changes, no local commands, HTTP/API/OAuth/DB access, service operations or capture activation. Official P1–P10 unchanged; maximum freshness 300 seconds; capture disabled; `READ_ONLY`; `execution_enabled=false`; `orders_authorized=false`. Issue #22 remains OPEN; 404 root cause and end-to-end recovery remain NOT PROVEN.
