@@ -113,7 +113,7 @@ try:
     print("NETWORK_REQUESTS=0")
     print("CONSUMER_OR_POLLER_ACTIONS=0")
     print("DB_WRITE_OR_COPY=0")
-    print("OUTPUT_FILES_WRITTEN=0")
+    print("REPORT_OR_EVIDENCE_FILES_WRITTEN=0")
     print("KA90005_ROWS_FOUND=2")
     pass_count = 0
     fail_count = 0
@@ -268,6 +268,7 @@ finally {
         }
         catch {
             $WorkerCleanupStatus = 'CLEANUP_FAILED'
+            $PythonExitCode = 12
             Write-Output ("TEMP_WORKER_CLEANUP_ERROR_TYPE={0}" -f $_.Exception.GetType().FullName)
         }
     } elseif ($WorkerCleanupStatus -eq 'CREATED_PENDING_CLEANUP') {
