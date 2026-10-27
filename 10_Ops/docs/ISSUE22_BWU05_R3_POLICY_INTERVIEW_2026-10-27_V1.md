@@ -255,7 +255,7 @@ The operator selected this recommended policy:
 
 **Scope restriction:** I-05 records policy design only. It does not authorize an OAuth call, credential access, token issuance or storage change, API variant selection, service start/restart, collector activation, database access, HTTP observation, config edits or local commands. The actual API/auth model remains a separate R1 gate; R3 overall remains BLOCKED until the remaining decisions and evidence are complete.
 
-## Interview I-06 — monitoring responsibility and log-retention policy (OPEN)
+## Interview I-06 — monitoring responsibility and log-retention policy (DECIDED: A)
 
 ### Decision requested — owner and evidence-retention policy only
 
@@ -283,6 +283,8 @@ The operator provides the actual accountable person/role, backup contact, approv
 Leave monitoring owner, alert route, evidence path and retention rules unassigned; R3 remains blocked.
 
 ### Operator reply
+
+**Recorded operator decision: `I-06: A` (2026-10-27 KST).** The operator accepted role-based accountability and evidence preservation through Issue #22 review/closure, followed by existing organizational retention policy. If no approved evidence path or retention policy is provided, the relevant field remains BLOCKED.
 
 Reply with exactly one:
 - `I-06: A` — accept the role-based accountability and preserve redacted evidence through Issue #22 review/closure; after closure follow an existing organizational retention policy, and remain blocked if no approved path/policy is provided (recommended);
