@@ -73,3 +73,23 @@ This section supersedes earlier status lines in this handoff that described I-11
 - Historical events_rejected=198 remains unexplained without original per-event evidence. Prior loopback listener absence and prior HTTP probe initialization failure do not authorize a new probe or service start.
 
 All guard rails remain unchanged: no GitHub Actions; no main/PR changes; no local command or checkout inspection; no HTTP/API/OAuth/DB access; capture disabled; READ_ONLY; execution_enabled=false; orders_authorized=false; official P1–P10 unchanged; maximum freshness 300 seconds. Issue #22 stays OPEN. The Consumer 404 cause and end-to-end recovery remain NOT PROVEN.
+
+
+## I-11 owner evidence intake — current next action (2026-10-27 KST)
+
+The source-owner evidence intake template has now been created on this branch:
+- `10_Ops/docs/ISSUE22_I11_SOURCE_OWNER_EVIDENCE_PACKET_TEMPLATE_2026-10-27_V1.md`
+- Creation commit: `fe3fd62cbf82929fbf7f3679d833da89dc736e2f`
+- Read-back blob: `36cf74f93be44b9ce2833afb86d64bd6e698090d`
+
+The template is only an intake aid. A completed, owner-provided evidence packet has **not** been found in the reviewed repository/Issue #22 records, so **I-11 remains B — DEFER SOURCE ACCESS**. The next action is to request that the accountable source/environment owner fill the template using non-secret evidence references, then review each required field and record the independent reviewer/date. Do not infer owner identity, environment, source path/run, cursor, timestamps, or permissions. If the packet is absent/incomplete, keep I-11 B and all source access fields BLOCKED.
+
+### Current gate state and next-step sequence
+- I-11 B; source identity/path and metadata-only read scope BLOCKED.
+- R1 PARTIAL/BLOCKED; R2 BLOCKED; R3 BLOCKED; R4 NOT READY.
+- R5 local PowerShell batch NOT AUTHORIZED; R6 HTTP observation NOT AUTHORIZED; R7 E1–E12 recovery NOT PROVEN; R8 NOT READY.
+- Next BWU: source-owner packet receipt and field-by-field review. If complete, evaluate I-11 for next-gate review only, then independently assess R1–R3 and R4. Do not treat the packet or I-11 review as execution authorization.
+
+Consulting evidence is unchanged and historical only: payload integrity 6/6 PASS; normalization 4 PASS / 2 FAIL (both `ka90005`); four emitted events lacked `source_time`; six `received_at` age estimates were ~88,482 seconds (~24.6 hours), exceeding the immutable 300-second ceiling; the historical `tzdata`/`Asia/Seoul` error is a normalization-environment finding only; `events_rejected=198` remains unexplained. Consumer snapshot 404 root cause and end-to-end recovery remain NOT PROVEN.
+
+Preserve `D:\\chatgpr\\AI-Kiwoom-Gateway`; do not inspect or modify the canonical checkout now. Any future local work must be grouped into one operator-invoked PowerShell batch against a fresh isolated clone/worktree, only after R1–R3 evidence gates, R4 review, and exact separate execution authorization pass. No GitHub Actions; no `main`/PR changes; no local commands, HTTP/API/OAuth/DB access, service operations, or capture activation. Official P1–P10 remain unchanged; maximum freshness 300 seconds; capture disabled; `READ_ONLY`; `execution_enabled=false`; `orders_authorized=false`. Issue #22 remains OPEN.
