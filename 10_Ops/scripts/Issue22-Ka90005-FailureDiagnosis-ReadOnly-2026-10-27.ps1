@@ -10,6 +10,9 @@ $ExpectedDbLastWriteUtc = [datetime]::Parse('2026-10-26T00:49:58.0890270Z').ToUn
 $SourceRoot = 'D:\chatgpr\Issue22-RawCapture-NormalizerDryRun-20261025-224127-516216\source-pinned'
 $ExpectedSourceHead = 'cc4d749c024caf7a659a876cbb8f28470c81b33b'
 $OldPythonPath = $env:PYTHONPATH
+$WorkerTempPath = $null
+$PythonExitCode = 20
+$WorkerCleanupStatus = 'NOT_CREATED'
 $PythonWorker = @'
 from __future__ import annotations
 import json
@@ -234,25 +237,44 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'PINNED_SOURCE_STATUS_CHECK_FAILED' }
     if ($GitStatus.Count -gt 0) { throw 'PINNED_SOURCE_CHECKOUT_NOT_CLEAN' }
 
+    $WorkerTempPath = Join-Path $env:TEMP ("Issue22-Ka90005-Diagnosis-" + [guid]::NewGuid().ToString('N') + ".py")
+    if (Test-Path -LiteralPath $WorkerTempPath) { throw 'TEMP_WORKER_PATH_COLLISION' }
+    [System.IO.File]::WriteAllText($WorkerTempPath, $PythonWorker, [System.Text.UTF8Encoding]::new($false))
+    $WorkerCleanupStatus = 'CREATED_PENDING_CLEANUP'
     $env:PYTHONPATH = Join-Path $SourceRoot '04_Core\src'
+
     Write-Output 'SOURCE_PIN_CHECK=PASS'
     Write-Output "SOURCE_HEAD=$Head"
     Write-Output 'SOURCE_CHECKOUT_STATUS=CLEAN'
     Write-Output 'DB_METADATA_MATCH=PASS'
     Write-Output 'READ_SCOPE=ONLY_TWO_KA90005_ROWS'
-    Write-Output 'OUTPUT_FILES_WRITTEN=0'
+    Write-Output 'REPORT_OR_EVIDENCE_FILES_WRITTEN=0'
+    Write-Output 'TEMP_WORKER_FILE=CREATED_FOR_EXECUTION'
     Write-Output 'NETWORK_REQUESTS=0'
     Write-Output 'CONSUMER_OR_POLLER_ACTIONS=0'
-    & python -c $PythonWorker $DbPath
+    & python $WorkerTempPath $DbPath
     $PythonExitCode = $LASTEXITCODE
-    Write-Output "PYTHON_EXIT_CODE=$PythonExitCode"
-    exit $PythonExitCode
 }
 catch {
     Write-Output 'DIAG_STATUS=BLOCKED_PREFLIGHT_OR_SCRIPT_ERROR'
     Write-Output ("ERROR_TYPE={0}" -f $_.Exception.GetType().FullName)
-    exit 20
+    $PythonExitCode = 20
 }
 finally {
+    if ($WorkerTempPath -and (Test-Path -LiteralPath $WorkerTempPath -PathType Leaf)) {
+        try {
+            Remove-Item -LiteralPath $WorkerTempPath -Force -ErrorAction Stop
+            $WorkerCleanupStatus = 'REMOVED'
+        }
+        catch {
+            $WorkerCleanupStatus = 'CLEANUP_FAILED'
+            Write-Output ("TEMP_WORKER_CLEANUP_ERROR_TYPE={0}" -f $_.Exception.GetType().FullName)
+        }
+    } elseif ($WorkerCleanupStatus -eq 'CREATED_PENDING_CLEANUP') {
+        $WorkerCleanupStatus = 'NOT_FOUND_AFTER_EXECUTION'
+    }
     $env:PYTHONPATH = $OldPythonPath
 }
+Write-Output "TEMP_WORKER_CLEANUP=$WorkerCleanupStatus"
+Write-Output "PYTHON_EXIT_CODE=$PythonExitCode"
+exit $PythonExitCode
