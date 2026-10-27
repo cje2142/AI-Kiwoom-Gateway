@@ -96,6 +96,9 @@ if MODE == "tzcheck":
     emit("DB_ACCESSES", "0")
     emit("CONSUMER_OR_POLLER_ACTIONS", "0")
     emit("TZDATA_PROBE_STATUS", "PASS" if result["tzdata_module_available"] and result["asia_seoul_zoneinfo"] == "PASS" else "FAIL")
+    if len(sys.argv) > 2:
+        Path(sys.argv[2]).write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+        emit("TIMEZONE_PROBE_JSON_WRITTEN", "YES")
     sys.exit(0 if result["tzdata_module_available"] and result["asia_seoul_zoneinfo"] == "PASS" else 21)
 
 if MODE != "audit":
@@ -302,7 +305,7 @@ try:
     emit("NORMALIZATION_PASS", normalization_pass)
     emit("NORMALIZATION_FAIL", normalization_fail)
     emit("NORMALIZED_EVENT_COUNT", event_count_total)
-    emit("SOURCE_TIME_QUALITY_COUNTS=" + json.dumps(report["source_time_quality_counts"], sort_keys=True))
+    emit("SOURCE_TIME_QUALITY_COUNTS", json.dumps(report["source_time_quality_counts"], sort_keys=True))
     emit("FRESHNESS_DECISION", report["freshness_decision"])
     emit("RECOVERY_DECISION", report["recovery_decision"])
     for item in report["rows"]:
@@ -398,11 +401,12 @@ try {
     Write-Output 'TZDATA_INSTALL=PASS'
     Write-Output 'TZDATA_INSTALL_SCOPE=ONLY_TZDATA_NO_DEPENDENCIES'
 
-    [System.IO.File]::WriteAllText($ZoneProbeJson, '{}', [System.Text.UTF8Encoding]::new($false))
-    [System.IO.File]::WriteAllText($WorkerTempPath = (Join-Path $env:TEMP ("Issue22-Tzdata-Retest-" + [guid]::NewGuid().ToString('N') + ".py")), $PythonWorker, [System.Text.UTF8Encoding]::new($false))
+    $WorkerTempPath = Join-Path $env:TEMP ("Issue22-Tzdata-Retest-" + [guid]::NewGuid().ToString('N') + ".py")
+    if (Test-Path -LiteralPath $WorkerTempPath) { throw 'TEMP_WORKER_PATH_COLLISION' }
+    [System.IO.File]::WriteAllText($WorkerTempPath, $PythonWorker, [System.Text.UTF8Encoding]::new($false))
     $WorkerCleanupStatus = 'CREATED_PENDING_CLEANUP'
 
-    & $VenvPython $WorkerTempPath tzcheck
+    & $VenvPython $WorkerTempPath tzcheck $ZoneProbeJson
     $ZoneExitCode = $LASTEXITCODE
     Write-Output "TZDATA_PROBE_EXIT_CODE=$ZoneExitCode"
     if ($ZoneExitCode -ne 0) { throw 'ASIA_SEOUL_TIMEZONE_CHECK_FAILED' }
