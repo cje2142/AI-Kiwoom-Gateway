@@ -210,7 +210,7 @@ try {
         $netstatCode = $LASTEXITCODE
         if ($netstatCode -ne 0) { throw 'NETSTAT_FAILED' }
         foreach ($entry in $netstatLines) {
-            $parts = @(([string]$entry).Trim().Split([char[]]@(' ', [char]9), [StringSplitOptions]::RemoveEmptyEntries))
+            $parts = @(([string]$entry).Trim().Split([char[]]@(' ', [char]9), [System.StringSplitOptions]::RemoveEmptyEntries))
             if ($parts.Count -ge 5 -and $parts[0] -eq 'TCP' -and $parts[1].EndsWith(':' + [string]$TargetPort)) {
                 $tcpRows += [pscustomobject]@{
                     LocalAddress = $parts[1]
