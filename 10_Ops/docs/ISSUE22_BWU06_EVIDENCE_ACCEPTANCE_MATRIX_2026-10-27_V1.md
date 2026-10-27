@@ -1,0 +1,57 @@
+# Issue #22 — BWU-06 Evidence Acceptance Matrix (2026-10-27 KST)
+
+Status: GitHub-only acceptance design; **not runtime authorization and not a recovery declaration**.
+Repository: `cje2142/AI-Kiwoom-Gateway`
+Tracking branch: `docs/issue22-stepwise-plan-20261026`
+Issue #22 remains OPEN.
+
+## Purpose
+Make BWU-06 pass/fail adjudication deterministic after BWU-05 prerequisites and authorizations are satisfied. This document records acceptance rules only; it does not perform local or live observations.
+
+## Evidence acceptance matrix
+
+| Gate | Required evidence | PASS condition | Fail / stop condition |
+|---|---|---|---|
+| E1 — Source identity | Approved source SHA, config hash, and independent runtime build identity | Exact runtime identity matches the approved SHA/config | Any ambiguity, old build, unpinned ref, or mismatch → BLOCK |
+| E2 — Safe execution posture | Reviewed config evidence | `READ_ONLY`; `execution_enabled=false`; `orders_authorized=false`; capture disabled unless separately approved | Any unexpected write/execution permission → STOP |
+| E3 — Runtime listener / observation | Fresh preflight and separate explicit probe approval | Listener was already present before probe; exact approved endpoint and time budget used | No listener, wrong process, approval missing, or redirect/retry attempted → SKIP/STOP; do not start/restart Consumer |
+| E4 — Diagnostics endpoint | Allowlisted diagnostics response and bounded log | Valid response from E1-approved runtime; fixed vocabulary only, no unexpected nested keys/secrets | 404/invalid schema/identity uncertainty/leak → FAIL; HTTP status alone is not root cause |
+| E5 — KOSPI snapshot | Snapshot status, completeness/component status, source timestamp, received_at | Snapshot present and complete; applicable timestamps <=300 seconds; required source-time quality resolved | Missing/incomplete/stale/missing-required time quality → BLOCK |
+| E6 — KOSDAQ snapshot | Same evidence categories as E5 | Snapshot present and complete; applicable timestamps <=300 seconds; required source-time quality resolved | Missing/incomplete/stale/missing-required time quality → BLOCK |
+| E7 — Capture input/cursor | Approved Raw DB metadata, source provenance, explicit start cursor, read-only access proof | Path/schema/metadata approved; no implicit historical backfill; no copy/write | Missing path, invalid schema, unclear cursor, or write access → BLOCK |
+| E8 — Freshness/cadence | source timestamp semantics, received_at semantics, max age, cadence, session calendar and rate/token budget | A reviewed design demonstrates the unchanged 300-second freshness constraint is met under allowed operating windows | 600-second cadence vs 300-second ceiling remains incompatible; 240 seconds is only an unapproved proposal; any numerical gap → BLOCK |
+| E9 — Persistence/manifest | Required manifest and persisted evidence, sequence coverage, consistency checks | Evidence is present and consistent for the approved bounded run | Missing manifest, sequence gaps, conflict or unexplained persistence failure → FAIL/BLOCK |
+| E10 — Rejection accounting | Current-run reason counters and retained per-event evidence where available | Current-run counters interpreted from the current bounded run; scope and uncertainty explicit | Do not infer historical causes from aggregate counts; historical `events_rejected=198` remains unexplained without original per-event evidence |
+| E11 — Operational stop controls | Request/OAuth budgets, 429/auth/storage-lock behavior, stale-data fail-closed behavior, monitoring owner and runbook | Each decision is explicit, reviewed and observed in approved scope | Missing limit/owner/stop behavior or credential leakage → BLOCK/STOP |
+| E12 — Repository integrity | Before/after canonical HEAD/status evidence and isolated-run transcript | Canonical checkout unchanged; approved isolated refs and changed-file scope match plan; logs retained | Any unintended canonical mutation or untracked/log loss → STOP and preserve evidence |
+
+## Final adjudication rules
+- **PASS / recovery proven** only if E1–E12 all pass within the authorized scope, with no waived gate.
+- **PARTIAL** if offline tests, historical normalization, or a subset of runtime observations pass but any required gate remains unproven.
+- **BLOCKED** when authorization, source identity, valid input, compatible freshness/cadence or required evidence is absent.
+- **FAIL** for a direct violation, invalid/missing required data after an authorized observation, unsafe config, stale snapshot, unexpected write/execution capability, or evidence-integrity failure.
+- HTTP 404 is an observation, not root-cause attribution. Never claim the historical `events_rejected=198` cause without retained original per-event evidence.
+- Keep Issue #22 OPEN until all required gates pass and the evidence is reviewed.
+
+## Current known disposition (from previously recorded evidence)
+- No listener was observed on `127.0.0.1:18766`; no current HTTP probe is authorized or appropriate.
+- Runtime source identity, approved Raw DB path and explicit cursor are not approved.
+- Existing 600-second cadence conflicts with the unchanged 300-second maximum freshness. The 240-second suggestion is not approved.
+- Previous bounded historical timezone normalization for two `ka90005` rows passed; freshness was explicitly NOT EVALUATED.
+- PR #52–#56 are recorded as Draft/Open/Unmerged; their prior offline test results are not live recovery proof.
+- Historical `events_rejected=198` remains unexplained without original per-event evidence.
+
+## Grouped local work rule
+After BWU-05 entry gates and separate authorizations are satisfied, perform only still-required checks in one grouped run in a fresh isolated clone/worktree pinned to approved refs. Do not rerun unchanged successful bundles without a specific need. Save a transcript, exact refs, output gate matrix, and before/after canonical repository status. Never clean/reset/checkout the canonical tree.
+
+## Guardrails
+- No GitHub Actions.
+- No merge, PR retarget, Issue closure, or `main` change.
+- Do not change official P1–P10 rules or the 300-second freshness maximum.
+- No startup/restart to enable a probe; no provider/OAuth calls, Production DB content access, credentials in logs, or unapproved config writes.
+- This matrix does not grant service-start, collector, or HTTP-observation permission.
+
+Related:
+- `10_Ops/docs/ISSUE22_BIG_WORK_UNIT_LEDGER_2026-10-27_V1.md`
+- `10_Ops/docs/ISSUE22_RUNTIME_ACCEPTANCE_AUTHORIZATION_PACKET_2026-10-27_V1.md`
+- `10_Ops/docs/ISSUE22_BWU05_ENTRY_GATE_CHECKLIST_2026-10-27_V1.md`
