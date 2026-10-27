@@ -27,6 +27,32 @@ Decision after rereading the V22 handoff, this ledger, BWU-05 checklist, runtime
 - Actions, PR merges/retargets, `main` changes, Issue closure, local commands, HTTP/provider/OAuth calls, Production DB content access, and runtime lifecycle actions were not performed.
 - Next single task: obtain explicit, reviewable decisions and evidence for the individual entry-gate fields; remain blocked where anything is missing.
 
+## Remaining ordered major stages after BWU-05 gate review — 2026-10-27 KST
+
+This ordered plan is a stage register, not an authorization. Complete one stage at a time and append a checkpoint after each stage.
+
+| Order | Major stage | Status | Exit criteria / action |
+|---|---|---|---|
+| R1 | Entry-gate decision packet | **BLOCKED — operator/reviewer inputs required** | Decide the cadence/freshness design against actual source timestamp and received_at semantics without changing the 300-second ceiling; identify exact candidate SHA/base ancestry and independent runtime identity method; review config revision/hash and safe flags. Record evidence/reviewer for every field. |
+| R2 | Input provenance and cursor approval | **BLOCKED — no approved input** | Operator/reviewer supplies the actual Raw SQLite path, approves read-only metadata inspection, and specifies a non-negative start_after_sequence plus positive max_age_sec. No DB copy/content dump and no guessed path/cursor. |
+| R3 | Operations policy and permissions | **BLOCKED — not approved** | Explicitly approve official session/holiday calendar, operating window, per-session/hour request and OAuth budgets, retry/429/auth/storage-lock/stale-data fail-closed policy, monitoring owner/runbook/stop criteria. Service lifecycle permission and five-GET observation permission remain separate choices; neither is granted by this record. |
+| R4 | Gate review checkpoint | **READY only after R1–R3 are fully evidenced** | Update checklist, approval packet and ledger with exact values, evidence URIs, reviewer and date. If any field is missing or cadence remains incompatible, stop and keep BWU-05 blocked. |
+| R5 | One grouped isolated local batch | **NOT AUTHORIZED / DO NOT RUN** | Only after R4 passes and all necessary approvals exist: one operator-invoked batch in a fresh isolated clone/worktree, exact refs/scope pinned, only still-needed offline tests, diff checks, approved read-only metadata check, preserved transcript and before/after canonical checkout status. Do not alter the canonical checkout or prior artifacts. |
+| R6 | Optional loopback observation | **NOT AUTHORIZED; conditional** | Only with a separate explicit approval, fresh preflight showing an already-existing listener, and independently proven matching running source/config. If no listener, skip; never start/restart Consumer to enable the probe. Follow the five-GET limits in the approved packet exactly if and only if authorized. |
+| R7 | BWU-06 integrated E1–E12 adjudication | **BLOCKED / NOT PROVEN** | Record actual artifact references and timestamps for each gate. Recovery PASS only when all E1–E12 pass with no waived gate. Historical events_rejected=198 remains unexplained absent original per-event evidence. |
+| R8 | Issue closure / final handoff | **NOT READY** | Keep Issue #22 OPEN until E1–E12 evidence is reviewed and the recovery criteria are met; then publish a verified final handoff. No closure is authorized now. |
+
+## Recommended decisions to request (no defaults silently accepted)
+
+1. **Cadence/freshness:** recommend keeping the 300-second maximum unchanged and selecting no cadence until source timestamp / received_at semantics, session windows, and request/OAuth budgets are jointly reviewed. The recorded 600-second cadence is incompatible; 240 seconds remains only a proposal. Do not auto-approve either.
+2. **Source/runtime identity:** select an exact candidate SHA and base ancestry from reviewed branch metadata, then specify an independent, non-secret method for proving the loaded build. Do not infer current runtime from local HEAD or offline tests.
+3. **Raw input/cursor:** require the operator to provide the actual approved DB path and cursor; never infer a production path or sequence from the handoff.
+4. **Operations permissions:** keep service-start/restart and HTTP observation unauthorized unless separately approved. Keep READ_ONLY, execution_enabled=false and orders_authorized=false; capture remains disabled unless its own controlled approval is recorded.
+
+## Next single task
+
+Collect and record explicit operator/reviewer decisions for R1–R3. Because these are operational and freshness-policy inputs, this assistant must not fabricate numeric budgets, choose a production DB path/cursor, or treat a generic continue request as runtime authorization. No local commands until these conditions are reviewed and approved.
+
 ## Big work unit register
 
 ### BWU-00 — Preserve repository and safety boundaries
