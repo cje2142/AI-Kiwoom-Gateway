@@ -240,3 +240,57 @@ Reply with exactly one:
 Optional note: provide an official policy reference or approved internal credential/token handling design. Never include secret/token values, account numbers, or private payloads. **I-05 is a policy choice only; it does not authorize any OAuth call, credential access, token storage/config change, service lifecycle, collection activation, DB access, HTTP observation, or local execution.**
 
 No local commands, GitHub Actions, DB reads, provider/OAuth calls, HTTP requests, config edits, process/service/port/PID operations, PR merges/retargets, `main` changes or Issue closure were performed to add this interview.
+
+
+## Interview I-05 — recorded decision (2026-10-27 KST)
+
+**Operator decision: `I-05: A` — ACCEPTED, LIMITED TO TOKEN-POLICY DESIGN.**
+
+The operator selected this recommended policy:
+1. One token manager per approved environment/credential identity; coordinate concurrent workers so only one issuance/renewal attempt is in flight for that identity.
+2. Reuse the currently valid token; do not request a token for each market, endpoint, poll or worker.
+3. Plan at most one renewal attempt five minutes before recorded `expires_dt` as a **provisional internal design value**. This is not a Kiwoom-mandated interval, has not been exercised, and must be reviewed against the approved API/auth model before implementation.
+4. Automatic token-request retries remain disabled. If token issuance/renewal returns an error, 429, authentication failure, malformed response, or ambiguous outcome, stop dependent collection and require operator review.
+5. Never print or commit App Key, App Secret or token values; no token material may be added to the Issue, ledger, transcript, or other unapproved artifact.
+
+**Scope restriction:** I-05 records policy design only. It does not authorize an OAuth call, credential access, token issuance or storage change, API variant selection, service start/restart, collector activation, database access, HTTP observation, config edits or local commands. The actual API/auth model remains a separate R1 gate; R3 overall remains BLOCKED until the remaining decisions and evidence are complete.
+
+## Interview I-06 — monitoring responsibility and log-retention policy (OPEN)
+
+### Decision requested — owner and evidence-retention policy only
+
+Choose a governance arrangement for a future separately authorized run. This interview does not start monitoring, configure alert integrations, select an unapproved path or retention duration, or authorize any local/runtime operation.
+
+### Recommended choice A — run-invoking operator accountable; preserve redacted evidence through review
+
+**Monitoring responsibility**
+- The human operator who explicitly invokes an approved bounded run is accountable for watching its result, responding to fail-closed stops, and ensuring the evidence record is complete.
+- A stop does not auto-resume. Resume/rollback requires a separate explicit decision and record.
+- Before any execution, the actual operator/reviewer identity and approved alert/contact route must be recorded. No individual is named or assigned by this recommendation.
+
+**Log/evidence retention**
+- Keep a redacted run manifest, stdout/stderr transcript, timestamps, pinned source/config identity, result summary and gate matrix together in the explicitly approved isolated-run evidence location.
+- Preserve evidence at least through Issue #22 final review/closure; do not delete evidence before review. After closure, apply the organization's existing retention/deletion policy. If no such policy or approved location is identified, leave retention/path BLOCKED and do not guess a duration or location.
+- Do not store credentials, tokens, unredacted private payloads, or Production DB contents in GitHub issue comments, committed repository files, or run transcripts.
+- This recommendation names an accountable role, not a specific person; a real operator and the approved storage destination must still be supplied before a run.
+
+### Alternative B — named monitoring owner and explicit retention standard
+
+The operator provides the actual accountable person/role, backup contact, approved alert route, approved evidence path, retention duration or governing policy reference, and deletion authority. These values must be explicit before any run; do not invent them.
+
+### Alternative C — defer
+
+Leave monitoring owner, alert route, evidence path and retention rules unassigned; R3 remains blocked.
+
+### Operator reply
+
+Reply with exactly one:
+- `I-06: A` — accept the role-based accountability and preserve redacted evidence through Issue #22 review/closure; after closure follow an existing organizational retention policy, and remain blocked if no approved path/policy is provided (recommended);
+- `I-06: B` — provide/require an explicitly named owner, backup/alert route, approved evidence path and retention-policy reference/duration before any run;
+- `I-06: C` — defer.
+
+Optional note: provide a non-secret owner/role, approved path or existing retention-policy reference. Do not include credentials, tokens, personal contact details not intended for the record, or Production data.
+
+**This interview only decides governance/retention policy.** It grants no permission for monitoring automation, alerts integration, local commands, service/process lifecycle, collector/capture activation, DB reads, provider/OAuth calls, HTTP requests, config changes, GitHub Actions, PR merges/retargets, `main` changes or Issue closure.
+
+No local commands, GitHub Actions, DB reads, provider/OAuth calls, HTTP requests, config edits, process/service/port/PID operations, PR merges/retargets, `main` changes or Issue closure were performed to record I-05 or open I-06.
