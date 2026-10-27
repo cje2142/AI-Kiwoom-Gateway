@@ -217,3 +217,20 @@ Created and fetched back: [BWU-05 R3 Operations Policy Review V1](ISSUE22_BWU05_
 ## Current single next action
 
 Request explicit R1–R3 operator/reviewer inputs and evidence. No local batch is available yet; do not prepare or execute a speculative command batch. The local path stays `D:\\chatgpr\\AI-Kiwoom-Gateway`, with the previously recorded branch/HEAD/status and 3,162 untracked entries treated as historical preservation notes, not as a fresh inspection.
+
+
+## R3 stepwise approval interview opened — Interview 1 (2026-10-27 KST)
+
+Created and fetched back: [R3 Operations Policy Approval Interview V1](ISSUE22_BWU05_R3_POLICY_INTERVIEW_2026-10-27_V1.md)
+- Commit: `b024261e330b3f117d458be758e89a3dddca35e5`
+- Read-back blob: `7590565f5a2fd22218cb9c4f8bdebc14baa365f8`
+- Interview 1 asks the operator to decide only the future error/freshness/persistence stop behavior for R3-06/R3-07: **A = fail closed (recommended), B = design bounded retry but no activation, C = defer**.
+- Recommended A: stop on stale/missing timestamp, malformed schema/payload, cursor/sequence inconsistency, HTTP 429/auth failure, and storage/persistence uncertainty; do not auto-retry, skip, move cursor, backfill, or label stale/incomplete data fresh; resume only after manual review and separate approval.
+- Read-back confirmed the interview choices and recommendation. No response/approval has yet been received; R3 remains BLOCKED. This interview does not authorize provider/OAuth calls, database access, capture enablement, service lifecycle, probe, or local work.
+- Other guardrails unchanged: 300-second freshness ceiling; 600-second cadence conflict remains unresolved; 240 seconds remains unapproved; PR #52–#56 Draft/Open/Unmerged; Issue #22 OPEN; preserve `D:\\chatgpr\\AI-Kiwoom-Gateway`. No local commands or Actions.
+
+## Interview progress and next stage
+
+- Current interview: **I-01 — R3-06/R3-07 fail-closed / retry policy**; awaiting operator response.
+- After this specific answer is recorded, proceed to I-02: official session/holiday calendar and allowed collection window.
+- Do not mark R3 approved until all R3 decisions and evidence are received. R1 and R2 blockers remain independent and must also pass before R4.
