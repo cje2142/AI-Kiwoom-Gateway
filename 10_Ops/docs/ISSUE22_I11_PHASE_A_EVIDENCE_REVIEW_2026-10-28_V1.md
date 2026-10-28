@@ -69,3 +69,16 @@ After a complete packet is supplied, perform the owner-packet acceptance review 
 No GitHub Actions; no `main`/PR modification, merge or retarget; Issue #22 remains open; no local commands, tests, database access, HTTP/API/OAuth requests, service/process/port/PID/firewall actions, capture activation or configuration mutation. Official P1–P10 rules unchanged; maximum freshness 300 seconds; capture disabled; `READ_ONLY`; `execution_enabled=false`; `orders_authorized=false`.
 
 Consumer snapshot 404 root cause and E1–E12 end-to-end recovery remain **NOT PROVEN**.
+
+## Static repository-source review addendum (2026-10-28 KST)
+
+The GitHub-connected repository is private and repository metadata confirms the connected account has admin/push access. A bounded GitHub code-search attempt for `SQLiteMarketCapturePoller`, `market_capture`, `start_after_sequence`, `max_age_sec`, schema creation, source timestamps and safe flags returned no indexed matches. This is a search/index limitation, **not evidence that the implementation or configuration does not exist**. A repository directory fetch attempt returned 404 and was not treated as proof of absence.
+
+PR metadata read-only review confirms:
+- PR #56 is Draft/Open/Unmerged, titled `fix(issue22): allowlist nested runtime component diagnostics`, with three changed files.
+- PR #55 is Draft/Open/Unmerged, titled `docs(issue22): prepare bounded runtime observation approval packet`, with one changed file.
+- These metadata facts do not identify the loaded live runtime or validate its configuration. No PR diff was used to infer an actual DB schema or runtime state in this addendum.
+
+**Static review result:** no new source-specific metadata field can be safely accepted from the current indexed GitHub evidence. Retain only the general proposal in `ISSUE22_I11_METADATA_SCOPE_PROPOSAL_2026-10-28_V1.md`; all concrete Phase B categories remain **CANDIDATE / NOT APPROVED** until source files and actual environment evidence can be reviewed under the applicable approval gates.
+
+No local clone, file system, runtime, DB, endpoint or service was inspected. No local command, test, HTTP/API/OAuth call, capture activation, service lifecycle action, GitHub Actions, PR/main change, merge, retarget or issue closure occurred.
