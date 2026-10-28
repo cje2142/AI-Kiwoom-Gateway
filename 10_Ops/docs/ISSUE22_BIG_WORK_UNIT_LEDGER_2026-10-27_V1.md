@@ -1669,3 +1669,20 @@ The operator read the already-created report only; the collection packet was not
 **Decision:** BWU-05G-R report inspection is COMPLETE. Collection remains PARTIAL, not PASS. The four recorded issues are consistent with the two startup-log hash failures plus the missing/not-visible bridge path; do not assert that this explains the exact issue counter unless the report's issue list explicitly confirms that mapping. Git metadata PASS does not by itself prove the running process's loaded source/config identity. E1 remains **BLOCKED / UNKNOWN**; root cause and recovery remain **NOT PROVEN**. BWU-06 must not advance to a recovery claim.
 
 **Next single stage:** BWU-05H re-adjudication based on this report; conclude only whether the available evidence proves E1. If it does not, preserve E1 BLOCKED and design the minimum additional evidence method as a separate approval-gated stage. Do not rerun collection, retry hashes on locked logs, inspect process memory/handles, repeat HTTP, access DB contents, change config/process state, start/restart services, use Actions, modify main, merge/retarget PRs, or close Issue #22. The one-time five-GET authorization remains consumed.
+
+
+### BWU-05H re-adjudication after BWU-05G-R report read-back (2026-10-28 KST)
+
+The existing report has now been inspected and its SHA-256 matches the execution transcript. This re-adjudication uses only the operator-returned report output; no local or runtime operation was performed.
+
+Evidence assessment:
+- The PID record and several current disk files have hashes, but these are hashes of files inspected during the packet run. They are not a contemporaneous attestation of the modules/config actually loaded by PID 4116 at its recorded start.
+- The ops config parses and hashes successfully, but no evidence binds that exact config hash to the process start.
+- Consumer runner/app disk hashes are present, but the report contains no loaded-module identity proof. The bridge path is not found/visible in the fixed inventory; that alone cannot prove whether a module was loaded from another path or package.
+- Both startup logs passed bounded marker scans but failed hashing with `WriteErrorException`; their bytes therefore lack a recorded SHA-256 binding. No identity markers were reported by the bounded scan; that is not proof of marker absence beyond the scanned material.
+- Git metadata PASS identifies repository metadata captured by the packet; it does not, by itself, prove process-loaded code/config identity.
+- The report states four issues but the returned row output does not expose an explicit issue-to-row mapping. Do not infer the exact composition of the counter.
+
+**BWU-05H re-adjudication: COMPLETE. E1 SOURCE IDENTITY = BLOCKED / UNKNOWN.** No root-cause attribution and no recovery PASS. BWU-06 remains BLOCKED / NOT PROVEN. Issue #22 remains OPEN.
+
+Next major stage: **BWU-06 GitHub-only minimum evidence/recovery design**, limited to documenting the smallest separately approved evidence method that could establish source/config identity without repeating HTTP, reading DB contents, bypassing locks, inspecting process memory/handles, or changing process/config/lifecycle state. This is design only, not authorization to run that method. If a defensible non-invasive method cannot prove E1, record the dependency/approval required and remain blocked. BWU-07 integrated E1–E12 acceptance and BWU-08 final handoff/Issue disposition remain not ready.
