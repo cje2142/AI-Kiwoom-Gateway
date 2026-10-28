@@ -244,3 +244,14 @@ S2.5 was completed as a GitHub-only review of exact source/test files at PR #59 
 - Minimal GitHub-only whitespace correction committed as `80902b9edd5a6440c5eedb9fe97fa7a4957fa36d`; the PR branch head changed from `86a60a449e3e97045b70e9fb8eef690bedcd07f0`. Re-fetch current head before next validation.
 - Next action: ask for authorization for one new attempt in a fresh isolated clone; never reuse the prior clone or automatically rerun. Run only after exact base/head, exact two-file scope, and `git diff --check` pass; then run the four-file offline bundle once and preserve transcript/hash/result.
 - PR #60 stays Draft/Open/Unmerged, PR #59 stays Draft/Open/Unmerged, Issue #22 stays OPEN. No Actions, main changes, merge/retarget, live operations, or canonical checkout access/modification. Keep all P1–P10, 300-second max freshness, capture disabled, READ_ONLY, and execution/order flags false.
+
+
+## Latest handoff — PR #60 second validation BLOCKED by missing pytest (2026-10-28 KST)
+
+- Corrected PR #60 HEAD `80902b9edd5a6440c5eedb9fe97fa7a4957fa36d` was validated in a fresh isolated clone under `C:\\Users\\CJE\\AppData\\Local\\Temp\\AI-Kiwoom-Gateway-PR60-Rerun-20261028-144106`.
+- Static gates: base/head pins, ancestry, exact two-file scope and `git diff --check` all PASS.
+- Test command reached Python 3.12, but `python -m pytest -q` stopped with `No module named pytest`. No tests were collected or executed; outcome remains `BLOCKED`, not test failure.
+- Evidence log: `C:\\Users\\CJE\\AppData\\Local\\Temp\\AI-Kiwoom-Gateway-PR60-Rerun-20261028-144106\\validation.log`; result JSON path: `C:\\Users\\CJE\\AppData\\Local\\Temp\\AI-Kiwoom-Gateway-PR60-Rerun-20261028-144106\\result.json`; transcript SHA-256: `281438BF396D617F5247E2A2694715B140BEA0FA6555E5F3D0CADFF4A9D788C3`.
+- The user-provided output shows the result JSON was written and transcript stopped, but the JSON content has not been independently read back. PowerShell `finally` was initially submitted separately and raised an error; do not claim a fully clean script termination.
+- Next step: inspect available Python interpreters and pytest availability only (no installs, tests, or runtime operations); then decide whether another separately authorized one-shot test is practical. No automatic retry.
+- PR #60 Draft/Open/Unmerged; PR #59 Draft/Open/Unmerged; Issue #22 OPEN. No Actions, merge/retarget/main change, live operation, or canonical checkout access/modification. All existing P1–P10, 300-second freshness, capture-disabled, READ_ONLY, and execution/order guardrails remain unchanged.
