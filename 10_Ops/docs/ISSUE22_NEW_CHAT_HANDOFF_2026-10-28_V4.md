@@ -189,3 +189,15 @@ The user ran the evidence-only finalization block in isolated temp directory `C:
 - S2.4 test evidence: exact base `302939d355a518ddca5b00aeafe13bb03a3432cb`, head `0628475a6d5d0f378379279a5a8176d9a60e954d`, Python 3.13.15 / pytest 9.1.1, 154 passed, 1 warning, 4.80 seconds, exit 0.
 - Next: validate JSON contents against transcript evidence, no test rerun. Keep all work out of canonical `D:\\chatgpr\\AI-Kiwoom-Gateway`.
 - PR #59 Draft/Open/Unmerged; Issue #22 OPEN; no Actions, live probe, runtime change, merge, retarget, or main change. Production 404 root cause, running-source identity, historical rejection count, and E1–E12 recovery remain NOT PROVEN.
+
+
+## Latest checkpoint — S2.4-Ops evidence validation PASS (2026-10-28 KST)
+
+- User's final read-only PowerShell validation returned all 11 checks as `True` and `EVIDENCE_VALIDATION=PASS`.
+- Pinned base `302939d355a518ddca5b00aeafe13bb03a3432cb`; tested PR #59 head `0628475a6d5d0f378379279a5a8176d9a60e954d`.
+- Existing transcript `validation-python313.log`: 5,926 bytes; SHA-256 `2E1CC3E0619ED730F21C428063242CC54330F166D549D6AA14498C38273BC981`. JSON metadata matched all recorded values and the transcript hash.
+- Offline focused bundle was executed once: Python 3.13.15 / pytest 9.1.1, **154 passed, 0 failed, 1 warning, 4.80 seconds, exit 0**. The warning is Starlette's deprecation warning about `httpx` with `starlette.testclient`. No test rerun during evidence-only verification.
+- S2.4-Ops is **COMPLETE / PASS for evidence integrity**. It does not prove runtime behavior or recovery.
+- Next step: **S2.5 — GitHub-first review of the next minimal static/test-only work package and prerequisites**. First define scope, acceptance criteria, and evidence required; do not begin live/runtime investigation or broaden scope.
+- Still NOT PROVEN: Consumer snapshot 404 root cause, actual runtime-loaded source identity, historical `events_rejected=198`, E1–E12 end-to-end recovery.
+- Immutable guardrails: PR #59 remains Draft/Open/Unmerged; Issue #22 remains OPEN; no Actions, no main changes, no PR merge/retarget/state change; no live Gateway/API/provider/database/service/process/port/PID/firewall/config/capture operations. Preserve P1–P10, maximum freshness 300 seconds, capture disabled, READ_ONLY, `execution_enabled=false`, `orders_authorized=false`. Canonical path `D:\\chatgpr\\AI-Kiwoom-Gateway` remains untouched.
