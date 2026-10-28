@@ -74,3 +74,20 @@ The operator executed the previously approved bounded PowerShell inventory local
 Current adjudication: BWU-06B inventory execution COMPLETE WITH WARNINGS; E1 BLOCKED / UNKNOWN; recovery NOT PROVEN; BWU-07 BLOCKED; BWU-08 NOT READY; Issue #22 OPEN.
 
 Next bounded task: prepare a separate read-only command to search only existing log/text candidates for the exact PID/start-time tokens with strict output caps. Present the exact command and scope for approval before running. No HTTP/DB/process/service inspection, lifecycle actions, or file writes. Do not repeat BWU-05G-R or the consumed five-GET observation; preserve P1–P10 and the 300-second freshness ceiling.
+
+
+## 8. BWU-06B bounded token search result — 2026-10-28 KST
+
+The operator ran the bounded read-only search. It completed with 67 candidates, 0 oversized files skipped, and 0 read errors. No matching PID `4116` or target start-time token was found in the searched scope.
+
+The five JSON parse failures are now identified by path:
+
+- `runtime_data/validation/issue22_market_capture_20261020_012941/manifest.json`
+- `runtime_data/validation/issue22_market_capture_20261020_014324/manifest.json`
+- `runtime_data/validation/issue22_market_capture_20261020_014925/manifest.json`
+- `runtime_data/validation/market_snapshot_production_20260928T032259Z/manifest.json`
+- `runtime_data/validation/sector_snapshot_production_20260928T063249Z/manifest.json`
+
+Their parser failure causes remain unknown. A zero-match result is only valid within the bounded search scope; it does not prove no identity evidence exists outside it. E1 remains BLOCKED / UNKNOWN; recovery NOT PROVEN; BWU-07 BLOCKED; BWU-08 NOT READY; Issue #22 OPEN.
+
+Next step: propose a separate read-only diagnostic limited to these five manifests and ask for approval before execution. No process/service inspection, HTTP/DB access, lifecycle action, or file write.
