@@ -518,3 +518,14 @@ GitHub-only review note: [ISSUE22_BWU05E_RUNTIME_IDENTITY_EVIDENCE_REVIEW_2026-1
 - E1 remains BLOCKED / UNKNOWN; E4 remains an observed contract failure; E5/E6 remain blocked; recovery and E1–E12 remain NOT PROVEN.
 - Next: examine only already-retained startup/deployment evidence for exact source SHA and config hash tied to this process start. If absent, stop and request separate approval for the minimum additional evidence method. Do not probe again; the five-GET authorization is consumed.
 - No Actions, main changes, PR state changes, local repo mutations, DB content access, process/service actions, capture activation, or trading. Issue #22 remains OPEN.
+
+
+## BWU-05F complete — retained startup/deployment evidence review (2026-10-28 KST)
+
+Review note: [ISSUE22_BWU05F_RETAINED_STARTUP_EVIDENCE_REVIEW_2026-10-28_V1.md](ISSUE22_BWU05F_RETAINED_STARTUP_EVIDENCE_REVIEW_2026-10-28_V1.md), commit `a72dd57c403d23665f6db55bde566f40888c537a`.
+
+- GitHub-only review found a retained Issue comment naming local PID record `runtime_data/ops/pids/consumer.json`, PID 4116, start time `2026-10-28T08:37:30.5997923+00:00`, and startup/request log `runtime_data/ops/logs/consumer_manual_20261028_173728_stdout.log`.
+- Those local files' actual bytes were not present in the reviewed GitHub artifacts for this step, and no retained manifest binds PID 4116's start to exact loaded Python modules/source SHA plus active config hash. Search results were empty but are not exhaustive proof of absence.
+- BWU-05F is complete for the GitHub-only review. **E1 remains BLOCKED / UNKNOWN; root cause and E1–E12 recovery remain NOT PROVEN.** The launcher SHA does not prove loaded module identity. Do not repeat the five GETs; authorization is consumed.
+- Next: propose a separate, bounded approval request for one grouped read-only local metadata/hash inventory under `D:\\chatgpr\\AI-Kiwoom-Gateway`. Verify already-retained file existence and collect only allowed metadata/hashes; no HTTP, DB contents, process memory/debugger, source instrumentation, config/process changes, restart, Actions, main changes or PR state changes. This is not yet authorization to run local commands.
+- Keep Issue #22 OPEN; preserve all prior safety constraints and the 300-second freshness ceiling.
