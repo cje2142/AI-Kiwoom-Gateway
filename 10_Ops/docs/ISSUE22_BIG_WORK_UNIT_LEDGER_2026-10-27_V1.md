@@ -1718,3 +1718,14 @@ Created [ISSUE22_NEW_CHAT_HANDOFF_2026-10-28_V5.md](ISSUE22_NEW_CHAT_HANDOFF_202
 - No local command, HTTP request, database content access, process/memory/handle inspection, settings change, local file write, service lifecycle action, Actions run, merge, retarget, main change or Issue state change occurred in this stage.
 - Decision: BWU-06B design preparation COMPLETE; BWU-06B local inventory NOT RUN / NOT AUTHORIZED; E1 remains BLOCKED / UNKNOWN; recovery NOT PROVEN; BWU-07 remains BLOCKED; BWU-08 remains NOT READY; Issue #22 OPEN.
 - Existing five-GET authorization remains consumed. Preserve P1–P10, READ_ONLY, execution/order authorization disabled, capture disabled and the unchanged 300-second freshness ceiling. A missing/ambiguous artifact must not be inferred as PASS.
+
+
+### BWU-06B execution blocked before launch — approved device offline (2026-10-28 KST)
+
+- Explicit operator approval for the exact command/scope in [BWU-06B inventory plan](ISSUE22_BWU06B_READONLY_IDENTITY_INVENTORY_PLAN_2026-10-28_V1.md) was received.
+- The authorized Remote Desktop Commander device `DESKTOP-OP59I5G` was reported **Offline**, last seen 338 hours earlier. The command could not be delivered to the canonical machine `D:\\chatgpr\\AI-Kiwoom-Gateway`.
+- **No PowerShell command was executed.** No local file was read or changed; no process/service was inspected or changed; no HTTP, provider/OAuth, or database request/access occurred.
+- Plan status update commit: `56dd531d09c4b05aff2cba94206f38a336b95537`.
+- Decision: BWU-06B design PREPARED; exact run APPROVED but **NOT EXECUTED / BLOCKED BY DEVICE CONNECTIVITY**. Approval is limited to the documented bounded inventory command. It does not authorize changes, HTTP, DB content, process inspection or lifecycle action.
+- Resume trigger: authorized PC/Remote Desktop Commander reconnects. Then execute only the approved command once, capture its console output, and adjudicate the evidence. Do not repeat earlier BWU-05G-R or the consumed five-GET observation.
+- E1 remains BLOCKED / UNKNOWN; recovery NOT PROVEN; BWU-07 BLOCKED; BWU-08 NOT READY; Issue #22 remains OPEN. Keep P1–P10 and the 300-second freshness ceiling unchanged.
