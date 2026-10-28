@@ -214,3 +214,13 @@ S2.5 was completed as a GitHub-only review of exact source/test files at PR #59 
 - S2.6 acceptance: invalid cursor inputs fail before DB path access; existing valid zero-cursor coverage remains; no duplicate tests; no source behavior change.
 - Not proven: Consumer snapshot 404 root cause, actual runtime-loaded source identity, historical `events_rejected=198`, and E1–E12 recovery.
 - Immutable guardrails: PR #59 Draft/Open/Unmerged; Issue #22 OPEN; no Actions, merge, retarget, main change, or live/runtime operation. Preserve P1–P10, maximum freshness 300 seconds, capture disabled, READ_ONLY, `execution_enabled=false`, `orders_authorized=false`. Do not inspect or modify canonical `D:\\chatgpr\\AI-Kiwoom-Gateway`.
+
+
+## Latest checkpoint — PR #60 created; test execution pending (2026-10-28 KST)
+
+- S2.5 source/test review completed; S2.6 candidate PR created: [PR #60](https://github.com/cje2142/AI-Kiwoom-Gateway/pull/60), Draft/Open/Unmerged.
+- Branch `test/issue22-explicit-cursor-contract-20261028`; exact base branch is PR #59's `test/issue22-diagnostics-freshness-boundaries-20261028`, base SHA `0628475a6d5d0f378379279a5a8176d9a60e954d`; head SHA `86a60a449e3e97045b70e9fb8eef690bedcd07f0`.
+- Static GitHub compare reports exactly two changed paths: `08_Tests/unit/consumer/test_issue22_shared_writer_poller.py` and `10_Ops/docs/ISSUE22_GROUPED_LOCAL_TEST_BUNDLE_2026-10-22.md`, 36 additions and no deletions. The test adds invalid cursor cases `None`, `-1`, `True`, `"1"`, and `1.5`; no production source/config was changed.
+- Tests have **NOT RUN**. Next stage: review exact PR #60 diff and static whitespace check; then request separate exact-scope approval for one grouped offline run in a fresh isolated clone. No Actions/retries/live probes.
+- Issue #22 remains OPEN; PR #59 remains Draft/Open/Unmerged. No main changes, merge, retarget, runtime operations or canonical checkout access. Preserve P1–P10, max freshness 300 seconds, capture disabled, READ_ONLY, execution/order flags false.
+- Still NOT PROVEN: live Consumer snapshot 404 root cause, actual loaded source identity, historical `events_rejected=198`, and E1–E12 recovery.
