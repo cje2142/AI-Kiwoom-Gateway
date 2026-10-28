@@ -766,3 +766,18 @@ Gate states remain unchanged:
 Next action: the accountable source/environment owner supplies the completed template using non-secret evidence references and an independent reviewer role/date. Review environment class, exact logical source/run provenance, owner authority, narrow metadata-only scope/exclusions, read-only/no-copy/no-write/no-migration controls, evidence destination/retention, owner disposition, reviewer/date, and limitations individually. A complete packet permits only a separate R1–R4 gate review; it does not grant execution authorization.
 
 Safety constraints unchanged: no GitHub Actions, no `main` change, no PR merge/retarget/state change, no Issue closure, no local command/test or canonical checkout inspection, no database/HTTP/API/OAuth/service/process/config/capture action. Preserve `D:\\chatgpr\\AI-Kiwoom-Gateway`, official P1–P10, maximum freshness 300 seconds, `capture disabled`, `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`. Consumer snapshot 404 cause and E1–E12 recovery remain `NOT PROVEN`.
+
+## BWU-07 owner packet evidence compilation draft created — technical acceptance remains blocked (2026-10-28 KST)
+
+Following the project authority's explicit approval to continue resolving the blocker, a non-executable evidence compilation draft was created and fetched back for verification:
+- Draft: [ISSUE22_I11_OWNER_PACKET_EVIDENCE_COMPILATION_DRAFT_2026-10-28_V1.md](ISSUE22_I11_OWNER_PACKET_EVIDENCE_COMPILATION_DRAFT_2026-10-28_V1.md)
+- Draft creation commit: `f1d4c7a17e5d0d4d04f3c433e0342f4a4d340153`
+- Draft read-back blob: `f6ca1e878986fe7f21d22cb1167137bdb23f16c0`
+
+The draft compiles only GitHub-visible evidence and explicitly separates the project authority's permission to continue administrative preparation from the accountable technical source/environment owner's attestation and an independent review. It identifies PR #56 HEAD `ed7ea78b59f5dcc1bf8aac8559140b5f275d2192` as a code-review candidate only; PR #56 remains Draft/Open/Unmerged and its offline test record is not evidence of the loaded live Consumer. The actual target environment/source/run, technical owner authority, source-specific metadata allowlist, enforced no-write/no-copy/no-migration controls, evidence-retention rule, actual owner disposition, and independent reviewer role/date remain BLOCKED.
+
+**BWU-07 result: DRAFT COMPILED / SOURCE-OWNER PACKET NOT ACCEPTED.** The draft is not an owner attestation and must not be represented as such. It is not accepted for next-gate review until the accountable technical source/environment owner verifies/corrects the source-specific fields and supplies the missing non-secret evidence references, followed by an independently recorded reviewer role/date and decision.
+
+Current gates unchanged: I-11 `B — DEFER SOURCE ACCESS`; R1 `PARTIAL / BLOCKED`; R2/R3 `BLOCKED`; R4 `NOT READY`; R5 grouped local PowerShell `NOT AUTHORIZED`; R6 HTTP observation `NOT AUTHORIZED`; R7 E1–E12 `NOT PROVEN`; R8 `NOT READY`.
+
+No local command/test, canonical checkout inspection, DB/HTTP/API/OAuth, service/process/config/capture action, GitHub Actions, PR changes/merge/retarget, `main` change, or Issue closure occurred. Preserve `D:\\chatgpr\\AI-Kiwoom-Gateway`, official P1–P10, maximum freshness 300 seconds, `capture disabled`, `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`. Consumer snapshot 404 cause and E1–E12 recovery remain `NOT PROVEN`.
