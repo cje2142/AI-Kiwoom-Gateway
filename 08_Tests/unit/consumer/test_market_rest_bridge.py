@@ -309,6 +309,7 @@ class _FrozenDateTime(datetime):
             return cls.value.replace(tzinfo=None)
         return cls.value.astimezone(tz)
 
+
 def test_unknown_endpoint_is_rejected() -> None:
     with pytest.raises(MarketCaptureIngestionError, match="unsupported"):
         normalize_market_capture(_record("order-api"))
