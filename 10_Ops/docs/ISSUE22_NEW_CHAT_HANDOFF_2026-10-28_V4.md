@@ -449,3 +449,37 @@ After user returns the evidence, classify BWU-05B from the actual five responses
 The user transcript shows the temporary `run_bwu05b.ps1` file was created but PowerShell refused to load it under the current execution policy (`UnauthorizedAccess`). The script body did not run; no listener preflight or HTTP request occurred in this attempt. No response statuses or evidence hashes were generated.
 
 Next, only if allowed by local policy, launch the exact existing temporary script in a child Windows PowerShell process using process-scoped `-ExecutionPolicy Bypass`. Do not change persistent user/machine policy or registry. If organizational policy disallows this, stop and request an approved operator method. The script must still perform its internal PID 4116, command-line and launcher-hash checks before any of the five authorized GETs. BWU-05B remains pending; BWU-06 recovery is NOT PROVEN; Issue #22 remains OPEN.
+
+
+## Latest BWU-05B result — five bounded GETs completed (2026-10-28 19:06 KST)
+
+The user supplied a complete execution transcript. The temporary script's array serialization issue was fixed only in the TEMP script by replacing `results = @($Results)` with `results = $Results.ToArray()`; the original was preserved as `run_bwu05b.ps1.pre-array-fix.bak`. The child Windows PowerShell invocation then completed the approved observation.
+
+### Verified in transcript
+- `OUTCOME=FIVE_GET_ATTEMPTS_RECORDED`; `SAFETY_CHECK=PASS_PID_COMMAND_AND_HASH`; request attempts = 5.
+- Preflight at `2026-10-28T19:06:44+09:00`: PID 4116, loopback `127.0.0.1:18766`, command-line match, launcher hash match.
+- Launcher SHA-256: `9A8F4FC42206913A301E4BFAF4B0217FE10E6282FF50B3A7D4C127C92005184B`.
+- Script SHA-256 after the one-line TEMP-only patch: `E5D278EC28678EDD045715DFED925C43DCD4916586FDE66338E445803499B931`.
+- Evidence directory: `%TEMP%\AI-Kiwoom-Gateway-BWU05B-20261028-185827`.
+- Log SHA-256: `81ED1048264623935489677B34F8D873D273EA91F9703214435A59A73F462679`.
+- JSON SHA-256: `BE2023BA270A1B2C8A19DF98D48CD613EF53666E3143D0B7B711804FC4B56238`.
+- Hashes are transcribed from user output; this GitHub-only update did not independently access the underlying local evidence files.
+
+### Five endpoint results
+1. `GET /health` → HTTP 200, 61 ms; `READY_NO_DATA`, `read_only=true`, `execution_enabled=false`.
+2. `GET /v1/capabilities` → HTTP 200, 177 ms; contract v0.1; declares market snapshot product AVAILABLE and components in declared categories AVAILABLE/PARTIAL.
+3. `GET /v1/diagnostics/market-ingest` → HTTP 404, 15 ms; `{"detail":"Not Found"}`.
+4. `GET /v1/markets/KOSPI/snapshot` → HTTP 404, 3 ms; `{"detail":"market snapshot not found"}`.
+5. `GET /v1/markets/KOSDAQ/snapshot` → HTTP 404, 11 ms; `{"detail":"market snapshot not found"}`.
+
+No retries or redirects; the transcript's safety record states no DB/config/process/service change, capture activation, provider/OAuth call, or trading.
+
+### Current decision
+- BWU-05B is **COMPLETE only for the bounded observation**.
+- BWU-05A remains **PARTIAL** because loaded Python modules/source revision and active runtime config/input state are not proven by PID/launcher fingerprint alone.
+- BWU-05C static correlation remains **COMPLETE**.
+- Root cause remains **NOT PROVEN**; recovery and E1–E12 remain **NOT PROVEN**. The diagnostics 404 is consistent with route/source mismatch but does not prove it without exact loaded-source identity. The two market snapshot 404s show no snapshots were returned at observation time, not why. `READY_NO_DATA` is not market readiness, and advertised capabilities do not prove populated/fresh data.
+- Keep Issue #22 OPEN. Do not repeat the five requests or add tests/PRs now.
+
+### Next single major work unit
+GitHub-only correlation: map the five observations to the existing source candidates and E1–E12 matrix; state what each response proves and does not prove; specify the minimum evidence needed to distinguish loaded-source mismatch from absent/unconfigured market-event ingress. No local command, further HTTP, DB access, configuration/runtime change, Actions, PR merge/retarget/state change, main mutation, capture activation, or trading. All guardrails and 300-second freshness ceiling remain unchanged.
