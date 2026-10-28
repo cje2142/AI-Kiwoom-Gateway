@@ -307,3 +307,20 @@ S2.5 was completed as a GitHub-only review of exact source/test files at PR #59 
 4. Only after a cause is evidenced should a minimal implementation fix and a regression test be designed. If runtime evidence cannot be safely obtained, record the blocker and stop creating tests disconnected from it.
 
 Project owner is the user; ChatGPT is project manager. No external reviewer is a prerequisite. No runtime operation was performed in this diagnostic step. Preserve current repository and safety constraints. PRs remain unmerged; Issue #22 stays open; operational cause/recovery remain NOT PROVEN.
+
+
+## Gemini + Claude synthesis — static trace narrows the market 404 path (2026-10-28 KST)
+
+Both models agree that the project has made diagnostic/test progress but has not proven operational recovery. Claude's proposed GitHub-only comparison of historical local SHA `090c5c8ac04bc4c7ddb7325d1df31e26abc5338f` and recorded `main` SHA `cc4d749c024caf7a659a876cbb8f28470c81b33b` was completed.
+
+### Findings from static source comparison
+- The market snapshot GET route is present in **both** inspected `consumer/app.py` revisions. It returns HTTP 404 when `consumer.market_snapshot()` returns `None`. This means route absence is not an adequate explanation for the historical market snapshot 404 on these exact revisions.
+- `ConsumerRuntime.market_snapshot()` only reads the in-memory `_market` map. The market builder returns `None` if it has no `PROGRAM_FLOW`, `MARKET_INDEX_BREADTH`, or `MARKET_INVESTOR_FLOW` component event. Thus a missing/disabled/unwired market event ingress is now the leading working hypothesis, but still not confirmed without current runtime evidence.
+- The historical local runner at `090c5c8...` wires stock and futures OpenAPI bridges but no market-capture poller. The recorded `main` runner at `cc4d749...` has an optional poller controlled by `--market-capture-db`; its default is `None`, and it only starts when configured with a maximum age and explicit cursor.
+- The diagnostics route is **absent** at the historical local `090c5c8...` app but **present** at the recorded `main` `cc4d749...` app. On the latter, missing poller/ingestor yields HTTP 200 and a `DISABLED / market_capture_db_not_configured` reason, not 404. Hence the historical diagnostics 404 and market snapshot 404 likely need distinct explanations. Actual responding source identity remains unknown.
+- The files and source code were inspected via GitHub read-only access only. No local checkout or runtime was touched. The SHA values above are historical repo refs, not proven loaded-process IDs.
+
+### Decision
+The problem is not shown to be impossible. The next most valuable action is no longer another test: request separate explicit approval for a narrow read-only local preflight that checks the existing 18766 listener and safely attributable source identity. Do not start/restart Consumer. If no listener or no reliable identity is found, stop and mark BLOCKED. If the identity can be established, request separate exact approval for the existing bounded five-GET observation; no request is authorized by this static inspection alone.
+
+Do not add more test-only PRs before this gate. Preserve all current safety, branch and scope constraints. Root cause is still NOT PROVEN; operational recovery is NOT PROVEN.
