@@ -792,3 +792,16 @@ A GitHub-only exit checklist was added so the next stage can be resumed without 
 The checklist separates (A) owner packet intake and its 11 fields, (B) the R1–R4 technical gate review, and (C) any exact local/HTTP execution permission. It expressly records that project-lead approval to progress is not source-owner attestation, that the draft is not accepted evidence, and that no source/runtime access is authorized.
 
 Current status is unchanged: no complete source/environment owner packet or independent reviewer role/date was found in the reviewed GitHub records; I-11 B — DEFER SOURCE ACCESS; R1 PARTIAL/BLOCKED; R2/R3 BLOCKED; R4 NOT READY; R5 local PowerShell NOT AUTHORIZED; R6 HTTP observation NOT AUTHORIZED; R7 E1–E12 NOT PROVEN; R8 NOT READY. Issue #22 remains OPEN. No local command, test, database/HTTP/API/OAuth, service/config/capture action, GitHub Actions, PR merge/retarget/state change, `main` modification or Issue closure occurred. Preserve `D:\\chatgpr\\AI-Kiwoom-Gateway`, P1–P10, max freshness 300 seconds, capture disabled, `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`. Consumer snapshot 404 cause and E1–E12 recovery remain NOT PROVEN.
+
+## BWU-07 owner field gap register created — BWU-08 remains conditional (2026-10-28 KST)
+
+A field-by-field gap register was created from the current GitHub-only evidence:
+- [ISSUE22_BWU07_OWNER_FIELD_GAP_REGISTER_2026-10-28_V1.md](ISSUE22_BWU07_OWNER_FIELD_GAP_REGISTER_2026-10-28_V1.md)
+- Creation commit: `f8841085b756d483c045c2d5b456e25d8d636593`
+- Read-back blob SHA: `adfcd948e9f1fc9da9b00d1a43dfa1b1a08669d6`
+
+The register assigns each missing field to the accountable source/environment owner or independent reviewer without inventing a person/team. It distinguishes the project authority's approval to progress from technical source-owner attestations, and defines the exact entry conditions for BWU-08. It also records that the candidate PR #56 SHA and its recorded offline tests do not establish the live Consumer's loaded source/config or environment.
+
+**Disposition:** BWU-07 remains BLOCKED pending the actual completed owner packet. BWU-08 (owner packet acceptance review) is conditional and has NOT started. I-11 `B — DEFER SOURCE ACCESS`; R1 `PARTIAL / BLOCKED`; R2/R3 `BLOCKED`; R4 `NOT READY`; R5 local PowerShell `NOT AUTHORIZED`; R6 HTTP observation `NOT AUTHORIZED`; R7 E1–E12 `NOT PROVEN`; R8 `NOT READY`.
+
+No local command/test, canonical checkout inspection, database/HTTP/API/OAuth, service/config/capture action, GitHub Actions, PR state/head/base mutation, `main` change or Issue closure occurred. Preserve `D:\\chatgpr\\AI-Kiwoom-Gateway`, P1–P10, max freshness 300 seconds, capture disabled, `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`. Consumer snapshot 404 cause and E1–E12 recovery remain `NOT PROVEN`.
