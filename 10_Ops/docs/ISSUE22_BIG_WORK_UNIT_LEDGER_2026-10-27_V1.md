@@ -805,3 +805,12 @@ The register assigns each missing field to the accountable source/environment ow
 **Disposition:** BWU-07 remains BLOCKED pending the actual completed owner packet. BWU-08 (owner packet acceptance review) is conditional and has NOT started. I-11 `B — DEFER SOURCE ACCESS`; R1 `PARTIAL / BLOCKED`; R2/R3 `BLOCKED`; R4 `NOT READY`; R5 local PowerShell `NOT AUTHORIZED`; R6 HTTP observation `NOT AUTHORIZED`; R7 E1–E12 `NOT PROVEN`; R8 `NOT READY`.
 
 No local command/test, canonical checkout inspection, database/HTTP/API/OAuth, service/config/capture action, GitHub Actions, PR state/head/base mutation, `main` change or Issue closure occurred. Preserve `D:\\chatgpr\\AI-Kiwoom-Gateway`, P1–P10, max freshness 300 seconds, capture disabled, `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`. Consumer snapshot 404 cause and E1–E12 recovery remain `NOT PROVEN`.
+
+## New-chat handoff V3 saved and re-read (2026-10-28 KST)
+
+- Handoff: [ISSUE22_NEW_CHAT_HANDOFF_2026-10-28_V3.md](ISSUE22_NEW_CHAT_HANDOFF_2026-10-28_V3.md)
+- Creation commit: `1b66a15eb5caad78ca94e9d56fd7f484de56e1c3`
+- Read-back blob SHA: `110c7ae547b7b186874f232a89f82920bbef91b1`
+- The V3 handoff supersedes the older V2 next-step wording. It links the latest owner field gap register, next-gate checklist, evidence compilation draft, owner request/template, Phase A review, ledger and Issue #22.
+- It states BWU-07 remains BLOCKED pending the actual owner packet and BWU-08 is conditional/not started until the real packet and independent dated review are available.
+- It preserves all guardrails: no Actions; no main/PR/Issue mutation; no local/DB/HTTP/API/OAuth/service/config/capture actions; preserve `D:\\chatgpr\\AI-Kiwoom-Gateway`, P1–P10, max freshness 300 seconds, capture disabled, READ_ONLY, execution_enabled=false, orders_authorized=false. Consumer 404 cause and E1–E12 recovery remain NOT PROVEN.
