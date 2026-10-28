@@ -853,3 +853,21 @@ Evidence re-read:
 
 **Completion assessment:** GitHub-only readiness recheck and checkpoint documentation completed. BWU-08 acceptance review and runtime recovery are not complete; the next major step remains dependent on external owner evidence.
 
+## BWU-07 owner packet request follow-up — direct intake action recorded (2026-10-28 KST)
+
+A fresh read-back of the V3 handoff, BWU-07 gap register/checklist, existing I-11 request/template, evidence-compilation draft, Phase A review, Issue #22 comments and PR #55/#56 found no actual completed source/environment owner packet plus an independent review record in the GitHub records examined. External evidence may exist; this is a bounded repository/Issue finding.
+
+Direct intake step performed:
+- Re-read the existing owner request (blob `54b3f77bf9c7c5d250e380b8f76a57b6240fadb2`) and 11-field template (blob `36cf74f93be44b9ce2833afb86d64bd6e698090d`).
+- Posted a focused request on Issue #22 requiring the accountable technical source/environment owner to provide the real, completed 11-field packet using non-secret evidence references, plus a separate independent reviewer's role/team, date and field-by-field decision.
+- Issue comment: [BWU-07 owner packet request follow-up #6458035532](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6458035532). The comment must be read back before treating the post as verified.
+- The comment explicitly warns not to place credentials, tokens, private URLs, connection strings, private payloads, DB rows/dumps or personal data in GitHub; preserve submitted originals and use the approved secure-handling route for sensitive material.
+
+**Result:** request and traceability step completed; owner packet itself is NOT received / NOT accepted. BWU-07 remains `BLOCKED`. BWU-08 remains `CONDITIONAL / NOT STARTED`. Do not self-attest as source owner or invent owner/reviewer evidence. Do not create duplicate drafts.
+
+**Next actionable transition:** when the accountable owner supplies the real non-secret packet and an independent dated review, preserve the original and perform the separate field-by-field BWU-08 acceptance review. If no evidence is supplied, continue to hold the gate. A complete packet still does not authorize source access or execution; R1–R4 review and separate exact execution permission remain mandatory.
+
+**Gate state unchanged:** I-11 `B — DEFER SOURCE ACCESS`; R1 `PARTIAL / BLOCKED`; R2/R3 `BLOCKED`; R4 `NOT READY`; R5 PowerShell `NOT AUTHORIZED`; R6 HTTP observation `NOT AUTHORIZED`; R7 E1–E12 `NOT PROVEN`; R8 `NOT READY`. Consumer snapshot 404 cause and E1–E12 end-to-end recovery remain `NOT PROVEN`.
+
+Guardrails: no GitHub Actions; no `main` modification; no PR merge/retarget/state change; Issue #22 stays OPEN; no local command/test, canonical checkout inspection, DB/HTTP/API/OAuth, service/process/config/capture actions. Preserve `D:\\chatgpr\\AI-Kiwoom-Gateway`, official P1–P10, max freshness 300 seconds, `capture disabled`, `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`. No PowerShell execution is authorized or provided at this gate.
+
