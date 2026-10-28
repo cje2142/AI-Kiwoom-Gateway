@@ -289,3 +289,21 @@ S2.5 was completed as a GitHub-only review of exact source/test files at PR #59 
 - This adaptation changes the gate's ownership model, not the safety bar. User approval must be exact-scope; it does not grant blanket permission for HTTP/API/OAuth/provider, DB, service/process/port/PID/firewall/config/capture operations. Do not access or modify canonical checkout `D:\\chatgpr\\AI-Kiwoom-Gateway` without separate specific approval. No GitHub Actions, main edits, merge, retarget, PR state change or Issue closure.
 - Current PR #60 result: 159 passed, 1 warning, exit code 0 for the four approved offline focused test files. Evidence packet remains incomplete because log/result hashes were not established. Do not rerun tests just to repair logging.
 - Next gate is a minimum user-supplied environment declaration for the exact proposed next operation, followed by a manager-recorded PASS/PARTIAL/BLOCKED evidence review. Until then, no live observation or local command bundle. PR #59/#60 stay Draft/Open/Unmerged; Issue #22 stays OPEN. Preserve P1–P10, 300-second freshness maximum, capture disabled, READ_ONLY, execution/order authorization false. Runtime 404 cause, loaded source identity, historical rejection count and E1–E12 recovery remain NOT PROVEN.
+
+
+## Project manager assessment — is this resolving the real problem? (2026-10-28 KST)
+
+**Conclusion:** Not yet. The offline engineering work is progressing, but the primary operational defect is not demonstrated as resolved. It is not proven impossible; rather, the project has not yet collected the runtime evidence needed to decide the cause and select the correct operational fix. The concern about testing without operational diagnosis is substantially valid.
+
+### Evidence distinction
+- **Improved:** PR #52 snapshot diagnostics; PR #53 ingest false-return reason counters; PR #54 coverage for remaining rejection reasons; PR #56 nested diagnostic allowlisting; PR #59 freshness boundaries; PR #60 invalid cursor validation (user-provided transcript: 159 passed, 1 warning, exit code 0; evidence hashes incomplete).
+- **Not established:** current running source identity; current exact response status/reasons; whether diagnostic routes are loaded in the target process; whether capture/Raw DB prerequisites are configured; actual snapshot freshness and completeness; E1–E12 recovery.
+- **Still historically unexplained:** `events_rejected=198` without per-event evidence.
+
+### Next major step — bounded runtime-evidence gate, not more speculative tests
+1. Obtain exact user approval for a read-only local preflight that only inspects whether the existing target/listener is present and identifies the source/revision from safe evidence. No process start/restart or mutation.
+2. If and only if target identity is established and the user gives separate exact approval, run the previously documented one-time loopback observation: `/health`, `/v1/capabilities`, `/v1/diagnostics/market-ingest`, and KOSPI/KOSDAQ snapshot routes; each request timeout 5 seconds, overall 30 seconds, no retries/redirects/credentials or DB/config/process/service/port/PID changes.
+3. Analyze those observations against the exact loaded source and capture/snapshot conditions. A 404 is a symptom, not sufficient root-cause evidence.
+4. Only after a cause is evidenced should a minimal implementation fix and a regression test be designed. If runtime evidence cannot be safely obtained, record the blocker and stop creating tests disconnected from it.
+
+Project owner is the user; ChatGPT is project manager. No external reviewer is a prerequisite. No runtime operation was performed in this diagnostic step. Preserve current repository and safety constraints. PRs remain unmerged; Issue #22 stays open; operational cause/recovery remain NOT PROVEN.
