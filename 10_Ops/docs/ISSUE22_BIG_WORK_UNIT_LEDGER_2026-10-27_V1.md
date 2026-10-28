@@ -1368,3 +1368,30 @@ Guardrails remain: no Actions; no `main` changes; no PR merge/retarget/state cha
 - Do not add synthetic tests or new diagnostic PRs at this gate. Next action requires user decision on the exact, bounded five-GET loopback observation against the already existing listener. No process start/restart or configuration/DB/capture change is part of that proposal.
 
 Guardrails unchanged: no GitHub Actions; no `main` mutation; no PR merge, retarget, or state change; Issue #22 remains OPEN; preserve P1–P10, 300-second freshness ceiling, capture disabled, READ_ONLY, `execution_enabled=false`, `orders_authorized=false`.
+
+
+## BWU-05A user-run read-only process/source preflight — 2026-10-28 18:46 KST
+
+Evidence supplied in the user transcript:
+- Outcome: `LISTENER_PRESENT_LAUNCHER_FINGERPRINTED`; `LISTENER_FOUND=True`.
+- Evidence directory: `C:\\Users\\CJE\\AppData\\Local\\Temp\\AI-Kiwoom-Gateway-BWU05A-20261028-184625`.
+- Listener owner PID: `4116`; process found.
+- Executable: `C:\\Users\\CJE\\AppData\\Local\\Programs\\Python\\Python312\\python.exe`.
+- Process start time: `2026-10-28T17:37:28.4230720+09:00`.
+- Reported command: `python.exe D:\\chatgpr\\AI-Kiwoom-Gateway\\09_Validation\\tools\\run_consumer_api.py --bind 127.0.0.1 --port 18766`.
+- Launcher path exists and was fingerprinted: `D:\\chatgpr\\AI-Kiwoom-Gateway\\09_Validation\\tools\\run_consumer_api.py`.
+- Launcher SHA-256: `9A8F4FC42206913A301E4BFAF4B0217FE10E6282FF50B3A7D4C127C92005184B`.
+- `preflight.log` SHA-256: `98664176458FCC3F9059BFF7595F182267174702CDF891023ED9893E67D7EDB0`.
+- `result.json` SHA-256: `52614C4753AE5C2E2338D7320012878F494ACC0CC63CF84477AB23F8F5A34045`.
+- Reported safety flags: `HTTP_REQUESTS_SENT=False`; `PROCESS_OR_SERVICE_CHANGED=False`.
+
+Interpretation / limits:
+- This establishes a listener and identifies the launcher path/hash as observed at the stated time, based on the user-supplied console transcript.
+- It does **not** establish the exact loaded Git revision, imported module/package hashes, runtime configuration, Raw capture DB path/content, accepted market-event state, or recovery.
+- The transcript does not include the contents of the JSON/log files themselves, so the listed digests are recorded as user-reported hashes, not independently recomputed here.
+- Root cause remains **NOT PROVEN**; missing/unconfigured market-event ingress remains a conditional hypothesis only.
+- BWU-05A: **PARTIAL — launcher fingerprint captured**. BWU-05C: **COMPLETE**. BWU-05B: **NOT YET AUTHORIZED**.
+
+Next gate: ask for explicit approval before the bounded five-GET loopback observation to the already-existing Consumer listener. If approved, the proposed observation is limited to GET requests against `/health`, `/market/snapshot`, and the already-existing market-capture diagnostics route (plus only the two previously scoped route checks); record status/body summaries and timestamps. No process/service lifecycle action, DB access, configuration change, provider request, capture enablement, or order execution. Do not infer route paths if they are not already confirmed from the existing source. No observation has yet been performed under this addendum.
+
+Guardrails remain unchanged: no GitHub Actions; no `main` changes; no PR merge/retarget/state changes; Issue #22 remains OPEN; preserve P1–P10, 300-second freshness ceiling, capture disabled, READ_ONLY, `execution_enabled=false`, `orders_authorized=false`.
