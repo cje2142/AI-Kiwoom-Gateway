@@ -1813,3 +1813,17 @@ Gates unchanged: E1 BLOCKED / UNKNOWN; root cause/recovery NOT PROVEN; BWU-07 BL
 - V8 handoff refreshed to reference that latest plan commit; latest V8 update commit: ee9ce1995f3edd5ae61a37b726d1759427bfc325.
 - This is a documentation-only checkpoint. No local command or runtime action was performed.
 - The only next execution step is the bounded BWU-06C read-only context diagnostic against the five named files, pending explicit approval of the exact updated command. Do not reuse the earlier draft.
+
+
+### BWU-06C — approved five-manifest context diagnostic executed (2026-10-28 KST)
+
+The operator supplied output from the approved bounded PowerShell command. Result status: `FIVE_MANIFEST_CONTEXT_DIAGNOSTIC_COMPLETED`; result_count=5.
+
+- All five target manifests matched the previously recorded expected sizes and SHA-256 values; each post-read SHA-256 matched its initial SHA-256.
+- All five still failed `ConvertFrom-Json`. Parser positions: 1115, 1115, 1115, 1120 and 1616. The bounded context output places these at line 31, columns 10–11 for the first four and line 65, columns 10–11 for the sector manifest.
+- The emitted short excerpts include text around a `_msg` field and `row_count`; they do not conclusively identify the offending token or settle offset indexing. Apparent Korean mojibake is not sufficient to conclude that encoding is the root cause. **Exact parser cause remains UNRESOLVED.**
+- Safety counters: 0 files written; 0 HTTP requests; database content access false; process inspection false; 0 service lifecycle actions; automatic repair not attempted.
+
+**Adjudication:** BWU-06C context diagnostic EXECUTED; parse cause NOT PROVEN. This does not establish runtime source/module/effective-config identity and does not prove recovery. E1 BLOCKED / UNKNOWN; root cause/recovery NOT PROVEN; BWU-07 BLOCKED; BWU-08 NOT READY; Issue #22 OPEN.
+
+**Next:** do not edit or regenerate manifests. Only propose another bounded read-only step if it answers a specific question not already answered; any repair or broader runtime evidence collection requires separate scope review and approval. Preserve all safety constraints and do not use GitHub Actions.
