@@ -92,7 +92,7 @@ foreach ($Spec in $Files) {
         try {
             $PidJson = Get-Content -LiteralPath $FullPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
             $PidValue = Get-FieldValue -Object $PidJson -Names @('pid','process_id','ProcessId')
-            $StartValue = Get-FieldValue -Object $PidJson -Names @('start_time','started_at','start_timestamp','process_start_utc','startTime')
+            $StartValue = Get-FieldValue -Object $PidJson -Names @('start_time','start_time_utc','started_at','started_at_utc','start_timestamp','start_timestamp_utc','process_start_utc','process_start_time','created_at','startTime','startedAt','startedAtUtc')
             if ($null -ne $PidValue -and "$PidValue" -match '^\d{1,10}$') {
                 $Entry['allowlisted_pid'] = [int]$PidValue
             }
@@ -110,25 +110,25 @@ foreach ($Spec in $Files) {
             $Cfg = Get-Content -LiteralPath $FullPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
             $Consumer = Get-FieldValue -Object $Cfg -Names @('consumer')
             $Adapter = Get-FieldValue -Object $Cfg -Names @('adapter')
-            $Capture = Get-FieldValue -Object $Consumer -Names @('market_capture')
-            $DbPath = Get-FieldValue -Object $Capture -Names @('database_relative_path')
+            $Capture = Get-FieldValue -Object $Consumer -Names @('market_capture','marketCapture')
+            $DbPath = Get-FieldValue -Object $Capture -Names @('database_relative_path','databaseRelativePath','DatabaseRelativePath')
             $Entry['allowlisted_config_summary'] = [ordered]@{
                 mode = Get-FieldValue -Object $Cfg -Names @('mode')
-                auto_start = Get-FieldValue -Object $Cfg -Names @('auto_start')
-                openapi_login = Get-FieldValue -Object $Cfg -Names @('openapi_login')
-                execution_enabled = Get-FieldValue -Object $Cfg -Names @('execution_enabled')
-                orders_authorized = Get-FieldValue -Object $Cfg -Names @('orders_authorized')
-                consumer_enabled = Get-FieldValue -Object $Consumer -Names @('enabled')
-                consumer_bind = Get-FieldValue -Object $Consumer -Names @('bind','host')
-                consumer_port = Get-FieldValue -Object $Consumer -Names @('port')
-                consumer_runner = Get-FieldValue -Object $Consumer -Names @('runner')
-                market_capture_enabled = Get-FieldValue -Object $Capture -Names @('enabled')
+                auto_start = (Get-FieldValue -Object $Cfg -Names @('auto_start','AutoStart'))
+                openapi_login = (Get-FieldValue -Object $Cfg -Names @('openapi_login','OpenApiLogin'))
+                execution_enabled = (Get-FieldValue -Object $Cfg -Names @('execution_enabled','ExecutionEnabled'))
+                orders_authorized = (Get-FieldValue -Object $Cfg -Names @('orders_authorized','OrdersAuthorized'))
+                consumer_enabled = (Get-FieldValue -Object $Consumer -Names @('enabled'))
+                consumer_bind = (Get-FieldValue -Object $Consumer -Names @('bind','host'))
+                consumer_port = (Get-FieldValue -Object $Consumer -Names @('port'))
+                consumer_runner = (Get-FieldValue -Object $Consumer -Names @('runner','runner_path','RunnerPath'))
+                market_capture_enabled = (Get-FieldValue -Object $Capture -Names @('enabled'))
                 market_capture_db_path_configured = [bool](-not [string]::IsNullOrWhiteSpace([string]$DbPath))
-                market_capture_max_age_sec = Get-FieldValue -Object $Capture -Names @('max_age_sec')
-                market_capture_start_after_sequence = Get-FieldValue -Object $Capture -Names @('start_after_sequence')
-                adapter_enabled = Get-FieldValue -Object $Adapter -Names @('enabled')
-                adapter_bind = Get-FieldValue -Object $Adapter -Names @('bind','host')
-                adapter_port = Get-FieldValue -Object $Adapter -Names @('port')
+                market_capture_max_age_sec = (Get-FieldValue -Object $Capture -Names @('max_age_sec','maxAgeSec','MaxAgeSec'))
+                market_capture_start_after_sequence = (Get-FieldValue -Object $Capture -Names @('start_after_sequence','startAfterSequence','StartAfterSequence'))
+                adapter_enabled = (Get-FieldValue -Object $Adapter -Names @('enabled'))
+                adapter_bind = (Get-FieldValue -Object $Adapter -Names @('bind','host'))
+                adapter_port = (Get-FieldValue -Object $Adapter -Names @('port'))
             }
             $Entry['safe_json_parse'] = 'PASS'
         } catch {
