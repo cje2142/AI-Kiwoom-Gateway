@@ -173,3 +173,22 @@ The operator ran the previously approved bounded PowerShell inventory from the c
 ## 8. Next bounded step
 
 Prepare a separate, reviewable, read-only command that only inspects existing candidate log/text files for the exact target PID/start-time tokens and reports matching file paths plus matching lines with strict output limits. Before execution, present the exact command and scope for operator approval. Do not inspect processes, query services, issue HTTP requests, access database contents, or write files. First identify which five JSON files failed parsing using the existing inventory metadata if available; do not broaden the search scope by default.
+
+
+## 9. Bounded token search result — 2026-10-28 KST
+
+The operator ran the separately bounded read-only token search and supplied the console output.
+
+- Status: `BOUNDED_READ_ONLY_SEARCH_COMPLETED`; 67 candidates, limit 120; 0 files skipped over 1 MiB; read-error count 0.
+- Token matches for PID token `4116` or the configured start-time token: **0**.
+- Five JSON files were reported as parse failures:
+  1. `runtime_data/validation/issue22_market_capture_20261020_012941/manifest.json`
+  2. `runtime_data/validation/issue22_market_capture_20261020_014324/manifest.json`
+  3. `runtime_data/validation/issue22_market_capture_20261020_014925/manifest.json`
+  4. `runtime_data/validation/market_snapshot_production_20260928T032259Z/manifest.json`
+  5. `runtime_data/validation/sector_snapshot_production_20260928T063249Z/manifest.json`
+- Output reports HTTP requests 0, database content access false, process inspection false, service lifecycle actions 0, and file content writes false.
+
+**Interpretation:** no matching token was found within this bounded filename/extension/size/depth scope. This is not proof that no runtime identity evidence exists outside the scope, and it does not link the target PID/start time to a release, loaded module, or effective configuration. The five parse failures are now attributed to paths but their causes are not yet diagnosed.
+
+**Adjudication:** E1 remains BLOCKED / UNKNOWN; recovery NOT PROVEN; Issue #22 remains OPEN. Next proposed step is a bounded read-only diagnostic of the five named manifests to capture parser error messages and limited structural context, followed by a separate review before any broader search or runtime attestation proposal. No process inspection, HTTP/DB access, lifecycle action, or file write is authorized.
