@@ -430,3 +430,19 @@ This test-only follow-on adds eight parameter cases to `08_Tests/unit/consumer/t
 The test freezes the poller's clock and asserts the current inclusive policy `0 <= age <= max_age_seconds`, using `RECEIVED_AT` as the age basis. It does not change implementation, timestamp precedence, cadence, route semantics, official P1–P10, or the 300-second maximum.
 
 Expected scope relative to the exact base: the focused test file and this grouped-validation note only. Tests have **NOT RUN**. Do not infer a pass or test count until a single approved offline run reports it. No Actions; no local execution until separate exact-scope approval. Preserve the isolated-clone-only validation plan and all existing guardrails.
+
+
+## PR #60 — invalid explicit-cursor constructor contract (2026-10-28 KST)
+
+Candidate branch: `test/issue22-explicit-cursor-contract-20261028`  
+Exact base: PR #59 tested HEAD `0628475a6d5d0f378379279a5a8176d9a60e954d`
+
+This test-only follow-on adds five parameter cases for invalid `start_after_sequence` inputs: `None`, `-1`, `True`, `"1"`, and `1.5`. It asserts that the poller raises the existing `ValueError` contract before inspecting the supplied source database path. Existing tests remain the valid-zero-cursor control and cover restart/checkpoint semantics.
+
+Expected scope relative to the exact base: exactly:
+- `08_Tests/unit/consumer/test_issue22_shared_writer_poller.py`
+- `10_Ops/docs/ISSUE22_GROUPED_LOCAL_TEST_BUNDLE_2026-10-22.md`
+
+No runtime implementation, configuration, route status, cadence, freshness policy, P1–P10, capture-default, read-only, execution, or order-authorization change. This candidate has **NOT BEEN EXECUTED**. The five cases are a proposed regression assertion, not a test result.
+
+Before any local execution: verify the PR base/head SHAs and ancestry, exact two-file changed-path list, and `git diff --check`. Then, only after separate exact-scope authorization, run the existing grouped offline pytest bundle once in a fresh isolated clone and retain the transcript, exit code and SHA-256. No GitHub Actions, retries, live probe, source DB access outside synthetic fixtures, or canonical checkout access/modification. Passing this test cannot establish live snapshot 404 root cause or E1–E12 recovery.
