@@ -1154,3 +1154,11 @@ Current gate: keep PR #59 Draft/Open/Unmerged; do not merge. Next bounded step i
 - PowerShell's `finally` block was initially entered separately and returned a syntax/command error; the user subsequently wrote the result JSON and stopped the transcript. Record integrity is therefore based on the visible console excerpt and supplied hash; the JSON file contents have not been independently read back here.
 - Outcome is **BLOCKED — environment prerequisite missing**, not a test failure. Do not install packages or rerun automatically. Next step: a separate, bounded environment-identification check (Python launcher/interpreter and pytest availability only) before requesting/performing another one-shot validation. No live runtime operations, Actions, main/PR-state changes, or canonical checkout access.
 - PR #60 remains Draft/Open/Unmerged; PR #59 remains Draft/Open/Unmerged; Issue #22 remains OPEN. Preserve P1–P10, 300-second max freshness, capture disabled, READ_ONLY, `execution_enabled=false`, and `orders_authorized=false`.
+
+
+## S2.6 environment discovery — Python 3.13 pytest available (2026-10-28 KST)
+
+- User checked available interpreters in the isolated PR #60 clone. `py -0p` shows Python 3.13 at `C:\\Users\\CJE\\AppData\\Local\\Programs\\Python\\Python313\\python.exe` and Python 3.12 at `C:\\Users\\CJE\\AppData\\Local\\Programs\\Python\\Python312\\python.exe`.
+- Default `python` resolves to Python 3.12.10, where pytest is not installed. Python 3.13.15 has pytest 9.1.1 installed. Thus the previous test attempt was blocked by interpreter selection, not by a reported test failure.
+- If separately authorized, next attempt should use `py -3.13 -m pytest -q <four approved focused test paths>` in a new fresh isolated clone, while retaining exact base/head, ancestry, exact two-path scope, `git diff --check`, one-run-only policy, transcript, result JSON, exit code and SHA-256. Do not install packages or retry automatically.
+- No test result exists yet. PR #60 remains Draft/Open/Unmerged; Issue #22 remains OPEN. No Actions, live operations, merge/retarget/main changes, or canonical checkout access. Preserve P1–P10, 300-second max freshness, capture disabled, READ_ONLY, `execution_enabled=false`, and `orders_authorized=false`.
