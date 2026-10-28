@@ -1786,3 +1786,15 @@ Constraints unchanged: no HTTP/provider/OAuth, DB content, process inspection, s
 - GitHub-only design/record stage is COMPLETE. No local BWU-06C command was run; explicit approval of that exact command remains required.
 
 Current gates: E1 BLOCKED / UNKNOWN; root cause and recovery NOT PROVEN; BWU-07 BLOCKED; BWU-08 NOT READY; Issue #22 OPEN. No Actions, main changes, PR merges/retargets, HTTP/DB content access, process/service inspection/lifecycle actions, local writes, or changes to P1–P10/freshness/execution settings.
+
+
+### BWU-06C static review and command hardening — 2026-10-28 KST
+
+Static review found that the draft used .NET ReadAllText for context while the prior parse check used PowerShell Get-Content -Raw. To reduce encoding/read-mode differences, the plan now uses Get-Content -Raw for context extraction, matching the earlier parser's read mode. It also recalculates SHA-256 immediately after reading and stops that file with STOP_FILE_CHANGED_DURING_READ, no context output, if the hash changed.
+
+- Updated BWU-06C plan commit: 364e3735c4995bb02e53e3a3f9d7e5b01338c5f9.
+- Review status: static review with the above hardening COMPLETE; the updated plan must be fetched back before any execution.
+- Scope is still exactly five manifest files. The command is read-only and writes nothing; no HTTP, DB content, process/service inspection or lifecycle action.
+- Local execution remains NOT RUN / NOT AUTHORIZED until explicit approval for the current, updated command. If approved, use the version fetched from the tracking branch only, not an older copied command.
+
+Gates unchanged: E1 BLOCKED / UNKNOWN; root cause/recovery NOT PROVEN; BWU-07 BLOCKED; BWU-08 NOT READY; Issue #22 OPEN. Preserve P1–P10, READ_ONLY, disabled execution/order authorization, disabled capture and 300-second freshness ceiling.
