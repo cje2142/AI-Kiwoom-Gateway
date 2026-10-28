@@ -683,3 +683,11 @@ Recommended defaults documented: least-privilege metadata-only scope for next-ga
 
 Current state unchanged: I-11 B — DEFER SOURCE ACCESS; R1 PARTIAL/BLOCKED; R2/R3 BLOCKED; R4 NOT READY; R5 local PowerShell NOT AUTHORIZED; R6 HTTP observation NOT AUTHORIZED; R7 E1–E12 NOT PROVEN; R8 NOT READY. No local/HTTP/API/OAuth/DB work or Actions was performed. Canonical checkout `D:\\chatgpr\\AI-Kiwoom-Gateway` remains uninspected and unchanged. P1–P10 unchanged; max freshness 300 seconds; capture disabled; READ_ONLY; execution_enabled=false; orders_authorized=false. Issue #22 remains OPEN and recovery remains NOT PROVEN.
 
+## BWU checkpoint — limited I-11 scope-review decision recorded (2026-10-28 KST)
+
+The project authority selected option A **only for consideration of a narrowly bounded metadata-only scope at the next gate review**. This is not permission to inspect data, and does not provide the source owner's technical evidence.
+
+The decision explicitly does not authorize DB/path access, local commands/PowerShell, HTTP/API/OAuth, service lifecycle, capture activation, configuration mutation, copies/exports/migration/backfill/writes. No concrete metadata field allowlist is approved until the actual environment/source/run identity and read-only/no-copy controls are evidenced.
+
+**I-11 remains B — DEFER SOURCE ACCESS** while the complete non-secret owner packet and independent reviewer/date are absent. R1 PARTIAL/BLOCKED; R2/R3 BLOCKED; R4 NOT READY; R5 local batch NOT AUTHORIZED; R6 HTTP observation NOT AUTHORIZED; R7 E1–E12 NOT PROVEN; R8 NOT READY. Next step remains obtaining/reviewing the owner packet through the existing request/template. Preserve official P1–P10, max freshness 300 seconds, capture disabled, READ_ONLY, execution_enabled=false and orders_authorized=false.
+
