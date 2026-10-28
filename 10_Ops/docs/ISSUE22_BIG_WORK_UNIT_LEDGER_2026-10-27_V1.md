@@ -1925,3 +1925,34 @@ Performed the specifically scoped Issue #22 intake recheck after the project exe
 **Next major stage:** receive the accountable source/environment owner's attributable, non-secret I-11 packet and independent reviewer role/date; then review each field against the existing template. Until that input exists, do not repeat closed manifest diagnostics or invent substitute evidence. No local/runtime action is authorized.
 
 Guardrails remain unchanged: no GitHub Actions; no `main` or PR mutation; no additional HTTP/provider/OAuth requests (the earlier five-GET allowance is consumed); no DB content, process/memory/handle/debugger inspection, process/service lifecycle, local writes, capture activation, or configuration changes; preserve P1–P10, READ_ONLY, `execution_enabled=false`, `orders_authorized=false`, capture disabled, 300-second freshness ceiling, existing artifacts, and canonical path `D:\\chatgpr\\AI-Kiwoom-Gateway`.
+
+## BWU-06I — project accountability clarification and I-11 evidence-feasibility review (2026-10-29 KST)
+
+The user clarified that the assistant is the accountable project lead/manager/executor and that important decisions are made jointly with the user. Governance was updated in [Project Execution Governance V1](PROJECT_EXECUTION_GOVERNANCE_2026-10-29_V1.md), commit `972950f8a80f7d6cdb82d25fa953a63c61ac20ea`.
+
+A focused GitHub-only review compared the existing I-11 template with the BWU-06D runtime evidence gate, BWU-06E intake review, current ledger, and available historical source/runtime records.
+
+### Field feasibility against current evidence
+
+| I-11 field | Current disposition | Evidence-based reason |
+|---|---|---|
+| 1. Environment classification | BLOCKED | No current evidence classifies the actual runtime under assessment. Historical environment labels are not current runtime proof. |
+| 2. Source/run provenance and binding | BLOCKED | Historical repository SHAs differ, but no admissible record binds current loaded runtime/modules/effective config to a precise source/run. |
+| 3. Accountable source/environment authority | PARTIAL — PROJECT ROLE ONLY | Assistant accepts project-level accountability; this alone does not prove authority or identity for the live runtime host, source system, or data environment. |
+| 4. Inspection purpose | DRAFTABLE | Project purpose is narrow: establish source/runtime/config provenance relevant to the KOSPI/KOSDAQ snapshot 404 without reading database content or changing runtime state. |
+| 5. Metadata-only scope and exclusions | DRAFTABLE AS PROPOSAL ONLY | The requested evidence categories can be specified, but are not authorized for collection merely by documenting them. |
+| 6–7. Effective read-only / no-copy-write-migration assurance | BLOCKED for the assessed runtime | Repository policy and stored settings are not proof of effective controls in a live process/environment. |
+| 8. Evidence retention and handling | PARTIAL | GitHub tracking records exist; the applicable operational evidence destination/retention authority has not been evidenced. |
+| 9. Owner decision for actual source/environment scope | BLOCKED | The project manager can recommend, and important decisions are joint, but an unverified live source/environment approval cannot be impersonated or inferred. |
+| 10. Independent reviewer and dated decision | BLOCKED | No independent reviewer role/date is present in the reviewed evidence. |
+| 11. Limitations and unresolved risks | DRAFTABLE | Known gaps can be recorded without claiming runtime recovery or root cause. |
+
+### Gate decision
+
+The assistant owns the project work and must continue permitted analysis/design rather than passively delegate routine tasks. However, project responsibility cannot be used to fabricate live runtime evidence. Under the currently recorded prohibition on process/runtime inspection and the consumed HTTP allowance, there is no authorized method in the current scope to establish current loaded runtime identity.
+
+**Recommendation for joint decision:** consider a separate, narrowly scoped, read-only local metadata evidence operation to relate the existing Consumer runtime (if present) to its executable/source/module/config provenance. It must not include HTTP/provider/OAuth, database content, process memory, handles/debugger, lifecycle actions, configuration changes, capture activation, or local writes. Because process/runtime inspection is currently prohibited and exact execution scope is not approved, this is a proposal only; no such command was prepared for execution or run by this checkpoint. The user and assistant must decide whether to authorize a precise scope amendment before any such operation.
+
+Until that decision and the relevant evidence gates are satisfied, I-11 remains **B — DEFER SOURCE ACCESS**; E1 **BLOCKED / UNKNOWN**; root cause and recovery **NOT PROVEN**; BWU-07 **BLOCKED**; BWU-08 **NOT READY**; Issue #22 **OPEN**.
+
+No local commands, HTTP requests, database access, process/runtime inspection, or configuration changes were performed. All existing guardrails remain in force. Canonical local path: `D:\\chatgpr\\AI-Kiwoom-Gateway`.
