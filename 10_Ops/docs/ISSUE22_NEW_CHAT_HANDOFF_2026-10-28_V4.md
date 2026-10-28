@@ -263,3 +263,11 @@ S2.5 was completed as a GitHub-only review of exact source/test files at PR #59 
 - Prior PR #60 isolated attempt remains **BLOCKED**; no tests were collected/executed. Do not count it as pass/fail.
 - If another attempt is separately authorized, use a new isolated clone and invoke pytest explicitly through `py -3.13 -m pytest -q` on the same four focused test paths after rechecking pinned base/head, exact two-file scope, ancestry and `git diff --check`. One attempt only; no installs/retries.
 - PR #60 Draft/Open/Unmerged; PR #59 Draft/Open/Unmerged; Issue #22 OPEN. All live/runtime, Actions, main/merge/retarget and canonical-checkout restrictions remain.
+
+## Latest handoff — PR #60 focused tests pass; evidence packet incomplete (2026-10-28 KST)
+
+- Fresh isolated validation transcript reports pinned base `0628475a6d5d0f378379279a5a8176d9a60e954d`, head `80902b9edd5a6440c5eedb9fe97fa7a4957fa36d`, and `STATIC_GATES=PASS`.
+- Explicit environment: Python 3.13.15, pytest 9.1.1. Four approved focused test files completed once: **159 passed, 1 warning in 4.06s**, exit code `0`. The warning is a Starlette deprecation notice involving `httpx` and `starlette.testclient`.
+- Treat test outcome as **PASS**. Evidence finalization is **INCOMPLETE** because `finally` was pasted as a separate PowerShell command, causing an error; the transcript was still open when hash calculation was attempted and the result JSON was absent at the hash step. No SHA-256 values are confirmed, and no artifact content was independently reopened. Do not claim complete evidence packaging.
+- Do not rerun tests solely to fix logging. Any further local evidence action must be separately bounded/authorized and must not install packages or repeat pytest.
+- PR #60 remains Draft/Open/Unmerged; PR #59 remains Draft/Open/Unmerged; Issue #22 remains OPEN. No Actions, merge/retarget/main change, live operation, or canonical checkout access/modification. Runtime 404 cause, loaded source identity, historical `events_rejected=198`, and E1–E12 recovery remain NOT PROVEN. Preserve P1–P10, 300-second max freshness, capture disabled, READ_ONLY, `execution_enabled=false`, and `orders_authorized=false`.
