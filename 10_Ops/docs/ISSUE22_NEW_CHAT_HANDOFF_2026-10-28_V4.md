@@ -255,3 +255,11 @@ S2.5 was completed as a GitHub-only review of exact source/test files at PR #59 
 - The user-provided output shows the result JSON was written and transcript stopped, but the JSON content has not been independently read back. PowerShell `finally` was initially submitted separately and raised an error; do not claim a fully clean script termination.
 - Next step: inspect available Python interpreters and pytest availability only (no installs, tests, or runtime operations); then decide whether another separately authorized one-shot test is practical. No automatic retry.
 - PR #60 Draft/Open/Unmerged; PR #59 Draft/Open/Unmerged; Issue #22 OPEN. No Actions, merge/retarget/main change, live operation, or canonical checkout access/modification. All existing P1–P10, 300-second freshness, capture-disabled, READ_ONLY, and execution/order guardrails remain unchanged.
+
+
+## Latest handoff — interpreter issue identified (2026-10-28 KST)
+
+- Environment discovery confirms default `python` selects Python 3.12.10 without pytest; `py -3.13` selects Python 3.13.15 with pytest 9.1.1 installed.
+- Prior PR #60 isolated attempt remains **BLOCKED**; no tests were collected/executed. Do not count it as pass/fail.
+- If another attempt is separately authorized, use a new isolated clone and invoke pytest explicitly through `py -3.13 -m pytest -q` on the same four focused test paths after rechecking pinned base/head, exact two-file scope, ancestry and `git diff --check`. One attempt only; no installs/retries.
+- PR #60 Draft/Open/Unmerged; PR #59 Draft/Open/Unmerged; Issue #22 OPEN. All live/runtime, Actions, main/merge/retarget and canonical-checkout restrictions remain.
