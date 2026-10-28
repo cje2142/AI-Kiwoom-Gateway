@@ -1088,3 +1088,16 @@ Current gate: keep PR #59 Draft/Open/Unmerged; do not merge. Next bounded step i
 - S2.4 verdict remains **TEST PASS**: pinned head `0628475a6d5d0f378379279a5a8176d9a60e954d`, base `302939d355a518ddca5b00aeafe13bb03a3432cb`, Python 3.13.15 / pytest 9.1.1, 154 passed, 1 warning, 4.80 seconds, pytest exit 0. Evidence log now preserved and hashed; result JSON exists, content read-back pending.
 - Next single step: read back and validate `result-python313.json` fields against the above recorded transcript, then update/read back the ledger and handoff. Do not rerun tests. Do not inspect or modify canonical `D:\\chatgpr\\AI-Kiwoom-Gateway`.
 - PR #59 remains Draft/Open/Unmerged; Issue #22 remains OPEN. No merge/retarget/main change, Actions, live runtime operation, or changes to P1–P10 / 300-second ceiling / capture-disabled / READ_ONLY / execution/order flags.
+
+
+## S2.4-Ops — evidence validation PASS (2026-10-28 KST)
+
+- User executed the read-only validation against the existing evidence files; all 11 checks returned `True`: base SHA, head SHA, Python version, pytest version, passed count, failed count, warning count, duration, pytest exit code, transcript SHA-256, and JSON-stored transcript SHA-256.
+- Final output: `EVIDENCE_VALIDATION=PASS`.
+- Pinned base: `302939d355a518ddca5b00aeafe13bb03a3432cb`; tested head: `0628475a6d5d0f378379279a5a8176d9a60e954d`.
+- Evidence: Python 3.13.15 / pytest 9.1.1; four-file focused bundle executed once, **154 passed, 0 failed, 1 warning in 4.80s**, pytest exit code 0. Warning is Starlette's deprecation warning concerning `httpx` with `starlette.testclient`.
+- Existing transcript hash verified: `2E1CC3E0619ED730F21C428063242CC54330F166D549D6AA14498C38273BC981`. JSON fields and its stored transcript hash match the recorded evidence. The final read-only validation command itself completed with PASS.
+- No tests rerun during evidence validation. No package install, runtime probe, source/config change, Actions run, canonical checkout access, merge, retarget, or main modification.
+- S2.4-Ops status: **COMPLETE / PASS** for evidence integrity. This remains offline unit-test evidence only; runtime behavior, the Consumer 404 root cause, actual loaded source identity, historical `events_rejected=198`, and E1–E12 recovery remain **NOT PROVEN**.
+- Next single bounded work unit: **S2.5 — review the next minimal static/test-only work package and its prerequisites**, GitHub-first. Define acceptance criteria and evidence needs before proposing any execution. Do not start runtime investigation or live operations as part of S2.5.
+- Guardrails unchanged: PR #59 Draft/Open/Unmerged; Issue #22 OPEN; no GitHub Actions; no main/PR-state changes; preserve P1–P10, max freshness 300 seconds, capture disabled, READ_ONLY, `execution_enabled=false`, `orders_authorized=false`. Do not access or modify canonical checkout `D:\\chatgpr\\AI-Kiwoom-Gateway`.
