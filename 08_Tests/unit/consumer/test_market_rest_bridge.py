@@ -239,20 +239,16 @@ def test_capture_preserves_missing_source_time(endpoint) -> None:
     ],
 )
 def test_poller_freshness_gate_uses_received_at_age_boundary(
-    tmp_path, age_seconds: float, expected: bool
+    tmp_path, monkeypatch, age_seconds: float, expected: bool
 ) -> None:
-    """The current policy accepts inclusive 0..max_age boundaries using RECEIVED_AT."""
-    from unittest.mock import patch
-
+    """Current policy accepts inclusive 0..max_age boundaries using RECEIVED_AT."""
     from ai_kiwoom_gateway.consumer.market_rest_bridge import (
         MAX_MARKET_CAPTURE_AGE_SECONDS,
     )
 
+    fixed_now = datetime(2026, 10, 28, 3, 0, 0, tzinfo=timezone.utc)
     record = _record("ka20001", "KOSPI")
-    record["received_at"] = (
-        datetime(2026, 10, 28, 3, 0, 0, tzinfo=timezone.utc)
-        - timedelta(seconds=age_seconds)
-    ).isoformat()
+    record["received_at"] = (fixed_now - timedelta(seconds=age_seconds)).isoformat()
     _write_capture_db(tmp_path / "freshness.db", record)
     runtime = ConsumerRuntime()
     ingestor = MarketCaptureConsumerIngestor(
@@ -265,27 +261,24 @@ def test_poller_freshness_gate_uses_received_at_age_boundary(
         start_after_sequence=0,
         max_age_seconds=MAX_MARKET_CAPTURE_AGE_SECONDS,
     )
-
-    fixed_now = datetime(2026, 10, 28, 3, 0, 0, tzinfo=timezone.utc)
-    with patch(
-        "ai_kiwoom_gateway.consumer.market_rest_bridge.datetime"
-    ) as mock_datetime:
-        mock_datetime.now.return_value = fixed_now
-        mock_datetime.fromisoformat = datetime.fromisoformat
-        mock_datetime.side_effect = lambda *args, **kwargs: datetime(*args, **kwargs)
-        assert poller._freshness_gate(record, []) is expected
+    monkeypatch.setattr(
+        "ai_kiwoom_gateway.consumer.market_rest_bridge.datetime",
+        _FrozenDateTime,
+    )
+    _FrozenDateTime.value = fixed_now
+    assert poller._freshness_gate(record, []) is expected
 
 
 @pytest.mark.parametrize(
-    ("received_at", "expected"),
+    "received_at",
     [
-        ("2026-10-28T03:00:01+00:00", False),
-        ("not-a-timestamp", False),
-        ("2026-10-28T03:00:00", False),
+        "2026-10-28T03:00:01+00:00",
+        "not-a-timestamp",
+        "2026-10-28T03:00:00",
     ],
 )
 def test_poller_freshness_gate_fails_closed_for_future_or_invalid_received_at(
-    tmp_path, received_at: str, expected: bool
+    tmp_path, received_at: str
 ) -> None:
     from ai_kiwoom_gateway.consumer.market_rest_bridge import (
         MAX_MARKET_CAPTURE_AGE_SECONDS,
@@ -305,8 +298,19 @@ def test_poller_freshness_gate_fails_closed_for_future_or_invalid_received_at(
         start_after_sequence=0,
         max_age_seconds=MAX_MARKET_CAPTURE_AGE_SECONDS,
     )
+    assert poller._freshness_gate(record, []) is False
 
-    assert poller._freshness_gate(record, []) is expected
+
+class _FrozenDateTime(datetime):
+    value: datetime
+
+    @classmethod
+    def now(cls, tz=None):
+        if tz is None:
+            return cls.value.replace(tzinfo=None)
+        return cls.value.astimezone(tz)
+
+
 
 
 def test_unknown_endpoint_is_rejected() -> None:
