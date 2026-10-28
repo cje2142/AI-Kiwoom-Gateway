@@ -1632,3 +1632,20 @@ Created `10_Ops/docs/ISSUE22_BWU05GR_READONLY_LOCAL_EVIDENCE_PACKET_2026-10-28_V
 Static review only: **the PowerShell script has not been executed or parsed by Windows PowerShell**. This packet is DESIGN COMPLETE / NOT EXECUTED; a separate explicit approval is required before the next local invocation. Do not reuse the prior approval for the original BWU-05G packet. No second HTTP request batch is authorized; the original five-GET authorization remains consumed.
 
 Disposition: BWU-05G-R design **COMPLETE**; original BWU-05G remains **PARTIAL / NOT PASS**; BWU-05H evidence adjudication **COMPLETE**; E1 **BLOCKED / UNKNOWN**; BWU-06 **BLOCKED / NOT PROVEN**; Issue #22 **OPEN**.
+
+
+### BWU-05G-R operator execution result — packet ran to report; partial evidence (2026-10-28 KST)
+
+Operator returned the full PowerShell transcript for the revised packet:
+- `BWU05GR_OUTCOME=REPORT_WRITTEN`
+- `BWU05GR_COLLECTION_STATUS=PARTIAL_WITH_RECORDED_ERRORS`
+- `BWU05GR_RECORDED_ISSUE_COUNT=4`
+- `BWU05GR_FILE_COUNT=9`
+- `BWU05GR_IDENTITY_MARKER_COUNT=0`
+- Report path: `%TEMP%\AI-Kiwoom-Gateway-BWU05GR-20261028-195218\evidence.json`
+- Report SHA-256: `AB63746B9F8405703923E3E8424D77B76D4E0FED53AFC811648F3DCB5AEC7E24`
+- Console stated `BWU05GR_REPOSITORY_WRITES=NONE` and `BWU05GR_HTTP_DB_PROCESS_LIFECYCLE=NONE`.
+
+This shows the revised packet completed the inventory loop and wrote a report for all nine fixed path entries, unlike the previous run. However, four recorded issues remain, and the transcript alone does not identify which rows contributed to the issue count. The report bytes have not yet been read back in this chat; do not infer the affected paths or issue types.
+
+Disposition: **BWU-05G-R execution = PARTIAL_WITH_RECORDED_ERRORS; not a clean PASS.** Marker count 0 does not establish runtime identity and does not prove no marker exists outside the bounded scan. E1 remains **BLOCKED / UNKNOWN**. Next action is a read-only inspection of the already-created report only; do not rerun the packet. No HTTP, DB, process/lifecycle, configuration, Actions, main, merge, retarget, or PR-state actions were performed. Issue #22 remains OPEN.
