@@ -1729,3 +1729,19 @@ Created [ISSUE22_NEW_CHAT_HANDOFF_2026-10-28_V5.md](ISSUE22_NEW_CHAT_HANDOFF_202
 - Decision: BWU-06B design PREPARED; exact run APPROVED but **NOT EXECUTED / BLOCKED BY DEVICE CONNECTIVITY**. Approval is limited to the documented bounded inventory command. It does not authorize changes, HTTP, DB content, process inspection or lifecycle action.
 - Resume trigger: authorized PC/Remote Desktop Commander reconnects. Then execute only the approved command once, capture its console output, and adjudicate the evidence. Do not repeat earlier BWU-05G-R or the consumed five-GET observation.
 - E1 remains BLOCKED / UNKNOWN; recovery NOT PROVEN; BWU-07 BLOCKED; BWU-08 NOT READY; Issue #22 remains OPEN. Keep P1–P10 and the 300-second freshness ceiling unchanged.
+
+
+## BWU-06B — actual bounded inventory result (2026-10-28 KST)
+
+**Status: inventory executed; runtime identity proof not established.** The operator ran the previously approved PowerShell command locally and supplied its console output.
+
+- 67 candidate files; limit 120; depth 6.
+- Directory enumeration warnings 0; hash errors 0; JSON parse errors 5.
+- Output records HTTP requests 0, DB content access false, process inspection false, service lifecycle actions 0, file content writes false.
+- Existing config files show `execution_enabled=false` and `orders_authorized=false`, but they are not contemporaneous proof of the live process's effective configuration.
+- No reviewed field evidence binds PID 4116 and start time `2026-10-28T08:37:30.5997923+00:00` to source/release identity, loaded module identity, and effective config hash. SHA-256 of a file alone does not establish that the process loaded it.
+- Five JSON parse errors remain unattributed to individual files.
+
+**Decision:** BWU-06B inventory execution = COMPLETE WITH WARNINGS; E1 = BLOCKED / UNKNOWN; recovery = NOT PROVEN; BWU-07 = BLOCKED; BWU-08 = NOT READY; Issue #22 stays OPEN. No GitHub Actions, main-branch change, PR merge, HTTP request, DB access, process inspection, or lifecycle action was performed for this result.
+
+**Next:** design a separate narrowly bounded read-only search of existing logs/text for the exact PID/start-time tokens, with output caps and no writes. Present the exact command for approval before execution. Attribute the five JSON parse failures without broadening scope; do not rerun the consumed five-GET observation or repeat BWU-05G-R.
