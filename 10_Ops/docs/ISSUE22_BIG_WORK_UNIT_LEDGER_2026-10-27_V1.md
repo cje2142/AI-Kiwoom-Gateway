@@ -1123,3 +1123,12 @@ Current gate: keep PR #59 Draft/Open/Unmerged; do not merge. Next bounded step i
 - **Tests NOT RUN; validation pending.** Next bounded step: exact-ref PR diff/static review and `git diff --check` evidence; only after separate exact-scope authorization may the user run one grouped offline test bundle in a fresh isolated clone. No Actions/retries/live probe.
 - S2.6 does not prove live 404 root cause or E1–E12 recovery. Issue #22 remains OPEN; actual runtime-loaded source identity and historical `events_rejected=198` remain NOT PROVEN.
 - Immutable guardrails unchanged: no main/merge/retarget changes, no live Gateway/API/provider/database/service/process/port/PID/firewall/config/capture operations; preserve P1–P10, max freshness 300 seconds, capture disabled, READ_ONLY, `execution_enabled=false`, `orders_authorized=false`; do not access or modify canonical `D:\\chatgpr\\AI-Kiwoom-Gateway`.
+
+
+## S2.6 static review checkpoint — exact diff confirmed; local validation pending (2026-10-28 KST)
+
+- PR #60's GitHub diff was fetched and reviewed. It contains only the intended invalid-cursor parameter test and grouped-test documentation update; compare confirms the exact two expected paths.
+- Test logic checks the existing `ValueError` for `None`, `-1`, `True`, `"1"`, and `1.5` before source DB path access. No production source was changed.
+- Base/head scope review: PASS. `git diff --check`: **NOT RUN** (local execution not separately authorized). Tests: **NOT RUN**.
+- Next bounded action: request separate exact-scope authorization, then provide/run one grouped offline validation in a fresh isolated clone with exact base/head pinning, exact two-path scope, `git diff --check`, focused test bundle once, retained log/exit/hash. No Actions or retries.
+- PR #60 stays Draft/Open/Unmerged. Issue #22 stays OPEN. No merge/retarget/main change, live operation, or canonical checkout access/modification. Existing safety guardrails remain unchanged.
