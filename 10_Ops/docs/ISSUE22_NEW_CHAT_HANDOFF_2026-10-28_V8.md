@@ -139,3 +139,17 @@ The work ledger also records the static review and hardening; commit 07e0271ed78
 **Local command remains NOT RUN / NOT AUTHORIZED.** Any future execution must use the updated command fetched from the tracking branch, not an older copied draft. Scope remains the same five hard-coded files only; no writes, HTTP, DB content access, process/service inspection or lifecycle actions.
 
 Current gates unchanged: E1 BLOCKED / UNKNOWN; root cause/recovery NOT PROVEN; BWU-07 BLOCKED; BWU-08 NOT READY; Issue #22 OPEN. Keep P1–P10, READ_ONLY, disabled execution/order authorization, disabled capture, and 300-second freshness ceiling unchanged.
+
+
+## 11. Latest BWU-06C operator result — 2026-10-28 KST
+
+The approved bounded context diagnostic was run locally by the operator and its JSON output was supplied.
+
+- Status: `FIVE_MANIFEST_CONTEXT_DIAGNOSTIC_COMPLETED`; five results.
+- All five files matched expected size/SHA-256; all pre/post read hashes matched, indicating no file change during this read.
+- All five still fail `ConvertFrom-Json`; parser positions are 1115, 1115, 1115, 1120 and 1616. Short escaped windows show context around a `_msg` field and `row_count`, but do not establish the exact offending token or offset indexing. Korean mojibake in the displayed excerpt alone does not prove an encoding root cause.
+- Safety counters: files_written=0, http_requests=0, database_content_access=false, process_inspection=false, service_lifecycle_actions=0, automatic_repair_attempted=false.
+
+**Current decision:** BWU-06C execution COMPLETE; parser cause UNRESOLVED / NOT PROVEN. Do not repair files. E1 remains BLOCKED / UNKNOWN; source/module/effective runtime configuration identity and recovery remain NOT PROVEN; BWU-07 BLOCKED; BWU-08 NOT READY; Issue #22 OPEN.
+
+**Next:** consider only a narrowly defined, separately reviewed read-only follow-up if it can distinguish a specific unresolved parser question. No Actions, main changes, PR merge/retarget, HTTP/provider/OAuth calls, DB content access, process/service inspection or lifecycle action, local writes, or changes to P1–P10, read-only posture, execution/order authorization, capture settings, or the 300-second freshness ceiling. Existing five-GET authorization remains consumed.
