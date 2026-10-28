@@ -1857,3 +1857,18 @@ GitHub-only review completed to check whether the required non-secret source/env
 - Next stage: receive and field-review the accountable owner's complete non-secret packet with independent reviewer/date. No local command/runtime operation is authorized by this checkpoint.
 
 Gates unchanged: E1 BLOCKED / UNKNOWN; Consumer 404 cause and recovery NOT PROVEN; BWU-07 BLOCKED; BWU-08 NOT READY; Issue #22 OPEN. No local/runtime action occurred. Preserve no Actions, no main/PR mutation, no extra HTTP/provider/OAuth (five-GET allowance consumed), no DB content, process/memory/handle/debugger inspection, no lifecycle actions, no local writes, P1–P10 unchanged, READ_ONLY, execution/order authorization disabled, capture disabled, and the 300-second freshness ceiling.
+
+
+## BWU-06F — explicit owner evidence request issued (2026-10-29 KST)
+
+Following BWU-06E intake review, posted a direct, bounded request on Issue #22 for the accountable source/environment owner to complete the existing I-11 template and include an independent reviewer role/date.
+
+- Issue request comment: [#6483357567](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6483357567)
+- Existing template: [I-11 Source/Data Owner Evidence Packet Template V1](10_Ops/docs/ISSUE22_I11_SOURCE_OWNER_EVIDENCE_PACKET_TEMPLATE_2026-10-27_V1.md)
+- Request explicitly asks for source/run provenance, environment classification, owner authority, narrow metadata-only scope, read-only/no-copy/no-write/no-migration assurances, evidence retention, owner decision, limitations, and independent reviewer/date. Unknown fields must be marked BLOCKED.
+- The request explicitly forbids submitting secrets, tokens, raw/private payloads, raw DB rows, unsanitized connection strings, or Production DB contents; completing the form does not grant execution authority.
+- This stage's outbound request is complete; **evidence intake remains BLOCKED pending an owner response**. No reply or completed packet is assumed.
+
+Next: when the packet is actually supplied, review it field-by-field against the template; reject/keep blocked any missing, ambiguous, contradictory, or secret-bearing field. No local PowerShell/runtime command is authorized until separate gates are reviewed and exact authorization is granted.
+
+Current gates: I-11 B — DEFER SOURCE ACCESS; E1 BLOCKED / UNKNOWN; Consumer 404 root cause and recovery NOT PROVEN; BWU-07 BLOCKED; BWU-08 NOT READY; Issue #22 OPEN. No local operation occurred. Preserve all prior guardrails, including no Actions, no main/PR mutation, no additional HTTP/provider/OAuth (five-GET authorization consumed), no DB content, no process/memory/handle/debugger inspection, no service lifecycle, no local writes, P1–P10 unchanged, READ_ONLY, execution/order authorization disabled, capture disabled, and 300-second maximum freshness.
