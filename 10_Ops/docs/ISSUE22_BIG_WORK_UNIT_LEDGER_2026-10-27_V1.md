@@ -1440,3 +1440,15 @@ This checkpoint supersedes older statements in this document that BWU-05B was aw
 - Local execution is **not** being performed by this GitHub-only checkpoint. The user should run the single provided PowerShell wrapper against the canonical project path `D:\\chatgpr\\AI-Kiwoom-Gateway`; it must write evidence under a fresh TEMP directory and must not modify the checkout.
 - After the transcript is returned, classify each route from actual evidence only, then update the ledger/handoff/Issue #22. A 404, 503, timeout, or `READY_NO_DATA` alone does not prove root cause. Do not advance to BWU-06 PASS until all E1–E12 are evidenced and adjudicated.
 - Guardrails unchanged: no GitHub Actions; no `main` changes; no PR merge/retarget/state changes; Issue #22 stays OPEN; preserve P1–P10, 300-second freshness ceiling, capture disabled, READ_ONLY, `execution_enabled=false`, and `orders_authorized=false`.
+
+
+## BWU-05B second attempt — blocked by PowerShell execution policy before script start (2026-10-28 KST)
+
+User-supplied transcript reports that the complete temporary script file was written successfully to `%TEMP%\AI-Kiwoom-Gateway-BWU05B-20261028-185827\run_bwu05b.ps1`, but invocation with `& $ScriptPath -EvidenceDir $EvidenceDir` was denied by PowerShell execution policy (`UnauthorizedAccess`; script cannot be loaded). The script body did not start, so no preflight or HTTP request was performed by this attempt. There are no new endpoint results.
+
+- Classification: **BLOCKED BEFORE SCRIPT START / ZERO NEW HTTP REQUESTS EVIDENCED**. Do not treat as endpoint evidence.
+- The earlier HttpClientHandler attempt also stopped before HTTP. Successful BWU-05B observation remains outstanding.
+- Next attempt, if permitted by the user's local policy, may launch only this exact generated script in a child Windows PowerShell process with process-scoped `-ExecutionPolicy Bypass`; this must not change machine/user execution policy or persist a policy change. If organizational policy forbids this or the child invocation fails, stop and ask the local administrator/operator for an approved execution method. Do not use registry edits, persistent policy changes, or broader script execution.
+- Revalidate PID 4116, command line and launcher SHA inside the script before any HTTP. If checks fail, zero requests. If they pass, the approved five GETs only; no retries or redirects.
+- Evidence dir from transcript: `C:\\Users\\CJE\\AppData\\Local\\Temp\\AI-Kiwoom-Gateway-BWU05B-20261028-185827`. No result JSON/log hashes were produced by the script, because it did not start.
+- No process/service, DB, config, capture, provider/OAuth, trading, Actions, PR, or `main` changes. Issue #22 stays OPEN; recovery remains NOT PROVEN.
