@@ -159,3 +159,10 @@ Issue #22의 404 원인과 E1–E12 복구는 실제 증거가 확보될 때까�
 - New tests document existing received_at-only freshness boundary (0 through 300 seconds inclusive, >300 seconds rejected) and fail-closed future/invalid/naive received_at values. Current PR #59 tests have NOT RUN; 146 previous baseline is not a validation result for this new head.
 - Next step: wait for separate exact-scope approval, then one isolated offline validation run. No Actions, no local access before approval, no runtime probe. Preserve canonical path `D:\\chatgpr\\AI-Kiwoom-Gateway`.
 - Issue #22 404 cause and E1–E12 recovery remain NOT PROVEN; Issue #22 stays OPEN. Keep P1–P10, maximum freshness 300 seconds, capture disabled, READ_ONLY, execution/order flags false.
+
+
+## S2.3 static follow-up review — current validation gate (2026-10-28 KST)
+
+Review of PR #59 against the parent source confirms the production `_freshness_gate` reads the module-level `datetime.now(timezone.utc)` and applies the inclusive `0 <= age <= max_age_seconds` condition. The added unit test monkeypatches the same module-level symbol; this looks internally consistent at source level, but has **not been executed**, so no test PASS is claimed.
+
+PR #59 remains Draft/Open/Unmerged. No runtime changes, merge, retarget, main write, Actions run, or local checkout access. Next is a single offline validation in a fresh isolated clone only after separate approval, with exact base/head pinning, two-file scope check, `git diff --check`, four-file pytest bundle, and retained logs/exit code. Issue #22 remains OPEN; 404 root cause and E1–E12 recovery remain NOT PROVEN.
