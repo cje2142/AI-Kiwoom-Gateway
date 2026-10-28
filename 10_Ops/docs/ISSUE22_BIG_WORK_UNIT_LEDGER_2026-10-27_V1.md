@@ -1112,3 +1112,14 @@ Current gate: keep PR #59 Draft/Open/Unmerged; do not merge. Next bounded step i
 - Acceptance gates: re-fetch and pin base/head; exact two-path diff; test invalid values fail before DB path access; keep valid zero-cursor coverage; `git diff --check`; no duplicate assertions; then, only after separate exact-scope local-run approval, one offline grouped validation in a fresh isolated clone with retained logs/hash/exit code. No Actions or retries.
 - This test-only candidate is not live 404 diagnosis or E1–E12 proof. Snapshot 404 cause, actual runtime-loaded source identity, historical `events_rejected=198`, and E1–E12 recovery remain **NOT PROVEN**.
 - PR #59 remains Draft/Open/Unmerged; Issue #22 remains OPEN. No merge/retarget/main change, Actions, live operations, or canonical checkout access/modification. Preserve P1–P10, maximum freshness 300 seconds, capture disabled, READ_ONLY, `execution_enabled=false`, `orders_authorized=false`.
+
+
+## S2.6 — test-only cursor-contract candidate PR created (2026-10-28 KST)
+
+- PR #60: https://github.com/cje2142/AI-Kiwoom-Gateway/pull/60 — Draft/Open/Unmerged.
+- Branch: `test/issue22-explicit-cursor-contract-20261028`; base is PR #59 tested head branch `test/issue22-diagnostics-freshness-boundaries-20261028`, exact base SHA `0628475a6d5d0f378379279a5a8176d9a60e954d`; candidate head SHA `86a60a449e3e97045b70e9fb8eef690bedcd07f0`.
+- GitHub compare confirms exactly two changed files: `08_Tests/unit/consumer/test_issue22_shared_writer_poller.py` and `10_Ops/docs/ISSUE22_GROUPED_LOCAL_TEST_BUNDLE_2026-10-22.md` (36 additions, 0 deletions). No production source changed.
+- Adds a parametrized assertion for invalid explicit cursor inputs `None`, `-1`, `True`, `"1"`, and `1.5`, expecting the existing `ValueError` before database path inspection.
+- **Tests NOT RUN; validation pending.** Next bounded step: exact-ref PR diff/static review and `git diff --check` evidence; only after separate exact-scope authorization may the user run one grouped offline test bundle in a fresh isolated clone. No Actions/retries/live probe.
+- S2.6 does not prove live 404 root cause or E1–E12 recovery. Issue #22 remains OPEN; actual runtime-loaded source identity and historical `events_rejected=198` remain NOT PROVEN.
+- Immutable guardrails unchanged: no main/merge/retarget changes, no live Gateway/API/provider/database/service/process/port/PID/firewall/config/capture operations; preserve P1–P10, max freshness 300 seconds, capture disabled, READ_ONLY, `execution_enabled=false`, `orders_authorized=false`; do not access or modify canonical `D:\\chatgpr\\AI-Kiwoom-Gateway`.
