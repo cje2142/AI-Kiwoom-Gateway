@@ -1569,3 +1569,13 @@ Packet: [BWU-05G Read-only Local Evidence Packet](ISSUE22_BWU05G_READONLY_LOCAL_
 3. **BWU-06** — only after identity/required input/operations gates are resolved, adjudicate root cause and the minimum safe recovery design.
 4. **BWU-07** — integrated E1–E12 acceptance; no pass-by-inference or waived evidence gates.
 5. **BWU-08** — final acceptance/handoff and Issue disposition; leave Issue #22 open until recovery is proven.
+
+
+### BWU-05G packet follow-up — static hardening / current revision (2026-10-28 KST)
+
+After the initial packet was saved, the PowerShell text received two GitHub-only refinements:
+- Commit `9a91b3757d7c32b0fac6ded3c7b511a4d83ad7d0`: recognize common timestamp/property aliases and snake_case/camel/Pascal-case configuration field names.
+- Commit `3ade29245482c8e565290e23b1c035e38ffc599c`: parenthesize helper calls inside the allowlisted configuration hashtable for PowerShell expression parsing.
+- Current packet blob SHA on the tracking branch: `c9cc4d4eba884c726545b757f2b6243b20c02747`.
+
+This is a GitHub text/read-back and static-review result only. The script has **not** been run or parsed by Windows PowerShell, and no local report exists yet. BWU-05G execution still requires separate explicit authorization. E1 remains BLOCKED/UNKNOWN; Issue #22 remains OPEN.
