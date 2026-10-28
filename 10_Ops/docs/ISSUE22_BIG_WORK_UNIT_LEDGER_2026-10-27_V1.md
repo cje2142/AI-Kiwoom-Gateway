@@ -1886,3 +1886,18 @@ Created a consolidated handoff from current Issue #22 evidence, BWU-06C–BWU-06
 - Handoff records the canonical path `D:\\chatgpr\\AI-Kiwoom-Gateway`, the historical-vs-current-evidence distinction, BWU-06B/06C diagnostic results, BWU-06D relevance decision, BWU-06E intake outcome, BWU-06F request, remaining BWU-07/BWU-08 gates and all safety constraints.
 
 The handoff is a documentation backup only, not a root-cause fix or recovery PASS. E1 remains BLOCKED / UNKNOWN; exact Consumer 404 cause and recovery NOT PROVEN; BWU-07 BLOCKED; BWU-08 NOT READY; Issue #22 OPEN.
+
+## BWU-06G — owner evidence response recheck (2026-10-29 KST)
+
+GitHub-only recheck completed after the V9 handoff backup.
+
+- Re-read Issue #22 and all 815 currently returned comments; the explicit request is comment [#6483357567](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6483357567).
+- The request is the second-last comment in the current returned list; the only later comment is the V9 handoff backup confirmation [#6483419257](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6483419257). No owner-authored reply or completed I-11 packet is present in the reviewed Issue thread.
+- Re-read the existing I-11 template from `docs/issue22-stepwise-plan-20261026`; it remains the request/template artifact, not a submitted evidence packet.
+- This is a bounded GitHub-thread check, not proof that no external/unindexed packet exists. No repeated broad repository search, local command, HTTP/API probe, DB access, process inspection, or runtime action was performed.
+
+**Result:** response not received in the reviewed Issue thread; I-11 stays **B — DEFER SOURCE ACCESS**. E1 remains **BLOCKED / UNKNOWN**; Consumer 404 cause and recovery **NOT PROVEN**; BWU-07 **BLOCKED**; BWU-08 **NOT READY**; Issue #22 **OPEN**.
+
+**Next major stage:** wait for/receive the accountable owner's attributable, non-secret I-11 packet with independent reviewer role/date, then perform field-by-field review. Do not create substitute evidence, infer approval, rerun manifest diagnostics, or issue local/runtime commands. Group any future local work only after the evidence and separate authorization gates pass.
+
+Guardrails unchanged: no GitHub Actions; no `main` or PR mutation; no additional HTTP/provider/OAuth calls (the earlier five-GET allowance is consumed); no DB content, process/memory/handle/debugger inspection, lifecycle actions, local writes, capture activation, or configuration changes; P1–P10 unchanged; READ_ONLY; `execution_enabled=false`; `orders_authorized=false`; capture disabled; freshness ceiling 300 seconds; canonical local path `D:\\chatgpr\\AI-Kiwoom-Gateway`.
