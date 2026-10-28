@@ -1294,3 +1294,26 @@ The user is project owner/approval authority; ChatGPT is project manager. Do not
 - The next decision is based on evidence: (1) no listener → runtime observation BLOCKED; (2) listener and attributable source → request separate approval for the bounded five-GET observation; (3) listener but source unknown → do not probe yet; first determine a safe, non-invasive way to attribute the loaded source.
 - No GitHub Actions, source changes, `main` changes, PR merge/retarget/state changes, service/process/port/PID/config changes, DB/provider/OAuth access, capture activation, or canonical checkout access/modification.
 - Preserve official P1–P10, max freshness 300 seconds, capture disabled, READ_ONLY, `execution_enabled=false`, and `orders_authorized=false`.
+
+## Major-work checkpoint — runtime identity gate BLOCKED (2026-10-28 KST)
+
+### Evidence accepted
+- User-run, read-only PowerShell preflight output at `%TEMP%\\AI-Kiwoom-Gateway-Issue22-Preflight-20261028-160039` finalized as `FINAL_OUTCOME=NO_LISTENER`, `LISTENER_FOUND=False`, `SOURCE_IDENTITY=UNKNOWN`.
+- `preflight.log` SHA-256: `554C229706053353956F951CAB6546B5A9CECB72F65417FCEA82AC371938BA2A`.
+- `result.json` SHA-256: `104258066EBCD9B8F01B92C1C0ADF057D94271344C0B9FEFC1833E51F55A3197`.
+- The preflight made no HTTP requests, did not inspect or modify the repository, and made no process/service changes.
+
+### Decision
+- **BWU-05 runtime identity / bounded observation gate: BLOCKED by NO_LISTENER.** No HTTP probe is permitted under this result. Do not start or restart Consumer to manufacture a target. This result describes only the captured time; it does not prove the historic root cause or current source identity.
+- **Root cause: NOT PROVEN. Operational recovery: NOT PROVEN.** Existing static evidence keeps missing/disabled/unwired market-event ingress as a hypothesis only.
+- No new tests, PRs, Actions, main changes, merges, PR retarget/state changes, DB/provider/OAuth access, capture activation, or canonical checkout access occurred in this step.
+
+### Remaining major work units (ordered; one at a time)
+1. **BWU-05A — runtime target re-entry gate (BLOCKED):** only if the user independently confirms an existing Consumer listener is intentionally available, repeat a read-only identity preflight; no service start/restart. If no listener, stop and wait for a naturally available target.
+2. **BWU-05B — bounded read-only observation (NOT AUTHORIZED):** only after listener/source identity is attributable and a separate exact approval is given, consider the already-scoped five GETs; no retries, redirects, credentials, or writes.
+3. **BWU-06 — evidence correlation and minimum corrective decision (NOT STARTED):** correlate exact responding source/config and observations; fix only an observed cause in an isolated branch, with no main merge or execution enablement.
+4. **BWU-07 — integrated E1–E12 evidence gate (NOT COMPLETE):** run only the already-defined, scope-approved evidence checklist after a supported fix; do not equate synthetic tests with runtime proof.
+5. **BWU-08 — final acceptance / Issue #22 disposition (WAITING):** summarize evidence, unresolved limitations, and acceptance criteria; leave Issue #22 open until operational recovery is proven and authorized closure criteria are met.
+
+### Local-work batching
+No local action is currently needed or authorized. If BWU-05A later becomes actionable, group only the read-only listener/process identity capture and evidence hash finalization in one PowerShell run, using a fresh isolated working location. Do not touch canonical checkout `D:\\chatgpr\\AI-Kiwoom-Gateway`; no Git commands, HTTP requests, database access, process/service changes, or capture operations in that batch. A separate approval is required before any five-GET observation.
