@@ -1204,3 +1204,41 @@ Current gate: keep PR #59 Draft/Open/Unmerged; do not merge. Next bounded step i
 - The next actual gate is limited to asking the user to provide only the minimum declaration needed for the next proposed operation. Do not ask for additional personnel to exist. Until the user declaration and exact operational scope are known, no live HTTP, API/OAuth/provider, DB, service/process/port/PID/firewall/config/capture action is initiated and no local command bundle is issued.
 - The previous PR #60 result remains **159 passed, 1 warning, exit code 0** for the four focused offline test files. Its evidence packet remains **INCOMPLETE** because final artifact hashes were not captured. Do not rerun the tests merely to repair logging.
 - PR #59 and #60 remain Draft/Open/Unmerged; Issue #22 remains OPEN. No Actions, merge, retarget, main change, or Issue closure. Preserve official P1–P10, max freshness 300 seconds, capture disabled, READ_ONLY, `execution_enabled=false`, and `orders_authorized=false`. Runtime 404 cause, loaded source identity, historical `events_rejected=198`, and E1–E12 recovery remain NOT PROVEN.
+
+
+## Project manager diagnosis — verification is advancing, operational resolution is not yet demonstrated (2026-10-28 KST)
+
+### Direct answer
+The project is not proven impossible to resolve, but the primary operational defect is not shown as fixed in the reviewed evidence. The work has produced useful diagnostic and regression-test improvements, yet it has not crossed from offline validation to verified runtime diagnosis/recovery. The concern that work risks becoming verification-only is substantially justified.
+
+### Severity-ranked problem statement
+1. **Critical — actual 404 cause and running source identity unresolved.** Historical logs show health succeeded while market snapshot and diagnostics routes returned 404. Existing records also report a historical local checkout differing from GitHub `main`. This is a plausible lead, not a proven present-day root cause. Current loaded process/source identity and exact response details have not been tied together in retained evidence.
+2. **High — code changes are not established as deployed/loaded.** PRs #52–#56 remain Draft/Open/Unmerged. Their offline tests cannot establish that the changed diagnostic behavior is present in the process that returned historical 404s.
+3. **High — actual data-path readiness is unknown/blocked.** Official capture remains disabled by default and no Raw DB path is configured in the cited Issue checkpoint. Diagnostic API changes alone do not establish event ingestion or snapshot creation.
+4. **High — runtime evidence step has not happened.** PR #55 defined a one-time five-GET loopback observation plan, but Issue #22 says it was not authorized/run and the prior attempt failed before issuing a request. There are no new live statuses in this checkpoint.
+5. **Medium — evidence packet incomplete.** PR #60's user-provided transcript reports 159 passed, 1 warning, exit 0, but final transcript/result SHA-256 values were not captured. This is an auditability gap, not a test failure.
+6. **Historical unknown — `events_rejected=198`.** The root cause cannot be reconstructed without retained per-event evidence; do not infer it from aggregate counts.
+
+### What has genuinely improved
+- Read-only diagnostics for KOSPI/KOSDAQ snapshot state (PR #52).
+- Bounded process-local ingest false-return reason counters (PR #53) and extra deterministic branch coverage (PR #54).
+- Allowlisting of nested runtime component diagnostics (PR #56).
+- Offline boundary tests for `received_at` freshness (PR #59) and invalid explicit cursors (PR #60). User-provided PR #60 transcript reports 159 passed, 1 warning, exit code 0.
+These are code/test hardening outcomes. They do not yet demonstrate end-to-end operational recovery.
+
+### Next work must stop adding tests unless tied to a specific confirmed failure
+Next major task should be a single bounded runtime evidence gate, not another speculative test-only PR:
+A. First determine from the user's current machine whether the existing Consumer process/listener is present and what source/revision it loaded, using a separately approved, read-only check. Do not start or restart anything. If unavailable or ambiguous, record BLOCKED and stop rather than trying to create a runtime target.
+B. If the existing target and scope can be established and the user separately approves exact observation, run only the previously bounded five GETs once to loopback (5-second request timeout, 30-second total, no redirects/retries, no credentials/provider/OAuth/DB/config/service/process/port/PID changes); retain allowlisted statuses/reasons/snapshot timestamps and freshness details.
+C. Compare actual responses to the loaded route/source and snapshot/capture state. A 404 alone is not root-cause proof. Only create a source fix after one concrete cause is evidenced; then one targeted implementation plus regression test should address that cause, followed by one grouped test run.
+D. If runtime cannot be safely observed or loaded-source identity cannot be established, mark operational diagnosis BLOCKED by missing runtime evidence, not as an open-ended test backlog.
+
+### Two-person operating model
+The user is project owner/approval authority; ChatGPT is project manager. Do not require an external technical owner or fictitious independent reviewer. The manager can review user-supplied evidence for completeness but cannot claim independent verification of the user's live machine. Any runtime observation remains subject to specific approval.
+
+### Current disposition and constraints
+- Operational root cause: **NOT PROVEN**.
+- End-to-end recovery E1–E12: **NOT PROVEN**.
+- PRs #52–#56, #59, #60: remain Draft/Open/Unmerged as currently recorded; no merges/state changes in this step.
+- No GitHub Actions, no main changes, no PR merge/retarget, no canonical checkout access/modification, no live operation was performed in this diagnosis.
+- Preserve official P1–P10, max freshness 300 seconds, capture disabled, READ_ONLY, `execution_enabled=false`, and `orders_authorized=false`.
