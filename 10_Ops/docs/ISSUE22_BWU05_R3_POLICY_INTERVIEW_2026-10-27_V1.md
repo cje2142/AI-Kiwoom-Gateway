@@ -475,3 +475,20 @@ Re-read the handoff, this policy interview, the big-work-unit ledger, the I-11 s
 The accountable source/environment owner must submit a completed non-secret packet using `10_Ops/docs/ISSUE22_I11_SOURCE_OWNER_EVIDENCE_PACKET_TEMPLATE_2026-10-27_V1.md`. Review each item: (1) environment classification and supporting evidence; (2) exact logical source/run provenance; (3) accountable owner and authority; (4) narrowly bounded metadata-only scope and exclusions; (5) read-only/no-copy/no-write/no-migration assurance; (6) approved evidence destination/retention or explicit BLOCKED; (7) owner decision; (8) independent reviewer role/date. Any missing, contradictory, ambiguous, or secret-bearing item leaves I-11 B/BLOCKED.
 
 No operational authorization is implied. R1 remains PARTIAL/BLOCKED; R2/R3 BLOCKED; R4 NOT READY; R5 local batch NOT AUTHORIZED; R6 HTTP observation NOT AUTHORIZED; R7 E1–E12 recovery NOT PROVEN; R8 NOT READY. Preserve official P1–P10, 300-second maximum freshness, capture disabled, `READ_ONLY`, `execution_enabled=false`, and `orders_authorized=false`. The Consumer 404 cause and end-to-end recovery remain NOT PROVEN.
+
+## I-11 — project authority's limited scope decision (2026-10-28 KST)
+
+**Explicit decision received:** Option A is approved **only for considering a narrowly bounded metadata-only scope during the next gate review**.
+
+This is a project-policy decision about the scope to be proposed for review. It is not an approval to access data or perform an inspection. In particular, it does not approve:
+- any actual database/path access or database content read;
+- any local command, script, test, clone/worktree operation, or PowerShell batch;
+- any HTTP/API/OAuth/token request;
+- any service/process/port/PID/firewall lifecycle action or service start/restart;
+- any capture activation or configuration mutation;
+- any copy, dump, export, migration, backfill, or write.
+
+**Technical gate disposition is unchanged:** I-11 remains **B — DEFER SOURCE ACCESS** until the actual non-secret source/environment owner packet is received and independently reviewed. No environment, source/run identity, specific metadata fields, path, cursor, timestamp semantics, access controls, or retention details are implied by this limited decision. Those facts remain BLOCKED until evidenced.
+
+Next action: use the already-published owner packet request/template to obtain the technical evidence; only then can reviewers define and consider a concrete allowlisted metadata scope under R1–R3/R4. All separate gates and execution authorizations remain required. Preserve P1–P10, maximum freshness 300 seconds, capture disabled, `READ_ONLY`, `execution_enabled=false`, and `orders_authorized=false`. No local/runtime action was authorized by this decision.
+
