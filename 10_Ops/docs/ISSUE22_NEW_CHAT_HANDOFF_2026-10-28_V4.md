@@ -224,3 +224,12 @@ S2.5 was completed as a GitHub-only review of exact source/test files at PR #59 
 - Tests have **NOT RUN**. Next stage: review exact PR #60 diff and static whitespace check; then request separate exact-scope approval for one grouped offline run in a fresh isolated clone. No Actions/retries/live probes.
 - Issue #22 remains OPEN; PR #59 remains Draft/Open/Unmerged. No main changes, merge, retarget, runtime operations or canonical checkout access. Preserve P1–P10, max freshness 300 seconds, capture disabled, READ_ONLY, execution/order flags false.
 - Still NOT PROVEN: live Consumer snapshot 404 root cause, actual loaded source identity, historical `events_rejected=198`, and E1–E12 recovery.
+
+
+## PR #60 static review checkpoint — local validation not authorized yet (2026-10-28 KST)
+
+- GitHub diff review confirms only the intended two files changed: `08_Tests/unit/consumer/test_issue22_shared_writer_poller.py` and `10_Ops/docs/ISSUE22_GROUPED_LOCAL_TEST_BUNDLE_2026-10-22.md`.
+- Candidate adds five invalid cursor inputs (`None`, `-1`, `True`, `"1"`, `1.5`) against the existing constructor validation. No production source changed.
+- Exact base/head and two-file scope compare: PASS. `git diff --check` and tests: **NOT RUN**; a separate exact-scope local-run approval is still required.
+- Next step: after explicit approval, run one grouped offline validation in a fresh isolated clone, pin base `0628475a6d5d0f378379279a5a8176d9a60e954d` and head `86a60a449e3e97045b70e9fb8eef690bedcd07f0`, verify the two paths, run `git diff --check`, execute the existing grouped pytest bundle once, and preserve log/exit/hash. No Actions/retries.
+- PR #60 Draft/Open/Unmerged; PR #59 Draft/Open/Unmerged; Issue #22 OPEN. No main/merge/retarget changes, live operations, or canonical checkout access. Preserve all P1–P10, 300-second freshness ceiling, capture disabled, READ_ONLY and execution/order flags false.
