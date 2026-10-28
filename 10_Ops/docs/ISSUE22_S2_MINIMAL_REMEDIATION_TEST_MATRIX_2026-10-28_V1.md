@@ -169,3 +169,40 @@ I therefore cannot honestly produce a complete source/test gap verdict from sear
 **Next stage:** S2.1a — fetch known test/source paths from exact refs and perform a content-level inventory. If files are retrievable, complete the test-gap matrix entirely on GitHub. If not, keep the affected items blocked and use one grouped local inventory with the offline validation batch only after exact scope and separate approval.
 
 Issue #22 stays OPEN. Consumer snapshot 404 root cause and E1–E12 recovery remain **NOT PROVEN**.
+
+
+## 9. Content-level test coverage inventory (S2.1a, 2026-10-28 KST)
+
+Known source and test files were fetched through GitHub's pull-request head refs. The content review and the existing grouped-test notes establish that substantial synthetic coverage already exists; do not create duplicate tests for behaviors already covered.
+
+Confirmed existing coverage:
+- market-capture normalization/mapping for `ka90005`, `ka20001`, and `ka10051`, including KOSPI/KOSDAQ variations;
+- raw-capture integrity/hash checking and safe handling of malformed/unsupported records;
+- freshness gate and non-waivable cadence > maximum-age behavior;
+- explicit start cursor / no-backfill behavior in poller and pure policy-gate tests;
+- partial/complete snapshot quality states and generation/readiness diagnostics;
+- selected ConsumerRuntime boolean false-return reasons and aggregate counters;
+- diagnostics with capture disabled/no events, blocked events without a snapshot, and partial snapshot available;
+- hostile nested `component_status` values and unexpected nested fields excluded by PR #56's allowlist test.
+
+Coverage gaps confirmed by comparing the current diagnostics helper and the assertions recorded in the fetched diffs:
+1. **Full endpoint response allowlisting:** PR #56 tests hostile nested component status, but PR #52's event metadata fields (`source_time`, `received_at`, `store_sequence`, `event_type`, `data_quality`, `gate_action`) are not proven to be sanitized in every case or minimized by data type/length. The reviewed diff/test inventory did not establish a single whole-response hostile-field test asserting an exact top-level schema across both enabled and disabled paths.
+2. **KOSDAQ diagnostics positive/negative matrix:** PR #52 tests both markets in the no-event/disabled case; the reviewed positive blocked-event and partial-snapshot examples target KOSPI. Mirrored KOSDAQ positive and negative state assertions are not established by those tests.
+3. **Source timestamp vs receipt timestamp contract:** the grouped-test notes state that current poller freshness uses RECEIVED_AT age only. The 300-second policy exists, but source_time completeness/freshness and intended fallback behavior are not thereby proven. No new rule should be introduced without an explicit design decision.
+4. **Lifecycle/operational provenance:** no unit test can prove which SHA/config a previously running process loaded, or prove current read-only/no-copy/no-write/no-migration enforcement in a particular Windows environment. These are runtime evidence requirements, not code-coverage gaps.
+
+No defect is asserted for edge cases without a missing or inadequate exact assertion in the reviewed evidence. The next proposed code follow-on, if approved after the design review, should be **test-only first** and limited to gaps 1–3, without changing existing 404 semantics or official runtime configuration. Before opening that PR, re-fetch current PR #56 head and exact file contents to rule out concurrent changes.
+
+**S2.1a disposition: COMPLETE for retrieved source/test/diff scope; not a full-repository coverage certification.** Code-search returned no indexed matches and is not used as evidence of absence. No code PR was created in this substage.
+
+## 10. Proposed next code work (not yet created)
+
+**S2.2 — test-only hardening Draft PR candidate**, only after project-authority approval of the exact scope:
+- Add exact response-schema / top-level and nested hostile-data tests for diagnostics with capture both disabled and enabled.
+- Add mirrored KOSDAQ event/snapshot states and assert both markets are represented independently.
+- Add deterministic tests for missing/invalid/naive/future/stale timestamps, documenting the current RECEIVED_AT-based freshness behavior and preventing accidental interpretation as source_time freshness; do not change policy or timestamp precedence without a separate decision.
+- Keep cadence values and the 300-second maximum unchanged.
+- No production behavior, route status semantics, official config, provider/OAuth, database, or service operations changed in this test-only PR.
+
+Exit condition: narrow diff with exact files, each test linked to T01–T06, no duplicate coverage, static diff review before the single grouped offline run. No Actions, no merge, no main change.
+
