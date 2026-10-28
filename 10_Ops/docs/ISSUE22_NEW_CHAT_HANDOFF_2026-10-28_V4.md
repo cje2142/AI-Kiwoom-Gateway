@@ -543,3 +543,10 @@ Packet: [ISSUE22_BWU05G_READONLY_LOCAL_EVIDENCE_PACKET_2026-10-28_V1.md](ISSUE22
 Next: obtain the separate explicit approval for this exact bounded packet, then run this stage as one grouped operator invocation. Review the resulting report before deciding whether E1 can pass. If no contemporaneous artifact binds loaded modules/source SHA and active config to PID 4116's start, preserve E1 as blocked; no endpoint, instrumentation, process memory, or restart proposal until a separate decision.
 
 Remaining: BWU-05G execute → BWU-05H identity adjudication → BWU-06 minimum recovery design/adjudication → BWU-07 E1–E12 integrated gate → BWU-08 final acceptance/Issue disposition. No Actions, main/PR changes, merge/retarget, config/process changes, capture activation, or trading.
+
+
+### BWU-05G packet revision update (2026-10-28 KST)
+
+Packet text refinement commits: `9a91b3757d7c32b0fac6ded3c7b511a4d83ad7d0` (property aliases / start-time variants) and `3ade29245482c8e565290e23b1c035e38ffc599c` (PowerShell hashtable expression parentheses). Current packet blob SHA is `c9cc4d4eba884c726545b757f2b6243b20c02747`.
+
+The packet content has been fetched back from the tracking branch. This does not constitute execution or a Windows PowerShell syntax/runtime test. Local execution remains gated on explicit authorization; do not assume a report file exists.
