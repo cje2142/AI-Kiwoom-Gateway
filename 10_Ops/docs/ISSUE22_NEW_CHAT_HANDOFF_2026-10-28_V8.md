@@ -4,7 +4,7 @@ Repository: cje2142/AI-Kiwoom-Gateway
 Tracking branch: docs/issue22-stepwise-plan-20261026  
 Canonical local path: D:\chatgpr\AI-Kiwoom-Gateway  
 Issue #22: **OPEN**  
-Current stage: **BWU-06C bounded diagnostic complete; BWU-06D causal-relevance reconciliation complete; BWU-06E owner-evidence intake review complete but gate BLOCKED; runtime recovery NOT PROVEN**  
+Current stage: **BWU-06C diagnostic complete; BWU-06D reconciliation complete; BWU-06E intake review complete but gate BLOCKED; BWU-06F owner evidence request issued; runtime recovery NOT PROVEN**  
 Core decision: **E1 BLOCKED / UNKNOWN; RECOVERY NOT PROVEN**
 
 ## 1. What changed after V5
@@ -182,3 +182,17 @@ The GitHub-only intake review checked Issue #22/recent available comments, the e
 Current adjudication remains E1 BLOCKED / UNKNOWN; Consumer 404 cause and recovery NOT PROVEN; BWU-07 BLOCKED; BWU-08 NOT READY; Issue #22 OPEN.
 
 All restrictions remain: no Actions, no main/PR mutation, no further HTTP/provider/OAuth requests (five-GET authorization consumed), no DB content, no process/memory/handle/debugger inspection, no service/process lifecycle, no local writes or runtime/config changes, P1–P10 unchanged, READ_ONLY, execution/order authorization disabled, capture disabled, and maximum freshness 300 seconds. Canonical path remains `D:\\chatgpr\\AI-Kiwoom-Gateway`.
+
+
+## 14. BWU-06F — explicit owner evidence request issued (2026-10-29 KST)
+
+A direct request was posted to Issue #22 for the accountable source/environment owner to submit a completed, non-secret I-11 packet with an independent reviewer role/date.
+
+- Issue comment: [#6483357567](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6483357567)
+- Template: [I-11 Source/Data Owner Evidence Packet Template V1](10_Ops/docs/ISSUE22_I11_SOURCE_OWNER_EVIDENCE_PACKET_TEMPLATE_2026-10-27_V1.md)
+
+The request enumerates required provenance/ownership/scope/read-only/evidence-retention/decision/reviewer fields and directs unknown fields to be marked BLOCKED rather than guessed. It explicitly forbids secrets, credentials, tokens, private payloads, raw database rows, unsanitized connection strings, and Production DB contents. A completed template would only be input to a separate review, not an execution authorization.
+
+**Request issued; response not yet received in the evidence reviewed here.** No local/runtime action is authorized by this request. After receipt, review every field against the template; keep the gate blocked for missing, ambiguous, contradictory, or secret-bearing submissions.
+
+Current state: I-11 B — DEFER SOURCE ACCESS; E1 BLOCKED / UNKNOWN; exact Consumer 404 cause and recovery NOT PROVEN; BWU-07 BLOCKED; BWU-08 NOT READY; Issue #22 OPEN. Preserve all guardrails in section 13 and the canonical path `D:\\chatgpr\\AI-Kiwoom-Gateway`.
