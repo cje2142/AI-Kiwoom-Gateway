@@ -229,3 +229,10 @@ PR #59: [test(issue22): add received_at freshness boundary coverage](https://git
 - Test cases: current inclusive received_at age boundary values 0, 0.001, 299.999, 300.0, 300.001 seconds, plus future/malformed/timezone-naive received_at fail-closed cases.
 - Status: Draft/Open/Unmerged; tests **NOT RUN**. The intended two-file diff is confirmed by GitHub compare. Only one grouped offline run after separate exact-scope approval; no Actions and no live probe in that run.
 - Live 404 root cause and E1–E12 recovery remain NOT PROVEN.
+
+
+## S2.3 static follow-up review — test determinism gate (2026-10-28 KST)
+
+Static source comparison confirmed the poller freshness gate computes age from `datetime.now(timezone.utc)` against parsed `received_at` and accepts `0 <= age <= max_age_seconds`. The PR #59 test patches that module's `datetime` symbol after poller initialization; this is structurally aligned with the function binding, but **the test itself has not run**, so deterministic clock behavior and assertions remain unverified.
+
+Decision: no runtime-code patch and no scope expansion. Keep PR #59 Draft/Open/Unmerged. Next is one grouped offline validation in a fresh isolated clone only after separate exact-scope authorization; pin the exact base/head, verify the two expected paths, run `git diff --check`, then run the existing four-file pytest bundle once and preserve log/exit status/hashes. No Actions or retries. Do not inspect or modify the canonical local checkout without authorization.
