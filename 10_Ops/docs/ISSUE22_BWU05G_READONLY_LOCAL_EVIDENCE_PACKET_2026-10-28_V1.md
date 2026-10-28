@@ -1,9 +1,9 @@
 # Issue #22 — BWU-05G Read-only Local Evidence Packet (2026-10-28 KST)
 
 Status: **Packet design complete; local execution NOT RUN / NOT AUTHORIZED by this document.**
-Repository: \`cje2142/AI-Kiwoom-Gateway\`
-Tracking branch: \`docs/issue22-stepwise-plan-20261026\`
-Canonical local path: \`D:\chatgpr\AI-Kiwoom-Gateway\`
+Repository: `cje2142/AI-Kiwoom-Gateway`
+Tracking branch: `docs/issue22-stepwise-plan-20261026`
+Canonical local path: `D:\chatgpr\AI-Kiwoom-Gateway`
 Issue #22 remains OPEN.
 
 ## Purpose
@@ -15,11 +15,11 @@ This step is deliberately limited to already-existing files and Git metadata. It
 ## Sources and exact paths
 
 Previously recorded Issue #22 evidence identifies:
-- PID record: \`runtime_data/ops/pids/consumer.json\`
-- Startup/request stdout: \`runtime_data/ops/logs/consumer_manual_20261028_173728_stdout.log\`
-- Prior process record: PID 4116, start timestamp \`2026-10-28T08:37:30.5997923+00:00\`
-- Launcher: \`09_Validation/tools/run_consumer_api.py\`
-- Ops config candidate: \`10_Ops/config/ops_config_v0.1.json\`
+- PID record: `runtime_data/ops/pids/consumer.json`
+- Startup/request stdout: `runtime_data/ops/logs/consumer_manual_20261028_173728_stdout.log`
+- Prior process record: PID 4116, start timestamp `2026-10-28T08:37:30.5997923+00:00`
+- Launcher: `09_Validation/tools/run_consumer_api.py`
+- Ops config candidate: `10_Ops/config/ops_config_v0.1.json`
 - Relevant source candidates: Consumer app and market REST bridge.
 
 The script below checks only those fixed paths plus the related stderr log and Ops launch scripts. Missing files are reported as missing; it does not discover or search for replacements elsewhere.
@@ -28,7 +28,7 @@ The script below checks only those fixed paths plus the related stderr log and O
 
 The batch reads files and Git metadata, then writes a JSON report **only under the current user's TEMP directory**. It prints only the output folder and report hash. It does not write under the repository. It does not print raw PID JSON, config JSON, or log lines. Config output is allowlisted, with the DB path represented only as a Boolean. Log content is scanned only for explicitly named source/config identity fields whose values look like hexadecimal revision/hash tokens.
 
-\`\`\`powershell
+```powershell
 $ErrorActionPreference = 'Stop'
 $Root = 'D:\chatgpr\AI-Kiwoom-Gateway'
 if (-not (Test-Path -LiteralPath $Root -PathType Container)) {
@@ -202,11 +202,11 @@ Write-Output "BWU05G_REPORT=$ReportPath"
 Write-Output "BWU05G_REPORT_SHA256=$ReportHash"
 Write-Output "BWU05G_REPOSITORY_WRITES=NONE"
 Write-Output "BWU05G_HTTP_DB_PROCESS_LIFECYCLE=NONE"
-\`\`\`
+```
 
 ## Acceptance / stop rules
 
-- Report directory must be beneath \`$env:TEMP\`; no report file is written under the repository.
+- Report directory must be beneath `$env:TEMP`; no report file is written under the repository.
 - No raw PID/config/log content is emitted. Only explicitly allowlisted PID/time/config fields and hash-looking identity marker values are eligible for output.
 - If the canonical path is missing, script stops without falling back to another checkout.
 - If any listed file is missing or unreadable, record that result; do not search broad folders or substitute an alternate file.
@@ -221,4 +221,4 @@ Write-Output "BWU05G_HTTP_DB_PROCESS_LIFECYCLE=NONE"
 - E1: **BLOCKED / UNKNOWN**.
 - BWU-06 integrated recovery: **BLOCKED / NOT PROVEN**.
 - Issue #22: **OPEN**.
-- No GitHub Actions, \`main\` mutation, PR state change, merge, or retarget.
+- No GitHub Actions, `main` mutation, PR state change, merge, or retarget.
