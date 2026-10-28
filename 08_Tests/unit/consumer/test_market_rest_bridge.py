@@ -241,7 +241,7 @@ def test_capture_preserves_missing_source_time(endpoint) -> None:
 def test_poller_freshness_gate_uses_received_at_age_boundary(
     tmp_path, monkeypatch, age_seconds: float, expected: bool
 ) -> None:
-    """Current policy accepts inclusive 0..max_age boundaries using RECEIVED_AT."""
+    """The poller accepts the inclusive 0..max_age range using RECEIVED_AT."""
     from ai_kiwoom_gateway.consumer.market_rest_bridge import (
         MAX_MARKET_CAPTURE_AGE_SECONDS,
     )
@@ -261,11 +261,17 @@ def test_poller_freshness_gate_uses_received_at_age_boundary(
         start_after_sequence=0,
         max_age_seconds=MAX_MARKET_CAPTURE_AGE_SECONDS,
     )
+    class FrozenDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            if tz is None:
+                return fixed_now.replace(tzinfo=None)
+            return fixed_now.astimezone(tz)
+
     monkeypatch.setattr(
         "ai_kiwoom_gateway.consumer.market_rest_bridge.datetime",
-        _FrozenDateTime,
+        FrozenDateTime,
     )
-    _FrozenDateTime.value = fixed_now
     assert poller._freshness_gate(record, []) is expected
 
 
@@ -299,15 +305,6 @@ def test_poller_freshness_gate_fails_closed_for_future_or_invalid_received_at(
         max_age_seconds=MAX_MARKET_CAPTURE_AGE_SECONDS,
     )
     assert poller._freshness_gate(record, []) is False
-
-class _FrozenDateTime(datetime):
-    value: datetime
-
-    @classmethod
-    def now(cls, tz=None):
-        if tz is None:
-            return cls.value.replace(tzinfo=None)
-        return cls.value.astimezone(tz)
 
 
 def test_unknown_endpoint_is_rejected() -> None:
