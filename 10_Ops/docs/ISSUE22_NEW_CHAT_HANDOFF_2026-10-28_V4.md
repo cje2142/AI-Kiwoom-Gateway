@@ -601,3 +601,23 @@ The operator executed the revised per-file packet once and returned:
 - Console says repository writes and HTTP/DB/process lifecycle operations were none.
 
 The packet completed and wrote its report, but the four issue sources are not identified in the pasted transcript. The report content has not been read back in this chat, so do not guess which files failed. Next: inspect this existing report read-only once; do not rerun the packet. E1 remains BLOCKED/UNKNOWN; BWU-06 remains blocked; Issue #22 remains OPEN. Five-GET authorization remains consumed.
+
+
+### BWU-05G-R report read-back and updated next step (2026-10-28 KST)
+
+The operator inspected the existing `evidence.json` read-only; no collection rerun occurred. The re-read SHA-256 matched `AB63746B9F8405703923E3E8424D77B76D4E0FED53AFC811648F3DCB5AEC7E24`. Status remains `PARTIAL_WITH_RECORDED_ERRORS`, issue count 4, nine inventory entries, Git metadata PASS.
+
+Exact row findings:
+- PID record: metadata/hash/JSON parse PASS; SHA-256 `3D34DC4F6A0184447F4564284AB8CF658CF7851E9F4042C8771FF88E662449DC`.
+- Startup stdout and stderr: metadata PASS, hash FAILED (`WriteErrorException`) for both, bounded log scan PASS; no log hashes captured.
+- Ops config: hash/JSON parse PASS; SHA-256 `DF16C5EB5E1610346194F2AE9DB2D07100A4BE7BB39F04AE426B6D529F63642F`.
+- Consumer runner: SHA-256 `9A8F4FC42206913A301E4BFAF4B0217FE10E6282FF50B3A7D4C127C92005184B`.
+- Consumer app: SHA-256 `88555C52D01A691D79F43B48EA692D6EA9A5DDA2559EDFC212D96064AB51D56A`.
+- Market REST bridge: `NOT_FOUND_OR_NOT_VISIBLE`; hash not attempted.
+- Ops start script: SHA-256 `5759E92C2BC68E4791FCE2BD15F1871B27ED4723CF036A1C0B0281662CAA0E47`.
+- Ops controlled-action script: SHA-256 `D25A2A9EC14F837CAF6C447A7CEE250F6AF99E195E5B4B7BB5D3E207F83E22D4`.
+- Identity-marker table has no rows. This is bounded scan evidence only; it does not establish that no identity marker exists outside the scanned material.
+
+The report does not prove which source modules or active config were loaded by PID 4116 at its recorded start. The exact cause of the two hash failures is not established. The four issue count must not be attributed to particular rows unless the report's explicit issue list confirms that mapping.
+
+**Disposition:** report inspection complete; BWU-05G-R collection remains PARTIAL, E1 SOURCE IDENTITY remains BLOCKED/UNKNOWN, root cause/recovery NOT PROVEN, Issue #22 OPEN. Next: BWU-05H re-adjudication from these exact results; if E1 remains unproven, design a minimum additional evidence method as a separate approval-gated stage. Do not rerun collection or HTTP; do not access DB contents, alter process/config state, start/restart services, run Actions, modify main, merge/retarget PRs, or close Issue #22. The one-time five-GET authorization remains consumed.
