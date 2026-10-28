@@ -4,7 +4,7 @@ Repository: cje2142/AI-Kiwoom-Gateway
 Tracking branch: docs/issue22-stepwise-plan-20261026  
 Canonical local path: D:\chatgpr\AI-Kiwoom-Gateway  
 Issue #22: **OPEN**  
-Current stage: **BWU-06B EVIDENCE CHECKS COMPLETE WITH WARNINGS; BWU-06C STATIC REVIEW AND COMMAND HARDENING COMPLETE; LOCAL EXECUTION NOT AUTHORIZED**  
+Current stage: **BWU-06C bounded diagnostic executed; BWU-06D GitHub-only evidence-gate reconciliation complete; runtime recovery NOT PROVEN**  
 Core decision: **E1 BLOCKED / UNKNOWN; RECOVERY NOT PROVEN**
 
 ## 1. What changed after V5
@@ -48,7 +48,7 @@ The proposed PowerShell command is in the plan document. It is bounded by search
 | BWU-07 E1–E12 integrated adjudication | BLOCKED |
 | BWU-08 final acceptance/handoff and Issue disposition | NOT READY |
 
-## 5. Current next action
+## 5. Historical next action (superseded by sections 11–12 below)
 
 BWU-06B inventory and bounded token search have since been executed, and the five-manifest parser failures were confirmed. The latest operator output reports all five manifests fail ConvertFrom-Json at positions 1115, 1115, 1115, 1120, and 1616; the exact offending characters remain unidentified.
 
@@ -101,7 +101,7 @@ Their parser failure causes remain unknown. A zero-match result is only valid wi
 Next step: propose a separate read-only diagnostic limited to these five manifests and ask for approval before execution. No process/service inspection, HTTP/DB access, lifecycle action, or file write.
 
 
-## 9. Current status and BWU-06C handoff — 2026-10-28 KST
+## 9. Previous status checkpoint (superseded by sections 11–12 below) — 2026-10-28 KST
 
 ### Results newly confirmed
 - BWU-06B inventory: COMPLETE WITH WARNINGS; 67 candidates, 0 enumeration warnings, 0 hash errors, 5 JSON parse failures.
@@ -153,3 +153,18 @@ The approved bounded context diagnostic was run locally by the operator and its 
 **Current decision:** BWU-06C execution COMPLETE; parser cause UNRESOLVED / NOT PROVEN. Do not repair files. E1 remains BLOCKED / UNKNOWN; source/module/effective runtime configuration identity and recovery remain NOT PROVEN; BWU-07 BLOCKED; BWU-08 NOT READY; Issue #22 OPEN.
 
 **Next:** consider only a narrowly defined, separately reviewed read-only follow-up if it can distinguish a specific unresolved parser question. No Actions, main changes, PR merge/retarget, HTTP/provider/OAuth calls, DB content access, process/service inspection or lifecycle action, local writes, or changes to P1–P10, read-only posture, execution/order authorization, capture settings, or the 300-second freshness ceiling. Existing five-GET authorization remains consumed.
+
+
+## 12. Current checkpoint — BWU-06D decision and next gate (2026-10-29 KST)
+
+**Current state:** BWU-06C bounded manifest diagnostic EXECUTED; parse cause UNRESOLVED. BWU-06D GitHub-only causal-relevance reconciliation COMPLETE. No runtime fix/recovery is proven.
+
+Decision record:
+- [BWU-06D Causal-Relevance Reconciliation and Runtime-Evidence Gate V1](10_Ops/docs/ISSUE22_BWU06D_CAUSAL_RELEVANCE_AND_RUNTIME_EVIDENCE_GATE_2026-10-29_V1.md)
+- Commit: `c7b52e5c81a7e296dd38e70f1e6e4e0c382b8b4f`
+
+Key decision: do not pursue more JSON parse debugging unless evidence ties the five manifests to the active Consumer ingestion path. Historical source comparison supports a working hypothesis that market event ingress is missing, disabled, or unwired, but does not prove the current runtime's cause. The critical blocker remains a reviewable non-secret link between the intended source/release/configuration and the runtime under assessment.
+
+**Next major stage:** review a non-secret, attributable source/runtime-provenance evidence packet and the permitted proof method. If it is absent or cannot be gathered within current restrictions, stay BLOCKED; do not invent facts or start/restart a listener/service to generate evidence. A generic continue request is not approval for a new local command.
+
+Constraints unchanged: no Actions; no main/PR changes or merge/retarget; no additional HTTP/provider/OAuth requests (five-GET authorization consumed); no DB content; no process/memory/handle/debugger inspection; no service/process lifecycle action; no local writes/repair; keep P1–P10, READ_ONLY, execution/order authorization disabled, capture disabled, and 300-second freshness ceiling. E1 BLOCKED / UNKNOWN; exact 404 cause and recovery NOT PROVEN; BWU-07 BLOCKED; BWU-08 NOT READY; Issue #22 OPEN.
