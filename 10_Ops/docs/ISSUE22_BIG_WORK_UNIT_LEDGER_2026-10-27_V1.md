@@ -1972,3 +1972,17 @@ The assistant continued the project-lead work after the BWU-06I feasibility revi
 **Gate disposition unchanged:** I-11 **B — DEFER SOURCE ACCESS**; E1 **BLOCKED / UNKNOWN**; root cause and recovery **NOT PROVEN**; BWU-07 **BLOCKED**; BWU-08 **NOT READY**; Issue #22 **OPEN**. No local/runtime commands, HTTP requests, DB access, process inspection, or configuration changes were performed.
 
 Guardrails remain unchanged: no GitHub Actions, no `main` or PR mutation, no additional HTTP/provider/OAuth, no DB content, no memory/handle/debugger access, no lifecycle action, no local writes, capture disabled, P1–P10 unchanged, READ_ONLY, execution/order authorization disabled, and 300-second maximum freshness.
+
+## BWU-06K — next-step adequacy review completed; avoid low-value process query (2026-10-29 KST)
+
+GitHub-only review re-read existing BWU-05E, BWU-05F, BWU-05G-R, BWU-06B, BWU-06C evidence and the new BWU-06J proposal before deciding whether another operation could reduce the E1 gap.
+
+- Review record: [BWU-06K Next-Step Adequacy Review V1](ISSUE22_BWU06K_NEXT_STEP_ADEQUACY_REVIEW_2026-10-29_V1.md)
+- Record commit: `d8a1b50555737efe4a668577d244c4ace080803d`
+- Confirmed retained evidence: BWU-05G-R packet already ran and its report was re-read (9-file inventory, `PARTIAL_WITH_RECORDED_ERRORS`, startup stdout/stderr hashes failed with `WriteErrorException`, no hash-shaped identity markers captured, fixed bridge path not found/visible). BWU-06B searched 67 bounded candidates and found zero matches for PID 4116/start token in that scope. BWU-06C manifest parse investigation remains closed and causally unlinked.
+- Adequacy decision: BWU-06J's selected process metadata query may establish only exact PID/start-time presence and disk-file association; it cannot prove loaded module bytes/effective runtime config. If the process is gone or mismatched, it yields only a stop result. Under the current prohibition and consumed HTTP allowance, do not prepare or execute this query as an attempted E1 solution.
+- Recommendation for joint decision: defer BWU-06J and require a provenance method that can truly bind the exact runtime instance to loaded application identity and effective config. Any instrumentation, identity endpoint, process query, service lifecycle, config/runtime change, or HTTP observation needs a separate design and explicit approval; do not implement or run one under this checkpoint.
+
+**Disposition unchanged:** I-11 `B — DEFER SOURCE ACCESS`; E1 `BLOCKED / UNKNOWN`; root cause and recovery `NOT PROVEN`; BWU-07 `BLOCKED`; BWU-08 `NOT READY`; Issue #22 `OPEN`.
+
+No local/runtime command, process query, HTTP, DB access, config change, lifecycle action, source instrumentation, capture activation, Actions, `main`, or PR mutation was performed. Preserve all guardrails and canonical local path `D:\\chatgpr\\AI-Kiwoom-Gateway`.
