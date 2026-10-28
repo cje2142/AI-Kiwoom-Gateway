@@ -873,6 +873,24 @@ The proposal maps 15 candidate acceptance items to code/test evidence, explicitl
 
 No source code, PR, main, configuration or operational state was changed. No Actions, local commands/tests, API/HTTP/OAuth/DB, service/process/capture action occurred. S2 is complete as a design proposal; next S2.1 is a narrow exact-head test-gap audit. Create no additional code PR unless a material gap is confirmed against actual diffs/test names.
 
+## S2.1a content-level test inventory and S2.2 proposal (2026-10-28 KST)
+
+The S2 matrix was expanded after fetching known source/test content at PR head refs and comparing it with existing test notes:
+- [S2 Minimal Remediation & Test Matrix](ISSUE22_S2_MINIMAL_REMEDIATION_TEST_MATRIX_2026-10-28_V1.md)
+- Latest reviewed proposal blob: `4446df4e072d226780c163ff3bfa7f80b659fa7b`
+- Update commit: `1775353d46fdd1b2cb9059550a6ad1b926d33014`
+
+The inventory confirms existing synthetic coverage for endpoint mappings in both markets, raw-capture integrity, cadence/max-age gating, cursor/no-backfill, partial/complete snapshot states, process-local rejection reasons, disabled/no-event diagnostics and PR #56 nested component allowlisting.
+
+The content review identifies three narrow potential **test-only** gaps to verify against the latest exact files before implementation: whole-response diagnostics allowlisting (including top-level event metadata), mirrored KOSDAQ positive/negative diagnostic states, and explicit tests/documentation around current RECEIVED_AT-based freshness versus source_time meaning. This is not a claim to have proven a runtime defect. Existing route 404 semantics, official P1–P10, <=300-second maximum, capture disabled and execution/order flags remain unchanged.
+
+- S2: **COMPLETE as design proposal**
+- S2.1 test-content inventory: **COMPLETE for retrieved paths; not a whole-repository certification**
+- S2.2 code change: **NOT STARTED** — no new source PR was created. First re-fetch exact PR #56/test-file refs to avoid acting on stale content, then create a test-only Draft PR only for confirmed gaps and only on user-approved exact scope.
+- Runtime gates remain blocked; no GitHub Actions/local tests/HTTP/API/OAuth/DB/service/capture operation occurred.
+
+Next work unit: re-fetch the exact PR #56 HEAD and known changed files, verify current test assertions and compare T01–T06. If the gaps remain confirmed, prepare a test-only Draft PR on a new branch, documenting exact scope and the grouped local validation plan; do not merge. If not, do not create a redundant PR.
+
 ## BWU-08 readiness checkpoint — blocked pending actual owner packet (2026-10-28 KST)
 
 A fresh GitHub-only intake recheck was completed against the V3 handoff, BWU-07 owner field gap register, BWU-07 next-gate exit checklist, I-11 evidence-compilation draft, owner request/template, Phase A evidence review, Issue #22 comments, and PR #55/#56 metadata.
