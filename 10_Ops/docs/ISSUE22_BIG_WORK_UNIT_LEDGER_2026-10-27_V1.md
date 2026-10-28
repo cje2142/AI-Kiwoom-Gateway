@@ -1016,3 +1016,30 @@ Next action: obtain owner-role/team and approved submission route or actual owne
 
 All safeguards unchanged: no GitHub Actions; no `main` modification; no PR merge/retarget/state change; Issue #22 remains OPEN; no local commands/tests, canonical checkout inspection, DB/HTTP/API/OAuth, service/process/config/capture action. Preserve `D:\\chatgpr\\AI-Kiwoom-Gateway`, official P1–P10, max freshness 300 seconds, `capture disabled`, `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`. No runnable PowerShell is issued because R1–R4 and separate execution authorization are not satisfied. Consumer 404 root cause and E1–E12 recovery remain `NOT PROVEN`.
 
+
+
+## S2.2 exact-ref recheck — existing PR #58 retained; no duplicate PR (2026-10-28 KST)
+
+Fresh read-back evidence:
+- Handoff V4 blob SHA: `ad06f26b79fef125d24e66849703c7462c38926f`.
+- Work-unit ledger prior blob SHA: `aa0c33580340324ab4af7e51dd63c16c435530fa`.
+- S2 matrix prior blob SHA: `4446df4e072d226780c163ff3bfa7f80b659fa7b`.
+- PR #58: [test(issue22): harden diagnostics contract and KOSDAQ states](https://github.com/cje2142/AI-Kiwoom-Gateway/pull/58), state Draft/Open/Unmerged.
+- Exact PR #58 head: `302939d355a518ddca5b00aeafe13bb03a3432cb`; base / PR #56 tested head: `ed7ea78b59f5dcc1bf8aac8559140b5f275d2192`.
+- Exact changed paths re-fetched: `08_Tests/unit/consumer/test_market_rest_bridge.py`, `10_Ops/docs/ISSUE22_GROUPED_LOCAL_TEST_BUNDLE_2026-10-22.md`. No runtime implementation/config file changed by PR #58.
+
+### Exact-ref test-gap adjudication
+
+1. **Whole-response diagnostics allowlist — PARTIAL.** PR #58 adds synthetic assertions for the top-level response key set, runtime market diagnostics key set, event metadata key set, and injected payload/unknown marker exclusion across capture-disabled and capture-enabled branches. It does not fully prove bounded value types/lengths or establish exact equality of the whole nested response schema; retain this as a bounded residual review item only if needed by the existing contract.
+2. **KOSDAQ positive/negative states — COVERED IN THE PATCH, EXECUTION UNVERIFIED.** Two parameter cases exercise blocked events with no snapshot and partial snapshot availability for KOSDAQ, asserting reason code, availability, event count, both markets present, and hostile payload exclusion.
+3. **`RECEIVED_AT` vs `source_time` — PARTIAL / GAP REMAINS.** Existing tests assert missing source_time quality and `RECEIVED_AT_ONLY_NO_SOURCE_TIMESTAMP`, naive received_at rejection, fail-closed freshness-gate behavior, and `RECEIVED_AT_AGE_ONLY` diagnostics. PR #58 only allowlists timestamp metadata; it does not add deterministic age boundary tests for future, just-inside, at-limit, and over-limit received_at values. The poller implementation is already `0 <= age <= max_age_seconds` based on received_at; do not change this policy or the 300-second ceiling in the test-only scope.
+
+### Decision and stage state
+
+- S2.2 exact-ref recheck: **COMPLETE for the reviewed PR #58 changed paths and existing timestamp-policy code**.
+- Do not create another PR. PR #58 is the existing test-only candidate; its current head still has **NOT RUN** status. The previously recorded 146 test count is an expectation only and is not PASS evidence.
+- Recommended next code-stage action: after the user authorizes the exact test-only scope, extend PR #58 with only deterministic received_at freshness boundary tests (and any demonstrably necessary value-bound assertions), update the same focused test and grouped-validation note, then statically review the exact diff. No app/source/config changes.
+- Local validation remains **NOT AUTHORIZED** until the exact scope and separate execution approval are recorded. Do not use GitHub Actions. The later operator batch must run once in a fresh isolated clone, pin exact base/head, verify only the focused test and grouped-validation document changed, run `git diff --check`, run the four previously documented focused test files once, preserve the log and exit code, and verify the canonical checkout is unchanged.
+- The canonical checkout remains `D:\\chatgpr\\AI-Kiwoom-Gateway` and must not be inspected or modified in this stage.
+- All existing guardrails remain: no `main` changes; no PR merge/retarget/state changes; Issue #22 OPEN; no runtime, HTTP/API/OAuth/provider, database, service/process/port/PID/firewall, config, or capture actions; P1–P10 and 300-second maximum unchanged; capture disabled; READ_ONLY; execution/order authorization false.
+- Consumer snapshot 404 root cause, independent running-source identity, historical `events_rejected=198`, and E1–E12 end-to-end recovery remain **NOT PROVEN**. BWU-05/R5 local batch and R6 loopback observation remain **NOT AUTHORIZED / BLOCKED**.
