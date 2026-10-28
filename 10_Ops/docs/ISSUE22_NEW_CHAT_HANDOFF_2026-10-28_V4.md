@@ -333,3 +333,18 @@ Gemini + Claude synthesis and GitHub static trace were recorded in the work-unit
 **Next local task:** a read-only PowerShell preflight of whether an existing listener owns `127.0.0.1:18766` and its safe process metadata. No HTTP request, source checkout inspection, process start/restart/kill, service/config/port modification, DB/provider/OAuth access, or capture activation. Do not access canonical checkout `D:\\chatgpr\\AI-Kiwoom-Gateway`; if source cannot be attributed from process metadata, label it UNKNOWN. No listener or ambiguous source = stop and record BLOCKED.
 
 Only after reviewing that output can a separate exact approval be considered for PR #55's five bounded GETs. No tests or speculative PRs are to be added before runtime identity/evidence is addressed. All official and read-only/execution guardrails remain unchanged.
+
+## Addendum — latest major-work checkpoint (2026-10-28 KST)
+
+**BWU-05 runtime identity gate is BLOCKED.** The finalized read-only preflight reported `NO_LISTENER`, `LISTENER_FOUND=False`, `SOURCE_IDENTITY=UNKNOWN`. Evidence directory: `%TEMP%\\AI-Kiwoom-Gateway-Issue22-Preflight-20261028-160039`; log SHA-256 `554C229706053353956F951CAB6546B5A9CECB72F65417FCEA82AC371938BA2A`; result JSON SHA-256 `104258066EBCD9B8F01B92C1C0ADF057D94271344C0B9FEFC1833E51F55A3197`. No HTTP request, repo access, or process/service change occurred.
+
+Do not start/restart Consumer and do not perform HTTP probes. Root cause and operational recovery remain NOT PROVEN. Continue GitHub-first, one bounded stage at a time, with no Actions, main changes, merges, PR retarget/state changes, or speculative test/PR expansion. Preserve all P1–P10/freshness/read-only/execution guardrails.
+
+### Next step / remaining stages
+1. BWU-05A: wait for an intentionally available existing listener; only then repeat read-only identity preflight if separately authorized. No listener means stop.
+2. BWU-05B: bounded five-GET observation only after attributable source identity and separate exact approval.
+3. BWU-06: correlate evidence and decide on a minimum fix tied to observed cause.
+4. BWU-07: integrated E1–E12 evidence gate, not yet complete.
+5. BWU-08: final acceptance and Issue #22 disposition; keep issue open until recovery is proven.
+
+No local work now. If the identity gate becomes actionable, batch only read-only evidence collection in one PowerShell run at a fresh isolated temp path. Do not access canonical checkout `D:\\chatgpr\\AI-Kiwoom-Gateway`; no Git commands, HTTP, DB, provider/OAuth, process/service changes, or capture activation in that batch.
