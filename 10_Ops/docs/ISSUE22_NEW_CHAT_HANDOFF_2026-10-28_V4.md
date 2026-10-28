@@ -630,3 +630,14 @@ After the operator read back the existing BWU-05G-R report, BWU-05H was re-adjud
 **BWU-05H re-adjudication: COMPLETE; E1 SOURCE IDENTITY = BLOCKED / UNKNOWN.** Root cause/recovery remain NOT PROVEN; BWU-06 is still blocked and Issue #22 remains OPEN.
 
 Next stage: BWU-06 GitHub-only minimum evidence/recovery design. Design only; no additional local execution is authorized by this record. Do not repeat HTTP, rerun collection, read DB contents, bypass file locks, inspect process memory/handles, alter config/process/lifecycle state, run Actions, modify main, change PR state, or close Issue #22. If no non-invasive evidence can establish E1, record the missing dependency and preserve the blocked status. BWU-07 integrated E1–E12 acceptance and BWU-08 final handoff remain not ready.
+
+
+### Current handoff — BWU-06 design complete; next identity-evidence step gated (2026-10-28 KST)
+
+Design document: [BWU-06 Minimum Evidence / Recovery Design V1](ISSUE22_BWU06_MINIMUM_EVIDENCE_RECOVERY_DESIGN_2026-10-28_V1.md).
+
+The BWU-05G-R report inspection is complete, and BWU-05H re-adjudication remains E1 BLOCKED/UNKNOWN. The report hash matches; collection status is partial with four recorded issues and nine inventory rows. Both startup log hashes failed with `WriteErrorException`; bounded scans had no identity-marker rows; `MARKET_REST_BRIDGE` was not found/visible at the fixed inventory path. Current disk hashes, PID JSON and Git metadata do not prove which modules/config were loaded by PID 4116 at `2026-10-28T08:37:30.5997923+00:00`.
+
+**BWU-06 design = COMPLETE; recovery = NOT PROVEN.** The next stage is BWU-06B: one grouped, bounded, read-only inventory of any already-retained contemporaneous startup/deployment identity manifests in the approved locations. This is a new local scope and **not authorized yet**. Do not run until there is a separate explicit operator approval. Do not rerun BWU-05G-R, repeat HTTP, read DB contents, bypass log locks, inspect process memory/handles, alter config/process state, restart services, run Actions, modify main, change PR state, or close Issue #22.
+
+If no trusted manifest binds PID/start time to immutable source/release identity, imported module identity and effective config hash/safe flags, E1 stays BLOCKED. Any new identity endpoint/instrumentation or controlled restart requires its own decision and approval. BWU-07 E1–E12 integrated acceptance and BWU-08 final handoff remain blocked/not ready. Keep P1–P10 and the 300-second freshness ceiling unchanged; 600-second cadence remains incompatible and 240 seconds unapproved.
