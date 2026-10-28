@@ -285,3 +285,11 @@ No code PR was created in S2.5. PR #59 remains Draft/Open/Unmerged; Issue #22 re
 - Test candidate covers `start_after_sequence` values `None`, `-1`, `True`, `"1"`, and `1.5`, expecting the existing explicit non-negative integer `ValueError` before source DB path inspection.
 - **Tests NOT RUN.** No PASS claimed. Next step is a static validation checkpoint: fetch/read PR #60 exact base/head and changed files, inspect the complete two-file diff and `git diff --check` evidence if available. Then request/obtain separate exact-scope authorization before one grouped local offline run in a fresh isolated clone.
 - No Actions, retries, live probes, runtime/config changes, merge, retarget, or main changes. Issue #22 remains OPEN. Keep P1–P10, 300-second maximum freshness, capture disabled, READ_ONLY, execution/order flags false. Canonical checkout `D:\\chatgpr\\AI-Kiwoom-Gateway` remains untouched.
+
+
+### S2.6 static PR diff review checkpoint (2026-10-28 KST)
+
+- PR #60 diff was fetched and reviewed from GitHub after creation. The diff matches the intended two paths and adds only the five invalid-cursor parameter cases plus the grouped-validation note.
+- The test uses the existing constructor `ValueError` contract and a deliberately non-existent synthetic path so invalid cursor validation should occur before path inspection. No source/runtime file is changed.
+- Base/head and two-file scope compare: PASS. `git diff --check` has **NOT RUN** because the isolated local validation has not been authorized; do not infer that it passed from the GitHub diff view.
+- PR #60 remains Draft/Open/Unmerged; tests NOT RUN. Next action is separate exact-scope authorization for one grouped offline run in a fresh isolated clone. The command bundle must pin base `0628475a6d5d0f378379279a5a8176d9a60e954d`, verify head `86a60a449e3e97045b70e9fb8eef690bedcd07f0`, exact paths and `git diff --check`, then execute the existing grouped offline test bundle once and preserve evidence. No retry or Actions.
