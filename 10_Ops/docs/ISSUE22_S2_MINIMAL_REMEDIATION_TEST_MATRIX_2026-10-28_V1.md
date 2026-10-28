@@ -328,3 +328,10 @@ No code PR was created in S2.5. PR #59 remains Draft/Open/Unmerged; Issue #22 re
 - Python 3.13.15 / pytest 9.1.1. The four approved focused test files executed once and reported **159 passed, 1 warning in 4.06s**, exit code `0`. The warning is a Starlette deprecation notice involving `httpx` with `starlette.testclient`.
 - Test status: **PASS**. Evidence-packet status: **INCOMPLETE**. The separate `finally` paste was rejected as a PowerShell command; transcript hashing failed because the log was still open, and the JSON file was absent when its hash was requested. No artifact hashes are established by this transcript. The transcript is user-provided and artifacts were not independently re-read.
 - No further pytest run is authorized or needed for this result. Do not install packages, retry tests, or expand scope to repair the evidence packet. PR #60 remains Draft/Open/Unmerged; Issue #22 remains OPEN; all runtime and repository guardrails remain in force.
+
+### Operating-model boundary note — personal project, two roles (2026-10-28 KST)
+
+- Do not treat an external accountable owner or independent third-party reviewer as a mandatory prerequisite for this personal project. The user is the project owner and approval authority; ChatGPT is project manager for bounded design, GitHub work, supplied-evidence review and documentation.
+- Manager review is not independent verification of live machine/runtime state. Provenance must distinguish GitHub observations, user-supplied evidence and unknowns.
+- Before considering any operational step, collect only a minimal user declaration: local vs production/live; exact intended operation and target context; safely disclosable source/run identifiers; read-only/metadata-only bounds and exclusions; no-secrets confirmation; evidence destination; explicit proceed/hold/reject. Unknowns remain UNKNOWN.
+- This note does not authorize live probes, DB/source access, service/process/port/PID/firewall/config/capture actions, or canonical checkout access. Exact-scope approval and existing guardrails remain required. No Actions, merge, retarget, main change or Issue closure.
