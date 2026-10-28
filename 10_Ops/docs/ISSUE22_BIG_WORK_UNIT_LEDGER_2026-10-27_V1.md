@@ -1686,3 +1686,15 @@ Evidence assessment:
 **BWU-05H re-adjudication: COMPLETE. E1 SOURCE IDENTITY = BLOCKED / UNKNOWN.** No root-cause attribution and no recovery PASS. BWU-06 remains BLOCKED / NOT PROVEN. Issue #22 remains OPEN.
 
 Next major stage: **BWU-06 GitHub-only minimum evidence/recovery design**, limited to documenting the smallest separately approved evidence method that could establish source/config identity without repeating HTTP, reading DB contents, bypassing locks, inspecting process memory/handles, or changing process/config/lifecycle state. This is design only, not authorization to run that method. If a defensible non-invasive method cannot prove E1, record the dependency/approval required and remain blocked. BWU-07 integrated E1–E12 acceptance and BWU-08 final handoff/Issue disposition remain not ready.
+
+
+### BWU-06 — minimum evidence / recovery design completed (2026-10-28 KST)
+
+Design note: [BWU-06 Minimum Evidence / Recovery Design V1](ISSUE22_BWU06_MINIMUM_EVIDENCE_RECOVERY_DESIGN_2026-10-28_V1.md).
+- Created as GitHub-only design; no local command/runtime action was run in this stage.
+- Re-read BWU-05G-R evidence report had matching hash `AB63746B9F8405703923E3E8424D77B76D4E0FED53AFC811648F3DCB5AEC7E24`, nine inventory rows, four recorded issues and Git metadata PASS.
+- Exact blockers incorporated: stdout/stderr hashes both failed with `WriteErrorException`; the fixed `MARKET_REST_BRIDGE` path was not found/visible; bounded identity-marker scan had no rows. Current disk hashes/PID record do not prove loaded modules or effective configuration at PID 4116's recorded start.
+- **Decision:** existing evidence as returned does not close E1. E1 remains BLOCKED / UNKNOWN; runtime root cause and recovery remain NOT PROVEN. Do not assign the four reported issues to specific rows unless the report explicitly maps them.
+- Design path: first consider only already-retained contemporaneous startup/deployment evidence that binds PID/start time to immutable source/release identity, imported module/release paths and effective config hash/safe flags. If no such artifact exists, ordinary passive metadata/disk hashes cannot retrospectively prove the old process's loaded modules. Any new startup-attestation mechanism, code instrumentation or process restart requires a separate design and explicit approval.
+- Next stage: **BWU-06B, prepare one bounded read-only inventory for existing retained startup/deployment identity artifacts** under the canonical project/evidence locations, using one grouped local run only after separate explicit approval. Do not repeat BWU-05G-R or the five-GET observation. No HTTP, DB content, process/memory/handle inspection, config/process change, service lifecycle, Actions, main/PR changes, or Issue closure.
+- BWU-07 integrated E1–E12 remains BLOCKED; BWU-08 final handoff/Issue disposition remains NOT READY; Issue #22 OPEN. Preserve P1–P10, READ_ONLY, execution/order authorization disabled, capture disabled, and the unchanged 300-second freshness ceiling; 600-second cadence remains incompatible and 240 seconds remains unapproved.
