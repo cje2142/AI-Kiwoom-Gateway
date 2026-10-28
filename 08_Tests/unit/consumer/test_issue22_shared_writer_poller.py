@@ -1126,3 +1126,23 @@ def test_integrated_synthetic_feed_lifecycle_two_passes_uses_durable_ledger_writ
             if row is not None and row[0] == "RUNNING":
                 store.finish_session(session_id=session_id, status="CLOSED")
             store.close()
+
+
+@pytest.mark.parametrize(
+    "start_after_sequence",
+    [None, -1, True, "1", 1.5],
+)
+def test_poller_rejects_invalid_start_after_sequence_before_path_access(
+    start_after_sequence,
+) -> None:
+    """Invalid cursors must fail closed before any source DB path is inspected."""
+    with pytest.raises(
+        ValueError,
+        match="start_after_sequence must be an explicit non-negative integer",
+    ):
+        SQLiteMarketCapturePoller(
+            MarketCaptureConsumerIngestor(ConsumerRuntime()),
+            database_path=Path("this-source-path-must-not-be-inspected.sqlite3"),
+            max_age_seconds=60,
+            start_after_sequence=start_after_sequence,
+        )
