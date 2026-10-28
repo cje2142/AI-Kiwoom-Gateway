@@ -814,3 +814,42 @@ No local command/test, canonical checkout inspection, database/HTTP/API/OAuth, s
 - The V3 handoff supersedes the older V2 next-step wording. It links the latest owner field gap register, next-gate checklist, evidence compilation draft, owner request/template, Phase A review, ledger and Issue #22.
 - It states BWU-07 remains BLOCKED pending the actual owner packet and BWU-08 is conditional/not started until the real packet and independent dated review are available.
 - It preserves all guardrails: no Actions; no main/PR/Issue mutation; no local/DB/HTTP/API/OAuth/service/config/capture actions; preserve `D:\\chatgpr\\AI-Kiwoom-Gateway`, P1–P10, max freshness 300 seconds, capture disabled, READ_ONLY, execution_enabled=false, orders_authorized=false. Consumer 404 cause and E1–E12 recovery remain NOT PROVEN.
+
+## BWU-08 readiness checkpoint — blocked pending actual owner packet (2026-10-28 KST)
+
+A fresh GitHub-only intake recheck was completed against the V3 handoff, BWU-07 owner field gap register, BWU-07 next-gate exit checklist, I-11 evidence-compilation draft, owner request/template, Phase A evidence review, Issue #22 comments, and PR #55/#56 metadata.
+
+Evidence re-read:
+- Handoff V3 blob: `110c7ae547b7b186874f232a89f82920bbef91b1`.
+- BWU-07 owner field gap register blob: `adfcd948e9f1fc9da9b00d1a43dfa1b1a08669d6`.
+- BWU-07 next-gate checklist blob: `080683a94df24dd30e957d180c251a04b89fb8b7`.
+- Owner evidence draft blob: `f6ca1e878986fe7f21d22cb1167137bdb23f16c0`.
+- Owner request blob: `54b3f77bf9c7c5d250e380b8f76a57b6240fadb2`.
+- Owner packet template blob: `36cf74f93be44b9ce2833afb86d64bd6e698090d`.
+- Phase A review blob: `b349d56f2764f1b260d555614af5e41c92f4d019`.
+- Work-unit ledger before this checkpoint blob: `3fec17fb82de9b961498296028f3fb255e021b5a`.
+- Issue #22 is still OPEN. Retrieved history includes the V3 handoff checkpoint comment #6457786053 and no later recorded owner-submitted packet/reviewer decision was surfaced by the read-back/search performed for this checkpoint. This is a bounded GitHub-record finding; external evidence may exist.
+- PR #55 remains Draft/Open/Unmerged at HEAD `4ea0d9a126784c4f10d795d527b4804dc726b229`.
+- PR #56 remains Draft/Open/Unmerged at HEAD `ed7ea78b59f5dcc1bf8aac8559140b5f275d2192`. Neither PR's offline metadata is accepted as actual owner packet or live runtime/recovery evidence.
+
+**Decision:** BWU-08 owner-packet acceptance review remains **CONDITIONAL / NOT STARTED** because no actual completed source/environment owner packet plus independent reviewer role/team, date, and decision is available in the reviewed GitHub records. Do not substitute the project-lead draft, PR metadata, old test logs, assumed local paths, or user direction for the missing owner attestation.
+
+**Next single actionable step:** collect the real, non-secret 11-field packet from the accountable technical source/environment owner and the independent dated review. Preserve the original submission unchanged. If it is posted on GitHub, check for secrets and do not reproduce them; route any secret-bearing material through the approved secure channel rather than copying it into the repository. Once the actual packet and reviewer record exist, perform the distinct field-by-field BWU-08 acceptance review. If they do not exist, keep this stage blocked and do not create duplicate drafts.
+
+**Gate state (unchanged):**
+- BWU-07: `BLOCKED — WAITING FOR ACTUAL OWNER PACKET`
+- BWU-08: `CONDITIONAL / NOT STARTED`
+- I-11: `B — DEFER SOURCE ACCESS`
+- R1: `PARTIAL / BLOCKED`
+- R2 / R3: `BLOCKED`
+- R4: `NOT READY`
+- R5 local PowerShell: `NOT AUTHORIZED`
+- R6 HTTP observation: `NOT AUTHORIZED`
+- R7 E1–E12 recovery: `NOT PROVEN`
+- R8 final completion: `NOT READY`
+- Consumer snapshot 404 root cause: `NOT PROVEN`
+
+**Guardrails maintained:** no GitHub Actions; no `main` modification; no PR merge, retarget, or state change; Issue #22 remains OPEN; no local command/test, canonical checkout inspection, DB/HTTP/API/OAuth, service/process/config/capture action. Preserve `D:\\chatgpr\\AI-Kiwoom-Gateway`, official P1–P10, max freshness 300 seconds, `capture disabled`, `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`. No runnable PowerShell is provided because R1–R4 have not passed and separate execution approval is absent.
+
+**Completion assessment:** GitHub-only readiness recheck and checkpoint documentation completed. BWU-08 acceptance review and runtime recovery are not complete; the next major step remains dependent on external owner evidence.
+
