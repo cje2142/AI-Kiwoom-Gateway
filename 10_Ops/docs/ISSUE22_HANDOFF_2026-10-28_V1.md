@@ -166,3 +166,11 @@ Important boundary: the user’s project authority can decide project policy, bu
 
 Recommended safe posture: consider only a narrowly scoped metadata-only proposal for next-gate review; fail closed on uncertainty; preserve the maximum freshness of 300 seconds; keep capture disabled, READ_ONLY, execution_enabled=false and orders_authorized=false. I-11 remains B — DEFER SOURCE ACCESS until the actual non-secret evidence packet and independent reviewer/date are available. A packet does not itself authorize execution.
 
+## Recorded project-authority decision — limited metadata-scope review only (2026-10-28 KST)
+
+The project authority explicitly approved option A **only to consider a narrowly bounded metadata-only scope for the next gate review**. This decision is recorded as policy direction, not as source-owner evidence or execution authorization.
+
+No database/path access, local command/PowerShell, HTTP/API/OAuth, service start/restart, capture activation, configuration mutation, copy/export/migration/backfill/write is authorized. A concrete metadata allowlist cannot be approved yet because environment/source identity and read-only/no-copy controls remain unsupported by an owner packet.
+
+I-11 therefore remains **B — DEFER SOURCE ACCESS** pending receipt and independent review of the complete non-secret source/environment owner packet. R1 remains PARTIAL/BLOCKED; R2/R3 BLOCKED; R4 NOT READY; R5 NOT AUTHORIZED; R6 NOT AUTHORIZED; R7 E1–E12 NOT PROVEN; R8 NOT READY. Use the existing packet request and template; do not create inferred values. All P1–P10 and safe-state constraints remain unchanged.
+
