@@ -1317,3 +1317,30 @@ The user is project owner/approval authority; ChatGPT is project manager. Do not
 
 ### Local-work batching
 No local action is currently needed or authorized. If BWU-05A later becomes actionable, group only the read-only listener/process identity capture and evidence hash finalization in one PowerShell run, using a fresh isolated working location. Do not touch canonical checkout `D:\\chatgpr\\AI-Kiwoom-Gateway`; no Git commands, HTTP requests, database access, process/service changes, or capture operations in that batch. A separate approval is required before any five-GET observation.
+
+
+## BWU-05 runtime-evidence reconciliation — user transcript received (2026-10-28 KST)
+
+### Evidence reconciliation
+A newer user-supplied PowerShell transcript at the isolated Temp output path `%TEMP%\AI-Kiwoom-Gateway-DataPath-20261028-183923.txt` records a different point-in-time state from the earlier finalized preflight.
+
+- Consumer PID record: PID `4116`; command reported as Python 3.12 running `run_consumer_api.py --bind 127.0.0.1 --port 18766`.
+- TCP listener `127.0.0.1:18766` was reported as listening and owned by PID 4116.
+- `GET /health` returned HTTP 200 with `status=READY_NO_DATA`, `read_only=true`, `execution_enabled=false`.
+- Adapter PID `10932` exists at the reported Windows Adapter executable path. HTTP.sys service-state output associates PID 10932 with a registered URL group for `HTTP://127.0.0.1:18765:127.0.0.1/`; this is stronger evidence than the TCP owner display alone, but it does not prove market-event delivery into Consumer.
+- Ops config values reported: Consumer enabled on 18766; Adapter enabled on 18765; `ExecutionEnabled=False`; `OrdersAuthorized=False`.
+- The transcript's `netsh interface portproxy show all` output was empty. Its final `finally` command failed because it was entered separately after the preceding PowerShell block; therefore this transcript is not treated as a finalized/hash-verified evidence packet.
+
+### Reconciliation with prior preflight
+The earlier finalized preflight's `NO_LISTENER` result remains valid only for its recorded time. It must not be used to assert that the listener is absent at the later transcript time. Conversely, the later `/health` response proves only that the Consumer HTTP endpoint responded at that time and reported `READY_NO_DATA`; it does not identify the exact loaded source revision or prove market snapshot recovery. The later transcript, as reviewed here, does not provide a new snapshot response or market-ingest diagnostic response.
+
+### Decision
+- BWU-05A: **PARTIAL — listener/process evidence now exists for the later observation; exact loaded source revision remains UNKNOWN.**
+- BWU-05B: **NOT AUTHORIZED** by this reconciliation. Do not issue any additional HTTP requests without separate exact approval; do not start/restart Consumer.
+- Root cause: **NOT PROVEN**. Operational recovery / E1–E12: **NOT PROVEN**.
+- No source/config/repository-local changes, GitHub Actions, PR changes, merges, DB/provider/OAuth calls, capture activation, or process/service changes were performed in this GitHub-only documentation step.
+
+### Next major work unit
+Perform a bounded GitHub-only correlation of the supplied process command and known source revisions/launch wiring, without touching the canonical checkout. Determine what can be established statically and explicitly retain UNKNOWN where process metadata cannot prove the loaded file/hash. Then request separate exact approval before any bounded five-GET observation. Do not add more synthetic tests or speculative PRs before this evidence gate.
+
+Guardrails remain: no Actions; no `main` changes; no PR merge/retarget/state change; Issue #22 remains OPEN; preserve P1–P10, max freshness 300 seconds, capture disabled, READ_ONLY, `execution_enabled=false`, and `orders_authorized=false`.
