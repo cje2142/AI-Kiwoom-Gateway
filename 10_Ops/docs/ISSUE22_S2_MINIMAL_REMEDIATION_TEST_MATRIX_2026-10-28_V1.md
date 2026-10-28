@@ -321,3 +321,10 @@ No code PR was created in S2.5. PR #59 remains Draft/Open/Unmerged; Issue #22 re
 - Available Python launchers: Python 3.13.15 and Python 3.12.10. Default `python` selects 3.12, which has no pytest; `py -3.13 -m pip show pytest` confirms pytest 9.1.1 installed under Python 3.13.
 - Previous attempt is **BLOCKED**, not test failure. No tests executed.
 - Next attempt, only after separate authorization: fresh isolated clone, exact SHA/scope/ancestry and diff-check gates, then use `py -3.13 -m pytest -q` once for the existing four focused test files. No package installs or automatic retry.
+
+### S2.6 execution result — focused tests PASS; evidence finalization incomplete (2026-10-28 KST)
+
+- User-provided fresh-clone transcript reports exact pinned base `0628475a6d5d0f378379279a5a8176d9a60e954d` and head `80902b9edd5a6440c5eedb9fe97fa7a4957fa36d`; ancestry/scope/diff checks completed with `STATIC_GATES=PASS`.
+- Python 3.13.15 / pytest 9.1.1. The four approved focused test files executed once and reported **159 passed, 1 warning in 4.06s**, exit code `0`. The warning is a Starlette deprecation notice involving `httpx` with `starlette.testclient`.
+- Test status: **PASS**. Evidence-packet status: **INCOMPLETE**. The separate `finally` paste was rejected as a PowerShell command; transcript hashing failed because the log was still open, and the JSON file was absent when its hash was requested. No artifact hashes are established by this transcript. The transcript is user-provided and artifacts were not independently re-read.
+- No further pytest run is authorized or needed for this result. Do not install packages, retry tests, or expand scope to repair the evidence packet. PR #60 remains Draft/Open/Unmerged; Issue #22 remains OPEN; all runtime and repository guardrails remain in force.
