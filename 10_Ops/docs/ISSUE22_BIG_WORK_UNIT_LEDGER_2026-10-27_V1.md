@@ -1901,3 +1901,12 @@ GitHub-only recheck completed after the V9 handoff backup.
 **Next major stage:** wait for/receive the accountable owner's attributable, non-secret I-11 packet with independent reviewer role/date, then perform field-by-field review. Do not create substitute evidence, infer approval, rerun manifest diagnostics, or issue local/runtime commands. Group any future local work only after the evidence and separate authorization gates pass.
 
 Guardrails unchanged: no GitHub Actions; no `main` or PR mutation; no additional HTTP/provider/OAuth calls (the earlier five-GET allowance is consumed); no DB content, process/memory/handle/debugger inspection, lifecycle actions, local writes, capture activation, or configuration changes; P1–P10 unchanged; READ_ONLY; `execution_enabled=false`; `orders_authorized=false`; capture disabled; freshness ceiling 300 seconds; canonical local path `D:\\chatgpr\\AI-Kiwoom-Gateway`.
+
+## Project execution governance adopted — 2026-10-29 KST
+
+Recorded the user's project operating direction: the project is jointly owned by the user and the assistant; the assistant is responsible for ordinary analysis, design, permitted implementation, relevant testing, records, and read-back verification end-to-end. Important/consequential choices are brought to the user through a concise interview-style decision with an evidence-based recommended value, rationale, impact/risk, and alternatives. Routine reversible work should not be repeatedly sent back for approval.
+
+- Governance record: [Project Execution Governance V1](PROJECT_EXECUTION_GOVERNANCE_2026-10-29_V1.md)
+- Create commit: `e569496edae96d5338e9b2ea6cf24d11ebe53c48`
+- This changes the delegation/communication model only. Recommendations are not approvals. Existing Issue #22 restrictions, evidence gates, and explicit operation authorizations remain binding and are not waived by this direction.
+- Next execution remains the I-11 source/environment owner evidence gate. Review a real, attributable, non-secret packet when received; if it is not present, keep the gate blocked and avoid repeated diagnostics.
