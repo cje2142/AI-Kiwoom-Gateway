@@ -201,3 +201,16 @@ The user ran the evidence-only finalization block in isolated temp directory `C:
 - Next step: **S2.5 — GitHub-first review of the next minimal static/test-only work package and prerequisites**. First define scope, acceptance criteria, and evidence required; do not begin live/runtime investigation or broaden scope.
 - Still NOT PROVEN: Consumer snapshot 404 root cause, actual runtime-loaded source identity, historical `events_rejected=198`, E1–E12 end-to-end recovery.
 - Immutable guardrails: PR #59 remains Draft/Open/Unmerged; Issue #22 remains OPEN; no Actions, no main changes, no PR merge/retarget/state change; no live Gateway/API/provider/database/service/process/port/PID/firewall/config/capture operations. Preserve P1–P10, maximum freshness 300 seconds, capture disabled, READ_ONLY, `execution_enabled=false`, `orders_authorized=false`. Canonical path `D:\\chatgpr\\AI-Kiwoom-Gateway` remains untouched.
+
+
+## Latest checkpoint — S2.5 complete; S2.6 narrowly scoped candidate (2026-10-28 KST)
+
+S2.5 was completed as a GitHub-only review of exact source/test files at PR #59 tested head `0628475a6d5d0f378379279a5a8176d9a60e954d`. No code changed and no local command was run.
+
+- Existing tests already cover explicit cursor restart reads, durable cursor persistence and backwards-movement rejection, source identity mismatch, checkpoint-write failure, missing DB/schema fail-closed behavior, ordered reads strictly after the cursor, and the 300-second ceiling.
+- The only small candidate gap identified is direct constructor validation tests for invalid `start_after_sequence` values: `None`, `-1`, `True`, `"1"`, and `1.5`. Source code already rejects these; no production defect is asserted.
+- Next step S2.6: create a test-only Draft PR based on exact PR #59 head `0628475a6d5d0f378379279a5a8176d9a60e954d`, with exactly these two intended paths: `08_Tests/unit/consumer/test_issue22_shared_writer_poller.py` and `10_Ops/docs/ISSUE22_GROUPED_LOCAL_TEST_BUNDLE_2026-10-22.md`. No runtime/config/route/cadence/freshness policy change.
+- Before any local run, separately authorize the exact scope. If authorized, run one grouped offline validation in a fresh isolated clone, pin refs, verify exact two-file diff and `git diff --check`, preserve log/exit/hash; no Actions and no retry.
+- S2.6 acceptance: invalid cursor inputs fail before DB path access; existing valid zero-cursor coverage remains; no duplicate tests; no source behavior change.
+- Not proven: Consumer snapshot 404 root cause, actual runtime-loaded source identity, historical `events_rejected=198`, and E1–E12 recovery.
+- Immutable guardrails: PR #59 Draft/Open/Unmerged; Issue #22 OPEN; no Actions, merge, retarget, main change, or live/runtime operation. Preserve P1–P10, maximum freshness 300 seconds, capture disabled, READ_ONLY, `execution_enabled=false`, `orders_authorized=false`. Do not inspect or modify canonical `D:\\chatgpr\\AI-Kiwoom-Gateway`.
