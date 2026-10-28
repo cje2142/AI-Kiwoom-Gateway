@@ -236,3 +236,42 @@ PR #59: [test(issue22): add received_at freshness boundary coverage](https://git
 Static source comparison confirmed the poller freshness gate computes age from `datetime.now(timezone.utc)` against parsed `received_at` and accepts `0 <= age <= max_age_seconds`. The PR #59 test patches that module's `datetime` symbol after poller initialization; this is structurally aligned with the function binding, but **the test itself has not run**, so deterministic clock behavior and assertions remain unverified.
 
 Decision: no runtime-code patch and no scope expansion. Keep PR #59 Draft/Open/Unmerged. Next is one grouped offline validation in a fresh isolated clone only after separate exact-scope authorization; pin the exact base/head, verify the two expected paths, run `git diff --check`, then run the existing four-file pytest bundle once and preserve log/exit status/hashes. No Actions or retries. Do not inspect or modify the canonical local checkout without authorization.
+
+
+## S2.5 — next minimal test-only work package review (2026-10-28 KST)
+
+**Review status: COMPLETE — design decision only; no code changed and no local command run.**
+
+### Exact-ref review basis
+
+Reviewed the source and test contents fetched from PR #59 tested head `0628475a6d5d0f378379279a5a8176d9a60e954d`:
+- `04_Core/src/ai_kiwoom_gateway/consumer/market_rest_bridge.py` — blob `5510201e83815672999e4f905dcc7bc91c3840ee`
+- `08_Tests/unit/consumer/test_issue22_shared_writer_poller.py` — blob `659a85193f5b5e8af4e534cfab0c1f3142920226`
+- `08_Tests/unit/consumer/test_issue22_durable_feed_state.py` — blob `c5a48d040a67e7954c06fa25570b81418b52fd43`
+- `08_Tests/unit/consumer/test_issue22_market_feed_supervisor.py` — blob `1f7f5122a679ca1cfa45c1ff1da97486f132a2dc`
+
+### Coverage already present — do not duplicate
+
+The fetched exact-ref tests already cover:
+- poller starts from an explicit cursor and reads only rows after the checkpoint;
+- durable cursor persists across state-store reconstruction and refuses backward movement or a different source identity;
+- durable poller checkpoint survives reconstruction, source database remains unchanged, and checkpoint-write failure stops the poller;
+- missing source database fails closed without creating it; incompatible schema is refused without mutation;
+- source rows are selected with `store_sequence > cursor` and ascending sequence order;
+- freshness ceiling above 300 seconds is refused.
+
+### Narrow gap and decision
+
+The constructor explicitly rejects a missing cursor (`None`), booleans, negative integers, and non-integer values, but the reviewed test-name inventory does not establish direct parameterized tests for these invalid `start_after_sequence` inputs. This is a **test-assertion gap only**; no source defect is asserted.
+
+**Next candidate S2.6:** a test-only Draft PR adding a compact parameterized constructor-contract test for `None`, `-1`, `True`, `"1"`, and `1.5`, asserting `ValueError` before any database path access. Keep the existing explicit zero-cursor tests as the valid control. Expected changed paths: exactly `08_Tests/unit/consumer/test_issue22_shared_writer_poller.py` and `10_Ops/docs/ISSUE22_GROUPED_LOCAL_TEST_BUNDLE_2026-10-22.md`; no production source changes.
+
+### S2.6 acceptance and prerequisites
+
+1. Base the candidate on exact PR #59 head `0628475a6d5d0f378379279a5a8176d9a60e954d`; re-fetch and verify the branch head immediately before creation.
+2. Change only the two paths listed above; no runtime/config/route/cadence/freshness policy changes.
+3. Static acceptance: exact base/head ancestry, exact changed-file list, test assertions fail for any accepted invalid cursor, `git diff --check`, no duplicate tests, no secret/private payload data.
+4. Local validation, if separately authorized: one grouped offline run in a fresh isolated clone, no Actions and no retry. Preserve log, exit code, exact refs and SHA-256. Do not access or modify canonical `D:\\chatgpr\\AI-Kiwoom-Gateway`.
+5. This candidate would strengthen an input guard only. It does not diagnose the live snapshot 404 or prove E1–E12 recovery.
+
+No code PR was created in S2.5. PR #59 remains Draft/Open/Unmerged; Issue #22 remains OPEN. Preserve P1–P10, maximum freshness 300 seconds, capture disabled, READ_ONLY, `execution_enabled=false`, and `orders_authorized=false`. No Actions, live operations, merge, retarget, or main changes.
