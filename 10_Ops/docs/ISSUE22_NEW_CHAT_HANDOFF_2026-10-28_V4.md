@@ -324,3 +324,12 @@ Both models agree that the project has made diagnostic/test progress but has not
 The problem is not shown to be impossible. The next most valuable action is no longer another test: request separate explicit approval for a narrow read-only local preflight that checks the existing 18766 listener and safely attributable source identity. Do not start/restart Consumer. If no listener or no reliable identity is found, stop and mark BLOCKED. If the identity can be established, request separate exact approval for the existing bounded five-GET observation; no request is authorized by this static inspection alone.
 
 Do not add more test-only PRs before this gate. Preserve all current safety, branch and scope constraints. Root cause is still NOT PROVEN; operational recovery is NOT PROVEN.
+
+
+## Next work — read-only port 18766 identity preflight
+
+Gemini + Claude synthesis and GitHub static trace were recorded in the work-unit ledger. The market snapshot route exists at both historical local and recorded `main` SHAs, and it returns 404 when the in-memory snapshot is absent. The old local runner lacks the optional market-capture poller; recorded `main` has it, but it is disabled unless the explicit DB path/freshness/cursor arguments are provided. Diagnostics route presence differs between those revisions. This narrows the working hypothesis to event-ingress/runtime-source mismatch but does not prove current or historical loaded source identity.
+
+**Next local task:** a read-only PowerShell preflight of whether an existing listener owns `127.0.0.1:18766` and its safe process metadata. No HTTP request, source checkout inspection, process start/restart/kill, service/config/port modification, DB/provider/OAuth access, or capture activation. Do not access canonical checkout `D:\\chatgpr\\AI-Kiwoom-Gateway`; if source cannot be attributed from process metadata, label it UNKNOWN. No listener or ambiguous source = stop and record BLOCKED.
+
+Only after reviewing that output can a separate exact approval be considered for PR #55's five bounded GETs. No tests or speculative PRs are to be added before runtime identity/evidence is addressed. All official and read-only/execution guardrails remain unchanged.
