@@ -1956,3 +1956,19 @@ The assistant owns the project work and must continue permitted analysis/design 
 Until that decision and the relevant evidence gates are satisfied, I-11 remains **B — DEFER SOURCE ACCESS**; E1 **BLOCKED / UNKNOWN**; root cause and recovery **NOT PROVEN**; BWU-07 **BLOCKED**; BWU-08 **NOT READY**; Issue #22 **OPEN**.
 
 No local commands, HTTP requests, database access, process/runtime inspection, or configuration changes were performed. All existing guardrails remain in force. Canonical local path: `D:\\chatgpr\\AI-Kiwoom-Gateway`.
+
+## BWU-06J — bounded runtime-provenance metadata scope proposal prepared (2026-10-29 KST)
+
+The assistant continued the project-lead work after the BWU-06I feasibility review and prepared a narrow decision artifact instead of repeating completed diagnostics or waiting without doing permitted work.
+
+- Proposal: [BWU-06J Bounded Runtime-Provenance Metadata Scope Proposal V1](ISSUE22_BWU06J_PROCESS_METADATA_SCOPE_PROPOSAL_2026-10-29_V1.md)
+- Proposal commit: `02bb64706800370cb889951e37a987540a7e380c`
+- Scope is proposal-only and not authorized or executed.
+- Recommendation for joint decision: one bounded, read-only metadata query for historical PID 4116 only, requiring exact start-time match `2026-10-28T08:37:30.5997923+00:00`; allowlisted process metadata and a safely extracted entrypoint path only; no raw command line output; exact entrypoint/executable file hashes and limited Git HEAD data only if applicable; terminal JSON only, no local writes.
+- Hard stop if PID/start time does not match, access is denied, or entrypoint is ambiguous. No replacement process search.
+- The proposal expressly states that this cannot prove loaded modules/effective configuration or recovery. The current ban on process/runtime inspection remains in force until the user and assistant jointly approve this exact narrow scope.
+- Issue #22 will reference the proposal so the approval boundary and recommendation are visible in the issue record.
+
+**Gate disposition unchanged:** I-11 **B — DEFER SOURCE ACCESS**; E1 **BLOCKED / UNKNOWN**; root cause and recovery **NOT PROVEN**; BWU-07 **BLOCKED**; BWU-08 **NOT READY**; Issue #22 **OPEN**. No local/runtime commands, HTTP requests, DB access, process inspection, or configuration changes were performed.
+
+Guardrails remain unchanged: no GitHub Actions, no `main` or PR mutation, no additional HTTP/provider/OAuth, no DB content, no memory/handle/debugger access, no lifecycle action, no local writes, capture disabled, P1–P10 unchanged, READ_ONLY, execution/order authorization disabled, and 300-second maximum freshness.
