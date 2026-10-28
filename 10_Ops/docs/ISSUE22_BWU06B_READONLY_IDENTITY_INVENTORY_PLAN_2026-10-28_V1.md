@@ -5,7 +5,7 @@ Repository: cje2142/AI-Kiwoom-Gateway
 Tracking branch: docs/issue22-stepwise-plan-20261026  
 Canonical local path: D:\chatgpr\AI-Kiwoom-Gateway  
 Issue #22: **OPEN**  
-Stage status: **DESIGN PREPARED; LOCAL EXECUTION NOT AUTHORIZED; E1 BLOCKED / UNKNOWN**
+Stage status: **DESIGN PREPARED; EXECUTION APPROVED BUT BLOCKED BY OFFLINE DEVICE; E1 BLOCKED / UNKNOWN**
 
 ## 1. Purpose and decision boundary
 
@@ -25,7 +25,7 @@ This is a command/design artifact only. It does not authorize or perform local e
 
 ## 3. Proposed single grouped PowerShell command — NOT RUN
 
-The operator must explicitly approve this exact bounded run before pasting it into PowerShell. It is intended to be run from an ordinary PowerShell session on the designated machine, with no elevated privileges.
+Explicit operator approval for this exact bounded run was received on 2026-10-28. Execution was blocked before launch because the authorized Desktop Commander device DESKTOP-OP59I5G was Offline (last seen 338 hours earlier). The command below has NOT RUN. Once connectivity is restored, run this same approved command from an ordinary PowerShell session on the designated machine, with no elevated privileges; do not alter its scope without a new review.
 
 ~~~powershell
 $ErrorActionPreference = 'Stop'
@@ -146,12 +146,12 @@ foreach ($Candidate in $Candidates) {
 
 **Design preparation:** COMPLETE when this bounded command and its stop conditions are committed and fetched back.
 
-**Local evidence inventory:** NOT RUN; requires separate, explicit approval of the exact command and scope.
+**Local evidence inventory:** NOT RUN; exact command/scope approved on 2026-10-28, but blocked before launch because the authorized device was offline.
 
 **E1 and recovery:** remain **BLOCKED / UNKNOWN** and **NOT PROVEN** until contemporaneous, linked evidence is actually reviewed. If no valid artifact exists, stop and separately design/review any new startup-attestation approach; this plan does not approve code changes or a process restart.
 
 ## 6. Next actions
 
 1. Record this design checkpoint in the work ledger and Issue #22, then fetch the document back.
-2. Obtain explicit authorization before local execution. Do not interpret a general request to continue the project as authorization for this command.
+2. Authorization for this exact command/scope was received on 2026-10-28. The only current blocker is device connectivity; do not broaden the command or treat this approval as permission for HTTP/DB/process/lifecycle operations.
 3. After an authorized single run, adjudicate the output, record the result and keep Issue #22 OPEN unless recovery is genuinely proven.
