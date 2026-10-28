@@ -566,3 +566,12 @@ The approved local run produced a partial report after a terminating error hashi
 The report contains only one inventory entry (PID record: PID 4116, recorded start `2026-10-28T08:37:30.5997923+00:00`), zero identity markers, and Git metadata `NOT_AVAILABLE`. Therefore BWU-05G is **PARTIAL / NOT PASS**. Zero markers cannot be interpreted as evidence that the stdout log has no identity marker; the log's hash step failed before it could be inventoried/scanned. Do not repeat the original packet or bypass the file lock without a separately bounded plan. E1 remains BLOCKED/UNKNOWN; Issue #22 remains OPEN. No additional HTTP, DB, process/lifecycle, config, Actions, main, or PR-state actions were performed.
 
 Next: document/adjudicate BWU-05H only to the supported conclusion that runtime source/config identity remains unproven. A new local collection attempt requires a separately bounded, explicit approval and must avoid changing the running log/process.
+
+
+### BWU-05H identity adjudication — complete, identity still unproven (2026-10-28 KST)
+
+Reviewed the operator-returned BWU-05G transcript and existing report. The report hash re-read matched, but its inventory contains only the PID record. Hashing the startup stdout log failed because another process held it open; the loop terminated before the remaining files were inventoried and before that log could be scanned. Therefore zero recorded identity markers is not evidence of marker absence in the log. PID 4116 and its recorded start are known, but the report has no Git root/branch/HEAD and no source/config identity marker linking loaded code and active config to that process start.
+
+**BWU-05H disposition: COMPLETE as an evidence adjudication; E1 remains BLOCKED / UNKNOWN.** Do not claim runtime source identity, root cause, or recovery proven.
+
+Next: prepare a revised read-only collection packet that records per-file errors and handles the stdout log as potentially locked without bypassing locks, changing process state, or restarting services. This is a new local run and requires separate explicit approval. No further HTTP (the five-GET authorization is consumed), DB, provider/OAuth, capture, Actions, main, merge, PR-state, config, or process lifecycle operations. Issue #22 remains OPEN.
