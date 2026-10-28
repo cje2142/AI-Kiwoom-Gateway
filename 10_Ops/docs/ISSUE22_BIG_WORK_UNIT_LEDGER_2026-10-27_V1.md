@@ -1759,3 +1759,16 @@ Created [ISSUE22_NEW_CHAT_HANDOFF_2026-10-28_V5.md](ISSUE22_NEW_CHAT_HANDOFF_202
 A zero-match result is limited to the command's filename, extension, size, depth, and token scope; it does not prove that evidence does not exist elsewhere. E1 remains BLOCKED / UNKNOWN; recovery NOT PROVEN; BWU-07 BLOCKED; BWU-08 NOT READY; Issue #22 OPEN.
 
 **Next:** request approval for a bounded read-only diagnostic of only the five named manifest files to capture parse-error details and limited structural context. Do not expand to process/service inspection, HTTP/DB access, lifecycle actions, or file writes.
+
+
+## BWU-06B — five-manifest parse diagnostic result (2026-10-28 KST)
+
+The operator ran the bounded diagnostic against only the five manifest paths and supplied the console output. Result status was FIVE_MANIFEST_DIAGNOSTIC_COMPLETED. All five files existed and failed ConvertFrom-Json parsing; reported parser positions were 1115, 1115, 1115, 1120 and 1616. File sizes and SHA-256 matched the previously recorded inventory. The error excerpt did not establish the exact offending character or whether the position convention is zero-based or one-based. No repair was attempted.
+
+Safety output: 0 files written, 0 HTTP requests, database_content_access=false, process_inspection=false, service_lifecycle_actions=0.
+
+**Adjudication:** parser failure paths are now confirmed; parser root cause is not yet diagnosed. These files cannot presently serve as valid JSON evidence using the tested parser. This does not prove whether the runtime loaded specific modules/configuration. E1 remains BLOCKED / UNKNOWN; root cause/recovery NOT PROVEN; BWU-07 BLOCKED; BWU-08 NOT READY; Issue #22 OPEN.
+
+**Next stage — BWU-06C, design preparation:** created bounded read-only parse-context plan at [ISSUE22_BWU06C_READONLY_MANIFEST_PARSE_DIAGNOSTIC_PLAN_2026-10-28_V1.md](ISSUE22_BWU06C_READONLY_MANIFEST_PARSE_DIAGNOSTIC_PLAN_2026-10-28_V1.md), plan commit 30795711110549403e714edc60016d74a5755af6. The proposed command verifies each file's exact size/hash and inspects only short escaped windows around the recorded offsets, without editing files or expanding scope. Design must be fetched back before considered complete; local execution remains NOT RUN / NOT AUTHORIZED until explicit approval of the exact command.
+
+Constraints unchanged: no HTTP/provider/OAuth, DB content, process inspection, service lifecycle, local writes, Actions, main changes, PR merge/retarget, or Issue closure. Keep P1–P10, READ_ONLY, execution/order authorization disabled, capture disabled, and 300-second freshness ceiling.
