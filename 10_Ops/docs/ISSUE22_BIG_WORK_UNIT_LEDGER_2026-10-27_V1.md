@@ -1772,3 +1772,17 @@ Safety output: 0 files written, 0 HTTP requests, database_content_access=false, 
 **Next stage — BWU-06C, design preparation:** created bounded read-only parse-context plan at [ISSUE22_BWU06C_READONLY_MANIFEST_PARSE_DIAGNOSTIC_PLAN_2026-10-28_V1.md](ISSUE22_BWU06C_READONLY_MANIFEST_PARSE_DIAGNOSTIC_PLAN_2026-10-28_V1.md), plan commit 30795711110549403e714edc60016d74a5755af6. The proposed command verifies each file's exact size/hash and inspects only short escaped windows around the recorded offsets, without editing files or expanding scope. Design must be fetched back before considered complete; local execution remains NOT RUN / NOT AUTHORIZED until explicit approval of the exact command.
 
 Constraints unchanged: no HTTP/provider/OAuth, DB content, process inspection, service lifecycle, local writes, Actions, main changes, PR merge/retarget, or Issue closure. Keep P1–P10, READ_ONLY, execution/order authorization disabled, capture disabled, and 300-second freshness ceiling.
+
+
+### BWU-06C design checkpoint and V7 handoff fetch-back (2026-10-28 KST)
+
+- Created BWU-06C read-only manifest parse-context diagnostic plan:
+  [ISSUE22_BWU06C_READONLY_MANIFEST_PARSE_DIAGNOSTIC_PLAN_2026-10-28_V1.md](ISSUE22_BWU06C_READONLY_MANIFEST_PARSE_DIAGNOSTIC_PLAN_2026-10-28_V1.md)
+- Plan commit: 30795711110549403e714edc60016d74a5755af6; fetched back on the tracking branch and verified the five-file hashes, the exact bounded PowerShell command, and the NOT RUN / NOT AUTHORIZED status.
+- Updated the BWU-06B plan with the operator's actual five-manifest diagnostic output; commit 431ce1bc615ab9d42926722d6efe52504e58a7c8; fetched back and verified.
+- Created new-chat handoff V7:
+  [ISSUE22_NEW_CHAT_HANDOFF_2026-10-28_V7.md](ISSUE22_NEW_CHAT_HANDOFF_2026-10-28_V7.md)
+- V7 commit: b683967fcf0db44740c664b405776d38cb96b757; fetched back and verified the latest stage, approval gate and unresolved E1 status.
+- GitHub-only design/record stage is COMPLETE. No local BWU-06C command was run; explicit approval of that exact command remains required.
+
+Current gates: E1 BLOCKED / UNKNOWN; root cause and recovery NOT PROVEN; BWU-07 BLOCKED; BWU-08 NOT READY; Issue #22 OPEN. No Actions, main changes, PR merges/retargets, HTTP/DB content access, process/service inspection/lifecycle actions, local writes, or changes to P1–P10/freshness/execution settings.
