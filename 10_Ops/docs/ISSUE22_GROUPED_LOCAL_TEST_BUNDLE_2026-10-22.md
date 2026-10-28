@@ -434,7 +434,7 @@ Expected scope relative to the exact base: the focused test file and this groupe
 
 ## PR #60 — invalid explicit-cursor constructor contract (2026-10-28 KST)
 
-Candidate branch: `test/issue22-explicit-cursor-contract-20261028`  
+Candidate branch: `test/issue22-explicit-cursor-contract-20261028`
 Exact base: PR #59 tested HEAD `0628475a6d5d0f378379279a5a8176d9a60e954d`
 
 This test-only follow-on adds five parameter cases for invalid `start_after_sequence` inputs: `None`, `-1`, `True`, `"1"`, and `1.5`. It asserts that the poller raises the existing `ValueError` contract before inspecting the supplied source database path. Existing tests remain the valid-zero-cursor control and cover restart/checkpoint semantics.
