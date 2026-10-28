@@ -433,3 +433,12 @@ Before requests, confirm the loopback listener still exists and is still PID 411
 ## BWU-05B attempt status — aborted before HTTP
 
 User-supplied transcript reports evidence dir `C:\\Users\\CJE\\AppData\\Local\\Temp\\AI-Kiwoom-Gateway-BWU05B-20261028-185341`, listener PID/launcher preflight passed, but `REQUEST_ATTEMPT_COUNT=0` and `OUTCOME=ABORTED_OR_PREFLIGHT_ERROR`. Failure: `[System.Net.Http.HttpClientHandler] type not found`; `finally` was pasted separately and raised CommandNotFoundException. Hashes reported: log `D93F5E538F293D59AA355168B66987913A11049C018B56BC1D492111D4EAE7CB`; JSON `90AA5BB7E787BB2B91A1714F258B5243AE2DC09374E08D0E3743A8F17EAF2A95`. No HTTP request occurred; this is not endpoint evidence. Next: supply a PowerShell-version-compatible, single-file execution wrapper; recheck listener PID 4116 and abort if it differs. User authorization remains bounded to exactly five GETs. Root cause/recovery not proven.
+
+
+## BWU-05B next action — single-file PowerShell-compatible rerun (2026-10-28 KST)
+
+The prior attempt is reconciled as **ABORTED BEFORE HTTP** (`REQUEST_ATTEMPT_COUNT=0`) due to an unavailable `System.Net.Http.HttpClientHandler` type and an interactive-console paste that separated `finally` from its `try` block. No endpoint result was obtained.
+
+**Current state:** authorization for exactly five GETs is present; successful execution is not. Do not treat the failed script attempt as a route status. Next, run one complete temporary `.ps1` file with Windows PowerShell-compatible `System.Net.HttpWebRequest`, not `HttpClientHandler`. The wrapper must validate existing listener PID 4116, launcher command line and recorded launcher SHA-256 before the first request; any mismatch means abort with zero HTTP. If checks pass, send exactly one GET per approved route, no redirects/retries, and record status/time/bounded redacted body plus hashes. Keep all other runtime, DB, config, capture and execution operations out of scope.
+
+After user returns the evidence, classify BWU-05B from the actual five responses and update this handoff. BWU-06 remains **RECOVERY NOT PROVEN**; Issue #22 remains OPEN. No Actions, main changes, PR changes, process lifecycle actions, DB access, provider/OAuth calls, capture activation or trading.
