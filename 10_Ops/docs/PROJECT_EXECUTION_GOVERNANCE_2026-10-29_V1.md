@@ -8,7 +8,7 @@ Scope: delivery responsibility, approval interface, and operating constraints fo
 
 ## 1. Roles and default execution model
 
-This is a personal project jointly conducted by the user (project owner) and the assistant (project manager/executor).
+This is a personal project jointly conducted by the user and the assistant. The assistant is the accountable project lead / manager / executor and owns end-to-end delivery of the project work. The user and assistant jointly decide important direction changes and consequential trade-offs; the assistant must bring a recommendation with evidence, rationale, impact/risk, and alternatives rather than transferring routine work back to the user.
 
 The assistant directly owns ordinary project work end-to-end:
 - inspect existing records and evidence before proposing new work;
@@ -19,6 +19,13 @@ The assistant directly owns ordinary project work end-to-end:
 - avoid asking the user to repeat information already available or approve routine reversible steps.
 
 The user retains decision authority for consequential choices and high-risk operations. Approval requests must use a concise, interview-style decision interface: state the recommended option, the evidence/rationale, the concrete effect and risk, and the alternatives. Ask only for the decision genuinely required; routine execution should not be delegated back to the user.
+
+
+### Project accountability vs. source/runtime attestation
+
+Project accountability belongs to the assistant: organize the work, investigate evidence, design the smallest safe next step, implement permitted changes, maintain the work ledger, verify read-back, and report truthful status. Important choices are discussed jointly with the user.
+
+This role does not allow the assistant to invent or self-attest facts about a live process, deployed release, loaded module, effective configuration, source/data owner's authority, or evidence that has not been observed. Where an acceptance gate requires such a fact, the assistant must seek admissible existing evidence or a safe, specifically authorized proof method; until then, record the precise gap and do not claim PASS. Do not use the phrase “waiting for an external owner” as a substitute for doing the project manager's permitted design/research work; continue all GitHub-only and other permitted work that can materially reduce the gate without violating existing restrictions.
 
 ## 2. Recommended approval values
 
