@@ -174,3 +174,12 @@ No database/path access, local command/PowerShell, HTTP/API/OAuth, service start
 
 I-11 therefore remains **B — DEFER SOURCE ACCESS** pending receipt and independent review of the complete non-secret source/environment owner packet. R1 remains PARTIAL/BLOCKED; R2/R3 BLOCKED; R4 NOT READY; R5 NOT AUTHORIZED; R6 NOT AUTHORIZED; R7 E1–E12 NOT PROVEN; R8 NOT READY. Use the existing packet request and template; do not create inferred values. All P1–P10 and safe-state constraints remain unchanged.
 
+## Limited metadata-scope proposal prepared — no source access (2026-10-28 KST)
+
+Following the project authority's explicit decision, a **proposal for next-gate review only** was created:
+[ISSUE22_I11_METADATA_SCOPE_PROPOSAL_2026-10-28_V1.md](ISSUE22_I11_METADATA_SCOPE_PROPOSAL_2026-10-28_V1.md).
+
+The proposal separates Phase A (owner-supplied, non-secret provenance/policy references without opening or querying the source) from Phase B (candidate source metadata that remains unapproved and would need exact scope review, R1–R3/R4, and separate exact access authorization). It names no real database path and approves no database field for present access. No local command, DB open/read, HTTP/API/OAuth, test, service operation, configuration mutation, or capture activation was performed.
+
+The user's A decision means only that a narrowly bounded metadata-only scope may be considered at a later gate review. **I-11 remains B — DEFER SOURCE ACCESS** pending the actual source/environment owner packet and independent reviewer/date. R1 PARTIAL/BLOCKED; R2/R3 BLOCKED; R4 NOT READY; R5 NOT AUTHORIZED; R6 NOT AUTHORIZED; R7 E1–E12 NOT PROVEN; R8 NOT READY. P1–P10 and safe-state constraints remain unchanged.
+
