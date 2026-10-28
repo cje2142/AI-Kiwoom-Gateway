@@ -242,7 +242,7 @@ $Results = foreach ($Target in $Targets) {
 - BWU-06B bounded token search: **COMPLETE; 0 matches inside its bounded scope**.
 - Five-manifest parser diagnostic: earlier parse failures and hashes recorded; exact cause **NOT YET ESTABLISHED**.
 - BWU-06C design: **PREPARED AND STATICALLY REVIEWED**; updated command and guardrails fetched back from the tracking branch.
-- BWU-06C local command: **NOT RUN / NOT AUTHORIZED**.
+- BWU-06C local command: **EXECUTED; parse cause unresolved**.
 - E1 source identity: **BLOCKED / UNKNOWN**.
 - Root cause and recovery: **NOT PROVEN**.
 - BWU-07 integrated E1–E12 adjudication: **BLOCKED**.
@@ -263,3 +263,19 @@ The BWU-06C draft was reviewed on GitHub before any local execution.
 - **Decision:** BWU-06C design is **STATICALLY REVIEWED WITH THE ABOVE HARDENING**. Local execution remains **NOT RUN / NOT AUTHORIZED** pending explicit approval for the exact updated command. If the command is run, it must be the current version fetched from this tracking branch, not a prior copied draft.
 
 No local file or runtime operation was performed during this static review. E1 remains BLOCKED / UNKNOWN; root cause/recovery NOT PROVEN; BWU-07 BLOCKED; BWU-08 NOT READY; Issue #22 OPEN.
+
+
+## 8. Operator execution result — 2026-10-28 KST
+
+The operator ran the approved bounded command and supplied its JSON output.
+
+- Result: `FIVE_MANIFEST_CONTEXT_DIAGNOSTIC_COMPLETED`; 5 results returned.
+- All five files matched the expected byte size and SHA-256 from the prior inventory. Each post-read SHA-256 matched its initial hash; `file_identity_matches_prior_output=true` and `file_stable_during_read=true` for all five.
+- All five still return `JSON_PARSE_FAIL` using `ConvertFrom-Json`.
+- Reported parser positions remain 1115 (three Issue #22 capture manifests), 1120 (market snapshot manifest), and 1616 (sector snapshot manifest). Reported line/column context: line 31, column 10–11 for the first four; line 65, column 10–11 for the sector manifest.
+- Bounded context shows text around a `_msg` key/value and a `row_count` field, but the excerpts do not conclusively identify the offending token or establish whether the parser offset is zero- or one-based. Apparent Korean mojibake alone is not proof of invalid JSON. Exact parse cause remains **UNRESOLVED**.
+- Safety counters: `files_written=0`, `http_requests=0`, `database_content_access=false`, `process_inspection=false`, `service_lifecycle_actions=0`, `automatic_repair_attempted=false`.
+
+**Adjudication:** BWU-06C bounded context diagnostic **EXECUTED; parse cause NOT PROVEN**. No file repair or runtime action is justified by this output. This result does not bind PID 4116 and its start time to source/release, loaded modules, or effective configuration. E1 remains **BLOCKED / UNKNOWN**; root cause/recovery **NOT PROVEN**; BWU-07 **BLOCKED**; BWU-08 **NOT READY**; Issue #22 **OPEN**.
+
+**Next step:** record this result and plan the smallest separate read-only follow-up only if a specific bounded question can be stated. Do not repair/regenerate manifests without separate approval. Do not widen into process/service inspection, HTTP/provider/OAuth calls, DB content access, lifecycle actions, or writes. Preserve all existing safety constraints.
