@@ -79,3 +79,25 @@ Use one row per gate and record artifact path/URI plus evidence timestamp. Do no
 - The E3, E7, E8, and E11 blockers prevent BWU-05 from entering execution.
 - E1, E4, E5, E6, E9 remain NOT_RUN / NOT_PROVEN.
 - Do not label BWU-06 PASS or recovery proven until a future authorized run has concrete references for all E1–E12.
+
+
+## Addendum — post-observation status snapshot (2026-10-28 19:06 KST)
+
+This addendum supersedes only the older point-in-time statement that no HTTP probe had occurred; it does not alter the acceptance criteria above. It is based on the user-supplied five-GET transcript and GitHub-only source inspection. Local evidence hashes are transcribed, not independently re-hashed in this documentation step.
+
+| Gate | Updated status | Evidence / rationale |
+|---|---|---|
+| E1 — Source identity | BLOCKED / UNKNOWN | PID and launcher fingerprint matched at preflight, but loaded imported modules, exact app revision and active config are not proven. |
+| E2 — Safe execution posture | PARTIAL | `/health` reports `read_only=true` and `execution_enabled=false`; active config, `orders_authorized`, and capture state are not independently evidenced by this response. |
+| E3 — Runtime listener / observation | PASS for bounded observation procedure only | Existing PID 4116 and launcher fingerprint matched; exactly five approved GETs, no redirects/retries. This does not imply E1 or recovery PASS. |
+| E4 — Diagnostics endpoint | FAIL at observed endpoint contract | `/v1/diagnostics/market-ingest` returned 404. Reviewed tracking app registers this route and returns 200 even when poller/ingestor are absent. Runtime/source mismatch is a hypothesis, not proven cause. |
+| E5 — KOSPI snapshot | BLOCKED | 404 `market snapshot not found`; no snapshot completeness or timestamp evidence. |
+| E6 — KOSDAQ snapshot | BLOCKED | 404 `market snapshot not found`; no snapshot completeness or timestamp evidence. |
+| E7 — Capture input/cursor | BLOCKED | No approved Raw DB path/cursor evidence. |
+| E8 — Freshness/cadence | BLOCKED | No current snapshot timestamps; existing 600-second cadence vs 300-second maximum conflict remains unresolved. |
+| E9 — Persistence/manifest | NOT RUN / NOT PROVEN | Five HTTP observations do not prove persisted capture/manifest consistency. |
+| E10 — Rejection accounting | PARTIAL | Historical `events_rejected=198` remains unexplained without original per-event evidence. |
+| E11 — Operational stop controls | BLOCKED | Budgets, monitoring owner, and stop policy remain unapproved/unproven. |
+| E12 — Repository integrity | PARTIAL | GitHub-only docs changed on tracking branch; no new local canonical before/after status packet was collected in this step. |
+
+Overall result: **BWU-05B observation complete; BWU-06 recovery NOT PROVEN.** The observed diagnostics 404 differs from the reviewed source contract, while both market snapshot 404s match the reviewed app's no-snapshot branch. Neither observation identifies the exact runtime cause. The five-GET authorization is consumed; no further HTTP requests are authorized by this record. Issue #22 remains OPEN.
