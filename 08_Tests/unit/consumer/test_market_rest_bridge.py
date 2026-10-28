@@ -304,6 +304,18 @@ def test_poller_freshness_gate_fails_closed_for_future_or_invalid_received_at(
 
 
 
+class _FrozenDateTime(datetime):
+    value: datetime
+
+    @classmethod
+    def now(cls, tz=None):
+        if tz is None:
+            return cls.value.replace(tzinfo=None)
+        return cls.value.astimezone(tz)
+
+
+
+
 def test_unknown_endpoint_is_rejected() -> None:
     with pytest.raises(MarketCaptureIngestionError, match="unsupported"):
         normalize_market_capture(_record("order-api"))
