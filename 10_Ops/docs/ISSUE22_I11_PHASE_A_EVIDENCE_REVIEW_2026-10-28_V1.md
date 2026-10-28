@@ -82,3 +82,17 @@ PR metadata read-only review confirms:
 **Static review result:** no new source-specific metadata field can be safely accepted from the current indexed GitHub evidence. Retain only the general proposal in `ISSUE22_I11_METADATA_SCOPE_PROPOSAL_2026-10-28_V1.md`; all concrete Phase B categories remain **CANDIDATE / NOT APPROVED** until source files and actual environment evidence can be reviewed under the applicable approval gates.
 
 No local clone, file system, runtime, DB, endpoint or service was inspected. No local command, test, HTTP/API/OAuth call, capture activation, service lifecycle action, GitHub Actions, PR/main change, merge, retarget or issue closure occurred.
+
+## PR #56 static code review addendum — diagnostic response allowlist (2026-10-28 KST)
+
+After the initial worksheet, the exact changed-file list and patch for PR #56 were fetched read-only. PR #56 remains Draft/Open/Unmerged. Its three changed files are the Consumer API helper, the focused unit test, and the grouped validation note.
+
+Code-level observation: the patch replaces wholesale passthrough of nested `snapshot.component_status` with four fixed component names (`program_flow`, `primary_market_index`, `breadth`, `investor_flow`), fixed source endpoint identifiers (`ka90005`, `ka20001`, `ka10051`), a bounded status vocabulary (unexpected values become `UNKNOWN`), and a bounded gate-action vocabulary. The synthetic regression test injects unexpected nested keys, an unknown component, private endpoint values and a private marker; the assertions expect these not to appear in the diagnostics response.
+
+**What this establishes:** the reviewed patch is designed to reduce accidental exposure from the nested diagnostics field, and a corresponding regression test is present in the patch.
+
+**What this does not establish:** that PR #56 is merged or deployed, that the running Consumer loaded its source SHA, that a live endpoint is working, that a real data source is read-only, that metadata access is authorized, or that the 404 root cause or E1–E12 recovery is proven. The patch's presence is not test execution evidence; previously recorded offline test results apply only to the exact revision previously tested.
+
+Phase A field impact: this source-level sanitization pattern may be cited as a design reference for a future allowlisted diagnostics response. It does not satisfy environment classification, runtime/source identity, actual DB path, read-only/no-copy/no-write controls, retention policy or independent review requirements. Do not promote any source-specific Phase B metadata category to approved access on this basis.
+
+No local test, runtime probe, database access, HTTP/API/OAuth request, service action, capture activation or GitHub Actions was executed.
