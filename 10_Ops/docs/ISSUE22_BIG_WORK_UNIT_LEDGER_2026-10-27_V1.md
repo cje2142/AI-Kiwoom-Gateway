@@ -1805,3 +1805,11 @@ Gates unchanged: E1 BLOCKED / UNKNOWN; root cause/recovery NOT PROVEN; BWU-07 BL
 - Reconciled the plan's current status register to reflect the completed static review rather than the older "once committed/fetched back" wording.
 - Latest plan update commit: d5e0257eade2ca5f951a0c71c1ba8939951ee066; verified by fetching the document back and checking the revised status line.
 - Current local state remains unchanged: BWU-06C command NOT RUN / NOT AUTHORIZED; E1 BLOCKED / UNKNOWN; recovery NOT PROVEN; BWU-07 BLOCKED; BWU-08 NOT READY; Issue #22 OPEN.
+
+
+### Latest BWU-06C checkpoint and handoff reference — 2026-10-28 KST
+
+- Latest BWU-06C plan status reconciliation commit: d5e0257eade2ca5f951a0c71c1ba8939951ee066.
+- V8 handoff refreshed to reference that latest plan commit; latest V8 update commit: ee9ce1995f3edd5ae61a37b726d1759427bfc325.
+- This is a documentation-only checkpoint. No local command or runtime action was performed.
+- The only next execution step is the bounded BWU-06C read-only context diagnostic against the five named files, pending explicit approval of the exact updated command. Do not reuse the earlier draft.
