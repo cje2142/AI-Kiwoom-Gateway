@@ -442,3 +442,10 @@ The prior attempt is reconciled as **ABORTED BEFORE HTTP** (`REQUEST_ATTEMPT_COU
 **Current state:** authorization for exactly five GETs is present; successful execution is not. Do not treat the failed script attempt as a route status. Next, run one complete temporary `.ps1` file with Windows PowerShell-compatible `System.Net.HttpWebRequest`, not `HttpClientHandler`. The wrapper must validate existing listener PID 4116, launcher command line and recorded launcher SHA-256 before the first request; any mismatch means abort with zero HTTP. If checks pass, send exactly one GET per approved route, no redirects/retries, and record status/time/bounded redacted body plus hashes. Keep all other runtime, DB, config, capture and execution operations out of scope.
 
 After user returns the evidence, classify BWU-05B from the actual five responses and update this handoff. BWU-06 remains **RECOVERY NOT PROVEN**; Issue #22 remains OPEN. No Actions, main changes, PR changes, process lifecycle actions, DB access, provider/OAuth calls, capture activation or trading.
+
+
+## Latest BWU-05B attempt — execution policy blocked script before start (2026-10-28 KST)
+
+The user transcript shows the temporary `run_bwu05b.ps1` file was created but PowerShell refused to load it under the current execution policy (`UnauthorizedAccess`). The script body did not run; no listener preflight or HTTP request occurred in this attempt. No response statuses or evidence hashes were generated.
+
+Next, only if allowed by local policy, launch the exact existing temporary script in a child Windows PowerShell process using process-scoped `-ExecutionPolicy Bypass`. Do not change persistent user/machine policy or registry. If organizational policy disallows this, stop and request an approved operator method. The script must still perform its internal PID 4116, command-line and launcher-hash checks before any of the five authorized GETs. BWU-05B remains pending; BWU-06 recovery is NOT PROVEN; Issue #22 remains OPEN.
