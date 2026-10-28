@@ -1698,3 +1698,12 @@ Design note: [BWU-06 Minimum Evidence / Recovery Design V1](ISSUE22_BWU06_MINIMU
 - Design path: first consider only already-retained contemporaneous startup/deployment evidence that binds PID/start time to immutable source/release identity, imported module/release paths and effective config hash/safe flags. If no such artifact exists, ordinary passive metadata/disk hashes cannot retrospectively prove the old process's loaded modules. Any new startup-attestation mechanism, code instrumentation or process restart requires a separate design and explicit approval.
 - Next stage: **BWU-06B, prepare one bounded read-only inventory for existing retained startup/deployment identity artifacts** under the canonical project/evidence locations, using one grouped local run only after separate explicit approval. Do not repeat BWU-05G-R or the five-GET observation. No HTTP, DB content, process/memory/handle inspection, config/process change, service lifecycle, Actions, main/PR changes, or Issue closure.
 - BWU-07 integrated E1–E12 remains BLOCKED; BWU-08 final handoff/Issue disposition remains NOT READY; Issue #22 OPEN. Preserve P1–P10, READ_ONLY, execution/order authorization disabled, capture disabled, and the unchanged 300-second freshness ceiling; 600-second cadence remains incompatible and 240 seconds remains unapproved.
+
+
+### New-chat handoff backup V5 created (2026-10-28 KST)
+
+Created [ISSUE22_NEW_CHAT_HANDOFF_2026-10-28_V5.md](ISSUE22_NEW_CHAT_HANDOFF_2026-10-28_V5.md) for continuation in a fresh conversation.
+- Commit: `a634f1419ccb494ccf9e92d44e02701b348d47de`.
+- Captures current BWU-05G-R report read-back details, BWU-05H re-adjudication, BWU-06 design decision, E1–E12 status, bounded five-GET results/consumed authorization, unchanged guardrails, canonical local path, and next step BWU-06B.
+- Explicitly marks BWU-06B local inventory **NOT AUTHORIZED** until a separate explicit approval. No local/runtime operation was performed while creating the handoff.
+- Issue #22 remains OPEN; E1 BLOCKED/UNKNOWN; recovery NOT PROVEN; BWU-07 and BWU-08 remain blocked/not ready.
