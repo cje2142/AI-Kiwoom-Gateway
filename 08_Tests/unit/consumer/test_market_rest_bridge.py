@@ -228,6 +228,87 @@ def test_capture_preserves_missing_source_time(endpoint) -> None:
     assert event["data_quality"] == "PARTIAL"
 
 
+@pytest.mark.parametrize(
+    ("age_seconds", "expected"),
+    [
+        (0.0, True),
+        (0.001, True),
+        (299.999, True),
+        (300.0, True),
+        (300.001, False),
+    ],
+)
+def test_poller_freshness_gate_uses_received_at_age_boundary(
+    tmp_path, age_seconds: float, expected: bool
+) -> None:
+    """The current policy accepts inclusive 0..max_age boundaries using RECEIVED_AT."""
+    from unittest.mock import patch
+
+    from ai_kiwoom_gateway.consumer.market_rest_bridge import (
+        MAX_MARKET_CAPTURE_AGE_SECONDS,
+    )
+
+    record = _record("ka20001", "KOSPI")
+    record["received_at"] = (
+        datetime(2026, 10, 28, 3, 0, 0, tzinfo=timezone.utc)
+        - timedelta(seconds=age_seconds)
+    ).isoformat()
+    _write_capture_db(tmp_path / "freshness.db", record)
+    runtime = ConsumerRuntime()
+    ingestor = MarketCaptureConsumerIngestor(
+        runtime,
+        freshness_gate=lambda _record, _events: True,
+    )
+    poller = SQLiteMarketCapturePoller(
+        ingestor,
+        database_path=tmp_path / "freshness.db",
+        start_after_sequence=0,
+        max_age_seconds=MAX_MARKET_CAPTURE_AGE_SECONDS,
+    )
+
+    fixed_now = datetime(2026, 10, 28, 3, 0, 0, tzinfo=timezone.utc)
+    with patch(
+        "ai_kiwoom_gateway.consumer.market_rest_bridge.datetime"
+    ) as mock_datetime:
+        mock_datetime.now.return_value = fixed_now
+        mock_datetime.fromisoformat = datetime.fromisoformat
+        mock_datetime.side_effect = lambda *args, **kwargs: datetime(*args, **kwargs)
+        assert poller._freshness_gate(record, []) is expected
+
+
+@pytest.mark.parametrize(
+    ("received_at", "expected"),
+    [
+        ("2026-10-28T03:00:01+00:00", False),
+        ("not-a-timestamp", False),
+        ("2026-10-28T03:00:00", False),
+    ],
+)
+def test_poller_freshness_gate_fails_closed_for_future_or_invalid_received_at(
+    tmp_path, received_at: str, expected: bool
+) -> None:
+    from ai_kiwoom_gateway.consumer.market_rest_bridge import (
+        MAX_MARKET_CAPTURE_AGE_SECONDS,
+    )
+
+    record = _record("ka20001", "KOSPI")
+    record["received_at"] = received_at
+    _write_capture_db(tmp_path / "invalid-freshness.db", record)
+    runtime = ConsumerRuntime()
+    ingestor = MarketCaptureConsumerIngestor(
+        runtime,
+        freshness_gate=lambda _record, _events: True,
+    )
+    poller = SQLiteMarketCapturePoller(
+        ingestor,
+        database_path=tmp_path / "invalid-freshness.db",
+        start_after_sequence=0,
+        max_age_seconds=MAX_MARKET_CAPTURE_AGE_SECONDS,
+    )
+
+    assert poller._freshness_gate(record, []) is expected
+
+
 def test_unknown_endpoint_is_rejected() -> None:
     with pytest.raises(MarketCaptureIngestionError, match="unsupported"):
         normalize_market_capture(_record("order-api"))
