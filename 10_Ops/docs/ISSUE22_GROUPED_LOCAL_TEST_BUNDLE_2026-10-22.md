@@ -402,3 +402,17 @@ python -m pytest -q 08_Tests/unit/consumer/test_issue22_shared_writer_poller.py 
 ```
 
 Expected count: **142 tests** (the previously observed 141 on PR #54 HEAD plus one new sanitization regression test). This is an expectation until a new local run reports it. Preserve the clone and log on either result; do not use GitHub Actions or automatically retry/fix in the same run.
+
+## PR #57 test-only diagnostics contract hardening (2026-10-28)
+
+Branch: `test/issue22-diagnostics-contract-hardening-20261028`  
+Base: PR #56 tested HEAD `ed7ea78b59f5dcc1bf8aac8559140b5f275d2192`.
+
+This test-only follow-on covers three gaps from the S2 matrix:
+- whole-response diagnostics schema and hostile top-level event metadata across disabled/enabled branches;
+- KOSDAQ blocked-without-snapshot and partial-snapshot cases;
+- existing timestamp metadata are checked for allowlisting without changing current RECEIVED_AT-based freshness semantics.
+
+No implementation or runtime policy changes. Preserve snapshot route 404 semantics, P1–P10, 300-second max freshness, default capture disabled, READ_ONLY, execution disabled, and orders unauthorized.
+
+Expected scope: exactly the existing diagnostic unit-test file plus this grouped-validation note, relative to PR #56 HEAD. Do not use Actions. One grouped offline validation in a fresh isolated clone is allowed only after explicit project authorization for local execution; keep every run folder/log and check exact head/base/scope plus `git diff --check` before pytest.
