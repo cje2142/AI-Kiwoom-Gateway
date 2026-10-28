@@ -399,3 +399,20 @@ Guardrails remain: no Actions; no `main` changes; no PR merge/retarget/state cha
 - Do not add synthetic tests or new diagnostic PRs at this gate. Next action requires user decision on the exact, bounded five-GET loopback observation against the already existing listener. No process start/restart or configuration/DB/capture change is part of that proposal.
 
 Guardrails unchanged: no GitHub Actions; no `main` mutation; no PR merge, retarget, or state change; Issue #22 remains OPEN; preserve P1–P10, 300-second freshness ceiling, capture disabled, READ_ONLY, `execution_enabled=false`, `orders_authorized=false`.
+
+
+## Latest checkpoint — BWU-05A user-run preflight (2026-10-28 18:46 KST)
+
+User-supplied console transcript reports:
+- `LISTENER_PRESENT_LAUNCHER_FINGERPRINTED`, listener on Consumer port 18766, PID 4116.
+- Python 3.12 executable: `C:\\Users\\CJE\\AppData\\Local\\Programs\\Python\\Python312\\python.exe`.
+- Command line names `D:\\chatgpr\\AI-Kiwoom-Gateway\\09_Validation\\tools\\run_consumer_api.py --bind 127.0.0.1 --port 18766`.
+- Launcher SHA-256: `9A8F4FC42206913A301E4BFAF4B0217FE10E6282FF50B3A7D4C127C92005184B`.
+- Evidence directory: `C:\\Users\\CJE\\AppData\\Local\\Temp\\AI-Kiwoom-Gateway-BWU05A-20261028-184625`.
+- Log SHA-256: `98664176458FCC3F9059BFF7595F182267174702CDF891023ED9893E67D7EDB0`.
+- JSON SHA-256: `52614C4753AE5C2E2338D7320012878F494ACC0CC63CF84477AB23F8F5A34045`.
+- User transcript states no HTTP requests and no process/service changes.
+
+Status: BWU-05A is **PARTIAL** (launcher fingerprint only); BWU-05C static correlation is **COMPLETE**; BWU-05B bounded HTTP observation remains **NOT AUTHORIZED** until separate explicit approval. The transcript does not prove loaded imported modules/revision, runtime DB/config, accepted market events, root cause, or recovery. The evidence files' contents were not attached, so their hashes are recorded from the transcript and not independently recomputed.
+
+Next action: request explicit approval for a bounded, read-only five-GET loopback observation against the existing listener, using only routes verified from existing source. Do not send those requests before approval. No process start/restart, DB access, config mutation, provider calls, capture activation, or order execution. Keep Issue #22 open and all guardrails unchanged.
