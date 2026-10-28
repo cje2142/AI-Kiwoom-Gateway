@@ -293,3 +293,14 @@ No code PR was created in S2.5. PR #59 remains Draft/Open/Unmerged; Issue #22 re
 - The test uses the existing constructor `ValueError` contract and a deliberately non-existent synthetic path so invalid cursor validation should occur before path inspection. No source/runtime file is changed.
 - Base/head and two-file scope compare: PASS. `git diff --check` has **NOT RUN** because the isolated local validation has not been authorized; do not infer that it passed from the GitHub diff view.
 - PR #60 remains Draft/Open/Unmerged; tests NOT RUN. Next action is separate exact-scope authorization for one grouped offline run in a fresh isolated clone. The command bundle must pin base `0628475a6d5d0f378379279a5a8176d9a60e954d`, verify head `86a60a449e3e97045b70e9fb8eef690bedcd07f0`, exact paths and `git diff --check`, then execute the existing grouped offline test bundle once and preserve evidence. No retry or Actions.
+
+
+### S2.6 first isolated validation attempt — BLOCKED before tests (2026-10-28 KST)
+
+- User ran the approved one-shot validation in isolated evidence folder `C:\\Users\\CJE\\AppData\\Local\\Temp\\AI-Kiwoom-Gateway-PR60-20261028-143514`.
+- Exact base SHA and original head SHA matched; merge-base check passed; exact two changed paths matched.
+- `git diff --check` **FAILED** on line 437 of the PR #60 grouped test bundle due to trailing whitespace after the candidate branch label. The guard correctly stopped the run before pytest.
+- Result: `VALIDATION_OUTCOME=BLOCKED`, `TEST_EXECUTED=False`, pytest exit code absent. No test result is claimed.
+- Preserved transcript SHA-256: `D4AA75D4B66D4E0F0B0B3AD130DDB734F7905E762937BC8C2AD6BFF297217897`.
+- Minimal GitHub-only correction removed that line's trailing whitespace. Fix commit: `80902b9edd5a6440c5eedb9fe97fa7a4957fa36d`. New PR #60 branch head must be re-fetched and pinned before any subsequent local run; prior head `86a60a449e3e97045b70e9fb8eef690bedcd07f0` is now stale.
+- Next action: request explicit authorization for one new isolated validation attempt against the corrected exact head. Do not reuse or rerun in the prior clone; create a fresh isolated clone, recheck exact two-file scope and `git diff --check`, then run the four-file offline bundle once. No Actions or retry within that run.
