@@ -862,6 +862,17 @@ Revised next sequence:
 
 Guardrails unchanged: no `main` modification, PR merge/retarget/state change, Issue closure, local or runtime operation at this stage, DB/API/OAuth/HTTP, service/process/config/capture action. Preserve canonical path and historical artifacts; P1–P10 unchanged; max freshness 300 seconds; capture disabled; READ_ONLY; execution and order authorization false. Issue #22 remains OPEN; root cause and recovery are NOT PROVEN.
 
+## S2 minimal remediation/test matrix proposal (2026-10-28 KST)
+
+S2 design proposal created and read-back verified:
+- [S2 Minimal Remediation & Test Matrix](ISSUE22_S2_MINIMAL_REMEDIATION_TEST_MATRIX_2026-10-28_V1.md)
+- Creation commit: `14ef7910a0d56b135b9923ad8117538feac228a3`
+- Read-back blob: `92117cf6b9b38c0f95d6cc03d46909ed8cb16012`
+
+The proposal maps 15 candidate acceptance items to code/test evidence, explicitly distinguishing suggested tests from confirmed defects. Priorities cover the full diagnostic allowlist, both-market states, source-time/freshness boundaries, timestamp-vs-receipt semantics, cursor/no-backfill, disabled/malformed/failure behavior, rejection accounting, operating stops and E1–E12 crosswalk. It preserves the <=300-second freshness maximum and does not approve either the historical 600-second cadence or unapproved 240-second proposal.
+
+No source code, PR, main, configuration or operational state was changed. No Actions, local commands/tests, API/HTTP/OAuth/DB, service/process/capture action occurred. S2 is complete as a design proposal; next S2.1 is a narrow exact-head test-gap audit. Create no additional code PR unless a material gap is confirmed against actual diffs/test names.
+
 ## BWU-08 readiness checkpoint — blocked pending actual owner packet (2026-10-28 KST)
 
 A fresh GitHub-only intake recheck was completed against the V3 handoff, BWU-07 owner field gap register, BWU-07 next-gate exit checklist, I-11 evidence-compilation draft, owner request/template, Phase A evidence review, Issue #22 comments, and PR #55/#56 metadata.
