@@ -1077,3 +1077,14 @@ Current gate: keep PR #59 Draft/Open/Unmerged; do not merge. Next bounded step i
 - Checkpoint comments recorded on PR #59 and Issue #22: [PR comment #6460172827](https://github.com/cje2142/AI-Kiwoom-Gateway/pull/59#issuecomment-6460172827), [Issue comment #6460173488](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6460173488).
 - Next single bounded task: S2.4-Ops — verify/preserve the already-produced log and finalize evidence metadata without rerunning tests. Any local command must run only in the existing isolated temp directory and be delivered as one complete PowerShell block; do not inspect or modify canonical checkout `D:\\chatgpr\\AI-Kiwoom-Gateway`. If environment restoration cannot be verified safely, document it rather than guessing the prior value.
 - PR #59 remains Draft/Open/Unmerged; Issue #22 remains OPEN. No GitHub Actions, package installation, retry, runtime code/config change, live probe, merge, retarget, or `main` modification. Preserve P1–P10, max freshness 300 seconds, capture disabled, READ_ONLY, `execution_enabled=false`, `orders_authorized=false`.
+
+
+## S2.4-Ops — evidence finalization checkpoint (2026-10-28 KST)
+
+- User-operated evidence-only finalization block completed in the existing isolated directory `C:\\Users\\CJE\\AppData\\Local\\Temp\\AI-Kiwoom-Gateway-S24-20261028-124051`.
+- `Stop-Transcript` returned OK; transcript exists at `validation-python313.log`, size 5,926 bytes, SHA-256 `2E1CC3E0619ED730F21C428063242CC54330F166D549D6AA14498C38273BC981`.
+- Result JSON was created and existence confirmed at `result-python313.json`. Its content was not read back in the user-provided output, so JSON semantic correctness is not independently confirmed.
+- No tests were rerun; no package installed; no canonical checkout access/change, Actions, or live probe reported in this evidence-only step.
+- S2.4 verdict remains **TEST PASS**: pinned head `0628475a6d5d0f378379279a5a8176d9a60e954d`, base `302939d355a518ddca5b00aeafe13bb03a3432cb`, Python 3.13.15 / pytest 9.1.1, 154 passed, 1 warning, 4.80 seconds, pytest exit 0. Evidence log now preserved and hashed; result JSON exists, content read-back pending.
+- Next single step: read back and validate `result-python313.json` fields against the above recorded transcript, then update/read back the ledger and handoff. Do not rerun tests. Do not inspect or modify canonical `D:\\chatgpr\\AI-Kiwoom-Gateway`.
+- PR #59 remains Draft/Open/Unmerged; Issue #22 remains OPEN. No merge/retarget/main change, Actions, live runtime operation, or changes to P1–P10 / 300-second ceiling / capture-disabled / READ_ONLY / execution/order flags.
