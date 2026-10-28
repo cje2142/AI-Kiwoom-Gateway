@@ -925,6 +925,24 @@ The PR was created in Draft/Open state, was re-fetched, and the compare endpoint
 
 Next stage: after the project authority explicitly approves the exact grouped offline validation, run that single batch in a fresh isolated clone/worktree, pin the base/head, check scope and `git diff --check`, retain logs, and confirm the canonical checkout remains unchanged. Do not use Actions. Runtime probing is a later separate gate, not part of this batch.
 
+## New-chat handoff V4 saved and verified (2026-10-28 KST)
+
+A consolidated handoff was created on the tracking branch and re-read from GitHub:
+- [ISSUE22_NEW_CHAT_HANDOFF_2026-10-28_V4.md](ISSUE22_NEW_CHAT_HANDOFF_2026-10-28_V4.md)
+- Creation commit: `b1118ce2ceedf0ad91492bb6604e50a0eaf5229d`
+- Read-back blob SHA: `ad06f26b79fef125d24e66849703c7462c38926f`
+
+V4 captures the owner/authority model; S0 direction reset; S1 static audit of PR #52–#56; S2 remediation/test matrix; S2.1a content-level test inventory; exact PR heads and reported offline test results; confirmed limits and unresolved gates; next S2.2 work unit; full immutable guardrails; and a ready-to-paste new-chat starting prompt.
+
+The work-unit ledger itself was then re-read. This checkpoint is being added before the existing BWU-08 section so the legacy owner-packet history remains intact and traceable:
+- Direction reset document blob: `70475bd1d9a306d12cf461daee7af15ac5fd5a63`.
+- S1 audit blob: `94178298a01f06e78754e288d2257a0b15517f59`.
+- S2 matrix/test inventory latest blob: `4446df4e072d226780c163ff3bfa7f80b659fa7b`.
+
+**Current stage position:** S0 complete; S1 complete for reviewed GitHub-visible changes; S2 complete as a design proposal; S2.1a complete for retrieved source/test paths, not a full-repository coverage certification. Next single work unit: S2.2 — re-fetch PR #56 current head and exact files, verify that the whole-response diagnostics allowlist, KOSDAQ positive/negative matrix and timestamp semantics test gaps remain, then consider a narrow test-only Draft PR only if gaps are still confirmed.
+
+No source PR, main branch, runtime or local environment was changed; no Actions or runtime operation was performed. PR #52–#56 remain Draft/Open/Unmerged; Issue #22 remains OPEN; the 404 root cause and E1–E12 recovery remain NOT PROVEN. Preserve P1–P10, max freshness 300 seconds, capture disabled, READ_ONLY, execution_enabled=false, orders_authorized=false, and canonical checkout `D:\\chatgpr\\AI-Kiwoom-Gateway`.
+
 ## BWU-08 readiness checkpoint — blocked pending actual owner packet (2026-10-28 KST)
 
 A fresh GitHub-only intake recheck was completed against the V3 handoff, BWU-07 owner field gap register, BWU-07 next-gate exit checklist, I-11 evidence-compilation draft, owner request/template, Phase A evidence review, Issue #22 comments, and PR #55/#56 metadata.
