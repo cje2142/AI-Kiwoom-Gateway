@@ -1745,3 +1745,17 @@ Created [ISSUE22_NEW_CHAT_HANDOFF_2026-10-28_V5.md](ISSUE22_NEW_CHAT_HANDOFF_202
 **Decision:** BWU-06B inventory execution = COMPLETE WITH WARNINGS; E1 = BLOCKED / UNKNOWN; recovery = NOT PROVEN; BWU-07 = BLOCKED; BWU-08 = NOT READY; Issue #22 stays OPEN. No GitHub Actions, main-branch change, PR merge, HTTP request, DB access, process inspection, or lifecycle action was performed for this result.
 
 **Next:** design a separate narrowly bounded read-only search of existing logs/text for the exact PID/start-time tokens, with output caps and no writes. Present the exact command for approval before execution. Attribute the five JSON parse failures without broadening scope; do not rerun the consumed five-GET observation or repeat BWU-05G-R.
+
+
+## BWU-06B — bounded token search result (2026-10-28 KST)
+
+**Status: search completed; no runtime identity match found in bounded scope.** The operator ran the read-only search and supplied its output.
+
+- 67 candidates (limit 120); no files skipped over 1 MiB; read-error count 0.
+- Matches for PID token `4116` or the configured start-time token: 0.
+- The five JSON parse failures are now attributed to these existing manifests: `runtime_data/validation/issue22_market_capture_20261020_012941/manifest.json`; `runtime_data/validation/issue22_market_capture_20261020_014324/manifest.json`; `runtime_data/validation/issue22_market_capture_20261020_014925/manifest.json`; `runtime_data/validation/market_snapshot_production_20260928T032259Z/manifest.json`; `runtime_data/validation/sector_snapshot_production_20260928T063249Z/manifest.json`. The causes remain undiagnosed.
+- Output records no HTTP, DB content access, process inspection, service lifecycle actions, or file-content writes.
+
+A zero-match result is limited to the command's filename, extension, size, depth, and token scope; it does not prove that evidence does not exist elsewhere. E1 remains BLOCKED / UNKNOWN; recovery NOT PROVEN; BWU-07 BLOCKED; BWU-08 NOT READY; Issue #22 OPEN.
+
+**Next:** request approval for a bounded read-only diagnostic of only the five named manifest files to capture parse-error details and limited structural context. Do not expand to process/service inspection, HTTP/DB access, lifecycle actions, or file writes.
