@@ -1604,3 +1604,17 @@ Despite that error, the script continued in the interactive session and wrote a 
 - Report hash re-read matches the initially printed hash.
 
 Disposition: **BWU-05G PARTIAL, NOT PASS**. This is a partial report, not a complete evidence packet. The zero markers are not proof that the log contains no marker because its hash/read stage failed before it was inventoried/scanned. Do not rerun the original packet or bypass the file lock without a separately bounded plan. E1 remains **BLOCKED / UNKNOWN**; BWU-05H can only conclude identity remains unproven from the current report. Issue #22 remains OPEN. No HTTP, DB, process/lifecycle, configuration, Actions, main, or PR-state operations were performed in this follow-up.
+
+
+### BWU-05H identity adjudication — current evidence insufficient (2026-10-28 KST)
+
+Adjudication completed from the operator-returned BWU-05G report and transcript only:
+- The report hash was re-read and matched the hash printed when it was written.
+- The report is structurally incomplete: `file_inventory` contains only `PID_RECORD`; the terminating error occurred while hashing the existing startup stdout log, before the loop could finish.
+- PID 4116 and its recorded start timestamp are present, but no source/config identity markers were recorded and Git root/branch/HEAD are unavailable.
+- Because the startup log was not successfully inventoried/scanned, `identity_marker_count=0` is **not** evidence that the log itself contains no identity markers.
+- Disk-file hashes, a PID record, and the launcher hash do not establish which Python modules or active configuration were loaded by PID 4116 at its recorded start.
+
+Decision: **E1 SOURCE IDENTITY = BLOCKED / UNKNOWN; BWU-05H adjudication = COMPLETE WITH NEGATIVE/INSUFFICIENT EVIDENCE.** Do not infer runtime identity, do not claim E1 PASS, and do not proceed to a root-cause/recovery claim in BWU-06.
+
+Next bounded work: design a revised read-only collection packet that treats the live stdout log as a potentially locked file and records per-file failures without terminating the entire collection; avoid bypassing file locks, changing sharing modes, process inspection, or lifecycle actions. Any new local execution is a distinct packet/run and requires separate explicit approval. Keep the one-time five-GET authorization consumed; no HTTP, DB, provider/OAuth, capture, Actions, main, or PR-state operations. Issue #22 remains OPEN.
