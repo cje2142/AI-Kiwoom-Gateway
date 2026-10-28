@@ -314,3 +314,10 @@ No code PR was created in S2.5. PR #59 remains Draft/Open/Unmerged; Issue #22 re
 - Evidence root: `C:\\Users\\CJE\\AppData\\Local\\Temp\\AI-Kiwoom-Gateway-PR60-Rerun-20261028-144106`; transcript SHA-256: `281438BF396D617F5247E2A2694715B140BEA0FA6555E5F3D0CADFF4A9D788C3`. Result JSON was written by the user, but its contents are not independently verified here.
 - Next bounded action: environment-only discovery of installed Python launchers/interpreters and pytest availability. Do not install packages or rerun tests as part of that check. A further test run requires the environment to be identified and remains a single fresh-clone run with pinned refs and no retries.
 - No Actions, runtime operation, source/config change, merge, retarget, main change, or canonical checkout access/modification. Existing policy guardrails remain unchanged.
+
+
+### S2.6 environment check — use explicit Python 3.13 launcher (2026-10-28 KST)
+
+- Available Python launchers: Python 3.13.15 and Python 3.12.10. Default `python` selects 3.12, which has no pytest; `py -3.13 -m pip show pytest` confirms pytest 9.1.1 installed under Python 3.13.
+- Previous attempt is **BLOCKED**, not test failure. No tests executed.
+- Next attempt, only after separate authorization: fresh isolated clone, exact SHA/scope/ancestry and diff-check gates, then use `py -3.13 -m pytest -q` once for the existing four focused test files. No package installs or automatic retry.
