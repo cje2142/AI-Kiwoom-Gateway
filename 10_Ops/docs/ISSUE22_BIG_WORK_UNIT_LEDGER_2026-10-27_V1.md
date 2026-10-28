@@ -1618,3 +1618,17 @@ Adjudication completed from the operator-returned BWU-05G report and transcript 
 Decision: **E1 SOURCE IDENTITY = BLOCKED / UNKNOWN; BWU-05H adjudication = COMPLETE WITH NEGATIVE/INSUFFICIENT EVIDENCE.** Do not infer runtime identity, do not claim E1 PASS, and do not proceed to a root-cause/recovery claim in BWU-06.
 
 Next bounded work: design a revised read-only collection packet that treats the live stdout log as a potentially locked file and records per-file failures without terminating the entire collection; avoid bypassing file locks, changing sharing modes, process inspection, or lifecycle actions. Any new local execution is a distinct packet/run and requires separate explicit approval. Keep the one-time five-GET authorization consumed; no HTTP, DB, provider/OAuth, capture, Actions, main, or PR-state operations. Issue #22 remains OPEN.
+
+
+### BWU-05G-R revised per-file evidence packet — design/static review complete (2026-10-28 KST)
+
+Created `10_Ops/docs/ISSUE22_BWU05GR_READONLY_LOCAL_EVIDENCE_PACKET_2026-10-28_V1.md`.
+- Packet commit: `7466415d35056ce883a432009f44d346991df865`.
+- Current packet blob SHA after GitHub fetch-back: `cdd831dfe5db1ad604e38eccf92c528245ad8b7e`.
+- GitHub fetch-back confirmed the new document, two balanced Markdown code fences, per-file failure handling, explicit no-lock-bypass rule, and separate `REPORT_WRITTEN` vs collection-status output.
+- Design change: metadata/hash/PID-config parse/log scan failures are independently recorded per file, so a single locked stdout log should not terminate the remaining file inventory. Log hashing and log scanning are separate operations; both may fail independently without bypassing the lock.
+- Output stays under `%TEMP%`; no repository writes from the script. It does not issue HTTP, read DB contents, inspect process memory/handles/listeners, alter configuration, start/stop/restart services, activate capture, trade, run Actions, or change `main`/PR state.
+
+Static review only: **the PowerShell script has not been executed or parsed by Windows PowerShell**. This packet is DESIGN COMPLETE / NOT EXECUTED; a separate explicit approval is required before the next local invocation. Do not reuse the prior approval for the original BWU-05G packet. No second HTTP request batch is authorized; the original five-GET authorization remains consumed.
+
+Disposition: BWU-05G-R design **COMPLETE**; original BWU-05G remains **PARTIAL / NOT PASS**; BWU-05H evidence adjudication **COMPLETE**; E1 **BLOCKED / UNKNOWN**; BWU-06 **BLOCKED / NOT PROVEN**; Issue #22 **OPEN**.
