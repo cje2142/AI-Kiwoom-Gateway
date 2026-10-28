@@ -218,3 +218,14 @@ PR #58 current head `302939d355a518ddca5b00aeafe13bb03a3432cb` was re-fetched ag
 - Decision: do not open a duplicate PR. If authorized, make the smallest test-only extension on PR #58 for deterministic `received_at` boundary cases; do not change runtime implementation, timestamp precedence, cadence, route semantics or the 300-second maximum. Local validation remains blocked pending separate exact-scope approval.
 - Latest PR #58 HEAD remains NOT RUN; the documented 146 total is an expectation, not a test result.
 - Issue #22 remains OPEN; live 404 cause and E1–E12 recovery are NOT PROVEN.
+
+
+## S2.3 test-only freshness boundary candidate PR #59 (2026-10-28 KST)
+
+PR #59: [test(issue22): add received_at freshness boundary coverage](https://github.com/cje2142/AI-Kiwoom-Gateway/pull/59)
+- Exact base / PR #58 HEAD: `302939d355a518ddca5b00aeafe13bb03a3432cb`.
+- Exact current head recorded at creation: `89b7b6a4b0be924f822ecf30ddf575e7c7d1dde7`.
+- Scope: focused `test_market_rest_bridge.py` plus grouped-validation note only; no runtime implementation, config, cadence, route semantics, P1–P10, or 300-second maximum changes.
+- Test cases: current inclusive received_at age boundary values 0, 0.001, 299.999, 300.0, 300.001 seconds, plus future/malformed/timezone-naive received_at fail-closed cases.
+- Status: Draft/Open/Unmerged; tests **NOT RUN**. The intended two-file diff is confirmed by GitHub compare. Only one grouped offline run after separate exact-scope approval; no Actions and no live probe in that run.
+- Live 404 root cause and E1–E12 recovery remain NOT PROVEN.
