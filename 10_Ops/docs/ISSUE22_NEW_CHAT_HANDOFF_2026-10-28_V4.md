@@ -166,3 +166,14 @@ Issue #22의 404 원인과 E1–E12 복구는 실제 증거가 확보될 때까�
 Review of PR #59 against the parent source confirms the production `_freshness_gate` reads the module-level `datetime.now(timezone.utc)` and applies the inclusive `0 <= age <= max_age_seconds` condition. The added unit test monkeypatches the same module-level symbol; this looks internally consistent at source level, but has **not been executed**, so no test PASS is claimed.
 
 PR #59 remains Draft/Open/Unmerged. No runtime changes, merge, retarget, main write, Actions run, or local checkout access. Next is a single offline validation in a fresh isolated clone only after separate approval, with exact base/head pinning, two-file scope check, `git diff --check`, four-file pytest bundle, and retained logs/exit code. Issue #22 remains OPEN; 404 root cause and E1–E12 recovery remain NOT PROVEN.
+
+
+## S2.4 current checkpoint — offline tests passed; evidence finalization pending (2026-10-28 KST)
+
+- PR #59 exact base `302939d355a518ddca5b00aeafe13bb03a3432cb`; exact tested head `0628475a6d5d0f378379279a5a8176d9a60e954d`.
+- User-provided isolated-clone transcript: scope check PASS, `git diff --check` PASS, detached HEAD verified, Python 3.13.15 / pytest 9.1.1; four focused files **154 passed, 1 warning in 4.80s**, exit code 0.
+- The single warning is Starlette's deprecation warning for `httpx` with `starlette.testclient`; no test failed.
+- Test execution is PASS for this exact SHA. Do not infer runtime recovery or E1–E12 completion from offline tests.
+- Evidence finalization remains unconfirmed because the interactive shell treated `finally` as a separate command. The log's `Stop-Transcript`, `result-python313.json`, and prior `PYTHONPATH` restoration are not confirmed. Existing evidence directory: `C:\\Users\\CJE\\AppData\\Local\\Temp\\AI-Kiwoom-Gateway-S24-20261028-124051`.
+- Next single work unit: S2.4-Ops, a no-test-rerun evidence-preservation/finalization check limited to that isolated temp directory. Use one complete PowerShell block; do not guess the previous `PYTHONPATH` value. Then update the ledger/handoff read-back. Keep all work out of canonical `D:\\chatgpr\\AI-Kiwoom-Gateway`.
+- PR #59 remains Draft/Open/Unmerged, Issue #22 remains OPEN. No Actions, install, retry, runtime change, live probe, merge, retarget, or `main` modification. P1–P10, 300-second maximum freshness, capture disabled, READ_ONLY, execution/order flags false remain unchanged. Snapshot 404 cause, running source identity, historical `events_rejected=198`, and E1–E12 recovery remain NOT PROVEN.
