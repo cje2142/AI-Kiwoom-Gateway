@@ -1537,3 +1537,17 @@ No sufficient GitHub-only evidence establishes the loaded source revision. The d
 Review already-retained startup/deployment evidence for a source SHA and config hash tied to the same PID/start time. If unavailable, record E1 as blocked and seek a separately approved bounded evidence method. Any new endpoint, source instrumentation, service restart, process-memory inspection or configuration change is outside current authorization. No additional HTTP requests: the five-GET authorization is consumed.
 
 Guardrails remain unchanged: no Actions, no `main` changes, no PR state/merge/retarget changes, no DB content access, no process/service changes, no capture activation or trading. Issue #22 stays OPEN; BWU-06 recovery remains NOT PROVEN.
+
+
+## BWU-05F — retained startup/deployment evidence review (2026-10-28 KST)
+
+Review note: [BWU-05F Retained Startup/Deployment Evidence Review](ISSUE22_BWU05F_RETAINED_STARTUP_EVIDENCE_REVIEW_2026-10-28_V1.md), commit `a72dd57c403d23665f6db55bde566f40888c537a`.
+
+- GitHub-only review found a retained Issue #22 comment naming local PID record `runtime_data/ops/pids/consumer.json`, PID 4116, start time `2026-10-28T08:37:30.5997923+00:00`, and startup/request log `runtime_data/ops/logs/consumer_manual_20261028_173728_stdout.log`. The comment describes the log but does not provide its bytes or a source/config identity manifest.
+- Existing GitHub records do not bind that same process start to the exact loaded Python app/modules, immutable source SHA, and active configuration hash. Code-search queries for the exact log/PID paths and source/config identity fields returned no indexed matches; this is bounded search evidence, not proof that local artifacts do not exist.
+- The launcher hash remains launcher-file evidence only. The reviewed diagnostics-route discrepancy remains a hypothesis about source/route mismatch, not a confirmed cause.
+- **BWU-05F COMPLETE for GitHub-only evidence review. E1 remains BLOCKED / UNKNOWN; recovery and E1–E12 remain NOT PROVEN.**
+- No local command, HTTP, DB/content access, process/service interaction, configuration change, Actions, PR state/merge/retarget change, main mutation, capture activation, or trading occurred. The five-GET authorization remains consumed; Issue #22 remains OPEN.
+
+### Next single major stage
+Prepare a separately approved, grouped read-only local evidence packet at the canonical path `D:\\chatgpr\\AI-Kiwoom-Gateway`, limited to verifying existence and collecting metadata/hash/timestamps for already-retained PID/start record, startup log, and deployment/config artifacts. No HTTP, DB contents, process-memory inspection, source instrumentation, configuration/process changes, or restart. This plan is **not authorization** to run it. If evidence still cannot establish loaded modules and active config for PID 4116's start, keep E1 blocked and request a separate decision before any new identity mechanism.
