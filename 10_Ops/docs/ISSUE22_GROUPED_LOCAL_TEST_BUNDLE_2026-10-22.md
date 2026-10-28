@@ -420,7 +420,7 @@ Expected scope: exactly the existing diagnostic unit-test file plus this grouped
 
 ## PR #58 follow-on — deterministic received_at freshness boundary tests (2026-10-28)
 
-Candidate branch: `test/issue22-diagnostics-freshness-boundaries-20261028`  
+Candidate branch: `test/issue22-diagnostics-freshness-boundaries-20261028`
 Base / exact PR #58 HEAD: `302939d355a518ddca5b00aeafe13bb03a3432cb`
 
 This test-only follow-on adds eight parameter cases to `08_Tests/unit/consumer/test_market_rest_bridge.py`:
