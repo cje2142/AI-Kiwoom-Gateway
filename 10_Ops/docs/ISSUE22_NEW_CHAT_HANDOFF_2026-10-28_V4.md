@@ -557,3 +557,12 @@ The packet content has been fetched back from the tracking branch. This does not
 Corrected escaped Markdown backticks in the packet so inline paths/identifiers render properly. Commit: `a2c289e04ee8f4e766fbe9811866ab1e1787c4da`; current packet blob SHA: `149363c6061253d89cc2c18c3b2e92d2352f492b`.
 
 This is documentation-only static review. The PowerShell script remains unexecuted and has not been parsed/tested by Windows PowerShell. Local run still requires separate explicit approval; do not claim a report exists. E1 BLOCKED/UNKNOWN; Issue #22 OPEN.
+
+
+### BWU-05G execution handoff update — partial result (2026-10-28 KST)
+
+The approved local run produced a partial report after a terminating error hashing the locked startup stdout log. Report path: `%TEMP%\AI-Kiwoom-Gateway-BWU05G-20261028-193536\evidence.json`; SHA-256: `32654E9957D02E91C071C6C4C0DE3D812E2AF1D14C11104082EF05344FA14315`; captured at `2026-10-28T19:35:37.6962306+09:00`.
+
+The report contains only one inventory entry (PID record: PID 4116, recorded start `2026-10-28T08:37:30.5997923+00:00`), zero identity markers, and Git metadata `NOT_AVAILABLE`. Therefore BWU-05G is **PARTIAL / NOT PASS**. Zero markers cannot be interpreted as evidence that the stdout log has no identity marker; the log's hash step failed before it could be inventoried/scanned. Do not repeat the original packet or bypass the file lock without a separately bounded plan. E1 remains BLOCKED/UNKNOWN; Issue #22 remains OPEN. No additional HTTP, DB, process/lifecycle, config, Actions, main, or PR-state actions were performed.
+
+Next: document/adjudicate BWU-05H only to the supported conclusion that runtime source/config identity remains unproven. A new local collection attempt requires a separately bounded, explicit approval and must avoid changing the running log/process.
