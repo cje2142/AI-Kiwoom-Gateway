@@ -1,0 +1,150 @@
+# AI-Kiwoom-Gateway — New Chat Handoff V4 (2026-10-28 KST)
+
+**Status: GitHub backup; handoff read-back pending until fetched.**  
+Repository: `cje2142/AI-Kiwoom-Gateway`  
+Tracking branch: `docs/issue22-stepwise-plan-20261026`  
+Primary issue: [#22 — Consumer market snapshot 404](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22)
+
+## 1. Project role and working model
+
+This is a private, individual-user project. The user retains consequential approvals and risk decisions. The assistant is responsible for project planning, GitHub research, static code review, test design, documentation, stage-by-stage execution within available tools, and keeping the work ledger current.
+
+Do not interpret project approval as proof about the real machine or a currently running process. Treat the user as the actual runtime operator only if they confirm that they personally control and operate the target environment. Never fabricate source/build identity, run IDs, control evidence, or independent reviewer sign-off.
+
+Use an evidence-first, owner-neutral path:
+- Complete repository-contained analysis on GitHub without waiting unnecessarily for a third-party form.
+- Gather real local/runtime evidence only through an explicitly scoped, authorized, user-operated step.
+- Assistant review + deterministic tests + user acceptance is a layered assurance model, not an independent human review. If a genuinely separate reviewer is mandatory, keep that requirement unsatisfied until one exists.
+- Group local tasks into one approved PowerShell batch per major stage, run only in a fresh isolated clone/worktree, preserve logs/artifacts, and leave the canonical checkout untouched.
+
+## 2. Current progress
+
+### S0 — Project direction reset: COMPLETE
+Document: [ISSUE22_PROJECT_DIRECTION_RESET_2026-10-28_V1.md](ISSUE22_PROJECT_DIRECTION_RESET_2026-10-28_V1.md)  
+Blob SHA: `70475bd1d9a306d12cf461daee7af15ac5fd5a63`  
+Creation commit: `8158afdf0ca0dd11a5d1e00288f24bf18e821ac5`
+
+Reset the project from “wait solely for an external owner packet” to an evidence-first plan: repository work proceeds independently; the user’s actual operator role is confirmed factually; runtime actions remain separately gated.
+
+### S1 — Static review of PR #52–#56: COMPLETE for GitHub-visible diffs and records
+Document: [ISSUE22_S1_STATIC_AUDIT_PR52_PR56_2026-10-28_V1.md](ISSUE22_S1_STATIC_AUDIT_PR52_PR56_2026-10-28_V1.md)  
+Blob SHA: `94178298a01f06e78754e288d2257a0b15517f59`  
+Creation commit: `bca966a27cb0c0b6036891ba9ca4b9f9fe8eceba`
+
+Exact heads/reported offline results currently recorded:
+- PR #52: `6f13694b61706d4b23973e2088183614921ab58a` — 129 passed, 1 warning.
+- PR #53: `0bfae4f62baaf96134619878a8978697e0a86ab0` — 135 passed, 1 warning.
+- PR #54: `2ddd5350c58adc72b7f4c9b637426890649746d6` — 141 passed, 1 warning.
+- PR #55: `4ea0d9a126784c4f10d795d527b4804dc726b229` — documentation-only current head; previous probe stopped before the first HTTP request, so no live HTTP statuses.
+- PR #56: `ed7ea78b59f5dcc1bf8aac8559140b5f275d2192` — 142 passed, 1 warning; offline/synthetic validation only.
+
+All #52–#56 remain Draft/Open/Unmerged. No change to any PR or `main` was made.
+
+Static findings:
+- #52 adds KOSPI/KOSDAQ in-memory snapshot diagnostics and selected event metadata; does not change existing snapshot 404 semantics.
+- #53 adds process-local normal boolean false-return reason counters; it cannot retroactively explain historical `events_rejected=198`.
+- #54 makes the cadence-vs-freshness numeric guard non-waivable.
+- #55 documents a tightly bounded optional loopback probe; it is not live evidence, and absence of a listener means skip, never start/restart the Consumer.
+- #56 allowlists nested `component_status` keys/statuses and adds hostile synthetic regression coverage.
+
+### S2 — Minimal remediation/test matrix: COMPLETE as proposal
+Document: [ISSUE22_S2_MINIMAL_REMEDIATION_TEST_MATRIX_2026-10-28_V1.md](ISSUE22_S2_MINIMAL_REMEDIATION_TEST_MATRIX_2026-10-28_V1.md)  
+Latest blob SHA: `4446df4e072d226780c163ff3bfa7f80b659fa7b`  
+Latest update commit: `1775353d46fdd1b2cb9059550a6ad1b926d33014`
+
+The matrix separates source/test proposals from proven defects. Main coverage topics: whole-response diagnostic allowlist, both-market positive/negative states, source_time vs received_at semantics, <=300-second freshness, cursor/no-backfill, disabled/malformed/failure behavior, rejection accounting, and the existing E1–E12 crosswalk.
+
+### S2.1a — Content-level test inventory: COMPLETE for retrieved paths, not a whole-repository certification
+Existing coverage was found for endpoint normalization/mapping in both markets, raw-capture integrity, cursor/no-backfill design, cadence/freshness policy checks, partial/complete snapshots, rejection reasons, disabled/no-event diagnostics, and #56 nested component allowlisting.
+
+Potential test gaps recorded for verification before implementation:
+1. An exact whole-response schema/hostile-value test across enabled and disabled diagnostics paths.
+2. Mirrored KOSDAQ positive/negative diagnostic state assertions (current examples visibly test the disabled/no-event case for both markets; the positive blocked/partial cases reviewed are KOSPI-focused).
+3. Explicit tests documenting current RECEIVED_AT-based freshness behavior versus source_time semantics, without silently changing precedence or policy.
+
+No code PR was created for these proposed tests. These are gaps in the retrieved test assertions, not proof of a live production defect.
+
+## 3. Current blocker and completion truth
+
+Issue #22 remains OPEN. Consumer KOSPI/KOSDAQ snapshot 404 root cause and E1–E12 end-to-end recovery remain **NOT PROVEN**.
+
+Runtime identity/control gate remains incomplete:
+- Candidate source SHA is not proof of the currently loaded Consumer.
+- Offline pytest run records are not a live Consumer run/job ID.
+- Guardrail statements (`READ_ONLY`, capture disabled, execution/order disabled) do not alone prove technical write/copy/migration prevention in a specific environment.
+- No separate independent PR review submissions were found; assistant must not describe its own review as independent sign-off.
+- Historical `events_rejected=198` remains unexplained unless original event-level evidence is found.
+
+Do not re-run tests at unchanged exact heads without a specific reason. Do not create duplicate documentation or code PRs without a confirmed need.
+
+## 4. Next single work unit
+
+**S2.2 — Prepare a narrowly scoped test-only Draft PR candidate, only after rechecking exact current refs.**
+
+1. Re-fetch PR #56 current head and the exact current files before coding; reject stale refs.
+2. Confirm the three proposed gaps are still uncovered in the latest exact source/test content.
+3. Limit any proposed code change to tests and required test documentation only; do not change runtime behavior, snapshot 404 semantics, official config, cadence, or freshness policy.
+4. Suggested tests: entire diagnostics response schema and hostile values across disabled/enabled output; KOSDAQ blocked-event/no-snapshot and available/partial snapshot cases; deterministic source_time/received_at freshness edge expectations that describe existing behavior rather than silently changing it.
+5. Create a new narrow branch/Draft PR only if the gap remains material; document exact base/head/file scope, test mappings and one grouped isolated local validation plan.
+6. Do not run local commands/tests until the exact scope and separate execution approval are recorded. No Actions; no merge or `main` change.
+
+If current tests already cover a proposed item, remove it from the plan and avoid a redundant PR.
+
+## 5. Following stages after S2.2
+
+- **S3 — User-operated environment declaration / scope:** establish whether the user personally controls and operates the target Windows environment, whether it is local validation or production/live, and exactly what operation is in scope. This declaration is not blanket authorization for all operations.
+- **S4 — One grouped isolated offline validation run:** fresh clone/worktree, exact pins, exact diff scope, targeted tests once, exit codes/logs/hash, canonical checkout integrity check; no Actions.
+- **S5 — Optional loopback observation:** separate exact authorization, fresh preflight shows an already-existing listener, and loaded runtime/source/config identity is independently tied to evidence. If not ready, skip; never start/restart the service to enable the probe.
+- **S6 — Root-cause adjudication:** reason only from positive evidence; distinguish absent route, snapshot absent, ingestion disabled, missing/invalid/stale input, cursor/rejection behavior and configuration.
+- **S7 — E1–E12 recovery review:** no recovery PASS until every required criterion and evidence artifact passes; user makes final project completion decision.
+
+## 6. Immutable guardrails
+
+- No GitHub Actions.
+- No `main` modification; no PR merge/retarget/state changes; do not close Issue #22.
+- Preserve canonical checkout `D:\\chatgpr\\AI-Kiwoom-Gateway` and all existing changes, untracked entries, logs and historical run folders.
+- Do not run local commands/tests, inspect the canonical checkout, query a database, call HTTP/API/OAuth/providers, operate services/processes/ports/PIDs/firewall, mutate runtime configuration or activate capture at this stage.
+- Preserve official P1–P10 and the maximum freshness limit of 300 seconds.
+- Keep `capture disabled`, `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`.
+- The historical 600-second cadence conflicts with the 300-second maximum; 240 seconds is unapproved. Select neither without a separate reviewed design.
+- Keep sensitive material out of GitHub: no secrets, credentials, connection strings, private payloads, DB rows/dumps or personal data.
+- If no existing listener is found at a later approved preflight, skip the HTTP probe; do not start/restart Consumer.
+- Issue #22 stays OPEN until recovery evidence and E1–E12 criteria are complete.
+
+## 7. Work style for the new chat
+
+- One major work unit at a time; after each unit, state its result and the next single work unit.
+- GitHub-first design/review/backup; no Actions.
+- Group any authorized local work into one PowerShell batch per stage and preserve all prior evidence.
+- Use exact SHA references and never transfer test PASS from one SHA to another.
+- Keep the big-work-unit ledger updated and read it back after each write.
+- Clearly label PASS / PARTIAL / BLOCKED / NOT PROVEN and distinguish documentation completion from runtime recovery.
+- Ask the user only for material decisions/permissions; do not ask repeatedly for already-recorded facts.
+
+## 8. New-chat starting prompt
+
+```text
+AI-Kiwoom-Gateway Issue #22 작업을 이어서 진행해줘.
+
+먼저 docs/ISSUE22_NEW_CHAT_HANDOFF_2026-10-28_V4.md를 읽고,
+ISSUE22_PROJECT_DIRECTION_RESET_2026-10-28_V1.md,
+ISSUE22_S1_STATIC_AUDIT_PR52_PR56_2026-10-28_V1.md,
+ISSUE22_S2_MINIMAL_REMEDIATION_TEST_MATRIX_2026-10-28_V1.md,
+ISSUE22_BIG_WORK_UNIT_LEDGER_2026-10-27_V1.md,
+Issue #22 및 PR #52–#56의 최신 SHA/상태를 GitHub에서 재확인해줘.
+
+현재 S0, S1, S2 제안, S2.1a 검색 범위 검토는 완료야.
+다음은 S2.2: 최신 refs를 다시 확인하고, whole-response diagnostics allowlist,
+KOSDAQ positive/negative states, source_time vs received_at freshness 관련
+테스트 누락이 여전히 실제로 존재하는지 확인해줘. 누락이 확인될 때만
+새로운 좁은 test-only Draft PR을 설계/생성하고, 불필요한 중복 PR은 만들지 마.
+
+GitHub Actions 금지. main 수정, PR 병합/리타겟/상태 변경, Issue 종료 금지.
+로컬 명령/테스트는 정확한 범위와 별도 승인이 기록되기 전 수행하지 마.
+필요한 로컬 작업은 단계별 한 번의 PowerShell 배치로 묶어.
+공식 P1–P10, 최대 신선도 300초, capture disabled, READ_ONLY,
+execution_enabled=false, orders_authorized=false 유지.
+Issue #22의 404 원인과 E1–E12 복구는 실제 증거가 확보될 때까지 NOT PROVEN으로 유지해.
+```
+
+**Handoff verdict:** S0/S1/S2 planning artifacts are backed up. S1 static review is complete within its bounded scope; S2.1a test content inventory is complete for retrieved paths. Next is S2.2 exact-ref confirmation and test-only hardening decision. Runtime recovery remains NOT PROVEN; Issue #22 remains OPEN.
