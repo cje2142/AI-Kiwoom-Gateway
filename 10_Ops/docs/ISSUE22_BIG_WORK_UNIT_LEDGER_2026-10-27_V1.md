@@ -1427,3 +1427,16 @@ User-supplied console transcript:
 Decision: **No HTTP request was sent**, as the recorded attempt count is zero. This is a tooling/runtime compatibility failure, not an endpoint result. Do not classify routes as healthy/unhealthy and do not infer a market-ingress root cause from this attempt. Preserve user authorization for exactly five GETs, but rerun only after replacing the incompatible client mechanism and ensuring the script executes as a single complete file/block. Recheck PID 4116 before any request; if identity differs, abort. No process/service, DB, configuration, capture, or trading changes.
 
 Guardrails unchanged.
+
+
+## BWU-05B tooling-failure reconciliation and next local batch — 2026-10-28 KST
+
+This checkpoint supersedes older statements in this document that BWU-05B was awaiting authorization: the user has explicitly authorized exactly five GETs, but no successful observation has yet occurred.
+
+- The first attempted runner stopped before HTTP with `REQUEST_ATTEMPT_COUNT=0` because `System.Net.Http.HttpClientHandler` was unavailable in the user's PowerShell environment and the pasted `finally` block was separated from the script. This is a client-script compatibility failure only; it supplies no endpoint evidence.
+- **Current status:** BWU-05A PARTIAL (listener PID 4116 and launcher fingerprint reported, loaded module/source identity still unknown); BWU-05B AUTHORIZED BUT NOT EXECUTED SUCCESSFULLY; BWU-05C static launch-path correlation COMPLETE; BWU-06 recovery NOT PROVEN.
+- Next local task is one complete script-file run, not a series of console fragments. Before any HTTP request, revalidate that port 18766 is listening on PID 4116, the process command line still matches the approved launcher/arguments, and the launcher hash still matches the recorded value. If any preflight check fails, stop with zero HTTP attempts.
+- If preflight passes, perform exactly one GET each to the five approved source-confirmed loopback routes: `/health`, `/v1/capabilities`, `/v1/diagnostics/market-ingest`, `/v1/markets/KOSPI/snapshot`, `/v1/markets/KOSDAQ/snapshot`. No redirects, retries, credentials, query strings, DB/config access, provider/OAuth calls, capture activation, process/service changes, or trading. Record timestamp, HTTP status (including HTTP error statuses), elapsed time, bounded/redacted response summary, request-attempt count, and evidence hashes.
+- Local execution is **not** being performed by this GitHub-only checkpoint. The user should run the single provided PowerShell wrapper against the canonical project path `D:\\chatgpr\\AI-Kiwoom-Gateway`; it must write evidence under a fresh TEMP directory and must not modify the checkout.
+- After the transcript is returned, classify each route from actual evidence only, then update the ledger/handoff/Issue #22. A 404, 503, timeout, or `READY_NO_DATA` alone does not prove root cause. Do not advance to BWU-06 PASS until all E1–E12 are evidenced and adjudicated.
+- Guardrails unchanged: no GitHub Actions; no `main` changes; no PR merge/retarget/state changes; Issue #22 stays OPEN; preserve P1–P10, 300-second freshness ceiling, capture disabled, READ_ONLY, `execution_enabled=false`, and `orders_authorized=false`.
