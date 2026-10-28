@@ -1486,3 +1486,35 @@ User-supplied PowerShell transcript confirms the patched temporary script comple
 
 ### Next single major work unit
 Perform a GitHub-only evidence correlation of the exact observed responses against the known route/runner source candidates and existing E1–E12 acceptance matrix. Do not run more HTTP requests or tests, do not inspect DB contents, do not change config or runtime, and do not create a speculative fix/PR. Define the minimum evidence needed to distinguish loaded-source mismatch from absent/unconfigured market-event ingress; keep unresolved claims explicitly UNKNOWN. Preserve all existing guardrails: no Actions, no main changes, no PR state/merge/retarget changes, no process/service changes, no capture activation, no trading. Issue #22 remains OPEN.
+
+
+## BWU-05D — GitHub-only correlation of the five runtime observations (2026-10-28 KST)
+
+### Source facts correlated
+- Tracking-branch `consumer/app.py` blob `6d482b1fe43884927aecf9c3c7a4b2647ba5d7d1` registers `GET /v1/diagnostics/market-ingest`. If the optional poller or ingestor is absent, this route returns HTTP 200 with `status=DISABLED` and `reason=market_capture_db_not_configured`.
+- The same inspected app registers `GET /v1/markets/{market}/snapshot`; it returns HTTP 404 with detail `market snapshot not found` when `ConsumerRuntime.market_snapshot()` returns `None`.
+- Reviewed runner blob `1f21c3fdd3b7a06c6107735dc4db6ef73c79d9fd` only creates/starts the market capture poller when `--market-capture-db` is supplied together with a positive max-age and explicit non-negative start cursor. Without that option it sets poller/ingestor to `None`.
+- These are GitHub-tracking-branch source facts; the process launcher fingerprint does not prove that PID 4116 loaded this exact app, imported module tree, runner revision or configuration.
+
+### Interpretation of observed combination
+- The observed diagnostics 404 differs from the reviewed app's defined behavior (200, including when poller/ingestor are absent). This supports a **runtime route/source mismatch hypothesis**, but does not prove it because the exact loaded app/source and route composition are unknown.
+- The two market snapshot 404 bodies match the reviewed app's explicit no-snapshot branch. They prove that neither market snapshot was returned at observation time; they do not identify whether the cause was absent event ingress, no eligible/fresh capture rows, rejected/invalid events, an unconfigured poller, or a different loaded implementation.
+- `/health=READY_NO_DATA` is an explicit no-data state. The capability response is declarative availability, not evidence of populated snapshots or freshness.
+- Do not combine the diagnostics 404 and market snapshot 404 into a single proven root cause. A likely explanation is more than one runtime condition or a source/version difference; this remains an inference.
+
+### Gate update
+- E1 source identity: **BLOCKED / UNKNOWN**.
+- E2 safe posture: **PARTIAL** — endpoint reports read-only and execution disabled, but active config/order authorization and capture state are not independently evidenced by this observation.
+- E3 bounded listener observation: **PASS for the authorized five-GET procedure only**; this does not pass E1 or imply recovery.
+- E4 diagnostics: **FAIL at observed endpoint contract** (404; reviewed source contract expects 200), with root-cause attribution still UNKNOWN until E1 is resolved.
+- E5 KOSPI: **BLOCKED** (404; no snapshot/completeness/timestamps).
+- E6 KOSDAQ: **BLOCKED** (404; no snapshot/completeness/timestamps).
+- E7 capture input/cursor: **BLOCKED** (no approved DB path/cursor evidence).
+- E8 freshness/cadence: **BLOCKED** (no current snapshot timestamps and prior cadence conflict unresolved).
+- E9 persistence/manifest: **NOT RUN / NOT PROVEN**.
+- E10 rejection accounting: **PARTIAL**; historical `events_rejected=198` remains unexplained.
+- E11 operational stop controls: **BLOCKED**.
+- E12 repository integrity: **PARTIAL**; this GitHub-only step did not alter canonical local checkout, but no new before/after local status evidence was collected.
+
+### Next decision and scope
+The five-GET authorization has been consumed. Do not issue further HTTP requests. The next evidence gap cannot be resolved from the current endpoint responses alone. Continue GitHub-only source/config wiring analysis and specify a non-invasive, approved way to establish loaded module/source identity; if that identity cannot be proven from already retained evidence, keep E1 BLOCKED and stop. Do not inspect DB contents, enable capture, change configuration, restart services, run additional tests, create a speculative PR, use Actions, change main, or alter PR states. Issue #22 remains OPEN; recovery remains NOT PROVEN.
