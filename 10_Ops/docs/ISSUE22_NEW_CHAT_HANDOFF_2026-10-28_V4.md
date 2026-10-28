@@ -550,3 +550,10 @@ Remaining: BWU-05G execute → BWU-05H identity adjudication → BWU-06 minimum 
 Packet text refinement commits: `9a91b3757d7c32b0fac6ded3c7b511a4d83ad7d0` (property aliases / start-time variants) and `3ade29245482c8e565290e23b1c035e38ffc599c` (PowerShell hashtable expression parentheses). Current packet blob SHA is `c9cc4d4eba884c726545b757f2b6243b20c02747`.
 
 The packet content has been fetched back from the tracking branch. This does not constitute execution or a Windows PowerShell syntax/runtime test. Local execution remains gated on explicit authorization; do not assume a report file exists.
+
+
+### BWU-05G static review note (2026-10-28 KST)
+
+Corrected escaped Markdown backticks in the packet so inline paths/identifiers render properly. Commit: `a2c289e04ee8f4e766fbe9811866ab1e1787c4da`; current packet blob SHA: `149363c6061253d89cc2c18c3b2e92d2352f492b`.
+
+This is documentation-only static review. The PowerShell script remains unexecuted and has not been parsed/tested by Windows PowerShell. Local run still requires separate explicit approval; do not claim a report exists. E1 BLOCKED/UNKNOWN; Issue #22 OPEN.
