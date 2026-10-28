@@ -148,3 +148,14 @@ Issue #22의 404 원인과 E1–E12 복구는 실제 증거가 확보될 때까�
 ```
 
 **Handoff verdict:** S0/S1/S2 planning artifacts are backed up. S1 static review is complete within its bounded scope; S2.1a test content inventory is complete for retrieved paths. Next is S2.2 exact-ref confirmation and test-only hardening decision. Runtime recovery remains NOT PROVEN; Issue #22 remains OPEN.
+
+
+## S2.3 current checkpoint — PR #59 test-only candidate (2026-10-28 KST)
+
+- Parent PR #58 remains Draft/Open/Unmerged at HEAD `302939d355a518ddca5b00aeafe13bb03a3432cb`.
+- PR #59: [test(issue22): add received_at freshness boundary coverage](https://github.com/cje2142/AI-Kiwoom-Gateway/pull/59), Draft/Open/Unmerged.
+- Base exact SHA `302939d355a518ddca5b00aeafe13bb03a3432cb`; head exact SHA `89b7b6a4b0be924f822ecf30ddf575e7c7d1dde7`.
+- Static diff scope: two files only — focused market bridge test and grouped validation note. No source/config changes.
+- New tests document existing received_at-only freshness boundary (0 through 300 seconds inclusive, >300 seconds rejected) and fail-closed future/invalid/naive received_at values. Current PR #59 tests have NOT RUN; 146 previous baseline is not a validation result for this new head.
+- Next step: wait for separate exact-scope approval, then one isolated offline validation run. No Actions, no local access before approval, no runtime probe. Preserve canonical path `D:\\chatgpr\\AI-Kiwoom-Gateway`.
+- Issue #22 404 cause and E1–E12 recovery remain NOT PROVEN; Issue #22 stays OPEN. Keep P1–P10, maximum freshness 300 seconds, capture disabled, READ_ONLY, execution/order flags false.
