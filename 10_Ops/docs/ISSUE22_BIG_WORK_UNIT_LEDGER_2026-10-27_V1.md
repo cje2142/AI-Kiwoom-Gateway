@@ -1452,3 +1452,37 @@ User-supplied transcript reports that the complete temporary script file was wri
 - Revalidate PID 4116, command line and launcher SHA inside the script before any HTTP. If checks fail, zero requests. If they pass, the approved five GETs only; no retries or redirects.
 - Evidence dir from transcript: `C:\\Users\\CJE\\AppData\\Local\\Temp\\AI-Kiwoom-Gateway-BWU05B-20261028-185827`. No result JSON/log hashes were produced by the script, because it did not start.
 - No process/service, DB, config, capture, provider/OAuth, trading, Actions, PR, or `main` changes. Issue #22 stays OPEN; recovery remains NOT PROVEN.
+
+
+## BWU-05B successful bounded loopback observation — 2026-10-28 19:06 KST
+
+User-supplied PowerShell transcript confirms the patched temporary script completed its internal preflight and recorded exactly five GET attempts. This is the first successful BWU-05B observation in the current sequence.
+
+### Preflight and evidence
+- Evidence directory: `%TEMP%\AI-Kiwoom-Gateway-BWU05B-20261028-185827`.
+- Safety check: `PASS_PID_COMMAND_AND_HASH`; listener PID 4116, loopback `127.0.0.1:18766`, approved launcher path and recorded launcher SHA-256 matched at preflight.
+- Launcher SHA-256: `9A8F4FC42206913A301E4BFAF4B0217FE10E6282FF50B3A7D4C127C92005184B`.
+- Patched temporary script SHA-256: `E5D278EC28678EDD045715DFED925C43DCD4916586FDE66338E445803499B931`; original script preserved as `run_bwu05b.ps1.pre-array-fix.bak`.
+- Observation log SHA-256: `81ED1048264623935489677B34F8D873D273EA91F9703214435A59A73F462679`.
+- Result JSON SHA-256: `BE2023BA270A1B2C8A19DF98D48CD613EF53666E3143D0B7B711804FC4B56238`.
+- Hashes and responses are reported in the user transcript; the underlying files were not independently re-read or re-hashed by this GitHub-only update.
+- Exactly five requests were recorded, no retries or redirects. Transcript safety fields state no DB access, config/process/service changes, capture activation, provider/OAuth calls, or trading.
+
+### Exact responses
+| Route | Status | Elapsed | Observed response |
+|---|---:|---:|---|
+| `GET /health` | 200 | 61 ms | `READY_NO_DATA`; `read_only=true`; `execution_enabled=false` |
+| `GET /v1/capabilities` | 200 | 177 ms | Consumer contract v0.1; reports market snapshot product AVAILABLE and primary market index/breadth/investor-flow components as available in declared runtime categories |
+| `GET /v1/diagnostics/market-ingest` | 404 | 15 ms | `{"detail":"Not Found"}` |
+| `GET /v1/markets/KOSPI/snapshot` | 404 | 3 ms | `{"detail":"market snapshot not found"}` |
+| `GET /v1/markets/KOSDAQ/snapshot` | 404 | 11 ms | `{"detail":"market snapshot not found"}` |
+
+### Adjudication
+- **BWU-05B: COMPLETE for the authorized bounded five-GET observation only.** This is evidence of endpoint behavior at 2026-10-28 19:06 KST, not a recovery pass.
+- **BWU-05A: PARTIAL.** PID/launcher fingerprint was verified at preflight, but exact loaded Python module/source revision and active runtime configuration/input state remain unproven.
+- **BWU-05C: COMPLETE** for static launch-path correlation.
+- **Root cause: NOT PROVEN. Recovery / E1–E12: NOT PROVEN. Issue #22 remains OPEN.** Diagnostics route 404 is consistent with a runtime route-table/source mismatch relative to the reviewed tracking source, but loaded source identity has not been independently proven. Market snapshot 404 shows snapshots were absent for both requested markets at observation time; it does not by itself prove why ingress/snapshot construction was absent.
+- `READY_NO_DATA` is not market readiness. Capabilities declaring a product/component AVAILABLE is not proof of populated, fresh, complete runtime data. The unchanged 300-second freshness gate has not been demonstrated by this observation.
+
+### Next single major work unit
+Perform a GitHub-only evidence correlation of the exact observed responses against the known route/runner source candidates and existing E1–E12 acceptance matrix. Do not run more HTTP requests or tests, do not inspect DB contents, do not change config or runtime, and do not create a speculative fix/PR. Define the minimum evidence needed to distinguish loaded-source mismatch from absent/unconfigured market-event ingress; keep unresolved claims explicitly UNKNOWN. Preserve all existing guardrails: no Actions, no main changes, no PR state/merge/retarget changes, no process/service changes, no capture activation, no trading. Issue #22 remains OPEN.
