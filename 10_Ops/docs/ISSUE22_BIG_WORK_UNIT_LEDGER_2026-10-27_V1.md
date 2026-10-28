@@ -1798,3 +1798,10 @@ Static review found that the draft used .NET ReadAllText for context while the p
 - Local execution remains NOT RUN / NOT AUTHORIZED until explicit approval for the current, updated command. If approved, use the version fetched from the tracking branch only, not an older copied command.
 
 Gates unchanged: E1 BLOCKED / UNKNOWN; root cause/recovery NOT PROVEN; BWU-07 BLOCKED; BWU-08 NOT READY; Issue #22 OPEN. Preserve P1–P10, READ_ONLY, disabled execution/order authorization, disabled capture and 300-second freshness ceiling.
+
+
+### BWU-06C status-line reconciliation and latest fetch-back — 2026-10-28 KST
+
+- Reconciled the plan's current status register to reflect the completed static review rather than the older "once committed/fetched back" wording.
+- Latest plan update commit: d5e0257eade2ca5f951a0c71c1ba8939951ee066; verified by fetching the document back and checking the revised status line.
+- Current local state remains unchanged: BWU-06C command NOT RUN / NOT AUTHORIZED; E1 BLOCKED / UNKNOWN; recovery NOT PROVEN; BWU-07 BLOCKED; BWU-08 NOT READY; Issue #22 OPEN.
