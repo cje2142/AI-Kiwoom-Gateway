@@ -907,6 +907,24 @@ The only proposed next code follow-on is test-only: full endpoint response allow
 - Before any new test PR, re-fetch exact current refs/file content and prepare the patch on a separate branch. Do not edit PR #52–#56 or merge.
 - No Actions, local tests, HTTP/API/OAuth, DB, service/process/config/capture operation was performed.
 
+## S2.2 Draft PR #58 created — test-only candidate, not yet validated (2026-10-28 KST)
+
+Draft PR: [#58 — test(issue22): harden diagnostics contract and KOSDAQ states](https://github.com/cje2142/AI-Kiwoom-Gateway/pull/58)
+
+- Base branch: `fix/issue22-sanitize-runtime-component-status-20261024`
+- Exact base SHA / PR #56 tested HEAD: `ed7ea78b59f5dcc1bf8aac8559140b5f275d2192`
+- Head branch: `test/issue22-diagnostics-contract-hardening-20261028`
+- Current PR #58 head SHA: `302939d355a518ddca5b00aeafe13bb03a3432cb`
+- Exact changed files confirmed through GitHub: `08_Tests/unit/consumer/test_market_rest_bridge.py` and `10_Ops/docs/ISSUE22_GROUPED_LOCAL_TEST_BUNDLE_2026-10-22.md` only. No source/config file changed.
+- New synthetic parametrizations: four cases (two disabled/enabled diagnostics contract cases and two KOSDAQ state cases).
+- Baseline PR #56 has 142 passed, 1 warning on its exact tested SHA. This new head has **NOT RUN**; expected total 146 is only a test-count expectation.
+
+The PR was created in Draft/Open state, was re-fetched, and the compare endpoint confirmed it is 3 commits ahead / 0 behind the exact base with only the two intended changed paths. No GitHub Actions or local tests were run. No merge, main change, PR retarget, source implementation change or runtime operation occurred.
+
+**Decision:** S2.2 test-only candidate prepared; validation remains pending separate exact authorization for one grouped offline run. Do not mark tests PASS from PR #56's inherited history. Keep Issue #22 open; live Consumer 404 root cause and E1–E12 recovery remain NOT PROVEN.
+
+Next stage: after the project authority explicitly approves the exact grouped offline validation, run that single batch in a fresh isolated clone/worktree, pin the base/head, check scope and `git diff --check`, retain logs, and confirm the canonical checkout remains unchanged. Do not use Actions. Runtime probing is a later separate gate, not part of this batch.
+
 ## BWU-08 readiness checkpoint — blocked pending actual owner packet (2026-10-28 KST)
 
 A fresh GitHub-only intake recheck was completed against the V3 handoff, BWU-07 owner field gap register, BWU-07 next-gate exit checklist, I-11 evidence-compilation draft, owner request/template, Phase A evidence review, Issue #22 comments, and PR #55/#56 metadata.
