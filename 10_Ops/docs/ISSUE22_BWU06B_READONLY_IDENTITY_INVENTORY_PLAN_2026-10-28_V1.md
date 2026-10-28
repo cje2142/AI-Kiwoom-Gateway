@@ -155,3 +155,21 @@ foreach ($Candidate in $Candidates) {
 1. Record this design checkpoint in the work ledger and Issue #22, then fetch the document back.
 2. Authorization for this exact command/scope was received on 2026-10-28. The only current blocker is device connectivity; do not broaden the command or treat this approval as permission for HTTP/DB/process/lifecycle operations.
 3. After an authorized single run, adjudicate the output, record the result and keep Issue #22 OPEN unless recovery is genuinely proven.
+
+
+## 7. Actual bounded inventory run — 2026-10-28 KST
+
+The operator ran the previously approved bounded PowerShell inventory from the canonical Windows environment and supplied the console output for review.
+
+- Result: `INVENTORY_COMPLETED_WITH_WARNINGS`; 67 candidates; candidate limit 120; maximum depth 6.
+- Directory enumeration warnings: 0; hash errors: 0; JSON parse errors: 5.
+- The output reports HTTP requests 0, database content access false, process inspection false, service lifecycle actions 0, and file content written false.
+- Existing config files in repository/temp snapshots contain `execution_enabled=false` and `orders_authorized=false`; these are configuration-file observations only and do not prove the live process's effective settings.
+- No reviewed allowlisted output links PID 4116 and start time `2026-10-28T08:37:30.5997923+00:00` to source/release identity, loaded module identity, and effective configuration hash. Current file hashes do not prove which bytes the live process loaded.
+- The five JSON parse errors have not yet been attributed to specific files; do not silently treat them as irrelevant.
+
+**Adjudication:** inventory execution COMPLETE WITH WARNINGS; runtime identity proof NOT ESTABLISHED; E1 remains BLOCKED / UNKNOWN; recovery remains NOT PROVEN. Issue #22 must remain OPEN. This result authorizes no additional process inspection, HTTP/DB access, settings changes, or lifecycle actions.
+
+## 8. Next bounded step
+
+Prepare a separate, reviewable, read-only command that only inspects existing candidate log/text files for the exact target PID/start-time tokens and reports matching file paths plus matching lines with strict output limits. Before execution, present the exact command and scope for operator approval. Do not inspect processes, query services, issue HTTP requests, access database contents, or write files. First identify which five JSON files failed parsing using the existing inventory metadata if available; do not broaden the search scope by default.
