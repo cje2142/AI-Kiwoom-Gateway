@@ -192,3 +192,22 @@ The operator ran the separately bounded read-only token search and supplied the 
 **Interpretation:** no matching token was found within this bounded filename/extension/size/depth scope. This is not proof that no runtime identity evidence exists outside the scope, and it does not link the target PID/start time to a release, loaded module, or effective configuration. The five parse failures are now attributed to paths but their causes are not yet diagnosed.
 
 **Adjudication:** E1 remains BLOCKED / UNKNOWN; recovery NOT PROVEN; Issue #22 remains OPEN. Next proposed step is a bounded read-only diagnostic of the five named manifests to capture parser error messages and limited structural context, followed by a separate review before any broader search or runtime attestation proposal. No process inspection, HTTP/DB access, lifecycle action, or file write is authorized.
+
+
+## 10. Five-manifest parse diagnostic result — 2026-10-28 KST
+
+The operator ran a separate read-only diagnostic against only the five named manifests and supplied its console output. The diagnostic output reports zero file writes, zero HTTP requests, no database content access, no process inspection, and zero service lifecycle actions.
+
+- All five files exist and are 5,666; 5,666; 5,666; 5,669; and 12,621 bytes, respectively.
+- SHA-256 values match the previously recorded bounded inventory:
+  - issue22_market_capture_20261020_012941/manifest.json: EEBFABF901CAB9E5969C694A6C714D9AE1835408223FC5CCE1FE764E9DAD3C9E
+  - issue22_market_capture_20261020_014324/manifest.json: 42FDAFAA3D57E0C6D9297CA58E77584A1AB37403FBB09DF39A6029EE26199DA1
+  - issue22_market_capture_20261020_014925/manifest.json: 60BFCAB229B35F69509E9D9BFEB8D31AB43160470D392A10C522470B4BF840ED
+  - market_snapshot_production_20260928T032259Z/manifest.json: F332465970F5E4447B4599F1A9651E55F8E8C1E791304F5B011DB2FC099473F1
+  - sector_snapshot_production_20260928T063249Z/manifest.json: 47100EA1C7DED462C3CD3B1C4D76AD5559B93826D4945C7904C1C2C9BB850080
+- ConvertFrom-Json failed for all five; reported parser positions are 1115, 1115, 1115, 1120, and 1616. The emitted excerpts do not reveal the exact offending character or establish whether these reported positions are zero-based or one-based.
+- No manifest was modified or repaired.
+
+**Adjudication:** the five manifests are not currently usable as valid JSON through the tested parser. The exact syntax/encoding cause remains unresolved. This result does not establish runtime-loaded source/module identity or effective configuration. E1 remains BLOCKED / UNKNOWN; root cause and recovery remain NOT PROVEN; Issue #22 remains OPEN.
+
+**Next:** BWU-06C is a separately scoped design for a bounded read-only context inspection around the reported offsets in these exact five files. Its command is stored in ISSUE22_BWU06C_READONLY_MANIFEST_PARSE_DIAGNOSTIC_PLAN_2026-10-28_V1.md and remains NOT RUN / NOT AUTHORIZED pending explicit approval. Do not fix or regenerate the manifests or expand the five-file scope.
