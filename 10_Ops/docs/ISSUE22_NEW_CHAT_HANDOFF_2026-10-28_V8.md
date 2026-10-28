@@ -132,7 +132,7 @@ The BWU-06C plan was reviewed on GitHub before local execution. The plan was har
 
 Updated plan:
 - [BWU-06C Read-only Manifest Parse Diagnostic Plan V1](ISSUE22_BWU06C_READONLY_MANIFEST_PARSE_DIAGNOSTIC_PLAN_2026-10-28_V1.md)
-- Updated commit: 364e3735c4995bb02e53e3a3f9d7e5b01338c5f9
+- Latest status-reconciled plan commit: d5e0257eade2ca5f951a0c71c1ba8939951ee066 (static-review hardening commit: 364e3735c4995bb02e53e3a3f9d7e5b01338c5f9)
 
 The work ledger also records the static review and hardening; commit 07e0271ed7836175c03724ed6de58376c195dc7a.
 
