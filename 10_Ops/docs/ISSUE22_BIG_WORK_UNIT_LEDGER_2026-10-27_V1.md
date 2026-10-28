@@ -1395,3 +1395,19 @@ Interpretation / limits:
 Next gate: ask for explicit approval before the bounded five-GET loopback observation to the already-existing Consumer listener. If approved, the proposed observation is limited to GET requests against `/health`, `/market/snapshot`, and the already-existing market-capture diagnostics route (plus only the two previously scoped route checks); record status/body summaries and timestamps. No process/service lifecycle action, DB access, configuration change, provider request, capture enablement, or order execution. Do not infer route paths if they are not already confirmed from the existing source. No observation has yet been performed under this addendum.
 
 Guardrails remain unchanged: no GitHub Actions; no `main` changes; no PR merge/retarget/state changes; Issue #22 remains OPEN; preserve P1–P10, 300-second freshness ceiling, capture disabled, READ_ONLY, `execution_enabled=false`, `orders_authorized=false`.
+
+
+## BWU-05B authorization and route-scope record — 2026-10-28 KST
+
+User explicitly approved exactly five read-only GET observations against the already existing Consumer listener, with no process start/restart, DB access, configuration change, capture activation, or live trading.
+
+Routes verified in the existing tracking-branch source:
+- `GET /health` — `04_Core/src/ai_kiwoom_gateway/consumer/app.py`, blob `6d482b1fe43884927aecf9c3c7a4b2647ba5d7d1`.
+- `GET /v1/capabilities` — same source/blob.
+- `GET /v1/diagnostics/market-ingest` — same source/blob; source documents HTTP 200 and `DISABLED` / `market_capture_db_not_configured` when the optional poller/ingestor are absent.
+- `GET /v1/markets/KOSPI/snapshot` — same source/blob.
+- `GET /v1/markets/KOSDAQ/snapshot` — same source/blob.
+
+Launcher source reviewed at `09_Validation/tools/run_consumer_api.py`, source blob `1f21c3fdd3b7a06c6107735dc4db6ef73c79d9fd`. Static route verification is not proof these exact sources are loaded by PID 4116; latest user-provided preflight only fingerprinted the launcher file. Runtime process identity must be rechecked immediately before sending requests. If the listener is absent or its PID differs from the previously observed PID 4116, abort without HTTP requests. Issue exactly five GET requests, no retries and no redirects, against loopback only. Do not include query strings, credentials, or POST/PUT/PATCH/DELETE. Record timestamp, route, status, elapsed time, and bounded/redacted response summary. Do not treat 404/503/timeout as a reason to retry.
+
+Authorization status: **GRANTED by user for the bounded five-GET observation only; execution not yet evidenced in this ledger**. Root cause/recovery remain **NOT PROVEN** pending results. Guardrails unchanged.
