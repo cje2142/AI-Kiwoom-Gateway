@@ -275,3 +275,13 @@ The constructor explicitly rejects a missing cursor (`None`), booleans, negative
 5. This candidate would strengthen an input guard only. It does not diagnose the live snapshot 404 or prove E1–E12 recovery.
 
 No code PR was created in S2.5. PR #59 remains Draft/Open/Unmerged; Issue #22 remains OPEN. Preserve P1–P10, maximum freshness 300 seconds, capture disabled, READ_ONLY, `execution_enabled=false`, and `orders_authorized=false`. No Actions, live operations, merge, retarget, or main changes.
+
+
+## S2.6 — invalid explicit-cursor test-only Draft PR created (2026-10-28 KST)
+
+- PR #60: https://github.com/cje2142/AI-Kiwoom-Gateway/pull/60
+- Status: **Draft / Open / Unmerged**. Base branch is PR #59's tested head branch `test/issue22-diagnostics-freshness-boundaries-20261028`; exact base SHA `0628475a6d5d0f378379279a5a8176d9a60e954d`. Candidate head SHA after two documentation/test commits: `86a60a449e3e97045b70e9fb8eef690bedcd07f0`.
+- GitHub compare verified the exact two-path scope: `08_Tests/unit/consumer/test_issue22_shared_writer_poller.py` and `10_Ops/docs/ISSUE22_GROUPED_LOCAL_TEST_BUNDLE_2026-10-22.md`; 36 additions, 0 deletions. No runtime implementation changes.
+- Test candidate covers `start_after_sequence` values `None`, `-1`, `True`, `"1"`, and `1.5`, expecting the existing explicit non-negative integer `ValueError` before source DB path inspection.
+- **Tests NOT RUN.** No PASS claimed. Next step is a static validation checkpoint: fetch/read PR #60 exact base/head and changed files, inspect the complete two-file diff and `git diff --check` evidence if available. Then request/obtain separate exact-scope authorization before one grouped local offline run in a fresh isolated clone.
+- No Actions, retries, live probes, runtime/config changes, merge, retarget, or main changes. Issue #22 remains OPEN. Keep P1–P10, 300-second maximum freshness, capture disabled, READ_ONLY, execution/order flags false. Canonical checkout `D:\\chatgpr\\AI-Kiwoom-Gateway` remains untouched.
