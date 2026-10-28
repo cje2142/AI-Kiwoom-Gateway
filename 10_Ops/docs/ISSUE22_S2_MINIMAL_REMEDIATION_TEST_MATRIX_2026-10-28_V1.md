@@ -206,3 +206,15 @@ No defect is asserted for edge cases without a missing or inadequate exact asser
 
 Exit condition: narrow diff with exact files, each test linked to T01–T06, no duplicate coverage, static diff review before the single grouped offline run. No Actions, no merge, no main change.
 
+
+
+## S2.2 exact-ref recheck (2026-10-28 KST)
+
+PR #58 current head `302939d355a518ddca5b00aeafe13bb03a3432cb` was re-fetched against base `ed7ea78b59f5dcc1bf8aac8559140b5f275d2192`; changed scope remains exactly the focused diagnostics test file and grouped-validation note. No duplicate PR is warranted.
+
+- Whole-response diagnostics schema/hostile marker tests: partial contract coverage is present across capture-disabled/enabled paths; type/length bounds and exact whole nested schema are not fully proven.
+- KOSDAQ blocked/no-snapshot and partial-snapshot states: two synthetic cases are present; execution has not occurred on PR #58's exact head.
+- Timestamp contract: existing code/test evidence confirms the freshness age is based on aware `received_at` and accepts `0 <= age <= max_age_seconds`; source_time metadata is not the age basis. Existing tests cover missing source_time quality, naive received_at rejection and fail-closed gate behavior, but deterministic future/inside/at-boundary/over-limit age cases are absent from the retrieved changed test file.
+- Decision: do not open a duplicate PR. If authorized, make the smallest test-only extension on PR #58 for deterministic `received_at` boundary cases; do not change runtime implementation, timestamp precedence, cadence, route semantics or the 300-second maximum. Local validation remains blocked pending separate exact-scope approval.
+- Latest PR #58 HEAD remains NOT RUN; the documented 146 total is an expectation, not a test result.
+- Issue #22 remains OPEN; live 404 cause and E1–E12 recovery are NOT PROVEN.
