@@ -1827,3 +1827,18 @@ The operator supplied output from the approved bounded PowerShell command. Resul
 **Adjudication:** BWU-06C context diagnostic EXECUTED; parse cause NOT PROVEN. This does not establish runtime source/module/effective-config identity and does not prove recovery. E1 BLOCKED / UNKNOWN; root cause/recovery NOT PROVEN; BWU-07 BLOCKED; BWU-08 NOT READY; Issue #22 OPEN.
 
 **Next:** do not edit or regenerate manifests. Only propose another bounded read-only step if it answers a specific question not already answered; any repair or broader runtime evidence collection requires separate scope review and approval. Preserve all safety constraints and do not use GitHub Actions.
+
+
+## BWU-06D — causal-relevance reconciliation and runtime-evidence gate (2026-10-29 KST)
+
+GitHub-only review of Issue #22, the Gemini/Claude synthesis record, the BWU-06C plan/result, and the current handoff is complete.
+
+- New decision record: [BWU-06D Causal-Relevance Reconciliation and Runtime-Evidence Gate V1](10_Ops/docs/ISSUE22_BWU06D_CAUSAL_RELEVANCE_AND_RUNTIME_EVIDENCE_GATE_2026-10-29_V1.md)
+- Record commit: `c7b52e5c81a7e296dd38e70f1e6e4e0c382b8b4f`
+- The BWU-06C parse investigation is closed as a bounded diagnostic, with the parse cause unresolved. Do not start another manifest parsing workstream unless independent evidence ties those files to the active Consumer market-event ingestion path.
+- Missing/disabled/unwired market event ingress remains a plausible hypothesis from historical source and endpoint observations, not a proven current root cause.
+- Current critical gap is still source/release + loaded runtime/config identity. Repository HEAD, offline tests, static code review, and manifest hashes do not prove what a live Consumer loaded.
+- Decision: next major stage is a non-secret, reviewable source/runtime-provenance evidence gate; do not add speculative tests or issue a new local/runtime command until its exact scope is reviewed and separately approved.
+- No local commands or runtime operations were performed by this GitHub-only checkpoint.
+
+Gates unchanged: E1 BLOCKED / UNKNOWN; Consumer 404 cause NOT PROVEN; recovery NOT PROVEN; BWU-07 BLOCKED; BWU-08 NOT READY; Issue #22 OPEN. Preserve no Actions, no main/PR mutation, no further HTTP/provider/OAuth calls, no DB content, process/memory/handle inspection, no lifecycle actions, no local writes, P1–P10 unchanged, READ_ONLY, execution/order authorization disabled, capture disabled and 300-second freshness ceiling. Existing five-GET authorization remains consumed.
