@@ -304,3 +304,13 @@ No code PR was created in S2.5. PR #59 remains Draft/Open/Unmerged; Issue #22 re
 - Preserved transcript SHA-256: `D4AA75D4B66D4E0F0B0B3AD130DDB734F7905E762937BC8C2AD6BFF297217897`.
 - Minimal GitHub-only correction removed that line's trailing whitespace. Fix commit: `80902b9edd5a6440c5eedb9fe97fa7a4957fa36d`. New PR #60 branch head must be re-fetched and pinned before any subsequent local run; prior head `86a60a449e3e97045b70e9fb8eef690bedcd07f0` is now stale.
 - Next action: request explicit authorization for one new isolated validation attempt against the corrected exact head. Do not reuse or rerun in the prior clone; create a fresh isolated clone, recheck exact two-file scope and `git diff --check`, then run the four-file offline bundle once. No Actions or retry within that run.
+
+
+### S2.6 second isolated validation attempt — missing pytest blocks test execution (2026-10-28 KST)
+
+- Tested corrected head `80902b9edd5a6440c5eedb9fe97fa7a4957fa36d` against base `0628475a6d5d0f378379279a5a8176d9a60e954d` in a fresh isolated clone.
+- Base/head pinning, ancestry, exact two-file scope, and `git diff --check`: PASS.
+- Focused test invocation selected Python 3.12 and failed immediately with `No module named pytest`; no test collection/execution occurred. Mark as **BLOCKED**, not test failure and not PASS.
+- Evidence root: `C:\\Users\\CJE\\AppData\\Local\\Temp\\AI-Kiwoom-Gateway-PR60-Rerun-20261028-144106`; transcript SHA-256: `281438BF396D617F5247E2A2694715B140BEA0FA6555E5F3D0CADFF4A9D788C3`. Result JSON was written by the user, but its contents are not independently verified here.
+- Next bounded action: environment-only discovery of installed Python launchers/interpreters and pytest availability. Do not install packages or rerun tests as part of that check. A further test run requires the environment to be identified and remains a single fresh-clone run with pinned refs and no retries.
+- No Actions, runtime operation, source/config change, merge, retarget, main change, or canonical checkout access/modification. Existing policy guardrails remain unchanged.
