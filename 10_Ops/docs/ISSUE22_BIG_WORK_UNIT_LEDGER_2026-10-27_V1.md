@@ -787,7 +787,7 @@ No local command/test, canonical checkout inspection, DB/HTTP/API/OAuth, service
 A GitHub-only exit checklist was added so the next stage can be resumed without re-design when the actual owner packet arrives:
 - Checklist: [ISSUE22_BWU07_NEXT_GATE_EXIT_CHECKLIST_2026-10-28_V1.md](ISSUE22_BWU07_NEXT_GATE_EXIT_CHECKLIST_2026-10-28_V1.md)
 - Creation commit: `81d36c95b31bfe7689a67516d94ba9421291177e`
-- Read-back blob to be confirmed below in this checkpoint update.
+- Read-back blob SHA: `080683a94df24dd30e957d180c251a04b89fb8b7`.
 
 The checklist separates (A) owner packet intake and its 11 fields, (B) the R1–R4 technical gate review, and (C) any exact local/HTTP execution permission. It expressly records that project-lead approval to progress is not source-owner attestation, that the draft is not accepted evidence, and that no source/runtime access is authorized.
 
