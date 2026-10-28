@@ -781,3 +781,14 @@ The draft compiles only GitHub-visible evidence and explicitly separates the pro
 Current gates unchanged: I-11 `B — DEFER SOURCE ACCESS`; R1 `PARTIAL / BLOCKED`; R2/R3 `BLOCKED`; R4 `NOT READY`; R5 grouped local PowerShell `NOT AUTHORIZED`; R6 HTTP observation `NOT AUTHORIZED`; R7 E1–E12 `NOT PROVEN`; R8 `NOT READY`.
 
 No local command/test, canonical checkout inspection, DB/HTTP/API/OAuth, service/process/config/capture action, GitHub Actions, PR changes/merge/retarget, `main` change, or Issue closure occurred. Preserve `D:\\chatgpr\\AI-Kiwoom-Gateway`, official P1–P10, maximum freshness 300 seconds, `capture disabled`, `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`. Consumer snapshot 404 cause and E1–E12 recovery remain `NOT PROVEN`.
+
+## BWU-07 next-gate exit checklist saved — no gate promotion (2026-10-28 KST)
+
+A GitHub-only exit checklist was added so the next stage can be resumed without re-design when the actual owner packet arrives:
+- Checklist: [ISSUE22_BWU07_NEXT_GATE_EXIT_CHECKLIST_2026-10-28_V1.md](ISSUE22_BWU07_NEXT_GATE_EXIT_CHECKLIST_2026-10-28_V1.md)
+- Creation commit: `81d36c95b31bfe7689a67516d94ba9421291177e`
+- Read-back blob to be confirmed below in this checkpoint update.
+
+The checklist separates (A) owner packet intake and its 11 fields, (B) the R1–R4 technical gate review, and (C) any exact local/HTTP execution permission. It expressly records that project-lead approval to progress is not source-owner attestation, that the draft is not accepted evidence, and that no source/runtime access is authorized.
+
+Current status is unchanged: no complete source/environment owner packet or independent reviewer role/date was found in the reviewed GitHub records; I-11 B — DEFER SOURCE ACCESS; R1 PARTIAL/BLOCKED; R2/R3 BLOCKED; R4 NOT READY; R5 local PowerShell NOT AUTHORIZED; R6 HTTP observation NOT AUTHORIZED; R7 E1–E12 NOT PROVEN; R8 NOT READY. Issue #22 remains OPEN. No local command, test, database/HTTP/API/OAuth, service/config/capture action, GitHub Actions, PR merge/retarget/state change, `main` modification or Issue closure occurred. Preserve `D:\\chatgpr\\AI-Kiwoom-Gateway`, P1–P10, max freshness 300 seconds, capture disabled, `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`. Consumer snapshot 404 cause and E1–E12 recovery remain NOT PROVEN.
