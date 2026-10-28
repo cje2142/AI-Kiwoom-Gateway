@@ -1707,3 +1707,14 @@ Created [ISSUE22_NEW_CHAT_HANDOFF_2026-10-28_V5.md](ISSUE22_NEW_CHAT_HANDOFF_202
 - Captures current BWU-05G-R report read-back details, BWU-05H re-adjudication, BWU-06 design decision, E1–E12 status, bounded five-GET results/consumed authorization, unchanged guardrails, canonical local path, and next step BWU-06B.
 - Explicitly marks BWU-06B local inventory **NOT AUTHORIZED** until a separate explicit approval. No local/runtime operation was performed while creating the handoff.
 - Issue #22 remains OPEN; E1 BLOCKED/UNKNOWN; recovery NOT PROVEN; BWU-07 and BWU-08 remain blocked/not ready.
+
+
+### BWU-06B read-only inventory design prepared — local execution not authorized (2026-10-28 KST)
+
+- Design: [BWU-06B Read-only Runtime Identity Inventory Plan V1](ISSUE22_BWU06B_READONLY_IDENTITY_INVENTORY_PLAN_2026-10-28_V1.md).
+- Design commit: b7e1fedf461719bc8556653ab296cb0fb84ac872.
+- Scope is limited to a single bounded inventory of pre-existing startup/deployment identity artifacts under the canonical project/evidence locations. The proposed command emits candidate-file metadata/SHA-256 and allowlisted identity/safety fields from bounded JSON files; output is console-only, with hard candidate/file-size/depth limits.
+- The command is a **draft only and was not run**. Local execution still requires a separate explicit authorization for this exact scope; ordinary “continue” instructions are not treated as runtime approval.
+- No local command, HTTP request, database content access, process/memory/handle inspection, settings change, local file write, service lifecycle action, Actions run, merge, retarget, main change or Issue state change occurred in this stage.
+- Decision: BWU-06B design preparation COMPLETE; BWU-06B local inventory NOT RUN / NOT AUTHORIZED; E1 remains BLOCKED / UNKNOWN; recovery NOT PROVEN; BWU-07 remains BLOCKED; BWU-08 remains NOT READY; Issue #22 OPEN.
+- Existing five-GET authorization remains consumed. Preserve P1–P10, READ_ONLY, execution/order authorization disabled, capture disabled and the unchanged 300-second freshness ceiling. A missing/ambiguous artifact must not be inferred as PASS.
