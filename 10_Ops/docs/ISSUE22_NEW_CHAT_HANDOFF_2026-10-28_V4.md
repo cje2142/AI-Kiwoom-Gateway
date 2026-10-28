@@ -589,3 +589,15 @@ New packet: `10_Ops/docs/ISSUE22_BWU05GR_READONLY_LOCAL_EVIDENCE_PACKET_2026-10-
 **Not executed or Windows PowerShell parser/runtime-tested.** Do not use the previous BWU-05G approval as authorization for this new revision. Obtain separate explicit approval before the next local run; run once from the canonical path `D:\\chatgpr\\AI-Kiwoom-Gateway`, then return the full console result plus report path/hash.
 
 Next: BWU-05G-R one-time local execution after separate approval → review report → identity re-adjudication only to the extent supported. E1 remains BLOCKED/UNKNOWN until contemporaneous evidence ties loaded source and active configuration to PID 4116's recorded start. BWU-06 remains blocked; Issue #22 remains OPEN. Five-GET authorization remains consumed.
+
+
+### BWU-05G-R execution result — partial report available (2026-10-28 KST)
+
+The operator executed the revised per-file packet once and returned:
+- Status: `PARTIAL_WITH_RECORDED_ERRORS`; recorded issue count 4.
+- File inventory count 9; identity marker count 0.
+- Report: `%TEMP%\AI-Kiwoom-Gateway-BWU05GR-20261028-195218\evidence.json`.
+- SHA-256: `AB63746B9F8405703923E3E8424D77B76D4E0FED53AFC811648F3DCB5AEC7E24`.
+- Console says repository writes and HTTP/DB/process lifecycle operations were none.
+
+The packet completed and wrote its report, but the four issue sources are not identified in the pasted transcript. The report content has not been read back in this chat, so do not guess which files failed. Next: inspect this existing report read-only once; do not rerun the packet. E1 remains BLOCKED/UNKNOWN; BWU-06 remains blocked; Issue #22 remains OPEN. Five-GET authorization remains consumed.
