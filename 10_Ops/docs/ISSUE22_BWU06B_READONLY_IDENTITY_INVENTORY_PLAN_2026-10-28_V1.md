@@ -1,0 +1,157 @@
+# Issue #22 — BWU-06B Read-only Runtime Identity Inventory Plan V1
+
+Date: 2026-10-28 KST  
+Repository: cje2142/AI-Kiwoom-Gateway  
+Tracking branch: docs/issue22-stepwise-plan-20261026  
+Canonical local path: D:\chatgpr\AI-Kiwoom-Gateway  
+Issue #22: **OPEN**  
+Stage status: **DESIGN PREPARED; LOCAL EXECUTION NOT AUTHORIZED; E1 BLOCKED / UNKNOWN**
+
+## 1. Purpose and decision boundary
+
+Prepare one bounded, read-only local inventory for already-retained startup/deployment identity artifacts relevant to recorded PID 4116 and start time 2026-10-28T08:37:30.5997923+00:00. The goal is to determine whether existing artifacts bind the same runtime start to immutable source/release identity, module identity, effective configuration hash and safety flags.
+
+This is a command/design artifact only. It does not authorize or perform local execution, runtime observation, code changes, process lifecycle actions, HTTP requests or database access. The existing five-GET authorization remains consumed. Do not repeat BWU-05G-R collection or re-inspect its saved report directory.
+
+## 2. Approved scope for the proposed one-shot command
+
+- Repository root: D:\chatgpr\AI-Kiwoom-Gateway.
+- Search roots: 10_Ops, runtime_data\validation, and existing temporary directories named AI-Kiwoom-Gateway-*, excluding the prior AI-Kiwoom-Gateway-BWU05GR-20261028-195218 packet directory.
+- Search is limited to depth 6, candidate filenames matching startup/launcher/deployment/release/attestation/manifest/PID/identity/provenance/runtime/Consumer/bridge/config/capture terms, and JSON/JSONL/text/log/YAML/TOML/XML extensions.
+- Safety bounds: at most 120 candidates; hash files no larger than 10 MiB; parse only JSON files no larger than 2 MiB; JSON extraction emits only allowlisted identity/safety fields and bounded values.
+- Output is console JSON only. No report file is created. No source, log, settings or evidence file is edited.
+- If the candidate count exceeds the limit, stop without hashing any candidate. If access/parse/hash errors occur, report counts/status without emitting raw exception text or file contents.
+- Search does not query live processes, inspect memory/handles, attach a debugger, send requests, access database contents or start/stop/restart services.
+
+## 3. Proposed single grouped PowerShell command — NOT RUN
+
+The operator must explicitly approve this exact bounded run before pasting it into PowerShell. It is intended to be run from an ordinary PowerShell session on the designated machine, with no elevated privileges.
+
+~~~powershell
+$ErrorActionPreference = 'Stop'
+$RepoRoot = 'D:\chatgpr\AI-Kiwoom-Gateway'
+$TargetPid = 4116
+$TargetStartUtc = '2026-10-28T08:37:30.5997923+00:00'
+$MaxCandidates = 120
+$MaxFileBytes = 10MB
+$MaxJsonBytes = 2MB
+$MaxDepth = 6
+$NamePattern = '(?i)(startup|stdout|stderr|launcher|deploy|release|attest|manifest|pid|identity|provenance|runtime|consumer|bridge|effective.?config|process|ops.?config|capture)'
+$Extensions = @('.json','.jsonl','.txt','.log','.yaml','.yml','.toml','.xml')
+$AllowedFields = @('pid','process_id','started_at','started_at_utc','start_time','start_time_utc','process_start_time','process_start_utc','source_sha','source_commit','commit_sha','git_sha','release_sha','release_id','module_path','module_paths','effective_config_sha256','effective_config_hash','config_sha256','config_hash','read_only','execution_enabled','orders_authorized','capture_enabled','app_identity','runner_identity','bridge_identity')
+$FieldRows = @()
+$MetaRows = @()
+$EnumerationErrors = @()
+$ParseErrors = 0
+$HashErrors = 0
+
+$Roots = @((Join-Path $RepoRoot '10_Ops'), (Join-Path $RepoRoot 'runtime_data\validation'))
+$TempRoots = @(Get-ChildItem -LiteralPath $env:TEMP -Directory -Filter 'AI-Kiwoom-Gateway-*' -ErrorAction SilentlyContinue -ErrorVariable +EnumerationErrors | Where-Object { $_.FullName -notmatch 'AI-Kiwoom-Gateway-BWU05GR-20261028-195218' })
+$Roots += @($TempRoots | ForEach-Object { $_.FullName })
+$Candidates = @()
+
+foreach ($Root in ($Roots | Sort-Object -Unique)) {
+  if (Test-Path -LiteralPath $Root -PathType Container) {
+    $Items = Get-ChildItem -LiteralPath $Root -File -Recurse -Depth $MaxDepth -ErrorAction SilentlyContinue -ErrorVariable +EnumerationErrors
+    foreach ($Item in $Items) {
+      if ($Item.FullName -match 'AI-Kiwoom-Gateway-BWU05GR-20261028-195218') { continue }
+      if (($Extensions -contains $Item.Extension.ToLowerInvariant()) -and ($Item.Name -match $NamePattern)) { $Candidates += $Item.FullName }
+    }
+  }
+}
+$Candidates = @($Candidates | Sort-Object -Unique)
+
+if ($Candidates.Count -gt $MaxCandidates) {
+  [pscustomobject]@{ status = 'STOP_CANDIDATE_LIMIT_EXCEEDED'; target_pid = $TargetPid; target_start_utc = $TargetStartUtc; candidate_count = $Candidates.Count; candidate_limit = $MaxCandidates; hashing_performed = $false; file_content_written = $false; http_requests = 0; database_content_access = $false; process_inspection = $false; service_lifecycle_actions = 0; enumeration_warning_count = $EnumerationErrors.Count } | ConvertTo-Json -Depth 4
+  return
+}
+
+function Add-AllowlistedFields {
+  param([object]$Node, [string]$FilePath, [int]$Depth = 0)
+  if ($null -eq $Node -or $Depth -gt 8) { return }
+  if ($Node -is [System.Management.Automation.PSCustomObject]) {
+    foreach ($Property in $Node.PSObject.Properties) {
+      $Value = $Property.Value
+      if ($script:AllowedFields -contains $Property.Name) {
+        if ($null -eq $Value) { $ValueText = '<null>' }
+        elseif ($Value -is [string] -or $Value -is [ValueType]) { $ValueText = [string]$Value }
+        elseif ($Value -is [array]) { $ValueText = (@($Value | ForEach-Object { if ($null -eq $_) { '<null>' } elseif ($_ -is [string] -or $_ -is [ValueType]) { [string]$_ } else { '<item-omitted>' } }) -join ';') }
+        else { $ValueText = '<complex-value-omitted>' }
+        if ($ValueText.Length -gt 512) { $ValueText = $ValueText.Substring(0,512) + '...[truncated]' }
+        $script:FieldRows += [pscustomobject]@{ type = 'allowlisted_identity_field'; file = $FilePath; field = $Property.Name; value = $ValueText }
+      }
+      if ($Value -is [System.Management.Automation.PSCustomObject] -or $Value -is [array]) { Add-AllowlistedFields -Node $Value -FilePath $FilePath -Depth ($Depth + 1) }
+    }
+  } elseif ($Node -is [array]) {
+    foreach ($Child in $Node) {
+      if ($Child -is [System.Management.Automation.PSCustomObject] -or $Child -is [array]) { Add-AllowlistedFields -Node $Child -FilePath $FilePath -Depth ($Depth + 1) }
+    }
+  }
+}
+
+foreach ($Candidate in $Candidates) {
+  $Item = Get-Item -LiteralPath $Candidate -ErrorAction SilentlyContinue
+  if ($null -eq $Item) { $HashErrors++; continue }
+  $HashText = '<skipped_over_10MiB>'
+  $HashStatus = 'SKIPPED_SIZE_LIMIT'
+  if ($Item.Length -le $MaxFileBytes) {
+    try {
+      $HashText = (Get-FileHash -LiteralPath $Item.FullName -Algorithm SHA256 -ErrorAction Stop).Hash
+      $HashStatus = 'PASS'
+    } catch { $HashText = '<hash_error>'; $HashStatus = 'ERROR'; $HashErrors++ }
+  }
+  $MetaRows += [pscustomobject]@{ type = 'candidate_file'; path = $Item.FullName; size_bytes = $Item.Length; last_write_utc = $Item.LastWriteTimeUtc.ToString('o'); sha256 = $HashText; hash_status = $HashStatus }
+  if (($Item.Extension.ToLowerInvariant() -eq '.json') -and ($Item.Length -le $MaxJsonBytes)) {
+    try {
+      $JsonObject = Get-Content -LiteralPath $Item.FullName -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+      Add-AllowlistedFields -Node $JsonObject -FilePath $Item.FullName
+    } catch { $ParseErrors++ }
+  }
+}
+
+[pscustomobject]@{
+  status = if ($EnumerationErrors.Count -gt 0 -or $ParseErrors -gt 0 -or $HashErrors -gt 0) { 'INVENTORY_COMPLETED_WITH_WARNINGS' } else { 'READ_ONLY_INVENTORY_COMPLETED' }
+  target_pid = $TargetPid
+  target_start_utc = $TargetStartUtc
+  search_roots = @($Roots | Sort-Object -Unique)
+  max_depth = $MaxDepth
+  candidate_count = $Candidates.Count
+  candidate_limit = $MaxCandidates
+  file_hash_limit_bytes = $MaxFileBytes
+  json_parse_limit_bytes = $MaxJsonBytes
+  inventory = $MetaRows
+  allowlisted_fields = $FieldRows
+  enumeration_warning_count = $EnumerationErrors.Count
+  parse_error_count = $ParseErrors
+  hash_error_count = $HashErrors
+  file_content_written = $false
+  http_requests = 0
+  database_content_access = $false
+  process_inspection = $false
+  service_lifecycle_actions = 0
+} | ConvertTo-Json -Depth 8
+~~~
+
+## 4. Output review and hard stop rules
+
+1. Confirm the report states zero HTTP requests, no database content access, no process inspection, no lifecycle actions and no file writes.
+2. Review only emitted file metadata/SHA-256 and allowlisted JSON fields. Do not request or paste full logs, settings, credentials or arbitrary configuration.
+3. Treat hashes and current file timestamps as inventory metadata, not proof that PID 4116 loaded that exact source/config at startup.
+4. A usable artifact must contemporaneously bind the recorded PID/start time to immutable source/release identity, relevant module identity, effective config hash and safety flags. A loose collection of unlinked files does not pass E1.
+5. Any missing candidate, missing identity link, access error, parse error or ambiguous field leaves E1 **BLOCKED / UNKNOWN** and recovery **NOT PROVEN**. Do not infer a pass.
+6. Do not run a second collection as part of this stage. If the output hits the candidate limit, stop and return to GitHub-only scope design before any different run.
+7. Do not change files, settings, services, PR state, branches, Issue state or official P1–P10 rules. Preserve the 300-second freshness ceiling; 600-second cadence remains incompatible and 240 seconds remains unapproved.
+
+## 5. Stage completion criteria
+
+**Design preparation:** COMPLETE when this bounded command and its stop conditions are committed and fetched back.
+
+**Local evidence inventory:** NOT RUN; requires separate, explicit approval of the exact command and scope.
+
+**E1 and recovery:** remain **BLOCKED / UNKNOWN** and **NOT PROVEN** until contemporaneous, linked evidence is actually reviewed. If no valid artifact exists, stop and separately design/review any new startup-attestation approach; this plan does not approve code changes or a process restart.
+
+## 6. Next actions
+
+1. Record this design checkpoint in the work ledger and Issue #22, then fetch the document back.
+2. Obtain explicit authorization before local execution. Do not interpret a general request to continue the project as authorization for this command.
+3. After an authorized single run, adjudicate the output, record the result and keep Issue #22 OPEN unless recovery is genuinely proven.
