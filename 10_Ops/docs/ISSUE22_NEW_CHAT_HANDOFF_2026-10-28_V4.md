@@ -428,3 +428,8 @@ User explicitly authorized exactly five GET requests to the existing Consumer li
 5. `/v1/markets/KOSDAQ/snapshot`
 
 Before requests, confirm the loopback listener still exists and is still PID 4116; otherwise abort without HTTP. Use exactly five GETs, no redirects/retries. The source revision running in PID 4116 remains unproven; these are source-confirmed routes, not proof of runtime revision. Observation has not yet been executed/evidenced. Root cause and recovery remain NOT PROVEN.
+
+
+## BWU-05B attempt status — aborted before HTTP
+
+User-supplied transcript reports evidence dir `C:\\Users\\CJE\\AppData\\Local\\Temp\\AI-Kiwoom-Gateway-BWU05B-20261028-185341`, listener PID/launcher preflight passed, but `REQUEST_ATTEMPT_COUNT=0` and `OUTCOME=ABORTED_OR_PREFLIGHT_ERROR`. Failure: `[System.Net.Http.HttpClientHandler] type not found`; `finally` was pasted separately and raised CommandNotFoundException. Hashes reported: log `D93F5E538F293D59AA355168B66987913A11049C018B56BC1D492111D4EAE7CB`; JSON `90AA5BB7E787BB2B91A1714F258B5243AE2DC09374E08D0E3743A8F17EAF2A95`. No HTTP request occurred; this is not endpoint evidence. Next: supply a PowerShell-version-compatible, single-file execution wrapper; recheck listener PID 4116 and abort if it differs. User authorization remains bounded to exactly five GETs. Root cause/recovery not proven.
