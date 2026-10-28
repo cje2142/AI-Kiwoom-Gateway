@@ -375,3 +375,27 @@ The earlier finalized preflight's `NO_LISTENER` result remains valid only for it
 Perform a bounded GitHub-only correlation of the supplied process command and known source revisions/launch wiring, without touching the canonical checkout. Determine what can be established statically and explicitly retain UNKNOWN where process metadata cannot prove the loaded file/hash. Then request separate exact approval before any bounded five-GET observation. Do not add more synthetic tests or speculative PRs before this evidence gate.
 
 Guardrails remain: no Actions; no `main` changes; no PR merge/retarget/state change; Issue #22 remains OPEN; preserve P1–P10, max freshness 300 seconds, capture disabled, READ_ONLY, `execution_enabled=false`, and `orders_authorized=false`.
+
+
+## BWU-05C — GitHub-only launch-path correlation (2026-10-28 KST)
+
+### Exact source evidence inspected
+- `09_Validation/tools/run_consumer_api.py` on `main` and on `docs/issue22-stepwise-plan-20261026` is the same blob SHA `1f21c3fdd3b7a06c6107735dc4db6ef73c79d9fd`.
+- `04_Core/src/ai_kiwoom_gateway/consumer/market_rest_bridge.py` on recorded `main` is blob SHA `4114662d8a9710a722aff8b6dbc66c7225c17495`.
+- Read-only GitHub file inspection only; no local checkout, HTTP, DB, process, or service operation was performed.
+
+### Correlation
+- In the inspected runner, the market poller is created and started only when `--market-capture-db` is supplied. The DB option defaults to `None`; when absent, both `market_capture_ingestor` and `market_capture_poller` are set to `None`. A positive `--market-capture-max-age-sec` and explicit non-negative `--market-capture-start-after-sequence` are also required when the DB option is supplied.
+- The user-supplied process summary reports command arguments `run_consumer_api.py --bind 127.0.0.1 --port 18766`, with no `--market-capture-db` shown. If that is the complete command line and the process loaded the inspected runner revision, the optional market-capture poller would not be configured.
+- Earlier static comparison found the historical local runner revision `090c5c8ac04bc4c7ddb7325d1df31e26abc5338f` had no market-capture poller wiring. The actual loaded source file/revision for PID 4116 is still not identified; a short command summary is not proof of the full command line or loaded code.
+- The inspected market bridge reads an existing SQLite Raw capture store in read-only mode; it does not make provider requests. Its existence in source does not prove that a DB path, eligible capture rows, freshness configuration, or accepted events exist at runtime.
+- Therefore missing/unconfigured market-event ingress is a **strong conditional hypothesis**, not a proven root cause. It explains a plausible path to `READY_NO_DATA` and absent in-memory snapshots, but runtime source/config/ingestion state is still not established.
+
+### Decision / gate
+- BWU-05C static launch-path correlation: **COMPLETE**.
+- BWU-05A listener observation: **PARTIAL** for the later user transcript; process/listener facts were reported, exact loaded revision remains UNKNOWN.
+- BWU-05B bounded five-GET observation: **NOT AUTHORIZED** pending separate exact approval. No new HTTP requests were made.
+- Root cause / operational recovery / E1–E12: **NOT PROVEN**.
+- Do not add synthetic tests or new diagnostic PRs at this gate. Next action requires user decision on the exact, bounded five-GET loopback observation against the already existing listener. No process start/restart or configuration/DB/capture change is part of that proposal.
+
+Guardrails unchanged: no GitHub Actions; no `main` mutation; no PR merge, retarget, or state change; Issue #22 remains OPEN; preserve P1–P10, 300-second freshness ceiling, capture disabled, READ_ONLY, `execution_enabled=false`, `orders_authorized=false`.
