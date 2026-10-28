@@ -1273,3 +1273,24 @@ The user is project owner/approval authority; ChatGPT is project manager. Do not
 - Do not add more synthetic tests, create additional diagnostic PRs, or repair PR #60 hashes solely for completeness before the runtime source/ingestion question is answered.
 - PR #59 and #60 are test-only contract candidates; their outcomes do not resolve Issue #22. PR #52/#53/#56 provide useful diagnostics but remain unmerged and are not evidence of runtime recovery.
 - Preserve official P1–P10, max freshness 300 seconds, capture disabled, READ_ONLY, `execution_enabled=false`, `orders_authorized=false`. No Actions, merge, retarget, `main` change, canonical checkout access, or live operation was performed during this static trace. Issue #22 stays OPEN; end-to-end recovery remains NOT PROVEN.
+
+
+## Next operator step — read-only Consumer listener/process identity preflight (2026-10-28 KST)
+
+### Accepted independent AI input
+- Gemini and Claude independently concluded that offline test success is not operational recovery evidence, the current 404 root cause is NOT PROVEN, and speculative test-only work should pause pending source/runtime correlation.
+- GitHub-only static comparison established: both historical local `090c5c8ac04bc4c7ddb7325d1df31e26abc5338f` and recorded `main` `cc4d749c024caf7a659a876cbb8f28470c81b33b` register `/v1/markets/{market}/snapshot`; both return 404 when the in-memory snapshot lookup returns `None`. Thus route absence does not explain the market 404 for those exact revisions.
+- The historical local runner has no market-capture poller; recorded `main` includes an optional poller which is created only when `--market-capture-db` is provided along with required freshness and cursor arguments. The diagnostic route is absent on the historical local app but present on recorded `main`. Consequently, market snapshot 404 and diagnostics 404 may have different causes.
+- Static inspection is not proof that either historical revision was loaded by the responding process. The working hypothesis is missing/disabled/unwired market-level event ingress; it must be validated rather than treated as root cause.
+
+### One bounded local action now proposed
+- Run only a read-only PowerShell preflight against the user's current Windows session to check whether an existing listener owns local port 18766, and collect safe process identity evidence (PID, executable path, start time, command-line only if safe). Do not inspect or change service configuration, launch a process, send HTTP requests, access a database, or modify the canonical checkout.
+- The script must not execute `git status` or `git rev-parse` in `D:\\chatgpr\\AI-Kiwoom-Gateway` because that checkout is protected. Source attribution should come only from process metadata returned by this read-only preflight; if insufficient, record SOURCE_IDENTITY=UNKNOWN.
+- If no listener exists, record NO_LISTENER and stop. Do not start/restart Consumer. If a listener exists but source identity cannot be safely established, record LISTENER_PRESENT_SOURCE_UNKNOWN and stop. Do not make an HTTP call in this stage.
+- Only after reviewing the output should a separate, exact-scope decision be made on whether to run the five GETs already defined in PR #55. This preflight alone does not authorize those requests.
+
+### Acceptance / stop conditions
+- PASS for preflight means only that current listener/process facts were captured; it does not mean the 404 is fixed or that source identity is proven.
+- The next decision is based on evidence: (1) no listener → runtime observation BLOCKED; (2) listener and attributable source → request separate approval for the bounded five-GET observation; (3) listener but source unknown → do not probe yet; first determine a safe, non-invasive way to attribute the loaded source.
+- No GitHub Actions, source changes, `main` changes, PR merge/retarget/state changes, service/process/port/PID/config changes, DB/provider/OAuth access, capture activation, or canonical checkout access/modification.
+- Preserve official P1–P10, max freshness 300 seconds, capture disabled, READ_ONLY, `execution_enabled=false`, and `orders_authorized=false`.
