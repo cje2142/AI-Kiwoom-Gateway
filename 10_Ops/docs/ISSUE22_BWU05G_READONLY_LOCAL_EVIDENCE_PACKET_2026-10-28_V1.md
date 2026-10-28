@@ -113,7 +113,7 @@ foreach ($Spec in $Files) {
             $Capture = Get-FieldValue -Object $Consumer -Names @('market_capture','marketCapture')
             $DbPath = Get-FieldValue -Object $Capture -Names @('database_relative_path','databaseRelativePath','DatabaseRelativePath')
             $Entry['allowlisted_config_summary'] = [ordered]@{
-                mode = Get-FieldValue -Object $Cfg -Names @('mode')
+                mode = (Get-FieldValue -Object $Cfg -Names @('mode'))
                 auto_start = (Get-FieldValue -Object $Cfg -Names @('auto_start','AutoStart'))
                 openapi_login = (Get-FieldValue -Object $Cfg -Names @('openapi_login','OpenApiLogin'))
                 execution_enabled = (Get-FieldValue -Object $Cfg -Names @('execution_enabled','ExecutionEnabled'))
