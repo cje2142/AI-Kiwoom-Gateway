@@ -529,3 +529,17 @@ Review note: [ISSUE22_BWU05F_RETAINED_STARTUP_EVIDENCE_REVIEW_2026-10-28_V1.md](
 - BWU-05F is complete for the GitHub-only review. **E1 remains BLOCKED / UNKNOWN; root cause and E1–E12 recovery remain NOT PROVEN.** The launcher SHA does not prove loaded module identity. Do not repeat the five GETs; authorization is consumed.
 - Next: propose a separate, bounded approval request for one grouped read-only local metadata/hash inventory under `D:\\chatgpr\\AI-Kiwoom-Gateway`. Verify already-retained file existence and collect only allowed metadata/hashes; no HTTP, DB contents, process memory/debugger, source instrumentation, config/process changes, restart, Actions, main changes or PR state changes. This is not yet authorization to run local commands.
 - Keep Issue #22 OPEN; preserve all prior safety constraints and the 300-second freshness ceiling.
+
+
+## BWU-05G packet design complete — local run still gated (2026-10-28 KST)
+
+Packet: [ISSUE22_BWU05G_READONLY_LOCAL_EVIDENCE_PACKET_2026-10-28_V1.md](ISSUE22_BWU05G_READONLY_LOCAL_EVIDENCE_PACKET_2026-10-28_V1.md), commit `1c04aeba14b803dbc517f9ac9be2a2257ffdeefb`.
+
+- Prepared a single Windows PowerShell batch for `D:\\chatgpr\\AI-Kiwoom-Gateway` to inventory a fixed list of already-known files and their hashes/timestamps, read allowlisted PID/start and non-secret Ops config fields, inspect bounded log tails only for hash-shaped identity markers, and record local Git root/branch/HEAD.
+- Report writes only to the current user's TEMP directory; no repository writes, HTTP, DB contents, provider/OAuth, live process/listener query, capture, or service lifecycle action. Full config/log/PID content is never printed.
+- **Design is complete; script has not been run or live-tested.** Separate explicit approval remains required before local execution. Do not imply the report exists until the operator runs it and returns the exact report path/hash.
+- E1 still BLOCKED/UNKNOWN; E1–E12 recovery NOT PROVEN; Issue #22 OPEN. Five-GET authorization remains consumed—no further HTTP.
+
+Next: obtain the separate explicit approval for this exact bounded packet, then run this stage as one grouped operator invocation. Review the resulting report before deciding whether E1 can pass. If no contemporaneous artifact binds loaded modules/source SHA and active config to PID 4116's start, preserve E1 as blocked; no endpoint, instrumentation, process memory, or restart proposal until a separate decision.
+
+Remaining: BWU-05G execute → BWU-05H identity adjudication → BWU-06 minimum recovery design/adjudication → BWU-07 E1–E12 integrated gate → BWU-08 final acceptance/Issue disposition. No Actions, main/PR changes, merge/retarget, config/process changes, capture activation, or trading.
