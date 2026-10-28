@@ -815,6 +815,24 @@ No local command/test, canonical checkout inspection, database/HTTP/API/OAuth, s
 - It states BWU-07 remains BLOCKED pending the actual owner packet and BWU-08 is conditional/not started until the real packet and independent dated review are available.
 - It preserves all guardrails: no Actions; no main/PR/Issue mutation; no local/DB/HTTP/API/OAuth/service/config/capture actions; preserve `D:\\chatgpr\\AI-Kiwoom-Gateway`, P1–P10, max freshness 300 seconds, capture disabled, READ_ONLY, execution_enabled=false, orders_authorized=false. Consumer 404 cause and E1–E12 recovery remain NOT PROVEN.
 
+## BWU-08 — four-requested-evidence GitHub recheck (2026-10-28 KST)
+
+Freshly rechecked Issue #22, PR #55/#56 metadata, PR review submissions, all currently returned Issue #22 comments, the owner-packet draft, Phase A review, and the BWU-07 exit checklist.
+
+- **Historical evidence located:** Issue #22 and PR #55 comments record prior Consumer symptoms (health 200; KOSPI/KOSDAQ snapshots 404; diagnostics route 404), historical PID 3284, later no listener on 18766, and historical local checkout SHA `090c5c8ac04bc4c7ddb7325d1df31e26abc5338f` versus then-observed `main` SHA `cc4d749c024caf7a659a876cbb8f28470c81b33b`. The record states the exact imported source revision of the historical process was not captured.
+- **Candidate / offline run evidence:** PR #56 HEAD `ed7ea78b59f5dcc1bf8aac8559140b5f275d2192` has a recorded offline grouped test result of 142 passed, 1 warning, exit 0 on its exact tested revision, with historical run/log paths described in the PR. PR #56 remains Draft/Open/Unmerged; this does not bind the candidate to a live Consumer run/job.
+- **Read-only / no-copy enforcement:** `READ_ONLY`, `capture disabled`, `execution_enabled=false`, and `orders_authorized=false` appear as required guardrails. No reviewed evidence demonstrates that write/schema-change/migration/copy/dump/export/backfill controls are technically enforced in the actual target runtime.
+- **Independent decision:** PR #55/#56 review-submission lists are empty. No separate independent reviewer role/team, date and field-by-field decision was found in the reviewed Issue records.
+
+The evidence-compilation draft was updated to record these findings and read-back verified:
+- [Updated I-11 evidence compilation draft](ISSUE22_I11_OWNER_PACKET_EVIDENCE_COMPILATION_DRAFT_2026-10-28_V1.md)
+- Update commit: `dbca2588f7e20c911199a7779f43939bf2c3f7df`
+- Read-back blob: `6b128134fd1638c23d7617861f622d3db3be8256`
+
+**Decision: NOT PASS for the four-item gate.** Repository candidate/offline validation and historical symptoms are documented, but actual runtime source/run binding, source-specific enforced controls and independent review remain missing. Do not self-review as the independent reviewer, infer missing evidence, or present this desk review as owner attestation.
+
+Current status unchanged: BWU-07 BLOCKED pending actual owner evidence; BWU-08 CONDITIONAL / NOT STARTED for formal owner-packet acceptance; I-11 `B — DEFER SOURCE ACCESS`; R1 PARTIAL/BLOCKED; R2/R3 BLOCKED; R4 NOT READY; R5 local PowerShell NOT AUTHORIZED; R6 HTTP observation NOT AUTHORIZED; R7 E1–E12 NOT PROVEN; R8 NOT READY. Issue #22 remains OPEN. No Actions, local command/test, HTTP/API/OAuth/DB access, service/process/config/capture action, PR mutation/merge/retarget, or `main` edit occurred. Preserve canonical path, P1–P10, maximum freshness 300 seconds, capture disabled, READ_ONLY, execution disabled, and orders unauthorized.
+
 ## BWU-08 readiness checkpoint — blocked pending actual owner packet (2026-10-28 KST)
 
 A fresh GitHub-only intake recheck was completed against the V3 handoff, BWU-07 owner field gap register, BWU-07 next-gate exit checklist, I-11 evidence-compilation draft, owner request/template, Phase A evidence review, Issue #22 comments, and PR #55/#56 metadata.
