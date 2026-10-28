@@ -300,10 +300,6 @@ def test_poller_freshness_gate_fails_closed_for_future_or_invalid_received_at(
     )
     assert poller._freshness_gate(record, []) is False
 
-
-
-
-
 class _FrozenDateTime(datetime):
     value: datetime
 
@@ -312,9 +308,6 @@ class _FrozenDateTime(datetime):
         if tz is None:
             return cls.value.replace(tzinfo=None)
         return cls.value.astimezone(tz)
-
-
-
 
 def test_unknown_endpoint_is_rejected() -> None:
     with pytest.raises(MarketCaptureIngestionError, match="unsupported"):
