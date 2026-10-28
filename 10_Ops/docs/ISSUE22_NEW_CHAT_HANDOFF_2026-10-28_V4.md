@@ -233,3 +233,14 @@ S2.5 was completed as a GitHub-only review of exact source/test files at PR #59 
 - Exact base/head and two-file scope compare: PASS. `git diff --check` and tests: **NOT RUN**; a separate exact-scope local-run approval is still required.
 - Next step: after explicit approval, run one grouped offline validation in a fresh isolated clone, pin base `0628475a6d5d0f378379279a5a8176d9a60e954d` and head `86a60a449e3e97045b70e9fb8eef690bedcd07f0`, verify the two paths, run `git diff --check`, execute the existing grouped pytest bundle once, and preserve log/exit/hash. No Actions/retries.
 - PR #60 Draft/Open/Unmerged; PR #59 Draft/Open/Unmerged; Issue #22 OPEN. No main/merge/retarget changes, live operations, or canonical checkout access. Preserve all P1–P10, 300-second freshness ceiling, capture disabled, READ_ONLY and execution/order flags false.
+
+
+## Latest checkpoint — PR #60 first validation BLOCKED before pytest (2026-10-28 KST)
+
+- User ran the approved script in `C:\\Users\\CJE\\AppData\\Local\\Temp\\AI-Kiwoom-Gateway-PR60-20261028-143514`.
+- Base/head pin, ancestry, and exact two-file changed-path check passed. `git diff --check` failed because the grouped test-bundle Markdown had trailing whitespace on line 437.
+- Result: `VALIDATION_OUTCOME=BLOCKED`, `TEST_EXECUTED=False`; pytest never ran. Do not report a test pass or fail.
+- Transcript SHA-256: `D4AA75D4B66D4E0F0B0B3AD130DDB734F7905E762937BC8C2AD6BFF297217897`.
+- Minimal GitHub-only whitespace correction committed as `80902b9edd5a6440c5eedb9fe97fa7a4957fa36d`; the PR branch head changed from `86a60a449e3e97045b70e9fb8eef690bedcd07f0`. Re-fetch current head before next validation.
+- Next action: ask for authorization for one new attempt in a fresh isolated clone; never reuse the prior clone or automatically rerun. Run only after exact base/head, exact two-file scope, and `git diff --check` pass; then run the four-file offline bundle once and preserve transcript/hash/result.
+- PR #60 stays Draft/Open/Unmerged, PR #59 stays Draft/Open/Unmerged, Issue #22 stays OPEN. No Actions, main changes, merge/retarget, live operations, or canonical checkout access/modification. Keep all P1–P10, 300-second max freshness, capture disabled, READ_ONLY, and execution/order flags false.
