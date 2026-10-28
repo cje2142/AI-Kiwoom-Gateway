@@ -506,3 +506,15 @@ Read-only GitHub inspection of the tracking-branch sources was completed after t
 - E9 NOT RUN/NOT PROVEN; E10 PARTIAL (historical `events_rejected=198` unexplained); E11 BLOCKED; E12 PARTIAL (no new local before/after checkout status evidence).
 
 The five-GET authorization has been consumed. Do not probe again. Next task: GitHub-only source/config wiring analysis and a minimal, non-invasive method to prove the loaded module/source identity from already retained evidence. If unavailable, preserve E1 BLOCKED rather than guessing. No DB contents, config/runtime changes, service lifecycle, tests, speculative PR, Actions, main change, or PR state change. Issue #22 remains OPEN; recovery NOT PROVEN.
+
+
+## BWU-05E completed — source identity evidence gap remains (2026-10-28 KST)
+
+GitHub-only review note: [ISSUE22_BWU05E_RUNTIME_IDENTITY_EVIDENCE_REVIEW_2026-10-28_V1.md](ISSUE22_BWU05E_RUNTIME_IDENTITY_EVIDENCE_REVIEW_2026-10-28_V1.md), commit `864d39d10a4a3345c3267019d653f1a7e18fe827`.
+
+- Completed the evidence-sufficiency review without local commands or further HTTP.
+- The launcher SHA and command line do not prove the Python module contents already loaded by PID 4116 or active runtime config.
+- Reviewed source/response discrepancy makes route/source mismatch plausible, but not a proven root cause.
+- E1 remains BLOCKED / UNKNOWN; E4 remains an observed contract failure; E5/E6 remain blocked; recovery and E1–E12 remain NOT PROVEN.
+- Next: examine only already-retained startup/deployment evidence for exact source SHA and config hash tied to this process start. If absent, stop and request separate approval for the minimum additional evidence method. Do not probe again; the five-GET authorization is consumed.
+- No Actions, main changes, PR state changes, local repo mutations, DB content access, process/service actions, capture activation, or trading. Issue #22 remains OPEN.
