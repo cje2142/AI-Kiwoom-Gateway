@@ -483,3 +483,26 @@ No retries or redirects; the transcript's safety record states no DB/config/proc
 
 ### Next single major work unit
 GitHub-only correlation: map the five observations to the existing source candidates and E1–E12 matrix; state what each response proves and does not prove; specify the minimum evidence needed to distinguish loaded-source mismatch from absent/unconfigured market-event ingress. No local command, further HTTP, DB access, configuration/runtime change, Actions, PR merge/retarget/state change, main mutation, capture activation, or trading. All guardrails and 300-second freshness ceiling remain unchanged.
+
+
+## BWU-05D — observation/source correlation and current E1–E12 adjudication (2026-10-28 KST)
+
+Read-only GitHub inspection of the tracking-branch sources was completed after the five-GET transcript.
+
+- `consumer/app.py` blob `6d482b1fe43884927aecf9c3c7a4b2647ba5d7d1` contains the diagnostics route. When poller/ingestor are absent it returns HTTP 200 `DISABLED` / `market_capture_db_not_configured`; it does not return 404 in this reviewed source.
+- The same app's market snapshot route returns 404 `market snapshot not found` when its in-memory runtime has no snapshot.
+- Runner blob `1f21c3fdd3b7a06c6107735dc4db6ef73c79d9fd` only creates the optional market poller when the explicit DB path, positive max-age and non-negative cursor arguments are supplied.
+
+**Interpretation:** observed diagnostics 404 supports (but does not prove) a loaded-source/route-table mismatch because PID/launcher fingerprint does not identify imported modules or the exact app revision. KOSPI/KOSDAQ snapshot 404 matches the reviewed app's no-snapshot branch, but does not establish why events/snapshots were absent. Do not attribute both symptoms to one proven cause. `READY_NO_DATA` confirms no-data status; capability declarations do not prove populated or fresh market data.
+
+### Gate status after observation
+- E1 BLOCKED/UNKNOWN — loaded source/config identity unproven.
+- E2 PARTIAL — health reports read-only and execution disabled; active config, order authorization and capture state not independently evidenced.
+- E3 PASS only for the authorized bounded five-GET procedure, not for recovery.
+- E4 FAIL at observed endpoint contract: diagnostics 404 differs from reviewed source behavior; cause remains UNKNOWN.
+- E5/E6 BLOCKED — both market snapshots 404; no completeness or timestamp evidence.
+- E7 BLOCKED — approved input DB path/cursor not evidenced.
+- E8 BLOCKED — freshness/cadence remains unresolved.
+- E9 NOT RUN/NOT PROVEN; E10 PARTIAL (historical `events_rejected=198` unexplained); E11 BLOCKED; E12 PARTIAL (no new local before/after checkout status evidence).
+
+The five-GET authorization has been consumed. Do not probe again. Next task: GitHub-only source/config wiring analysis and a minimal, non-invasive method to prove the loaded module/source identity from already retained evidence. If unavailable, preserve E1 BLOCKED rather than guessing. No DB contents, config/runtime changes, service lifecycle, tests, speculative PR, Actions, main change, or PR state change. Issue #22 remains OPEN; recovery NOT PROVEN.
