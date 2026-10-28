@@ -820,3 +820,139 @@ def test_market_ingest_diagnostics_allowlists_nested_component_status(monkeypatc
     assert "unexpected_nested_field" not in str(components)
     assert "private-endpoint-value" not in str(components)
     assert private_marker not in str(state)
+
+
+@pytest.mark.parametrize("capture_enabled", [False, True])
+def test_market_ingest_diagnostics_has_bounded_top_level_schema_and_safe_event_metadata(
+    monkeypatch, capture_enabled: bool
+) -> None:
+    """The public diagnostics response must not pass through arbitrary event metadata."""
+    runtime = ConsumerRuntime()
+    private_marker = "PRIVATE_TOP_LEVEL_DIAGNOSTIC_MARKER"
+    injected_event = {
+        "event_type": "PROGRAM_FLOW",
+        "data_quality": "PARTIAL",
+        "gate_action": "DEGRADED",
+        "source_time": "2026-10-24T10:00:00+09:00",
+        "received_at": "2026-10-24T10:00:01+09:00",
+        "store_sequence": 10,
+        "payload": {"private": private_marker},
+        "unexpected_nested": {"private": private_marker},
+        "secret": private_marker,
+    }
+    snapshot = {
+        "market": "KOSPI",
+        "snapshot_time": "2026-10-24T10:00:01+09:00",
+        "data_quality": {"market_snapshot_completeness": "PARTIAL"},
+        "component_status": {},
+    }
+    monkeypatch.setattr(runtime, "market_snapshot", lambda market: snapshot if capture_enabled else None)
+    monkeypatch.setattr(
+        runtime,
+        "quality_state",
+        lambda *, asset, symbol: {"events": [injected_event] if symbol == "KOSPI" else []},
+    )
+    monkeypatch.setattr(runtime, "bundle", lambda *, asset, symbol: None)
+    if capture_enabled:
+        # The endpoint checks both poller and ingestor presence. Fake objects expose
+        # only a minimal, safe diagnostics method; this does not perform I/O.
+        class _FakePoller:
+            def diagnostics(self):
+                return {"status": "READY", "safe_marker": "OK"}
+
+        class _FakeIngestor:
+            def diagnostics(self):
+                return {"status": "READY", "safe_marker": "OK"}
+
+        app = create_app(runtime)
+        app.state.market_capture_poller = _FakePoller()
+        app.state.market_capture_ingestor = _FakeIngestor()
+    else:
+        app = create_app(runtime)
+
+    with TestClient(app) as client:
+        response = client.get("/v1/diagnostics/market-ingest")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert set(body).issubset({
+        "status", "read_only", "execution_enabled", "production_requests_enabled",
+        "reason", "poller", "ingestor", "runtime_market_snapshots", "consumer_runtime",
+    })
+    assert body["read_only"] is True
+    assert body["execution_enabled"] is False
+    diagnostics = body["runtime_market_snapshots"]
+    assert set(diagnostics).issubset({
+        "markets", "read_only", "execution_enabled", "raw_payloads_exposed"
+    })
+    event_items = diagnostics["markets"]["KOSPI"]["observed_events"]
+    assert len(event_items) == 1
+    assert set(event_items[0]).issubset({
+        "event_type", "data_quality", "gate_action", "source_time",
+        "received_at", "store_sequence",
+    })
+    assert "payload" not in event_items[0]
+    assert "unexpected_nested" not in str(body)
+    assert "secret" not in str(body)
+    assert private_marker not in str(body)
+
+
+@pytest.mark.parametrize(
+    ("market", "scenario"),
+    [
+        ("KOSDAQ", "blocked_without_snapshot"),
+        ("KOSDAQ", "partial_snapshot"),
+    ],
+)
+def test_market_ingest_diagnostics_reports_kosdaq_positive_and_negative_states(
+    monkeypatch, market: str, scenario: str
+) -> None:
+    runtime = ConsumerRuntime()
+    event = {
+        "event_type": "PROGRAM_FLOW",
+        "market": market,
+        "symbol": None,
+        "source_time": "2026-10-24T10:00:00+09:00",
+        "received_at": "2026-10-24T10:00:01+09:00",
+        "data_quality": "INVALID" if scenario == "blocked_without_snapshot" else "PARTIAL",
+        "quality_report": {
+            "gate_action": "BLOCK" if scenario == "blocked_without_snapshot" else "DEGRADED",
+            "continuity_status": "NOT_APPLICABLE",
+        },
+        "lineage": {"store_sequence": 20},
+        "payload": {"private_test_detail": "must-not-be-exposed"},
+    }
+    if scenario == "blocked_without_snapshot":
+        snapshot = None
+        expected_reason = "OBSERVED_EVENTS_WITHOUT_SNAPSHOT"
+        expected_available = False
+    else:
+        snapshot = {
+            "market": market,
+            "snapshot_time": "2026-10-24T10:00:01+09:00",
+            "data_quality": {"market_snapshot_completeness": "PARTIAL"},
+            "component_status": {
+                "primary_market_index": {"status": "MISSING"},
+                "investor_flow": {"status": "MISSING"},
+            },
+        }
+        expected_reason = "SNAPSHOT_AVAILABLE"
+        expected_available = True
+    monkeypatch.setattr(runtime, "market_snapshot", lambda requested_market: snapshot if requested_market == market else None)
+    monkeypatch.setattr(
+        runtime,
+        "quality_state",
+        lambda *, asset, symbol: {"events": [event] if symbol == market else []},
+    )
+    monkeypatch.setattr(runtime, "bundle", lambda *, asset, symbol: None)
+
+    app = create_app(runtime)
+    with TestClient(app) as client:
+        body = client.get("/v1/diagnostics/market-ingest").json()
+
+    state = body["runtime_market_snapshots"]["markets"][market]
+    assert state["snapshot_available"] is expected_available
+    assert state["reason_code"] == expected_reason
+    assert state["observed_event_count"] == 1
+    assert "must-not-be-exposed" not in str(body)
+    assert set(body["runtime_market_snapshots"]["markets"]) == {"KOSPI", "KOSDAQ"}
