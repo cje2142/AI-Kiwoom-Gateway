@@ -1411,3 +1411,19 @@ Routes verified in the existing tracking-branch source:
 Launcher source reviewed at `09_Validation/tools/run_consumer_api.py`, source blob `1f21c3fdd3b7a06c6107735dc4db6ef73c79d9fd`. Static route verification is not proof these exact sources are loaded by PID 4116; latest user-provided preflight only fingerprinted the launcher file. Runtime process identity must be rechecked immediately before sending requests. If the listener is absent or its PID differs from the previously observed PID 4116, abort without HTTP requests. Issue exactly five GET requests, no retries and no redirects, against loopback only. Do not include query strings, credentials, or POST/PUT/PATCH/DELETE. Record timestamp, route, status, elapsed time, and bounded/redacted response summary. Do not treat 404/503/timeout as a reason to retry.
 
 Authorization status: **GRANTED by user for the bounded five-GET observation only; execution not yet evidenced in this ledger**. Root cause/recovery remain **NOT PROVEN** pending results. Guardrails unchanged.
+
+
+## BWU-05B first attempt — safely aborted before HTTP (2026-10-28 18:53 KST)
+
+User-supplied console transcript:
+- Evidence directory: `C:\\Users\\CJE\\AppData\\Local\\Temp\\AI-Kiwoom-Gateway-BWU05B-20261028-185341`.
+- `SAFETY_CHECK=PASS_EXISTING_LISTENER_PID_AND_LAUNCHER_MATCH`.
+- `OUTCOME=ABORTED_OR_PREFLIGHT_ERROR`; `REQUEST_ATTEMPT_COUNT=0`.
+- Error: `[System.Net.Http.HttpClientHandler] type not found`.
+- A `finally` block was pasted/executed separately and returned PowerShell `CommandNotFoundException`; therefore the script was not run as a single syntactically complete block.
+- Reported log SHA-256: `D93F5E538F293D59AA355168B66987913A11049C018B56BC1D492111D4EAE7CB`.
+- Reported JSON SHA-256: `90AA5BB7E787BB2B91A1714F258B5243AE2DC09374E08D0E3743A8F17EAF2A95`.
+
+Decision: **No HTTP request was sent**, as the recorded attempt count is zero. This is a tooling/runtime compatibility failure, not an endpoint result. Do not classify routes as healthy/unhealthy and do not infer a market-ingress root cause from this attempt. Preserve user authorization for exactly five GETs, but rerun only after replacing the incompatible client mechanism and ensuring the script executes as a single complete file/block. Recheck PID 4116 before any request; if identity differs, abort. No process/service, DB, configuration, capture, or trading changes.
+
+Guardrails unchanged.
