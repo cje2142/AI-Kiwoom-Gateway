@@ -1242,3 +1242,34 @@ The user is project owner/approval authority; ChatGPT is project manager. Do not
 - PRs #52–#56, #59, #60: remain Draft/Open/Unmerged as currently recorded; no merges/state changes in this step.
 - No GitHub Actions, no main changes, no PR merge/retarget, no canonical checkout access/modification, no live operation was performed in this diagnosis.
 - Preserve official P1–P10, max freshness 300 seconds, capture disabled, READ_ONLY, `execution_enabled=false`, and `orders_authorized=false`.
+
+
+## Independent AI synthesis + static route-to-ingestion trace (2026-10-28 KST)
+
+### Synthesis of Gemini and Claude
+- Both independent analyses converge on the same management conclusion: useful diagnostics/tests exist, but actual 404 root cause and runtime recovery are NOT PROVEN; stop adding speculative tests and tie the next step to actual runtime evidence.
+- Claude's recommendation to first compare known historical local SHA `090c5c8ac04bc4c7ddb7325d1df31e26abc5338f` with the recorded `main` SHA `cc4d749c024caf7a659a876cbb8f28470c81b33b` was followed with GitHub read-only file inspection. This static step was completed without local/runtime access.
+
+### New static evidence — separates the two historical 404 symptoms
+1. At historical local SHA `090c5c8ac04bc4c7ddb7325d1df31e26abc5338f`, `consumer/app.py` **does register** `GET /v1/markets/{market}/snapshot`. The handler calls `consumer.market_snapshot(value)` and returns HTTP 404 with detail `market snapshot not found` if that runtime lookup returns `None`.
+2. The same market route and same 404 behavior exist at the recorded `main` SHA `cc4d749c024caf7a659a876cbb8f28470c81b33b`. Therefore, for these exact source revisions, **absence of the market snapshot route does not explain the historical market snapshot 404**. A request can reach the route and still return 404 because no in-memory snapshot exists.
+3. In both revisions, `ConsumerRuntime.market_snapshot()` reads only from the in-memory `_market` map. `ingest_event()` handles market events of types `PROGRAM_FLOW`, `MARKET_INDEX_BREADTH`, and `MARKET_INVESTOR_FLOW`; `build_market_snapshot()` returns `None` when none of these component events exists. This provides a concrete code path to the market 404: no accepted market events / no in-memory market snapshot.
+4. The historical local runner `09_Validation/tools/run_consumer_api.py` at `090c5c8...` only wires the OpenAPI futures and stock bridges; it does not import or start the market-capture poller. This makes the market event ingress path a high-priority hypothesis for that exact source revision.
+5. The recorded `main` runner at `cc4d749...` adds an optional market-capture poller, but `--market-capture-db` defaults to `None`; the poller is constructed and started only when that option is provided along with a positive maximum age and explicit non-negative start cursor. Without the DB option, the app sets poller/ingestor to `None`; the corresponding diagnostics route returns HTTP 200 with `status=DISABLED` and reason `market_capture_db_not_configured`.
+6. At historical local SHA `090c5c8...`, `/v1/diagnostics/market-ingest` is not registered; at recorded `main` SHA `cc4d749...` it is registered. Thus a historical diagnostics-route 404 is consistent with an old/different loaded app or a different request target, whereas market snapshot 404 points to an absent in-memory snapshot under both inspected revisions.
+7. The optional market poller maps stored endpoints `ka90005`, `ka20001`, and `ka10051` into the three market event types. It enforces explicit DB path, cursor, and received-at freshness bounds. This is an available ingress implementation, but configuration and actual current runtime wiring have not been verified.
+
+### Revised root-cause judgment
+- **Higher-probability working hypothesis:** market snapshot route exists, but current runtime has no accepted market-level events / its in-memory `_market` map remains empty because the market capture ingress is absent, disabled, or unconfigured. This is supported by static code, but remains a hypothesis until tied to the exact running source and current safe observations.
+- **Separate likely explanation for diagnostics 404:** the responding app may have been the older local source without the diagnostics route, or another target/prefix. This is also not confirmed for the historical request because the actual responding process/source was not retained.
+- Do not claim root cause confirmed. The historical local SHA and old `main` SHA are repository snapshots, not proof of the source revision loaded by the process at the time of the 404.
+
+### Next single step — user-approved read-only runtime identity/preflight
+- Ask for explicit approval before any local action, because the user's canonical checkout is protected. The one bounded action should determine only whether port 18766 has an existing listener, identify the owning process and available safe command-line/source evidence, and gather current repository HEAD/status only if separately authorized for that checkout. No start/restart, kill, port/PID/config changes, DB access, credentials, HTTP request, provider/OAuth call, or capture action in this preflight.
+- If a target is present and its source identity can be linked to a known revision, present the previously defined one-time five-GET plan for a separate exact approval. If no listener exists or source identity cannot be established, stop and record BLOCKED; do not create a target by starting Consumer.
+- Once separately approved, keep the observation bounded to the five endpoints in PR #55, with 5-second per request / 30-second total, no redirects/retries/credentials or DB/config/process/service/port/PID changes. Only then consider a minimum fix, tied to observed cause.
+
+### No speculative work expansion
+- Do not add more synthetic tests, create additional diagnostic PRs, or repair PR #60 hashes solely for completeness before the runtime source/ingestion question is answered.
+- PR #59 and #60 are test-only contract candidates; their outcomes do not resolve Issue #22. PR #52/#53/#56 provide useful diagnostics but remain unmerged and are not evidence of runtime recovery.
+- Preserve official P1–P10, max freshness 300 seconds, capture disabled, READ_ONLY, `execution_enabled=false`, `orders_authorized=false`. No Actions, merge, retarget, `main` change, canonical checkout access, or live operation was performed during this static trace. Issue #22 stays OPEN; end-to-end recovery remains NOT PROVEN.
