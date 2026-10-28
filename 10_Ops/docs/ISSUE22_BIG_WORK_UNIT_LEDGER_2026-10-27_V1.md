@@ -703,3 +703,11 @@ No real source path, cursor, timestamp semantics, or metadata field was inferred
 
 I-11 remains B — DEFER SOURCE ACCESS; R1 PARTIAL/BLOCKED; R2/R3 BLOCKED; R4 NOT READY; R5 local PowerShell NOT AUTHORIZED; R6 HTTP observation NOT AUTHORIZED; R7 E1–E12 NOT PROVEN; R8 NOT READY. The next step is to obtain and field-review Phase A owner evidence using the existing request/template. Preserve P1–P10, 300-second maximum freshness, capture disabled, READ_ONLY, execution_enabled=false, orders_authorized=false, canonical checkout `D:\\chatgpr\\AI-Kiwoom-Gateway` and historical artifacts.
 
+## BWU checkpoint — Phase A evidence gap assessment completed (2026-10-28 KST)
+
+Added [I-11 Phase A Evidence Review](ISSUE22_I11_PHASE_A_EVIDENCE_REVIEW_2026-10-28_V1.md) as a GitHub-only field-by-field desk review. It does not access the canonical local checkout or data source and is expressly not an owner attestation.
+
+Assessment: inspection purpose is established for planning only; no-secrets check passed for this worksheet only. Environment class, exact source/run provenance, actual technical source/environment owner evidence, source-specific metadata allowlist, read-only/no-copy/no-write/no-migration controls, evidence retention reference, source-owner decision and independent reviewer/date remain BLOCKED/PARTIAL. The project authority's limited A decision is recorded as permission to consider a scope proposal only, not to access data.
+
+Disposition unchanged: I-11 B — DEFER SOURCE ACCESS; R1 PARTIAL/BLOCKED; R2/R3 BLOCKED; R4 NOT READY; R5 local PowerShell NOT AUTHORIZED; R6 HTTP observation NOT AUTHORIZED; R7 E1–E12 NOT PROVEN; R8 NOT READY. Next task: receive and field-review the actual non-secret owner packet. Do not infer missing source/runtime facts. Any later local batch requires R1–R4 and exact separate authorization; then use one isolated PowerShell run, preserving the canonical checkout and prior artifacts. P1–P10 unchanged; freshness maximum 300 seconds; capture disabled; READ_ONLY; execution_enabled=false; orders_authorized=false.
+
