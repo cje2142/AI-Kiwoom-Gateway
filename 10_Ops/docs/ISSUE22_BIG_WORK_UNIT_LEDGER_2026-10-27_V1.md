@@ -1872,3 +1872,17 @@ Following BWU-06E intake review, posted a direct, bounded request on Issue #22 f
 Next: when the packet is actually supplied, review it field-by-field against the template; reject/keep blocked any missing, ambiguous, contradictory, or secret-bearing field. No local PowerShell/runtime command is authorized until separate gates are reviewed and exact authorization is granted.
 
 Current gates: I-11 B — DEFER SOURCE ACCESS; E1 BLOCKED / UNKNOWN; Consumer 404 root cause and recovery NOT PROVEN; BWU-07 BLOCKED; BWU-08 NOT READY; Issue #22 OPEN. No local operation occurred. Preserve all prior guardrails, including no Actions, no main/PR mutation, no additional HTTP/provider/OAuth (five-GET authorization consumed), no DB content, no process/memory/handle/debugger inspection, no service lifecycle, no local writes, P1–P10 unchanged, READ_ONLY, execution/order authorization disabled, capture disabled, and 300-second maximum freshness.
+
+
+## V9 new-chat handoff backup — 2026-10-29 KST
+
+Created a consolidated handoff from current Issue #22 evidence, BWU-06C–BWU-06F records, source-provenance history, explicit operational restrictions, and the remaining work plan.
+
+- Handoff: [AI-Kiwoom-Gateway New Chat Handoff V9](10_Ops/docs/ISSUE22_NEW_CHAT_HANDOFF_2026-10-29_V9.md)
+- Create commit: `957fb42182abad45ec316a41dec14a4c08c59b99`
+- Read-back blob SHA: `b9b1a3e53d7e5913022c92d942ba80ef974a3810`
+- V9 makes the latest gate explicit: BWU-06F owner-packet request posted at Issue comment [#6483357567](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6483357567); response/completed packet is not assumed.
+- Next task: check for an actual owner response and review the completed non-secret I-11 packet field-by-field. If missing/incomplete/ambiguous/contradictory/secret-bearing, retain I-11 B — DEFER SOURCE ACCESS. No local command or runtime action is authorized yet.
+- Handoff records the canonical path `D:\\chatgpr\\AI-Kiwoom-Gateway`, the historical-vs-current-evidence distinction, BWU-06B/06C diagnostic results, BWU-06D relevance decision, BWU-06E intake outcome, BWU-06F request, remaining BWU-07/BWU-08 gates and all safety constraints.
+
+The handoff is a documentation backup only, not a root-cause fix or recovery PASS. E1 remains BLOCKED / UNKNOWN; exact Consumer 404 cause and recovery NOT PROVEN; BWU-07 BLOCKED; BWU-08 NOT READY; Issue #22 OPEN.
