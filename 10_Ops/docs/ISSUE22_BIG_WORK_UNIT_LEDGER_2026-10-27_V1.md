@@ -1551,3 +1551,21 @@ Review note: [BWU-05F Retained Startup/Deployment Evidence Review](ISSUE22_BWU05
 
 ### Next single major stage
 Prepare a separately approved, grouped read-only local evidence packet at the canonical path `D:\\chatgpr\\AI-Kiwoom-Gateway`, limited to verifying existence and collecting metadata/hash/timestamps for already-retained PID/start record, startup log, and deployment/config artifacts. No HTTP, DB contents, process-memory inspection, source instrumentation, configuration/process changes, or restart. This plan is **not authorization** to run it. If evidence still cannot establish loaded modules and active config for PID 4116's start, keep E1 blocked and request a separate decision before any new identity mechanism.
+
+
+## BWU-05G — grouped read-only local evidence packet design (2026-10-28 KST)
+
+Packet: [BWU-05G Read-only Local Evidence Packet](ISSUE22_BWU05G_READONLY_LOCAL_EVIDENCE_PACKET_2026-10-28_V1.md), commit `1c04aeba14b803dbc517f9ac9be2a2257ffdeefb`.
+
+- Prepared one PowerShell batch for the canonical path `D:\\chatgpr\\AI-Kiwoom-Gateway`. It checks only fixed existing PID-record, startup stdout/stderr, Ops config, runner, Consumer app, market bridge and launch-script paths; captures metadata and SHA-256; parses only allowlisted PID/start/config fields; scans bounded log tails only for explicit source/config hash markers; and records local Git root/branch/HEAD.
+- The JSON report is written only under `$env:TEMP`. It does not print raw PID JSON, config JSON, or log lines. It does not query live processes/listeners, issue HTTP, access DB contents, call providers/OAuth, alter repository/config files, or start/stop/restart services. Missing paths are recorded rather than replaced by broad searches.
+- The packet explicitly notes that disk file hashes and Git HEAD cannot alone prove the already-loaded module bytes or actual active config of PID 4116.
+- **BWU-05G design: COMPLETE. Local execution: NOT RUN / NOT AUTHORIZED by the packet.** The separate explicit approval requirement remains in force; this general continuation request was not treated as the specific authorization recorded as outstanding in BWU-05F.
+- E1 remains BLOCKED/UNKNOWN; root cause and E1–E12 recovery remain NOT PROVEN. Issue #22 stays OPEN. No local command, HTTP, DB, process/service interaction, config change, Actions, main mutation, PR state change/merge/retarget, capture activation, or trading occurred.
+
+### Remaining ordered major stages
+1. **BWU-05G execution** — only after separate explicit approval; run the exact bounded packet once and return its report path/hash plus console transcript.
+2. **BWU-05H identity adjudication** — review report and contemporaneous identity markers; if the exact loaded revision/config still cannot be linked to PID 4116's start, keep E1 blocked and stop before proposing a new identity mechanism.
+3. **BWU-06** — only after identity/required input/operations gates are resolved, adjudicate root cause and the minimum safe recovery design.
+4. **BWU-07** — integrated E1–E12 acceptance; no pass-by-inference or waived evidence gates.
+5. **BWU-08** — final acceptance/handoff and Issue disposition; leave Issue #22 open until recovery is proven.
