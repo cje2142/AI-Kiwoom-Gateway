@@ -59,3 +59,18 @@ The operator explicitly approved the exact bounded BWU-06B PowerShell command in
 - Resume at the canonical path `D:\\chatgpr\\AI-Kiwoom-Gateway` after that device reconnects; run the approved command once without widening scope.
 - Current status: BWU-06B design prepared; execution approved but blocked by connectivity; E1 BLOCKED / UNKNOWN; recovery NOT PROVEN; BWU-07 BLOCKED; BWU-08 NOT READY; Issue #22 OPEN.
 - Existing five-GET authorization remains consumed. Do not rerun BWU-05G-R or any HTTP observation. Keep P1–P10, read-only posture and the 300-second freshness ceiling unchanged.
+
+
+## 7. BWU-06B actual inventory result — 2026-10-28 KST
+
+The operator executed the previously approved bounded PowerShell inventory locally and shared the output.
+
+- Result: `INVENTORY_COMPLETED_WITH_WARNINGS`; 67 candidates; 0 enumeration warnings; 0 hash errors; 5 JSON parse errors.
+- The output reports no HTTP, DB content access, process inspection, lifecycle actions, or file-content writes.
+- Some stored configs show execution disabled and orders unauthorized, but they do not prove the live process's effective configuration.
+- No reviewed output binds PID 4116 and its exact start time to source/release identity, loaded module identity, and effective-config hash. File hashes alone do not prove runtime-loaded identity.
+- The five JSON parse errors remain unattributed.
+
+Current adjudication: BWU-06B inventory execution COMPLETE WITH WARNINGS; E1 BLOCKED / UNKNOWN; recovery NOT PROVEN; BWU-07 BLOCKED; BWU-08 NOT READY; Issue #22 OPEN.
+
+Next bounded task: prepare a separate read-only command to search only existing log/text candidates for the exact PID/start-time tokens with strict output caps. Present the exact command and scope for approval before running. No HTTP/DB/process/service inspection, lifecycle actions, or file writes. Do not repeat BWU-05G-R or the consumed five-GET observation; preserve P1–P10 and the 300-second freshness ceiling.
