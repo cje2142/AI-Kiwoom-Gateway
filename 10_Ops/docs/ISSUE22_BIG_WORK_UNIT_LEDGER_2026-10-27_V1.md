@@ -891,6 +891,22 @@ The content review identifies three narrow potential **test-only** gaps to verif
 
 Next work unit: re-fetch the exact PR #56 HEAD and known changed files, verify current test assertions and compare T01–T06. If the gaps remain confirmed, prepare a test-only Draft PR on a new branch, documenting exact scope and the grouped local validation plan; do not merge. If not, do not create a redundant PR.
 
+## S2.1a content-level inventory completed; S2.2 test-only branch proposal queued (2026-10-28 KST)
+
+The content-level inventory was completed for known files retrieved through PR #52–#56 head refs. The latest S2 matrix now has a recorded content-level test inventory:
+- [S2 Minimal Remediation & Test Matrix](ISSUE22_S2_MINIMAL_REMEDIATION_TEST_MATRIX_2026-10-28_V1.md)
+- Matrix blob: `4446df4e072d226780c163ff3bfa7f80b659fa7b`
+- Matrix update commit: `1775353d46fdd1b2cb9059550a6ad1b926d33014`
+
+The existing tests already cover substantial behaviors, including the three market capture endpoint mappings, cursor/no-backfill constraints, freshness/cadence policy gates, partial/complete snapshots, selected normal boolean-return reason counters, and the PR #56 nested component allowlist.
+
+The only proposed next code follow-on is test-only: full endpoint response allowlisting (including top-level diagnostic fields), mirrored positive/negative KOSDAQ diagnostic states, and timestamp-contract cases documenting that the existing freshness age uses RECEIVED_AT rather than claiming source_time freshness. No runtime policy, official config, snapshot HTTP semantics, or P1–P10 changes are proposed. These are confirmed test assertion gaps within the reviewed diffs, not proof of a live runtime defect.
+
+- S2.1a: COMPLETE for retrieved source/test/diff scope; not full-repository coverage certification.
+- S2.2: PROPOSED / NOT STARTED — no source PR or branch created.
+- Before any new test PR, re-fetch exact current refs/file content and prepare the patch on a separate branch. Do not edit PR #52–#56 or merge.
+- No Actions, local tests, HTTP/API/OAuth, DB, service/process/config/capture operation was performed.
+
 ## BWU-08 readiness checkpoint — blocked pending actual owner packet (2026-10-28 KST)
 
 A fresh GitHub-only intake recheck was completed against the V3 handoff, BWU-07 owner field gap register, BWU-07 next-gate exit checklist, I-11 evidence-compilation draft, owner request/template, Phase A evidence review, Issue #22 comments, and PR #55/#56 metadata.
