@@ -158,6 +158,14 @@ Do not declare a test PASS merely because one market succeeds or because a parti
 
 **S2 design matrix: COMPLETE as a proposal.** No code defect is claimed solely because a test is proposed; perform an exact source/test gap check before preparing a source-change PR.
 
-**Next stage:** S2.1 — narrow test-gap audit: compare T01–T15 to the current diffs and existing test names/coverage in PR #52–#56. Output only confirmed gaps and exact proposed files/test names. If there is no material gap, do not create another code PR. After S2.1, obtain the user's environment/operator declaration and separately scope the single grouped offline validation batch.
+## 8. S2.1 repository test-gap search result (2026-10-28 KST)
+
+The GitHub code-search connector was queried for the principal diagnostic test names and implementation terms (`test_market_ingest_diagnostics`, `test_ingest_event`, `freshness max_age_sec start_after_sequence`, `cadence freshness`, and `market_capture`) in the repository. It returned no indexed matches for these queries. The repository evidence review already records that code search is not indexed/usable for some paths; this is a search/index limitation, **not proof that test coverage or source code is absent**.
+
+I therefore cannot honestly produce a complete source/test gap verdict from search results alone. The PR #52–#56 diffs and their described test cases establish partial coverage, but a complete inventory of tests requires either exact test-file content fetched from a known path/ref or a grouped offline test inventory under a separately authorized local run. No code PR is created from an unproven gap.
+
+**S2.1 disposition: PARTIAL / BLOCKED on full test-file inventory; no confirmed defect asserted.** The next useful action is to fetch exact known test-file paths from the pinned candidate tree (if GitHub can serve them), and compare the complete file contents with T01–T15. If exact content retrieval fails, record that as a connector/index limitation and defer only the unresolved inventory portion to the approved isolated local batch; do not infer nonexistence from search failure.
+
+**Next stage:** S2.1a — fetch known test/source paths from exact refs and perform a content-level inventory. If files are retrievable, complete the test-gap matrix entirely on GitHub. If not, keep the affected items blocked and use one grouped local inventory with the offline validation batch only after exact scope and separate approval.
 
 Issue #22 stays OPEN. Consumer snapshot 404 root cause and E1–E12 recovery remain **NOT PROVEN**.
