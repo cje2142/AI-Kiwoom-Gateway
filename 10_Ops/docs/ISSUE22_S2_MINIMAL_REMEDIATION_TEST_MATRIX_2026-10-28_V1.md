@@ -1,0 +1,163 @@
+# Issue #22 — S2 Minimal Remediation & Test Matrix Proposal (2026-10-28 KST)
+
+**Status: DESIGN PROPOSAL SAVED — NO SOURCE CODE CHANGED — NO PR MERGE — NO RUNTIME AUTHORIZATION**
+
+Repository: `cje2142/AI-Kiwoom-Gateway`  
+Branch: `docs/issue22-stepwise-plan-20261026`  
+Direction reset: [S0 project direction reset](ISSUE22_PROJECT_DIRECTION_RESET_2026-10-28_V1.md)  
+S1 static audit: [PR #52–#56 static audit](ISSUE22_S1_STATIC_AUDIT_PR52_PR56_2026-10-28_V1.md)  
+Issue #22: https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22
+
+## 1. Goal and non-goals
+
+**Goal:** make the Consumer KOSPI/KOSDAQ snapshot 404 diagnosable with minimal, deterministic, payload-safe evidence, and enable a later proof of recovery without weakening official constraints.
+
+**Non-goals:** changing the meaning of snapshot HTTP status codes; enabling capture by default; changing official P1–P10, the 300-second maximum freshness, execution/order authorization, or source-data permissions; adding a recurring collector; explaining historical `events_rejected=198` without original evidence; running live requests or database operations in this stage.
+
+## 2. Baseline evidence
+
+| Evidence | Exact reference / result | Scope limit |
+|---|---|---|
+| PR #52 | HEAD `6f13694b61706d4b23973e2088183614921ab58a`; recorded 129 passed, 1 warning | Synthetic diagnostics states; no live runtime proof |
+| PR #53 | HEAD `0bfae4f62baaf96134619878a8978697e0a86ab0`; recorded 135 passed, 1 warning | Prospective process-local false-return reason counters |
+| PR #54 | HEAD `2ddd5350c58adc72b7f4c9b637426890649746d6`; recorded 141 passed, 1 warning | Non-waivable cadence/freshness gate |
+| PR #55 | HEAD `4ea0d9a126784c4f10d795d527b4804dc726b229`; documentation-only | Optional probe stopped before sending its first request |
+| PR #56 | HEAD `ed7ea78b59f5dcc1bf8aac8559140b5f275d2192`; recorded 142 passed, 1 warning | Nested diagnostic allowlist regression; no live probe |
+
+All five remain Draft/Open/Unmerged. Existing test counts are evidence for the exact pin documented in the historical run record, not a reason to rerun unchanged tests automatically.
+
+## 3. Minimal prioritized work packages
+
+### M0 — Freeze contracts and evidence classification (documentation/test design)
+Record field-by-field whether each value is:
+- a public/static contract;
+- a synthetic runtime test result;
+- a historical local observation;
+- a current target-runtime observation;
+- a final recovery adjudication.
+
+Never merge these evidence classes. A diagnostic 200, snapshot presence, or unit-test pass cannot alone declare recovery.
+
+**Exit:** every proposed assertion below links to one exact test or an explicitly marked runtime-only evidence item.
+
+### M1 — Entire-response diagnostics allowlist review
+PR #56 protects nested `component_status`, while PR #52 also returns selected top-level event metadata (`source_time`, `received_at`, `store_sequence`, `event_type`, `data_quality`, and `gate_action`). These selected fields may be needed internally, but need a conscious minimization review rather than assuming “not payload” means universally safe.
+
+Proposed tests, if source review confirms a gap:
+- unknown top-level fields and arbitrary nested keys never pass through;
+- malicious marker strings, payload fragments, credential-like values, and connection strings injected into synthetic input do not appear in output;
+- component names, endpoint IDs, status strings, gate actions, and reason codes are bounded;
+- no output contains raw event payload;
+- snapshot endpoints preserve their current HTTP semantics.
+
+**Exit:** the entire endpoint response is covered by a stable output contract, not only the nested component object.
+
+### M2 — Source time, receipt time and freshness behavior
+The maximum freshness ceiling stays **300 seconds**. Do not choose a new cadence here. Existing historical 600-second cadence violates the limit; 240 seconds is not approved.
+
+Proposed synthetic boundaries:
+- missing source timestamp;
+- invalid/unparseable timestamp;
+- timestamp older than maximum age;
+- timestamp slightly inside/outside boundary;
+- future timestamp/skew;
+- receipt timestamp present while source timestamp is missing;
+- timezone/DST/tzdata normalization and Asia/Seoul offset behavior;
+- out-of-order or duplicate timestamps;
+- one component fresh while another component is stale/missing.
+
+The contract must explicitly decide which trusted timestamp defines market-data age and how missing source timestamps fail closed. Do not silently substitute `received_at` for source time unless that rule is explicitly approved and documented.
+
+**Exit:** each boundary has deterministic PASS/BLOCKED/REJECT expectation and test; live freshness still requires actual runtime evidence.
+
+### M3 — Cursor, sequence and backfill safety
+The design already requires an explicit starting cursor and no implicit backfill. No actual DB path or sequence value is inferred or approved in this document.
+
+Proposed synthetic boundaries:
+- cursor not provided;
+- cursor negative or malformed;
+- first event exactly at the start boundary;
+- duplicate sequence;
+- sequence out of order;
+- gap in sequence;
+- restart/replay boundary;
+- cursor beyond available events;
+- source path absent or data source disabled;
+- prove no implicit historical backfill when the optional feed is first enabled.
+
+**Exit:** sequence continuity/replay policy is explicit and deterministic. Database access or a production cursor is not authorized by these tests.
+
+### M4 — Disabled, malformed and failure states
+Verify explicitly:
+- capture disabled by default;
+- missing/empty DB path means no poller starts;
+- source unavailable, malformed records or unsupported event types fail closed;
+- stale or missing timestamps cannot create a fresh-looking snapshot;
+- database lock/contention and persistence failure use bounded reason codes and stop behavior;
+- exceptions remain distinguishable from normal `ingest_event() == False` outcomes;
+- process restart resets process-local counters and is not mistaken for historical accounting.
+
+**Exit:** tests cover state/diagnostic meaning and conservative stop behavior without performing real database or service operations.
+
+### M5 — Dual-market acceptance and E1–E12 evidence mapping
+For both KOSPI and KOSDAQ, map these assertions to the existing E1–E12 matrix:
+- correct market identity and accepted event mapping;
+- snapshot presence, completeness and component statuses;
+- source-time presence/quality and age <=300 seconds;
+- cursor/no-backfill boundary;
+- sanitized rejection reason accounting;
+- diagnostics and snapshot response semantics;
+- persisted artifact/manifest integrity where required;
+- stop-on-stale/malformed/429/auth/storage conditions where applicable;
+- repository integrity and reproducible evidence references.
+
+Do not declare a test PASS merely because one market succeeds or because a partial snapshot exists. The E1–E12 matrix remains the authoritative completion checklist; this proposal does not redefine or waive it.
+
+## 4. Consolidated acceptance matrix
+
+| ID | Requirement | Evidence/test needed | Priority | Status |
+|---|---|---|---|---|
+| T01 | Exact diagnostic schema | Contract/schema test for enabled and disabled paths | P0 | Candidate |
+| T02 | No raw/unknown fields leaked | Hostile synthetic inputs for all nested and top-level output fields | P0 | Partial: nested component allowlist exists |
+| T03 | Both markets distinguished independently | KOSPI/KOSDAQ state matrix, including mixed states | P0 | Partial |
+| T04 | Source timestamp required/validated | Missing, invalid, stale, future, timezone boundary tests | P0 | Needs test audit |
+| T05 | 300-second ceiling enforced fail-closed | Exact boundary matrix and gate-level test | P0 | Policy exists; runtime proof absent |
+| T06 | Receipt time not silently treated as source time | Explicit precedence/absence contract + synthetic test | P0 | Decision/test needed |
+| T07 | Explicit cursor; no implicit backfill | Cursor/sequence/replay tests | P0 | Approval/source evidence absent |
+| T08 | Disabled capture / missing source fail closed | Default/config/error-path tests | P0 | Partial historical/default evidence |
+| T09 | Exception vs boolean rejection separation | Unit tests and bounded diagnostics | P1 | Partial: false-return counters exist |
+| T10 | Rate-limit/auth/storage stop controls | Pure policy tests; no actual provider calls | P1 | Policy/limits remain blocked |
+| T11 | Stable E1–E12 evidence references | Crosswalk from every E-item to artifact and test | P1 | Existing matrix available; needs test mapping |
+| T12 | Runtime source/run binding | Operator-produced non-secret evidence, tied to process/build/config | Runtime-only | BLOCKED |
+| T13 | Live loopback response semantics | Separate authorized one-time probe; skip if listener absent | Runtime-only | NOT AUTHORIZED |
+| T14 | Read-only/no-copy/no-write enforcement | Evidence tied to exact environment and control mechanism | Runtime-only | BLOCKED |
+| T15 | Historical events_rejected=198 cause | Original retained event-level evidence | Historical-only | Unexplained unless original records found |
+
+“Candidate” and “Needs test audit” do not assert a source defect. The next code changes should only be proposed after confirming the relevant assertion is absent or inadequate in the exact source/test diff.
+
+## 5. Preferred execution architecture
+
+1. GitHub-only: finish review and freeze a minimal change list tied to exact tests.
+2. GitHub-only: open a separate, narrowly scoped Draft PR for any warranted source/test changes; no changes to the existing PRs unless explicitly chosen after diff review; no merge.
+3. One grouped operator-invoked offline run on the exact proposed head in a fresh isolated clone; pin refs, verify changed-file scope, run targeted tests once, record exit codes/log/hash, preserve all artifacts, and check canonical checkout integrity without modifying it.
+4. Treat runtime preflight and optional HTTP observation as separate stages with separate exact approval. A missing listener means skip, never auto-start/restart.
+5. Adjudicate recovery from runtime evidence against the existing E1–E12 criteria. Keep Issue #22 open until that evidence is reviewed.
+
+## 6. Safety and decision boundaries
+
+- No GitHub Actions.
+- No `main` changes, merge, PR retarget/state mutation, or Issue closure.
+- No local command/test at this design stage.
+- No HTTP/API/OAuth/provider, database, service/process/port/PID/firewall, configuration, or capture operation.
+- Preserve `D:\\chatgpr\\AI-Kiwoom-Gateway` and all prior artifacts.
+- Preserve P1–P10, maximum freshness 300 seconds, `capture disabled`, `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`.
+- Historical `events_rejected=198` remains unexplained without original per-event evidence.
+- No invented runtime identity, DB path/cursor, budget, run ID, or independent review.
+
+## 7. Stage decision
+
+**S2 design matrix: COMPLETE as a proposal.** No code defect is claimed solely because a test is proposed; perform an exact source/test gap check before preparing a source-change PR.
+
+**Next stage:** S2.1 — narrow test-gap audit: compare T01–T15 to the current diffs and existing test names/coverage in PR #52–#56. Output only confirmed gaps and exact proposed files/test names. If there is no material gap, do not create another code PR. After S2.1, obtain the user's environment/operator declaration and separately scope the single grouped offline validation batch.
+
+Issue #22 stays OPEN. Consumer snapshot 404 root cause and E1–E12 recovery remain **NOT PROVEN**.
