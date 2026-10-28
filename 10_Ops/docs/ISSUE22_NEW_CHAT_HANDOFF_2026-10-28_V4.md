@@ -621,3 +621,12 @@ Exact row findings:
 The report does not prove which source modules or active config were loaded by PID 4116 at its recorded start. The exact cause of the two hash failures is not established. The four issue count must not be attributed to particular rows unless the report's explicit issue list confirms that mapping.
 
 **Disposition:** report inspection complete; BWU-05G-R collection remains PARTIAL, E1 SOURCE IDENTITY remains BLOCKED/UNKNOWN, root cause/recovery NOT PROVEN, Issue #22 OPEN. Next: BWU-05H re-adjudication from these exact results; if E1 remains unproven, design a minimum additional evidence method as a separate approval-gated stage. Do not rerun collection or HTTP; do not access DB contents, alter process/config state, start/restart services, run Actions, modify main, merge/retarget PRs, or close Issue #22. The one-time five-GET authorization remains consumed.
+
+
+### BWU-05H re-adjudication — complete; E1 still blocked (2026-10-28 KST)
+
+After the operator read back the existing BWU-05G-R report, BWU-05H was re-adjudicated from the returned rows. Disk hashes for the PID record, ops config, runner/app and ops scripts are useful file evidence, but they do not establish which modules/config PID 4116 loaded at its recorded start. The config hash is not bound to that process start. The bridge inventory path was not found/visible, which does not prove the module was absent from the runtime. Both startup logs passed the bounded marker scan but failed hashing with `WriteErrorException`; no log SHA-256 was captured. Zero markers applies only to the bounded scan. Git metadata PASS does not prove runtime identity. The report's issue count is 4, but the returned row table does not explicitly map each issue to a row.
+
+**BWU-05H re-adjudication: COMPLETE; E1 SOURCE IDENTITY = BLOCKED / UNKNOWN.** Root cause/recovery remain NOT PROVEN; BWU-06 is still blocked and Issue #22 remains OPEN.
+
+Next stage: BWU-06 GitHub-only minimum evidence/recovery design. Design only; no additional local execution is authorized by this record. Do not repeat HTTP, rerun collection, read DB contents, bypass file locks, inspect process memory/handles, alter config/process/lifecycle state, run Actions, modify main, change PR state, or close Issue #22. If no non-invasive evidence can establish E1, record the missing dependency and preserve the blocked status. BWU-07 integrated E1–E12 acceptance and BWU-08 final handoff remain not ready.
