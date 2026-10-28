@@ -1587,3 +1587,20 @@ A GitHub-only Markdown review found escaped backticks in the packet text that co
 - Current packet blob SHA: `149363c6061253d89cc2c18c3b2e92d2352f492b`.
 - The PowerShell source itself was not executed, and no Windows PowerShell parser/runtime test was performed. This was a documentation-format correction only, not runtime validation.
 - BWU-05G design remains complete; local execution remains NOT RUN and requires separate explicit approval. E1 remains BLOCKED/UNKNOWN; Issue #22 remains OPEN.
+
+
+### BWU-05G operator execution result — partial / report integrity checked (2026-10-28 KST)
+
+The operator ran the bounded packet after explicit approval. The script encountered a terminating read error while hashing the existing stdout log because another process held the file open:
+`Get-FileHash ... consumer_manual_20261028_173728_stdout.log ... cannot access the file because it is being used by another process.`
+
+Despite that error, the script continued in the interactive session and wrote a report. Existing report was then read-only inspected:
+- Report: `%TEMP%\AI-Kiwoom-Gateway-BWU05G-20261028-193536\evidence.json`
+- Report SHA-256: `32654E9957D02E91C071C6C4C0DE3D812E2AF1D14C11104082EF05344FA14315`
+- Captured: `2026-10-28T19:35:37.6962306+09:00`
+- Inventory count: `1`; only `PID_RECORD` is present with PID `4116`, recorded start `2026-10-28T08:37:30.5997923+00:00`.
+- Identity marker count: `0`.
+- Git metadata status: `NOT_AVAILABLE`; branch and HEAD absent.
+- Report hash re-read matches the initially printed hash.
+
+Disposition: **BWU-05G PARTIAL, NOT PASS**. This is a partial report, not a complete evidence packet. The zero markers are not proof that the log contains no marker because its hash/read stage failed before it was inventoried/scanned. Do not rerun the original packet or bypass the file lock without a separately bounded plan. E1 remains **BLOCKED / UNKNOWN**; BWU-05H can only conclude identity remains unproven from the current report. Issue #22 remains OPEN. No HTTP, DB, process/lifecycle, configuration, Actions, main, or PR-state operations were performed in this follow-up.
