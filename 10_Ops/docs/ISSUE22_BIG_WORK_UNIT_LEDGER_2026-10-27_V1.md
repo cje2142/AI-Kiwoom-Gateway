@@ -1043,3 +1043,18 @@ Fresh read-back evidence:
 - The canonical checkout remains `D:\\chatgpr\\AI-Kiwoom-Gateway` and must not be inspected or modified in this stage.
 - All existing guardrails remain: no `main` changes; no PR merge/retarget/state changes; Issue #22 OPEN; no runtime, HTTP/API/OAuth/provider, database, service/process/port/PID/firewall, config, or capture actions; P1–P10 and 300-second maximum unchanged; capture disabled; READ_ONLY; execution/order authorization false.
 - Consumer snapshot 404 root cause, independent running-source identity, historical `events_rejected=198`, and E1–E12 end-to-end recovery remain **NOT PROVEN**. BWU-05/R5 local batch and R6 loopback observation remain **NOT AUTHORIZED / BLOCKED**.
+
+
+## S2.3 — deterministic received_at boundary test candidate PR #59 created; validation pending (2026-10-28 KST)
+
+- Parent candidate PR #58 remains Draft/Open/Unmerged at HEAD `302939d355a518ddca5b00aeafe13bb03a3432cb`.
+- New test-only follow-on: [PR #59 — test(issue22): add received_at freshness boundary coverage](https://github.com/cje2142/AI-Kiwoom-Gateway/pull/59).
+- Base branch `test/issue22-diagnostics-contract-hardening-20261028`, exact base SHA `302939d355a518ddca5b00aeafe13bb03a3432cb`.
+- Head branch `test/issue22-diagnostics-freshness-boundaries-20261028`, exact head SHA `89b7b6a4b0be924f822ecf30ddf575e7c7d1dde7`.
+- Static GitHub compare confirms exactly two changed paths: `08_Tests/unit/consumer/test_market_rest_bridge.py` (+79 lines) and `10_Ops/docs/ISSUE22_GROUPED_LOCAL_TEST_BUNDLE_2026-10-22.md` (+14 lines). No implementation/config file is included.
+- Added five age-boundary cases (0, 0.001, 299.999, 300.0, 300.001 seconds) and three fail-closed cases (future, malformed, timezone-naive received_at). Intent is to document the current inclusive `0 <= age <= max_age_seconds` rule with RECEIVED_AT age only.
+- PR #59 remains Draft/Open/Unmerged. The documented tests are **NOT RUN**; no PASS and no total suite count is claimed. There was no GitHub Actions run and no local/test/runtime command.
+- Exact-head static read-back confirms the test file and validation note are present; diff scope check passes for the two intended files. Dynamic validity remains **NOT PROVEN** pending one authorized offline run.
+- Next step: obtain separate approval for one grouped offline validation in a fresh isolated clone, then pin base/head, verify exact scope and `git diff --check`, run the documented four focused test files once, preserve logs/exit code/hashes, and confirm canonical checkout integrity. No Actions and no retries.
+- Preserve existing guardrails: do not modify `main`, merge/retarget/change PR state, close Issue #22, inspect/mutate canonical local checkout `D:\\chatgpr\\AI-Kiwoom-Gateway`, or perform any HTTP/API/OAuth/provider/DB/service/process/port/PID/firewall/config/capture action. P1–P10 and max freshness 300 seconds remain unchanged; capture disabled, READ_ONLY, execution/order authorization false.
+- Issue #22 snapshot 404 root cause, running source identity, historical `events_rejected=198`, and E1–E12 recovery remain **NOT PROVEN**. R5 local validation is **NOT AUTHORIZED**; R6 loopback observation is **NOT AUTHORIZED**.
