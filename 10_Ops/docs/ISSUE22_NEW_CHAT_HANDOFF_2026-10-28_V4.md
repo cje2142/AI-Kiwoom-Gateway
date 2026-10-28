@@ -177,3 +177,15 @@ PR #59 remains Draft/Open/Unmerged. No runtime changes, merge, retarget, main wr
 - Evidence finalization remains unconfirmed because the interactive shell treated `finally` as a separate command. The log's `Stop-Transcript`, `result-python313.json`, and prior `PYTHONPATH` restoration are not confirmed. Existing evidence directory: `C:\\Users\\CJE\\AppData\\Local\\Temp\\AI-Kiwoom-Gateway-S24-20261028-124051`.
 - Next single work unit: S2.4-Ops, a no-test-rerun evidence-preservation/finalization check limited to that isolated temp directory. Use one complete PowerShell block; do not guess the previous `PYTHONPATH` value. Then update the ledger/handoff read-back. Keep all work out of canonical `D:\\chatgpr\\AI-Kiwoom-Gateway`.
 - PR #59 remains Draft/Open/Unmerged, Issue #22 remains OPEN. No Actions, install, retry, runtime change, live probe, merge, retarget, or `main` modification. P1–P10, 300-second maximum freshness, capture disabled, READ_ONLY, execution/order flags false remain unchanged. Snapshot 404 cause, running source identity, historical `events_rejected=198`, and E1–E12 recovery remain NOT PROVEN.
+
+
+## S2.4-Ops checkpoint — transcript preserved; JSON read-back pending (2026-10-28 KST)
+
+The user ran the evidence-only finalization block in isolated temp directory `C:\\Users\\CJE\\AppData\\Local\\Temp\\AI-Kiwoom-Gateway-S24-20261028-124051`.
+- `Stop-Transcript`: OK.
+- Transcript: `validation-python313.log`, 5,926 bytes, SHA-256 `2E1CC3E0619ED730F21C428063242CC54330F166D549D6AA14498C38273BC981`.
+- `result-python313.json`: existence confirmed; contents not yet read back.
+- No tests rerun and no package installation.
+- S2.4 test evidence: exact base `302939d355a518ddca5b00aeafe13bb03a3432cb`, head `0628475a6d5d0f378379279a5a8176d9a60e954d`, Python 3.13.15 / pytest 9.1.1, 154 passed, 1 warning, 4.80 seconds, exit 0.
+- Next: validate JSON contents against transcript evidence, no test rerun. Keep all work out of canonical `D:\\chatgpr\\AI-Kiwoom-Gateway`.
+- PR #59 Draft/Open/Unmerged; Issue #22 OPEN; no Actions, live probe, runtime change, merge, retarget, or main change. Production 404 root cause, running-source identity, historical rejection count, and E1–E12 recovery remain NOT PROVEN.
