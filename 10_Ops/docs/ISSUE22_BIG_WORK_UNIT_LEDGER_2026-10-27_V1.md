@@ -691,3 +691,15 @@ The decision explicitly does not authorize DB/path access, local commands/PowerS
 
 **I-11 remains B — DEFER SOURCE ACCESS** while the complete non-secret owner packet and independent reviewer/date are absent. R1 PARTIAL/BLOCKED; R2/R3 BLOCKED; R4 NOT READY; R5 local batch NOT AUTHORIZED; R6 HTTP observation NOT AUTHORIZED; R7 E1–E12 NOT PROVEN; R8 NOT READY. Next step remains obtaining/reviewing the owner packet through the existing request/template. Preserve official P1–P10, max freshness 300 seconds, capture disabled, READ_ONLY, execution_enabled=false and orders_authorized=false.
 
+## BWU checkpoint — metadata-only scope proposal saved; no access authorized (2026-10-28 KST)
+
+Created [I-11 Metadata Scope Proposal](ISSUE22_I11_METADATA_SCOPE_PROPOSAL_2026-10-28_V1.md) on the documentation branch after the project authority approved consideration of a narrow metadata scope for a future gate review. The proposal is explicitly not an allowlist or permission.
+
+It separates:
+- Phase A: owner-supplied, non-secret source/run provenance, code/config identity references, policy/no-copy/no-write controls, retention reference, owner disposition and reviewer/date, without opening or querying a data source.
+- Phase B: a candidate menu of source metadata only, which remains unapproved until the actual source owner identifies exact items and reviewers complete the separate R1–R3/R4 gate and any exact access authorization.
+
+No real source path, cursor, timestamp semantics, or metadata field was inferred. No local commands, tests, DB access, HTTP/API/OAuth requests, service operations, config edits, capture activation, or Actions occurred.
+
+I-11 remains B — DEFER SOURCE ACCESS; R1 PARTIAL/BLOCKED; R2/R3 BLOCKED; R4 NOT READY; R5 local PowerShell NOT AUTHORIZED; R6 HTTP observation NOT AUTHORIZED; R7 E1–E12 NOT PROVEN; R8 NOT READY. The next step is to obtain and field-review Phase A owner evidence using the existing request/template. Preserve P1–P10, 300-second maximum freshness, capture disabled, READ_ONLY, execution_enabled=false, orders_authorized=false, canonical checkout `D:\\chatgpr\\AI-Kiwoom-Gateway` and historical artifacts.
+
