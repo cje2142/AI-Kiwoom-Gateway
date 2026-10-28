@@ -48,3 +48,14 @@ The proposed PowerShell command is in the plan document. It is bounded by search
 ## 5. Next action
 
 The next action is to obtain explicit authorization for the exact bounded BWU-06B PowerShell command in the plan. Only after approval should a single grouped local run occur at D:\chatgpr\AI-Kiwoom-Gateway. If no valid contemporaneous identity artifact exists, record that result and stop; E1 remains BLOCKED and recovery NOT PROVEN. Any new startup-attestation or restart proposal requires separate design and authorization.
+
+
+## 6. Execution approval and connectivity blocker — 2026-10-28 KST
+
+The operator explicitly approved the exact bounded BWU-06B PowerShell command in the plan. The execution attempt was blocked before launch because Desktop Commander reported authorized device `DESKTOP-OP59I5G` as **Offline** (last seen 338 hours earlier).
+
+- No command ran and no local file/process/service was accessed or changed by this attempt.
+- Approval is granted for the documented inventory command only. No HTTP, DB-content, process-memory/handle, settings, process or service-lifecycle operation is authorized.
+- Resume at the canonical path `D:\\chatgpr\\AI-Kiwoom-Gateway` after that device reconnects; run the approved command once without widening scope.
+- Current status: BWU-06B design prepared; execution approved but blocked by connectivity; E1 BLOCKED / UNKNOWN; recovery NOT PROVEN; BWU-07 BLOCKED; BWU-08 NOT READY; Issue #22 OPEN.
+- Existing five-GET authorization remains consumed. Do not rerun BWU-05G-R or any HTTP observation. Keep P1–P10, read-only posture and the 300-second freshness ceiling unchanged.
