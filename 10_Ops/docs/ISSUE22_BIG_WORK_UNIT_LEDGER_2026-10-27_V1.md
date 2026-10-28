@@ -1910,3 +1910,18 @@ Recorded the user's project operating direction: the project is jointly owned by
 - Create commit: `e569496edae96d5338e9b2ea6cf24d11ebe53c48`
 - This changes the delegation/communication model only. Recommendations are not approvals. Existing Issue #22 restrictions, evidence gates, and explicit operation authorizations remain binding and are not waived by this direction.
 - Next execution remains the I-11 source/environment owner evidence gate. Review a real, attributable, non-secret packet when received; if it is not present, keep the gate blocked and avoid repeated diagnostics.
+
+## BWU-06H — post-governance owner-evidence intake checkpoint (2026-10-29 KST)
+
+Performed the specifically scoped Issue #22 intake recheck after the project execution governance comment was recorded.
+
+- Issue #22 remains OPEN; the currently returned thread contains 816 comments.
+- After owner request comment [#6483357567](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6483357567), the only later comments currently present are the V9 handoff backup record [#6483419257](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6483419257) and the project governance record [#6483586543](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6483586543). No owner-authored reply or completed I-11 evidence packet was found in the reviewed Issue thread.
+- This finding is limited to the reviewed GitHub Issue thread; it does not establish that no artifact exists in an external or unindexed location.
+- No broad search, local command, HTTP/API/provider/OAuth request, DB content access, process inspection, or runtime operation was performed.
+
+**Disposition:** intake checkpoint complete; no new owner evidence. I-11 remains **B — DEFER SOURCE ACCESS**; E1 **BLOCKED / UNKNOWN**; Consumer snapshot 404 root cause and recovery **NOT PROVEN**; BWU-07 **BLOCKED**; BWU-08 **NOT READY**; Issue #22 **OPEN**.
+
+**Next major stage:** receive the accountable source/environment owner's attributable, non-secret I-11 packet and independent reviewer role/date; then review each field against the existing template. Until that input exists, do not repeat closed manifest diagnostics or invent substitute evidence. No local/runtime action is authorized.
+
+Guardrails remain unchanged: no GitHub Actions; no `main` or PR mutation; no additional HTTP/provider/OAuth requests (the earlier five-GET allowance is consumed); no DB content, process/memory/handle/debugger inspection, process/service lifecycle, local writes, capture activation, or configuration changes; preserve P1–P10, READ_ONLY, `execution_enabled=false`, `orders_authorized=false`, capture disabled, 300-second freshness ceiling, existing artifacts, and canonical path `D:\\chatgpr\\AI-Kiwoom-Gateway`.
