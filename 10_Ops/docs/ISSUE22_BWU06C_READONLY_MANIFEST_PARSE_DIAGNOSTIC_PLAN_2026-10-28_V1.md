@@ -241,7 +241,7 @@ $Results = foreach ($Target in $Targets) {
 - BWU-06B inventory: **COMPLETE WITH WARNINGS**.
 - BWU-06B bounded token search: **COMPLETE; 0 matches inside its bounded scope**.
 - Five-manifest parser diagnostic: earlier parse failures and hashes recorded; exact cause **NOT YET ESTABLISHED**.
-- BWU-06C design: **PREPARED** once this document is committed and fetched back.
+- BWU-06C design: **PREPARED AND STATICALLY REVIEWED**; updated command and guardrails fetched back from the tracking branch.
 - BWU-06C local command: **NOT RUN / NOT AUTHORIZED**.
 - E1 source identity: **BLOCKED / UNKNOWN**.
 - Root cause and recovery: **NOT PROVEN**.
