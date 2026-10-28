@@ -2,7 +2,7 @@
 
 Repository: cje2142/AI-Kiwoom-Gateway  
 Tracking branch: docs/issue22-stepwise-plan-20261026  
-Canonical local path: D:\\chatgpr\\AI-Kiwoom-Gateway  
+Canonical local path: D:\chatgpr\AI-Kiwoom-Gateway  
 Issue #22: **OPEN**  
 Current stage: **BWU-06B DESIGN PREPARED; LOCAL EXECUTION NOT AUTHORIZED**  
 Core decision: **E1 BLOCKED / UNKNOWN; RECOVERY NOT PROVEN**
@@ -47,4 +47,4 @@ The proposed PowerShell command is in the plan document. It is bounded by search
 
 ## 5. Next action
 
-The next action is to obtain explicit authorization for the exact bounded BWU-06B PowerShell command in the plan. Only after approval should a single grouped local run occur at D:\\chatgpr\\AI-Kiwoom-Gateway. If no valid contemporaneous identity artifact exists, record that result and stop; E1 remains BLOCKED and recovery NOT PROVEN. Any new startup-attestation or restart proposal requires separate design and authorization.
+The next action is to obtain explicit authorization for the exact bounded BWU-06B PowerShell command in the plan. Only after approval should a single grouped local run occur at D:\chatgpr\AI-Kiwoom-Gateway. If no valid contemporaneous identity artifact exists, record that result and stop; E1 remains BLOCKED and recovery NOT PROVEN. Any new startup-attestation or restart proposal requires separate design and authorization.
