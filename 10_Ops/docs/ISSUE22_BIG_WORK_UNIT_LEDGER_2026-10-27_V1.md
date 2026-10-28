@@ -871,3 +871,20 @@ Direct intake step performed:
 
 Guardrails: no GitHub Actions; no `main` modification; no PR merge/retarget/state change; Issue #22 stays OPEN; no local command/test, canonical checkout inspection, DB/HTTP/API/OAuth, service/process/config/capture actions. Preserve `D:\\chatgpr\\AI-Kiwoom-Gateway`, official P1–P10, max freshness 300 seconds, `capture disabled`, `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`. No PowerShell execution is authorized or provided at this gate.
 
+## BWU-07 owner identification and intake escalation checkpoint (2026-10-28 KST)
+
+The existing direct packet request was posted and re-read at [Issue #22 comment #6458035532](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6458035532). A separate owner-identity gap was then documented at [Issue #22 comment #6458108116](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6458108116).
+
+A read-only review of Issue #22 commenter identities and PR #55/#56 author/review metadata found:
+- All 763 Issue #22 comments currently returned are authored by `cje2142`; no second participant or independent reviewer identity appears in this retrieved issue-comment set.
+- PR #55 and PR #56 are authored by `cje2142`, both remain Draft/Open/Unmerged, and their review-submission lists contain no submitted reviews.
+- This does not prove no external owner/reviewer exists; it means the reviewed GitHub records do not provide a grounded contact identity or independent dated review for the actual running Consumer/source environment.
+
+**Direct progression performed:** rather than invent a technical owner or treat the project lead as the independent reviewer, recorded the missing owner identity/submission route as a prerequisite. The accountable authority must identify the real source/environment owner role/team and approved submission route, or arrange the actual completed non-secret 11-field packet plus a separate reviewer record.
+
+**Status:** BWU-07 remains `BLOCKED — OWNER PACKET NOT RECEIVED`; BWU-08 remains `CONDITIONAL / NOT STARTED`. The request is issued, but an actual response has not yet been received in the reviewed records. Do not represent the request as receipt or acceptance.
+
+Next action: obtain owner-role/team and approved submission route or actual owner packet and independent review. Upon receipt, preserve the source submission unchanged, handle secrets only through the approved secure route, and conduct BWU-08 field-by-field review. Only then consider separate R1–R4 review.
+
+All safeguards unchanged: no GitHub Actions; no `main` modification; no PR merge/retarget/state change; Issue #22 remains OPEN; no local commands/tests, canonical checkout inspection, DB/HTTP/API/OAuth, service/process/config/capture action. Preserve `D:\\chatgpr\\AI-Kiwoom-Gateway`, official P1–P10, max freshness 300 seconds, `capture disabled`, `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`. No runnable PowerShell is issued because R1–R4 and separate execution authorization are not satisfied. Consumer 404 root cause and E1–E12 recovery remain `NOT PROVEN`.
+
