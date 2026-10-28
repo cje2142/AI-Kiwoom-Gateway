@@ -575,3 +575,17 @@ Reviewed the operator-returned BWU-05G transcript and existing report. The repor
 **BWU-05H disposition: COMPLETE as an evidence adjudication; E1 remains BLOCKED / UNKNOWN.** Do not claim runtime source identity, root cause, or recovery proven.
 
 Next: prepare a revised read-only collection packet that records per-file errors and handles the stdout log as potentially locked without bypassing locks, changing process state, or restarting services. This is a new local run and requires separate explicit approval. No further HTTP (the five-GET authorization is consumed), DB, provider/OAuth, capture, Actions, main, merge, PR-state, config, or process lifecycle operations. Issue #22 remains OPEN.
+
+
+### BWU-05G-R revised per-file evidence packet — current handoff (2026-10-28 KST)
+
+New packet: `10_Ops/docs/ISSUE22_BWU05GR_READONLY_LOCAL_EVIDENCE_PACKET_2026-10-28_V1.md`.
+- Packet commit: `7466415d35056ce883a432009f44d346991df865`.
+- Current packet blob SHA: `cdd831dfe5db1ad604e38eccf92c528245ad8b7e`.
+- Read-back verified that per-file metadata/hash/parse/log-scan errors are handled independently and that a locked log is not opened using alternate sharing modes or otherwise bypassed.
+- Collection still uses only the nine fixed known paths and writes the report under `%TEMP%`. No HTTP, DB contents, process/memory/listener inspection, provider/OAuth, capture, config mutation, process/service lifecycle action, trading, Actions, main or PR-state changes are included.
+- The packet separates report creation from collection completeness, records per-file error type, and continues to subsequent files after a file-level failure.
+
+**Not executed or Windows PowerShell parser/runtime-tested.** Do not use the previous BWU-05G approval as authorization for this new revision. Obtain separate explicit approval before the next local run; run once from the canonical path `D:\\chatgpr\\AI-Kiwoom-Gateway`, then return the full console result plus report path/hash.
+
+Next: BWU-05G-R one-time local execution after separate approval → review report → identity re-adjudication only to the extent supported. E1 remains BLOCKED/UNKNOWN until contemporaneous evidence ties loaded source and active configuration to PID 4116's recorded start. BWU-06 remains blocked; Issue #22 remains OPEN. Five-GET authorization remains consumed.
