@@ -416,3 +416,15 @@ User-supplied console transcript reports:
 Status: BWU-05A is **PARTIAL** (launcher fingerprint only); BWU-05C static correlation is **COMPLETE**; BWU-05B bounded HTTP observation remains **NOT AUTHORIZED** until separate explicit approval. The transcript does not prove loaded imported modules/revision, runtime DB/config, accepted market events, root cause, or recovery. The evidence files' contents were not attached, so their hashes are recorded from the transcript and not independently recomputed.
 
 Next action: request explicit approval for a bounded, read-only five-GET loopback observation against the existing listener, using only routes verified from existing source. Do not send those requests before approval. No process start/restart, DB access, config mutation, provider calls, capture activation, or order execution. Keep Issue #22 open and all guardrails unchanged.
+
+
+## BWU-05B user authorization — bounded observation only
+
+User explicitly authorized exactly five GET requests to the existing Consumer listener, with no process/service lifecycle actions, DB access, configuration changes, capture activation, or trading. Verified paths in tracking branch source `04_Core/src/ai_kiwoom_gateway/consumer/app.py` blob `6d482b1fe43884927aecf9c3c7a4b2647ba5d7d1`:
+1. `/health`
+2. `/v1/capabilities`
+3. `/v1/diagnostics/market-ingest`
+4. `/v1/markets/KOSPI/snapshot`
+5. `/v1/markets/KOSDAQ/snapshot`
+
+Before requests, confirm the loopback listener still exists and is still PID 4116; otherwise abort without HTTP. Use exactly five GETs, no redirects/retries. The source revision running in PID 4116 remains unproven; these are source-confirmed routes, not proof of runtime revision. Observation has not yet been executed/evidenced. Root cause and recovery remain NOT PROVEN.
