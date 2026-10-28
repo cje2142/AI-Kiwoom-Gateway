@@ -833,6 +833,35 @@ The evidence-compilation draft was updated to record these findings and read-bac
 
 Current status unchanged: BWU-07 BLOCKED pending actual owner evidence; BWU-08 CONDITIONAL / NOT STARTED for formal owner-packet acceptance; I-11 `B — DEFER SOURCE ACCESS`; R1 PARTIAL/BLOCKED; R2/R3 BLOCKED; R4 NOT READY; R5 local PowerShell NOT AUTHORIZED; R6 HTTP observation NOT AUTHORIZED; R7 E1–E12 NOT PROVEN; R8 NOT READY. Issue #22 remains OPEN. No Actions, local command/test, HTTP/API/OAuth/DB access, service/process/config/capture action, PR mutation/merge/retarget, or `main` edit occurred. Preserve canonical path, P1–P10, maximum freshness 300 seconds, capture disabled, READ_ONLY, execution disabled, and orders unauthorized.
 
+## Project direction reset and S1 GitHub-only static audit (2026-10-28 KST)
+
+The project plan was revised so private, individual-user ownership does not unnecessarily block repository-contained work on an external source-owner form. The user retains consequential approvals; the assistant manages design, code/document analysis, GitHub artifacts, stage tracking and test planning. The user may be treated as the actual environment operator only if that is factually confirmed. Independent assurance must not be simulated: assistant static review, deterministic tests and user acceptance are a distinct layered model, not a substitute for any truly mandatory independent sign-off.
+
+- Direction reset: [ISSUE22_PROJECT_DIRECTION_RESET_2026-10-28_V1.md](ISSUE22_PROJECT_DIRECTION_RESET_2026-10-28_V1.md)
+- Direction reset commit: `8158afdf0ca0dd11a5d1e00288f24bf18e821ac5`
+- Direction reset read-back blob: `70475bd1d9a306d12cf461daee7af15ac5fd5a63`
+- S1 static audit: [ISSUE22_S1_STATIC_AUDIT_PR52_PR56_2026-10-28_V1.md](ISSUE22_S1_STATIC_AUDIT_PR52_PR56_2026-10-28_V1.md)
+- S1 audit commit: `bca966a27cb0c0b6036891ba9ca4b9f9fe8eceba`
+- S1 audit read-back blob: `94178298a01f06e78754e288d2257a0b15517f59`
+
+S1 re-fetched metadata, changed filenames and actual diffs for PR #52–#56:
+- #52 `6f13694b61706d4b23973e2088183614921ab58a`: adds runtime KOSPI/KOSDAQ snapshot diagnostics; recorded exact-head offline tests 129 passed, 1 warning.
+- #53 `0bfae4f62baaf96134619878a8978697e0a86ab0`: adds prospective process-local boolean ingest rejection reason counters; recorded 135 passed, 1 warning. These cannot reconstruct old `events_rejected=198` without original event evidence.
+- #54 `2ddd5350c58adc72b7f4c9b637426890649746d6`: strengthens non-waivable cadence > max-freshness block; recorded 141 passed, 1 warning. 600 sec remains incompatible with 300 sec; 240 sec remains unapproved.
+- #55 `4ea0d9a126784c4f10d795d527b4804dc726b229`: observation packet only; prior probe stopped before its first request. No live HTTP statuses were observed.
+- #56 `ed7ea78b59f5dcc1bf8aac8559140b5f275d2192`: fixed nested component-status allowlist and hostile synthetic regression; recorded 142 passed, 1 warning. No live Consumer probe occurred.
+
+S1 outcome: **COMPLETE for a bounded GitHub static diff/evidence audit**. It is not live recovery proof, not a security certification, not an independent human sign-off, and not a merge recommendation. Confirmed design concerns and suggested test coverage are documented separately in the audit. All PRs remain Draft/Open/Unmerged; no PR/source file was changed, no Actions were used, and main remains untouched.
+
+Revised next sequence:
+1. **S2 — GitHub-only minimal remediation/test matrix proposal** (next step).
+2. S3 — record exact user-operated environment responsibility and scoped approval when the proposal is ready; do not assume user is the process operator from approval alone.
+3. S4 — one grouped offline local validation run in isolated clone/worktree only after the exact scope and separate approval; no Actions.
+4. S5 — optional bounded HTTP probe only under a separate exact authorization and fresh preflight confirming an existing listener and matching loaded source/config; skip if absent.
+5. S6 — adjudicate root cause from evidence; S7 — E1–E12 recovery and final handoff only after all criteria pass.
+
+Guardrails unchanged: no `main` modification, PR merge/retarget/state change, Issue closure, local or runtime operation at this stage, DB/API/OAuth/HTTP, service/process/config/capture action. Preserve canonical path and historical artifacts; P1–P10 unchanged; max freshness 300 seconds; capture disabled; READ_ONLY; execution and order authorization false. Issue #22 remains OPEN; root cause and recovery are NOT PROVEN.
+
 ## BWU-08 readiness checkpoint — blocked pending actual owner packet (2026-10-28 KST)
 
 A fresh GitHub-only intake recheck was completed against the V3 handoff, BWU-07 owner field gap register, BWU-07 next-gate exit checklist, I-11 evidence-compilation draft, owner request/template, Phase A evidence review, Issue #22 comments, and PR #55/#56 metadata.
