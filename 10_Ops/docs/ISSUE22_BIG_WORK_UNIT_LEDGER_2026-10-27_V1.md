@@ -1649,3 +1649,23 @@ Operator returned the full PowerShell transcript for the revised packet:
 This shows the revised packet completed the inventory loop and wrote a report for all nine fixed path entries, unlike the previous run. However, four recorded issues remain, and the transcript alone does not identify which rows contributed to the issue count. The report bytes have not yet been read back in this chat; do not infer the affected paths or issue types.
 
 Disposition: **BWU-05G-R execution = PARTIAL_WITH_RECORDED_ERRORS; not a clean PASS.** Marker count 0 does not establish runtime identity and does not prove no marker exists outside the bounded scan. E1 remains **BLOCKED / UNKNOWN**. Next action is a read-only inspection of the already-created report only; do not rerun the packet. No HTTP, DB, process/lifecycle, configuration, Actions, main, merge, retarget, or PR-state actions were performed. Issue #22 remains OPEN.
+
+
+### BWU-05G-R existing report read-back — detailed adjudication (2026-10-28 KST)
+
+The operator read the already-created report only; the collection packet was not rerun.
+- Report SHA-256 re-read: `AB63746B9F8405703923E3E8424D77B76D4E0FED53AFC811648F3DCB5AEC7E24`, matching the previously reported hash.
+- `collection_status=PARTIAL_WITH_RECORDED_ERRORS`; `recorded_issue_count=4`; `file_inventory=9`; `git_metadata.metadata_status=PASS`.
+- `PID_RECORD`: exists; metadata/hash/JSON parse PASS; SHA-256 `3D34DC4F6A0184447F4564284AB8CF658CF7851E9F4042C8771FF88E662449DC`.
+- `STARTUP_STDOUT` and `STARTUP_STDERR`: both exist; metadata PASS; hash FAILED with `WriteErrorException`; bounded log scan PASS; no SHA-256 recorded. The exact underlying cause of the hash failures is not established by this report.
+- `OPS_CONFIG`: metadata/hash/JSON parse PASS; SHA-256 `DF16C5EB5E1610346194F2AE9DB2D07100A4BE7BB39F04AE426B6D529F63642F`. This establishes the inspected file's hash/parse only, not that PID 4116 loaded or used this configuration.
+- `CONSUMER_RUNNER`: hash PASS; SHA-256 `9A8F4FC42206913A301E4BFAF4B0217FE10E6282FF50B3A7D4C127C92005184B`.
+- `CONSUMER_APP`: hash PASS; SHA-256 `88555C52D01A691D79F43B48EA692D6EA9A5DDA2559EDFC212D96064AB51D56A`.
+- `MARKET_REST_BRIDGE`: `NOT_FOUND_OR_NOT_VISIBLE`; hash not attempted. This means the fixed inventory path was not found/visible to the packet; it does not prove the module was absent from the running process.
+- `OPS_START_SCRIPT`: hash PASS; SHA-256 `5759E92C2BC68E4791FCE2BD15F1871B27ED4723CF036A1C0B0281662CAA0E47`.
+- `OPS_CONTROLLED_ACTION`: hash PASS; SHA-256 `D25A2A9EC14F837CAF6C447A7CEE250F6AF99E195E5B4B7BB5D3E207F83E22D4`.
+- Identity-marker table returned no rows; count is 0 for the packet's bounded scans. Both startup log scans report PASS, but the logs' hashes failed, so no immutable hash binding for those log bytes was captured.
+
+**Decision:** BWU-05G-R report inspection is COMPLETE. Collection remains PARTIAL, not PASS. The four recorded issues are consistent with the two startup-log hash failures plus the missing/not-visible bridge path; do not assert that this explains the exact issue counter unless the report's issue list explicitly confirms that mapping. Git metadata PASS does not by itself prove the running process's loaded source/config identity. E1 remains **BLOCKED / UNKNOWN**; root cause and recovery remain **NOT PROVEN**. BWU-06 must not advance to a recovery claim.
+
+**Next single stage:** BWU-05H re-adjudication based on this report; conclude only whether the available evidence proves E1. If it does not, preserve E1 BLOCKED and design the minimum additional evidence method as a separate approval-gated stage. Do not rerun collection, retry hashes on locked logs, inspect process memory/handles, repeat HTTP, access DB contents, change config/process state, start/restart services, use Actions, modify main, merge/retarget PRs, or close Issue #22. The one-time five-GET authorization remains consumed.
