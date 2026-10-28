@@ -1132,3 +1132,14 @@ Current gate: keep PR #59 Draft/Open/Unmerged; do not merge. Next bounded step i
 - Base/head scope review: PASS. `git diff --check`: **NOT RUN** (local execution not separately authorized). Tests: **NOT RUN**.
 - Next bounded action: request separate exact-scope authorization, then provide/run one grouped offline validation in a fresh isolated clone with exact base/head pinning, exact two-path scope, `git diff --check`, focused test bundle once, retained log/exit/hash. No Actions or retries.
 - PR #60 stays Draft/Open/Unmerged. Issue #22 stays OPEN. No merge/retarget/main change, live operation, or canonical checkout access/modification. Existing safety guardrails remain unchanged.
+
+
+## S2.6 validation checkpoint — BLOCKED before pytest; whitespace corrected (2026-10-28 KST)
+
+- User executed the approved validation script in isolated folder `C:\\Users\\CJE\\AppData\\Local\\Temp\\AI-Kiwoom-Gateway-PR60-20261028-143514`.
+- Base/head pins, ancestry and exact two-file scope passed. `git diff --check` failed on trailing whitespace at line 437 in `10_Ops/docs/ISSUE22_GROUPED_LOCAL_TEST_BUNDLE_2026-10-22.md`; pytest did not run.
+- Outcome: `VALIDATION_OUTCOME=BLOCKED`; `TEST_EXECUTED=False`; no pytest exit code and no test pass/fail result.
+- Preserved transcript SHA-256: `D4AA75D4B66D4E0F0B0B3AD130DDB734F7905E762937BC8C2AD6BFF297217897`.
+- Applied only the minimal GitHub-side whitespace removal to the identified documentation line. Correction commit: `80902b9edd5a6440c5eedb9fe97fa7a4957fa36d`; PR #60 head changed, so the prior expected head `86a60a449e3e97045b70e9fb8eef690bedcd07f0` must not be reused.
+- Next step: obtain explicit approval for one fresh isolated validation attempt against the corrected current head. Do not reuse prior clone, do not retry the same run, and do not run tests until exact base/head, exact two-file scope, and `git diff --check` all pass.
+- No Actions, runtime operations, canonical checkout access, merge, retarget, or main changes. PR #60 remains Draft/Open/Unmerged; Issue #22 remains OPEN.
