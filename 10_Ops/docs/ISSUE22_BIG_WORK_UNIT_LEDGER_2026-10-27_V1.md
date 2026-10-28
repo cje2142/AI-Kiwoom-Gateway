@@ -1518,3 +1518,22 @@ Perform a GitHub-only evidence correlation of the exact observed responses again
 
 ### Next decision and scope
 The five-GET authorization has been consumed. Do not issue further HTTP requests. The next evidence gap cannot be resolved from the current endpoint responses alone. Continue GitHub-only source/config wiring analysis and specify a non-invasive, approved way to establish loaded module/source identity; if that identity cannot be proven from already retained evidence, keep E1 BLOCKED and stop. Do not inspect DB contents, enable capture, change configuration, restart services, run additional tests, create a speculative PR, use Actions, change main, or alter PR states. Issue #22 remains OPEN; recovery remains NOT PROVEN.
+
+
+## BWU-05E — GitHub-only runtime identity evidence review (2026-10-28 KST)
+
+Review note: [BWU-05E Runtime Identity Evidence Review](ISSUE22_BWU05E_RUNTIME_IDENTITY_EVIDENCE_REVIEW_2026-10-28_V1.md)
+- Commit: `864d39d10a4a3345c3267019d653f1a7e18fe827`
+- Read-back blob: `4125de849dea9bb1920ca9588e5a0c4bc3573e2d`
+
+### Decision
+**BWU-05E is COMPLETE as a GitHub-only evidence-sufficiency review; E1 remains BLOCKED / UNKNOWN.**
+
+The known launcher hash and process command identify the launcher/process metadata at preflight, not the exact Python module contents already loaded into PID 4116 or active runtime config/ingress state. The reviewed app source does not expose a source/build identity in the observed response set. Code searches for `BUILD_SHA`, `source_revision`, `git_commit`, `__version__`, `runtime_identity`, diagnostics wording and startup logger returned no indexed matches; search limitations mean this is not proof no mechanism exists elsewhere.
+
+No sufficient GitHub-only evidence establishes the loaded source revision. The diagnostics 404 strengthens the route/source mismatch hypothesis but does not prove root cause. The two snapshot 404s show only that snapshots were not returned at observation time.
+
+### Next major stage
+Review already-retained startup/deployment evidence for a source SHA and config hash tied to the same PID/start time. If unavailable, record E1 as blocked and seek a separately approved bounded evidence method. Any new endpoint, source instrumentation, service restart, process-memory inspection or configuration change is outside current authorization. No additional HTTP requests: the five-GET authorization is consumed.
+
+Guardrails remain unchanged: no Actions, no `main` changes, no PR state/merge/retarget changes, no DB content access, no process/service changes, no capture activation or trading. Issue #22 stays OPEN; BWU-06 recovery remains NOT PROVEN.
