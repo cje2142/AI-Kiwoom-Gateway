@@ -416,3 +416,17 @@ This test-only follow-on covers three gaps from the S2 matrix:
 No implementation or runtime policy changes. Preserve snapshot route 404 semantics, P1–P10, 300-second max freshness, default capture disabled, READ_ONLY, execution disabled, and orders unauthorized.
 
 Expected scope: exactly the existing diagnostic unit-test file plus this grouped-validation note, relative to PR #56 HEAD `ed7ea78b59f5dcc1bf8aac8559140b5f275d2192`. The branch contains two commits and two changed files relative to that base; no app implementation file is changed. Baseline PR #56 had 142 passing tests; this branch adds four parametrized cases, so **expected total is 146 tests**. This is an expectation only and is not a validation result. Before running, verify exact head/base ancestry, these two changed paths, `git diff --check`, and preserve run/log artifacts. No GitHub Actions. One grouped offline validation in a fresh isolated clone is permitted only after explicit project authorization for local execution.
+
+
+## PR #58 follow-on — deterministic received_at freshness boundary tests (2026-10-28)
+
+Candidate branch: `test/issue22-diagnostics-freshness-boundaries-20261028`
+Base / exact PR #58 HEAD: `302939d355a518ddca5b00aeafe13bb03a3432cb`
+
+This test-only follow-on adds eight parameter cases to `08_Tests/unit/consumer/test_market_rest_bridge.py`:
+- received_at ages 0, 0.001, 299.999, 300.0, and 300.001 seconds against the current 300-second policy ceiling;
+- future, malformed and timezone-naive received_at inputs fail closed.
+
+The test freezes the poller's clock and asserts the current inclusive policy `0 <= age <= max_age_seconds`, using `RECEIVED_AT` as the age basis. It does not change implementation, timestamp precedence, cadence, route semantics, official P1–P10, or the 300-second maximum.
+
+Expected scope relative to the exact base: the focused test file and this grouped-validation note only. Tests have **NOT RUN**. Do not infer a pass or test count until a single approved offline run reports it. No Actions; no local execution until separate exact-scope approval. Preserve the isolated-clone-only validation plan and all existing guardrails.
