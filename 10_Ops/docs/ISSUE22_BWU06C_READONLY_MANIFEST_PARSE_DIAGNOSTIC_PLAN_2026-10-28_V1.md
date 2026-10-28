@@ -113,7 +113,27 @@ $Results = foreach ($Target in $Targets) {
         continue
     }
 
-    $Raw = [System.IO.File]::ReadAllText($Path)
+    # Use the same PowerShell read mode as the original parser check.
+    $Raw = Get-Content -LiteralPath $Path -Raw -ErrorAction Stop
+    $PostReadHash = (Get-FileHash -LiteralPath $Path -Algorithm SHA256 -ErrorAction Stop).Hash
+
+    if ($PostReadHash -ne $ActualHash) {
+        [pscustomobject]@{
+            path = $Target.RelativePath
+            status = 'STOP_FILE_CHANGED_DURING_READ'
+            expected_size_bytes = $Target.ExpectedSize
+            actual_size_bytes = $Item.Length
+            expected_sha256 = $Target.ExpectedSha256
+            initial_sha256 = $ActualHash
+            post_read_sha256 = $PostReadHash
+            prior_offset = $Target.PriorOffset
+            observed_offset = $null
+            error_summary = $null
+            context_windows = @()
+        }
+        continue
+    }
+
     $ObservedOffset = $null
     $ErrorSummary = $null
     $ParseStatus = 'JSON_PARSE_PASS'
@@ -175,7 +195,9 @@ $Results = foreach ($Target in $Targets) {
         actual_size_bytes = $Item.Length
         expected_sha256 = $Target.ExpectedSha256
         actual_sha256 = $ActualHash
+        post_read_sha256 = $PostReadHash
         file_identity_matches_prior_output = $true
+        file_stable_during_read = ($PostReadHash -eq $ActualHash)
         prior_offset = $Target.PriorOffset
         observed_offset = $ObservedOffset
         error_summary = $ErrorSummary
@@ -228,3 +250,16 @@ $Results = foreach ($Target in $Targets) {
 - Issue #22: **OPEN**.
 
 After this single bounded diagnostic, adjudicate its output and record it. If E1 remains unproven, stop runtime-identity adjudication and propose the smallest separately approved startup-attestation/evidence approach; do not infer proof from file hashes or JSON parse success.
+
+
+## 7. Static review checkpoint — 2026-10-28 KST
+
+The BWU-06C draft was reviewed on GitHub before any local execution.
+
+- **Scope confirmed:** exactly five hard-coded manifest paths, with expected size/SHA-256 checks, file-size ceiling, bounded context windows, no writes, no HTTP, no database content access, and no process/service inspection.
+- **Read-mode consistency hardened:** context inspection now uses PowerShell Get-Content -Raw, matching the earlier parser check rather than .NET ReadAllText, to reduce encoding/read-mode differences when reproducing the parser offset.
+- **Read-stability guard added:** the script calculates SHA-256 immediately after reading the file. If the post-read hash differs from the initial hash, it emits STOP_FILE_CHANGED_DURING_READ with no context windows and proceeds to no parser interpretation for that file.
+- **Remaining limitation:** this is a static script review, not runtime execution. It cannot establish that any parser position reflects malformed source bytes until the approved bounded command runs. It also cannot pass E1 or prove recovery.
+- **Decision:** BWU-06C design is **STATICALLY REVIEWED WITH THE ABOVE HARDENING**. Local execution remains **NOT RUN / NOT AUTHORIZED** pending explicit approval for the exact updated command. If the command is run, it must be the current version fetched from this tracking branch, not a prior copied draft.
+
+No local file or runtime operation was performed during this static review. E1 remains BLOCKED / UNKNOWN; root cause/recovery NOT PROVEN; BWU-07 BLOCKED; BWU-08 NOT READY; Issue #22 OPEN.
