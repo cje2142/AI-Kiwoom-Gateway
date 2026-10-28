@@ -596,7 +596,41 @@ The latest handoff, policy interview, this ledger, owner packet template, Issue 
 
 Interview follow-up updated and read-back verified: commit `61c69f9fd436eb4bc5d27a22c074a3dcd88f7cd9`; blob `e2a3dfe6c9681edf3f45042585bff4f98738d879`.
 
-### Next big work unit
+#
+
+## I-11 Phase A packet dependency recheck — still blocked (2026-10-28 KST)
+
+Read-only GitHub refetch performed on `docs/issue22-stepwise-plan-20261026` before recording this checkpoint:
+- Owner request blob: `e61722180a413ae5d7b4cedc4db16ef25a5add0b`.
+- Owner packet template blob: `36cf74f93be44b9ce2833afb86d64bd6e698090d`.
+- Metadata-scope proposal blob: `1bf995afa9b60aaf5390097de697274e4b17ed8f`.
+- Phase A evidence-review blob: `b349d56f2764f1b260d555614af5e41c92f4d019`.
+- Entry-gate checklist blob: `5268631f984e92d6e7016d82d4a18e8e4b011392`.
+- E1–E12 acceptance matrix blob: `2a2a271c77b773bf76aa9486a5d8ba48f929b93b`.
+
+### Decision / current facts
+
+- No completed source/environment owner packet with supporting non-secret evidence and an independent reviewer/date is available in the reviewed records. This remains a bounded GitHub-record finding; it does not assert that external evidence cannot exist.
+- Phase A stays incomplete. I-11 remains **B — DEFER SOURCE ACCESS**. R1 remains PARTIAL/BLOCKED; R2/R3 BLOCKED; R4 NOT READY; R5 local grouped PowerShell NOT AUTHORIZED; R6 HTTP observation NOT AUTHORIZED; R7 E1–E12 recovery NOT PROVEN; R8 NOT READY.
+- Current PR #55 is Draft/Open/Unmerged at HEAD `4ea0d9a126784c4f10d795d527b4804dc726b229`. Current PR #56 is Draft/Open/Unmerged at HEAD `ed7ea78b59f5dcc1bf8aac8559140b5f275d2192`. The previously recorded test result for a different revision cannot be transferred to current HEAD; even matching offline/synthetic tests do not prove live recovery.
+- No source/runtime, local checkout, filesystem, DB, service, process, port or endpoint was inspected in this recheck. No tests, Actions, live requests, merge, PR retarget/state change, `main` edit or Issue closure occurred.
+
+### Next single big work unit
+
+**BWU-07 — Source/environment owner packet intake and acceptance review (GitHub-only until the packet is supplied).**
+
+1. Await the responsible source/environment owner’s completed response using `ISSUE22_I11_SOURCE_OWNER_EVIDENCE_PACKET_TEMPLATE_2026-10-27_V1.md`. Require all fields and non-secret evidence references; mark unknown items `BLOCKED`, not guessed.
+2. On receipt, compare every field with the acceptance checklist and record each PASS / FAIL / BLOCKED with its evidence reference. Reject secret-bearing or unsupported assertions and do not upload underlying source data.
+3. If any required field is missing or ambiguous, record the specific gap and keep I-11 B. If all fields pass, record only **ACCEPTED FOR NEXT-GATE REVIEW** and request a separate R1–R3/R4 assessment; do not infer execution authority.
+4. Only after R1–R4 all pass and a separate exact execution authorization is recorded may one grouped PowerShell batch be authored. Until then, issue no runnable local commands and preserve `D:\\chatgpr\\AI-Kiwoom-Gateway` uninspected and unchanged.
+
+### Protected invariants
+
+No GitHub Actions; no `main`/PR mutation, merge or retarget; Issue #22 remains open; official P1–P10 and maximum freshness 300 seconds stay unchanged; capture disabled; `READ_ONLY`; `execution_enabled=false`; `orders_authorized=false`; no DB/API/OAuth/HTTP/service/lifecycle/config/copy/write activity. Preserve historical logs, run folders, untracked files and canonical local checkout.
+
+Consumer snapshot 404 root cause and E1–E12 end-to-end recovery remain **NOT PROVEN**.
+
+## Next big work unit
 Receive the completed non-secret owner packet and review every required field against `10_Ops/docs/ISSUE22_I11_SOURCE_OWNER_EVIDENCE_PACKET_TEMPLATE_2026-10-27_V1.md`: environment class; source/run provenance; accountable owner; bounded metadata-only scope and exclusions; read-only/no-copy/no-write/no-migration assurance; approved evidence retention reference; owner decision; independent reviewer role/date. Missing, contradictory, ambiguous or secret-bearing items keep I-11 B/BLOCKED.
 
 ### Current gate / evidence state
