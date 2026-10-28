@@ -1579,3 +1579,11 @@ After the initial packet was saved, the PowerShell text received two GitHub-only
 - Current packet blob SHA on the tracking branch: `c9cc4d4eba884c726545b757f2b6243b20c02747`.
 
 This is a GitHub text/read-back and static-review result only. The script has **not** been run or parsed by Windows PowerShell, and no local report exists yet. BWU-05G execution still requires separate explicit authorization. E1 remains BLOCKED/UNKNOWN; Issue #22 remains OPEN.
+
+
+### BWU-05G packet static review follow-up (2026-10-28 KST)
+
+A GitHub-only Markdown review found escaped backticks in the packet text that could degrade inline code/path rendering. Corrected the formatting in commit `a2c289e04ee8f4e766fbe9811866ab1e1787c4da`.
+- Current packet blob SHA: `149363c6061253d89cc2c18c3b2e92d2352f492b`.
+- The PowerShell source itself was not executed, and no Windows PowerShell parser/runtime test was performed. This was a documentation-format correction only, not runtime validation.
+- BWU-05G design remains complete; local execution remains NOT RUN and requires separate explicit approval. E1 remains BLOCKED/UNKNOWN; Issue #22 remains OPEN.
