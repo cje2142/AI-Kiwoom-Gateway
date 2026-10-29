@@ -167,7 +167,7 @@ def assess_market_snapshot(
         isinstance(component, Mapping)
         and component.get("status") not in {"VERIFIED", "VALID", "COMPLETE"}
         for component in components.values()
-        if component.get("status") != "MISSING"
+        if not isinstance(component, Mapping) or component.get("status") != "MISSING"
     ):
         return {
             "status": "UNVERIFIED",
