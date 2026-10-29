@@ -2026,3 +2026,17 @@ After reviewing the user's Gateway/OpenAPI screenshot (BWU-06L), the assistant r
 **Disposition:** BWU-06M GitHub-only review COMPLETE. I-11 remains `B — DEFER SOURCE ACCESS`; E1 `BLOCKED / UNKNOWN`; market ingress and snapshot freshness/completeness `NOT PROVEN`; root cause/recovery `NOT PROVEN`; BWU-07 `BLOCKED`; BWU-08 `NOT READY`; Issue #22 `OPEN`.
 
 No local operation, process/runtime inspection, additional HTTP request, DB access, config change, lifecycle action, instrumentation, capture activation, Actions, `main`, or PR mutation occurred. Desktop Commander was OFFLINE at last check. Any next live-evidence method requires a specific scope review and explicit joint approval; the BWU-06J PID-only query is insufficient on its own. Preserve P1–P10, READ_ONLY, execution/order disabled, capture disabled, 300-second freshness ceiling, and canonical path `D:\\chatgpr\\AI-Kiwoom-Gateway`.
+
+## BWU-06N — static OpenAPI-to-market event wiring trace completed (2026-10-29 KST)
+
+The assistant completed the next permitted GitHub-only source-trace step after BWU-06M. The review directly compared the two default OpenAPI bridges with the market aggregate ingestion path in ConsumerRuntime.
+
+- Review: [BWU-06N Static OpenAPI-to-Market-Event Bridge Trace V1](ISSUE22_BWU06N_STATIC_OPENAPI_TO_MARKET_EVENT_BRIDGE_TRACE_2026-10-29_V1.md)
+- Document commit: `b1953b3c5d868f9b6c609e302733f1d9036bcf03`.
+- Re-fetched source blob pins: runner `1f21c3fdd3b7a06c6107735dc4db6ef73c79d9fd`; stock bridge `4aff7bc88451084282e07fbe167600f9d144aba7`; futures bridge `ca17b18b0fe61c77decb219335b4bfb32ba57316`; runtime `fcd6b4dd2fbf9c11fd30b98f6bc1efdb8ef6cd2a`; market REST bridge `4114662d8a9710a722aff8b6dbc66c7225c17495`; app `6d482b1fe43884927aecf9c3c7a4b2647ba5d7d1`.
+- Static finding: default stock/futures bridges emit the stock/futures event classes, not the market aggregate event types. The three aggregate event types are normalized from persisted capture endpoints `ka90005` / `ka20001` / `ka10051` by the separate market REST bridge. The runner only creates/starts this SQLite poller if `--market-capture-db` is supplied along with explicit positive max-age and non-negative start cursor.
+- This makes a missing/unconfigured/unstarted market-capture ingestion path a stronger source-design hypothesis for absent in-memory market snapshots; it does not prove the local process launch args, loaded source, DB existence/path, source freshness, or the actual 404 root cause.
+
+**Disposition:** BWU-06N static trace COMPLETE. Live wiring and source/runtime identity remain BLOCKED / UNKNOWN; market aggregate acceptance and snapshot freshness remain NOT PROVEN; I-11 remains B — DEFER SOURCE ACCESS; BWU-07 BLOCKED; BWU-08 NOT READY; Issue #22 OPEN.
+
+Next: prepare a precise, evidence-based decision packet for the market-capture source provenance, exact path, cursor, and freshness requirements. No database content access, runtime/process inspection, HTTP request, process/service lifecycle action, configuration change, or capture activation was performed. Do not guess DB path/cursor or infer the live launch command from tracked source. Preserve all guardrails and canonical path `D:\\chatgpr\\AI-Kiwoom-Gateway`.
