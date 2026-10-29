@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, Mapping
+from datetime import datetime, timezone
+from typing import Any, Callable, Mapping
 
 from ai_kiwoom_gateway.consumer.hub import SnapshotHub
 from ai_kiwoom_gateway.consumer.readiness import evaluate_readiness
@@ -12,6 +13,7 @@ from ai_kiwoom_gateway.snapshot.builders import (
     build_stock_snapshot,
 )
 from ai_kiwoom_gateway.snapshot.market import build_market_snapshot
+from ai_kiwoom_gateway.consumer.market_freshness import assess_market_snapshot
 from ai_kiwoom_gateway.snapshot.sector import build_sector_snapshot
 from ai_kiwoom_gateway.state.latest_events import LatestEventState
 
@@ -45,10 +47,12 @@ class ConsumerRuntime:
         state: LatestEventState | None = None,
         features: FeatureEngine | None = None,
         hub: SnapshotHub | None = None,
+        clock: Callable[[], datetime] | None = None,
     ) -> None:
         self.state = state or LatestEventState()
         self.features = features or FeatureEngine()
         self.hub = hub or SnapshotHub()
+        self._clock = clock or (lambda: datetime.now(timezone.utc))
         self._stock: dict[str, dict[str, Any]] = {}
         self._futures: dict[str, dict[str, Any]] = {}
         self._market: dict[str, dict[str, Any]] = {}
@@ -287,9 +291,22 @@ class ConsumerRuntime:
         value = self._futures.get(normalize_consumer_symbol(symbol))
         return dict(value) if value is not None else None
 
-    def market_snapshot(self, market: str) -> dict[str, Any] | None:
+    def market_snapshot_freshness(self, market: str) -> dict[str, Any]:
+        """Return freshness status for a cached market snapshot without exposing payloads."""
         value = self._market.get(normalize_consumer_symbol(market))
-        return dict(value) if value is not None else None
+        return assess_market_snapshot(value, now=self._clock())
+
+    def market_snapshot(self, market: str) -> dict[str, Any] | None:
+        normalized = normalize_consumer_symbol(market)
+        value = self._market.get(normalized)
+        if value is None:
+            return None
+        freshness = assess_market_snapshot(value, now=self._clock())
+        if freshness["status"] == "STALE":
+            return None
+        # Receipt-time-only snapshots remain visible for diagnostics, but readiness
+        # is HOLD until a reviewed source-time fallback policy exists.
+        return dict(value)
 
     def sector_snapshot(self, market: str, sector_code: str) -> dict[str, Any] | None:
         value = self._sector.get(_sector_key(market, sector_code))
@@ -385,7 +402,19 @@ class ConsumerRuntime:
     ) -> dict[str, Any] | None:
         normalized = normalize_consumer_symbol(symbol)
         key = (asset, normalized)
-        snapshot = self.current_payload(asset=asset, symbol=normalized)
+        freshness_reason = None
+        if asset == "market":
+            freshness = self.market_snapshot_freshness(normalized)
+            cached = self._market.get(normalized)
+            snapshot = (
+                dict(cached)
+                if cached is not None and freshness["status"] != "STALE"
+                else None
+            )
+            if freshness["status"] in {"STALE", "UNVERIFIED"}:
+                freshness_reason = freshness["reason_code"]
+        else:
+            snapshot = self.current_payload(asset=asset, symbol=normalized)
         quality = self.quality_state(asset=asset, symbol=normalized)
         if snapshot is None and not quality["events"]:
             return None
@@ -394,6 +423,7 @@ class ConsumerRuntime:
             asset=asset,
             snapshot=snapshot,
             quality_state=quality,
+            freshness_reason=freshness_reason,
         )
         feature = quality["feature"]
         return {

@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping
 
 from ai_kiwoom_gateway.consumer.runtime import ConsumerRuntime
+from ai_kiwoom_gateway.consumer.market_freshness import MAX_MARKET_DATA_AGE_SECONDS
 from ai_kiwoom_gateway.consumer.market_feed_state import MarketFeedStateStore
 from ai_kiwoom_gateway.normalizer.ka10051 import normalize_ka10051_capture
 from ai_kiwoom_gateway.normalizer.ka20001 import normalize_ka20001_capture
@@ -39,7 +40,7 @@ _MARKET_EVENT_TYPES = {
     "ka10051": "MARKET_INVESTOR_FLOW",
 }
 _ALLOWED_MARKETS = {"KOSPI", "KOSDAQ"}
-MAX_MARKET_CAPTURE_AGE_SECONDS = 300.0
+MAX_MARKET_CAPTURE_AGE_SECONDS = MAX_MARKET_DATA_AGE_SECONDS
 FreshnessGate = Callable[[Mapping[str, Any], list[dict[str, Any]]], bool]
 
 
