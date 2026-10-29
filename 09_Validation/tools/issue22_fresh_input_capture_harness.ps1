@@ -168,6 +168,10 @@ function Invoke-OfflineSelfTest {
         $badManifest.captures[0].summary.return_code = 17
         $badResult = Get-ManifestValidation -Manifest $badManifest
         if ($badResult.Pass) { throw 'incomplete synthetic manifest was incorrectly accepted' }
+        $missingCodeManifest = $goodManifest | ConvertTo-Json -Depth 10 | ConvertFrom-Json
+        $missingCodeManifest.captures[0].summary.PSObject.Properties.Remove('return_code')
+        $missingCodeResult = Get-ManifestValidation -Manifest $missingCodeManifest
+        if ($missingCodeResult.Pass) { throw 'manifest with missing return_code was incorrectly accepted' }
 
         $guardCases = @(
             @{ Name = 'calendar confirmation'; Expected = 'official KRX calendar'; Time = [DateTimeOffset]::Parse('2026-10-29T09:06:00+09:00'); Confirmed = $false; Key = $true; Secret = $true },
@@ -250,6 +254,8 @@ function Invoke-ApprovedCapture {
     $manifestPath = Join-Path $runRoot 'manifest.json'
     $stdoutPath = Join-Path $runRoot 'capture.stdout.log'
     $stderrPath = Join-Path $runRoot 'capture.stderr.log'
+    Write-Output "RunRoot=$runRoot"
+    Write-Output "CandidateHEAD=$($head -join '')"
 
     # Confirm every capture-script import before it can request OAuth or provider data.
     $importProbe = 'import httpx; from ai_kiwoom_gateway.auth.kiwoom_issuer import KiwoomTokenIssuer; from ai_kiwoom_gateway.auth.token_manager import TokenManager; from ai_kiwoom_gateway.collectors.rest.base import BaseRestCollector; from ai_kiwoom_gateway.collectors.rest.endpoint_registry import get_endpoint; from ai_kiwoom_gateway.collectors.rest.ka10051 import build_ka10051_request; from ai_kiwoom_gateway.collectors.rest.ka20001 import build_ka20001_request; from ai_kiwoom_gateway.collectors.rest.ka90005 import build_ka90005_request; from ai_kiwoom_gateway.config.secrets import EnvironmentSecretProvider; from ai_kiwoom_gateway.errors import EndpointNotAllowedError; from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator; from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore; from ai_kiwoom_gateway.storage.writer import StorageWriter; from ai_kiwoom_gateway.transport.httpx_transport import HttpxRestTransport'
@@ -258,8 +264,6 @@ function Invoke-ApprovedCapture {
         throw "Capture blocked before OAuth/provider calls: Python package/import preflight failed with exit $($importProbeResult.ExitCode). Preserve RunRoot and package-preflight logs; install/verify dependencies in this isolated checkout before a separately approved retry."
     }
 
-    Write-Output "RunRoot=$runRoot"
-    Write-Output "CandidateHEAD=$($head -join '')"
     Write-Output "CredentialsPresent=APP_KEY:$(-not [string]::IsNullOrWhiteSpace($env:KIWOOM_APP_KEY));APP_SECRET:$(-not [string]::IsNullOrWhiteSpace($env:KIWOOM_APP_SECRET))"
     Write-Output 'DispatchPolicy=one-shot; no retry; read-only endpoints only; execution disabled'
 
