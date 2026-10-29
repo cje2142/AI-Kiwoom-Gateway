@@ -2005,3 +2005,24 @@ Reviewed the new user-provided screenshot and stored a bounded evidence interpre
 No local command or additional HTTP request was run by the assistant. Desktop Commander was OFFLINE at the time of the check. No DB/process memory/handle/debugger, lifecycle, config, capture, Actions, `main`, or PR operation occurred.
 
 Next step: use this screenshot only as supporting historical/connectivity evidence while continuing the smallest permissible GitHub-only review. Any live market-ingress/freshness or source/runtime identity probe remains blocked by existing restrictions and requires a specific scope review/approval. Preserve canonical path `D:\\chatgpr\\AI-Kiwoom-Gateway`, P1–P10, READ_ONLY, execution/order disabled, capture disabled, and the 300-second freshness ceiling.
+
+## BWU-06M — screenshot-to-market-ingress source-chain reconciliation completed (2026-10-29 KST)
+
+After reviewing the user's Gateway/OpenAPI screenshot (BWU-06L), the assistant reconciled it against the tracked Consumer source path rather than repeating a runtime probe.
+
+- Review: [BWU-06M Market-Ingress Evidence-Chain Reconciliation V1](ISSUE22_BWU06M_MARKET_INGRESS_EVIDENCE_CHAIN_RECONCILIATION_2026-10-29_V1.md)
+- Review commit: `f44374d210dbf26e8f269ad6a8b1d8f251de80da`.
+- Exact tracked source blobs reviewed:
+  - Consumer runner `09_Validation/tools/run_consumer_api.py`: `1f21c3fdd3b7a06c6107735dc4db6ef73c79d9fd`.
+  - ConsumerRuntime `consumer/runtime.py`: `fcd6b4dd2fbf9c11fd30b98f6bc1efdb8ef6cd2a`.
+  - Consumer API `consumer/app.py`: `6d482b1fe43884927aecf9c3c7a4b2647ba5d7d1`.
+  - Optional market-capture bridge/poller `consumer/market_rest_bridge.py`: `4114662d8a9710a722aff8b6dbc66c7225c17495`.
+  - Existing stock/futures bridges and market snapshot builder are SHA-pinned in the review document.
+- Source-path finding: runner creates futures and stock bridges by default; the persisted market capture poller is optional and is started only when `--market-capture-db` is supplied with explicit positive max-age and non-negative cursor options.
+- ConsumerRuntime requires explicit market events (`PROGRAM_FLOW`, `MARKET_INDEX_BREADTH`, `MARKET_INVESTOR_FLOW`) with an explicit market key and a non-BLOCK quality gate. The market snapshot API returns 404 when the in-memory market snapshot is absent.
+- Screenshot shows OpenAPI connection and generic raw realtime callbacks, but no callback event types, accepted Consumer market events, poller launch/configuration, KOSPI/KOSDAQ snapshots, or freshness within 300 seconds. Consumer `raw_market_stream_exposed=false` / `feature_usage_class=RESEARCH` is preserved as displayed evidence.
+- This establishes the evidence distinction and the exact gate conditions; it does not establish that the tracked source is the loaded local runtime.
+
+**Disposition:** BWU-06M GitHub-only review COMPLETE. I-11 remains `B — DEFER SOURCE ACCESS`; E1 `BLOCKED / UNKNOWN`; market ingress and snapshot freshness/completeness `NOT PROVEN`; root cause/recovery `NOT PROVEN`; BWU-07 `BLOCKED`; BWU-08 `NOT READY`; Issue #22 `OPEN`.
+
+No local operation, process/runtime inspection, additional HTTP request, DB access, config change, lifecycle action, instrumentation, capture activation, Actions, `main`, or PR mutation occurred. Desktop Commander was OFFLINE at last check. Any next live-evidence method requires a specific scope review and explicit joint approval; the BWU-06J PID-only query is insufficient on its own. Preserve P1–P10, READ_ONLY, execution/order disabled, capture disabled, 300-second freshness ceiling, and canonical path `D:\\chatgpr\\AI-Kiwoom-Gateway`.
