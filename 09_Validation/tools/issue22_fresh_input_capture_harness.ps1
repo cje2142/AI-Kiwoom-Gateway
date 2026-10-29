@@ -165,15 +165,21 @@ function Invoke-OfflineSelfTest {
         if ($badResult.Pass) { throw 'incomplete synthetic manifest was incorrectly accepted' }
 
         $guardCases = @(
-            @{ Name = 'calendar confirmation'; Time = [DateTimeOffset]::Parse('2026-10-29T09:06:00+09:00'); Confirmed = $false; Key = $true; Secret = $true },
-            @{ Name = 'time-window guard'; Time = [DateTimeOffset]::Parse('2026-10-29T16:50:00+09:00'); Confirmed = $true; Key = $true; Secret = $true },
-            @{ Name = 'missing app key'; Time = [DateTimeOffset]::Parse('2026-10-29T09:06:00+09:00'); Confirmed = $true; Key = $false; Secret = $true },
-            @{ Name = 'missing app secret'; Time = [DateTimeOffset]::Parse('2026-10-29T09:06:00+09:00'); Confirmed = $true; Key = $true; Secret = $false }
+            @{ Name = 'calendar confirmation'; Expected = 'official KRX calendar'; Time = [DateTimeOffset]::Parse('2026-10-29T09:06:00+09:00'); Confirmed = $false; Key = $true; Secret = $true },
+            @{ Name = 'time-window guard'; Expected = 'approved window'; Time = [DateTimeOffset]::Parse('2026-10-29T16:50:00+09:00'); Confirmed = $true; Key = $true; Secret = $true },
+            @{ Name = 'missing app key'; Expected = 'KIWOOM_APP_KEY is absent'; Time = [DateTimeOffset]::Parse('2026-10-29T09:06:00+09:00'); Confirmed = $true; Key = $false; Secret = $true },
+            @{ Name = 'missing app secret'; Expected = 'KIWOOM_APP_SECRET is absent'; Time = [DateTimeOffset]::Parse('2026-10-29T09:06:00+09:00'); Confirmed = $true; Key = $true; Secret = $false }
         )
         foreach ($case in $guardCases) {
-            $blocked = $false
-            try { Assert-CapturePreflight -NowKst $case.Time -CalendarConfirmed $case.Confirmed -HasAppKey $case.Key -HasAppSecret $case.Secret } catch { $blocked = $true }
-            if (-not $blocked) { throw "preflight did not block '$($case.Name)'" }
+            $blockedForExpectedReason = $false
+            try {
+                Assert-CapturePreflight -NowKst $case.Time -CalendarConfirmed $case.Confirmed -HasAppKey $case.Key -HasAppSecret $case.Secret
+            }
+            catch {
+                if ($_.Exception.Message -match [regex]::Escape($case.Expected)) { $blockedForExpectedReason = $true }
+                else { throw "preflight '$($case.Name)' failed for an unexpected reason: $($_.Exception.Message)" }
+            }
+            if (-not $blockedForExpectedReason) { throw "preflight did not block '$($case.Name)' for the expected reason" }
         }
         Write-Output 'OFFLINE_SELF_TEST=PASS'
         Write-Output 'Checks: child exit-code preservation; separate stdout/stderr; valid/incomplete manifest; calendar/time/credential guards.'
@@ -209,6 +215,18 @@ function Invoke-ApprovedCapture {
     $null = & $git.Source -C $repoRoot merge-base --is-ancestor $RequiredBaseline HEAD 2>$null
     $ancestorExit = $LASTEXITCODE
     if ($ancestorExit -ne 0) { throw "Capture blocked: checkout is not descended from required candidate baseline $RequiredBaseline (git exit $ancestorExit)." }
+    $changedFiles = & $git.Source -C $repoRoot diff --name-only $RequiredBaseline HEAD 2>$null
+    $diffExit = $LASTEXITCODE
+    if ($diffExit -ne 0) { throw "Capture blocked: cannot verify candidate diff scope (git exit $diffExit)." }
+    $allowedChanges = @(
+        '09_Validation/tools/issue22_fresh_input_capture_harness.ps1',
+        '10_Ops/docs/ISSUE22_FRESH_INPUT_CAPTURE_HARNESS_2026-10-29_V1.md'
+    )
+    foreach ($changedFile in @($changedFiles)) {
+        if ($changedFile -and $allowedChanges -notcontains [string]$changedFile) {
+            throw "Capture blocked: unexpected change since the pinned baseline: $changedFile"
+        }
+    }
     $status = & $git.Source -C $repoRoot status --porcelain --untracked-files=all 2>$null
     $statusExit = $LASTEXITCODE
     if ($statusExit -ne 0) { throw "Capture blocked: git status failed (git exit $statusExit)." }
