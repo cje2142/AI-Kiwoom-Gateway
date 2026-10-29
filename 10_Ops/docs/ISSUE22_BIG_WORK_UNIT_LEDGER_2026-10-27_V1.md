@@ -2066,3 +2066,37 @@ Created the consolidated continuation record after BWU-06O and linked the govern
 - No local/runtime action, HTTP, DB, Actions, main/PR mutation, process/service operation, or capture activation occurred in this backup step.
 
 **Resume point:** check the latest Issue #22 comments and any explicit user decision on BWU-06O before choosing the next stage. Continue permitted GitHub-only work; do not repeat BWU-05G-R or BWU-06B/C. All P1–P10 / READ_ONLY / execution-off / capture-disabled / 300-second freshness restrictions remain unchanged.
+
+
+## BWU-06P — post-V10 repository/decision-state reconciliation (2026-10-29 KST)
+
+Status: **GITHUB-ONLY RECONCILIATION COMPLETE; NO NEW OWNER EVIDENCE OR USER OPTION DECISION FOUND**
+
+Read-back evidence:
+- V10 handoff blob SHA: `0adc9faf3f7111da63abdb68a926e743f51afc2d`.
+- Decision brief blob SHA: `d3eb4a762a06a503334b5f6bf918ef6dbaa0d8c9`.
+- I-11 source-owner evidence request template blob SHA: `36cf74f93be44b9ce2833afb86d64bd6e698090d`.
+- BWU-06J proposal blob SHA: `6dbefd46a6042a753e480c578c58a0b632f8ac53`.
+- BWU-06K adequacy-review blob SHA: `5dec7bd7ae1f1f0b2fc63994168d3166a6154e9b`.
+- Issue #22 remains OPEN. Re-read of the latest 12 comments found the V10 backup comment `6484317550`, the BWU-06O decision brief comment `6484229777`, and no later source-owner evidence packet or explicit A/B/C option decision.
+- Tracking branch remains `docs/issue22-stepwise-plan-20261026`; no other branch was returned by the focused branch search.
+
+Reconciliation:
+- Existing evidence is sufficient to confirm the static source/design finding, but not live Consumer source/runtime identity, accepted KOSPI/KOSDAQ market events, snapshot freshness, the 404 root cause, or recovery.
+- BWU-06J process-metadata proposal remains unapproved and is not repeated because BWU-06K already found it insufficient to close E1 and incompatible with the current inspection restriction.
+- BWU-05G-R and BWU-06B/C remain closed; no repeated local probes, manifest parsing, HTTP/provider/OAuth, DB, process/service, or capture operations were performed.
+- Option C remains the project-manager recommendation only. The user has not approved C in the reviewed durable record. No approval is inferred from continuation language.
+- A requires the actual non-secret owner packet and subsequent separate review; B requires a separate market-source contract design and explicit authorization; neither is started under this checkpoint.
+
+Gate disposition:
+- I-11: `B — DEFER SOURCE ACCESS`.
+- E1 source/runtime identity: `BLOCKED / UNKNOWN`.
+- Market aggregate delivery/acceptance and KOSPI/KOSDAQ snapshot completeness/freshness (maximum 300 seconds): `NOT PROVEN`.
+- Consumer snapshot 404 root cause and end-to-end recovery: `NOT PROVEN`.
+- BWU-07: `BLOCKED`.
+- BWU-08: `NOT READY`.
+- Issue #22: `OPEN`.
+
+Restrictions preserved: no GitHub Actions; no `main` or PR mutation/merge/retarget; no additional HTTP/provider/OAuth; no DB content access/copy/dump; no process/runtime inspection or lifecycle operations; no local writes/config/source changes; no capture activation. Preserve P1–P10, `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`, and the 300-second freshness ceiling. Canonical local path remains `D:\\chatgpr\\AI-Kiwoom-Gateway`.
+
+Next major step: request/receive a concrete user A/B/C decision, or an accountable owner's completed non-secret I-11 packet if pursuing the owner-evidence route. Until then, retain the block and do not manufacture evidence.
