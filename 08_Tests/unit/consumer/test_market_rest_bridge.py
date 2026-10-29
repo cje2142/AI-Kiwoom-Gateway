@@ -21,20 +21,21 @@ from ai_kiwoom_gateway.consumer import runtime as consumer_runtime_module
 
 
 def _record(endpoint: str, market: str = "KOSPI") -> dict:
+    local_now = datetime.now(timezone.utc).astimezone(timezone(timedelta(hours=9)))
     base = {
         "capture_id": f"capture-{endpoint}-{market}",
         "collector_id": "synthetic-test",
         "collector_sequence": 1,
         "store_sequence": 10,
         "request_id": "request-1",
-        "received_at": "2026-10-19T10:00:00+09:00",
+        "received_at": local_now.isoformat(),
         "request_context_json": {},
         "payload_raw": {},
         "source_endpoint": endpoint,
     }
     if endpoint == "ka90005":
         base["request_context_json"] = {
-            "date": "20261019",
+            "date": local_now.strftime("%Y%m%d"),
             "mrkt_tp": "P00101" if market == "KOSPI" else "P10102",
             "amt_qty_tp": "1",
             "stex_tp": "1",
@@ -42,7 +43,7 @@ def _record(endpoint: str, market: str = "KOSPI") -> dict:
         base["payload_raw"] = {
             "return_code": 0,
             "prm_trde_trnsn": [{
-                "cntr_tm": "100000",
+                "cntr_tm": local_now.strftime("%H%M%S"),
                 "dfrt_trde_sel": "1",
                 "dfrt_trde_buy": "2",
                 "dfrt_trde_netprps": "1",
@@ -410,12 +411,13 @@ def test_diagnostics_endpoint_is_disabled_without_capture_db() -> None:
 
 
 def _blocked_program_event() -> dict:
+    timestamp = datetime.now(timezone.utc).isoformat()
     return {
         "event_type": "PROGRAM_FLOW",
         "symbol": None,
         "market": "KOSPI",
-        "source_time": "2026-10-24T10:00:00+09:00",
-        "received_at": "2026-10-24T10:00:01+09:00",
+        "source_time": timestamp,
+        "received_at": timestamp,
         "data_quality": "INVALID",
         "quality_report": {
             "gate_action": "BLOCK",
@@ -427,12 +429,13 @@ def _blocked_program_event() -> dict:
 
 
 def _accepted_program_event() -> dict:
+    timestamp = datetime.now(timezone.utc).isoformat()
     return {
         "event_type": "PROGRAM_FLOW",
         "symbol": None,
         "market": "KOSPI",
-        "source_time": "2026-10-24T10:00:00+09:00",
-        "received_at": "2026-10-24T10:00:01+09:00",
+        "source_time": timestamp,
+        "received_at": timestamp,
         "data_quality": "PARTIAL",
         "quality_report": {
             "gate_action": "DEGRADED",
@@ -546,8 +549,11 @@ async def test_runtime_rejection_diagnostics_classifies_quality_gate_block_by_ma
 @pytest.mark.asyncio
 async def test_runtime_rejection_diagnostics_classifies_non_monotonic_market_event() -> None:
     runtime = ConsumerRuntime()
-    assert await runtime.ingest_event(_accepted_program_event()) is True
+    first = _accepted_program_event()
+    assert await runtime.ingest_event(first) is True
     stale = _accepted_program_event()
+    stale["source_time"] = first["source_time"]
+    stale["received_at"] = first["received_at"]
     stale["payload"]["total"]["net_buy_amount"] = 999999
     assert await runtime.ingest_event(stale) is False
     diag = runtime.ingest_diagnostics()
@@ -820,3 +826,31 @@ def test_market_ingest_diagnostics_allowlists_nested_component_status(monkeypatc
     assert "unexpected_nested_field" not in str(components)
     assert "private-endpoint-value" not in str(components)
     assert private_marker not in str(state)
+
+
+def test_poller_accepts_exact_300_second_ceiling(tmp_path) -> None:
+    record = _record("ka20001", "KOSPI")
+    db = tmp_path / "max-age-300.sqlite3"
+    _write_capture_db(db, record)
+    poller = SQLiteMarketCapturePoller(
+        MarketCaptureConsumerIngestor(ConsumerRuntime()),
+        database_path=db,
+        max_age_seconds=300,
+        start_after_sequence=0,
+        poll_interval_seconds=0.2,
+    )
+    assert poller.diagnostics()["enabled"] is True
+
+
+@pytest.mark.parametrize("age", [301, 600, float("nan"), float("inf"), 0, -1])
+def test_poller_rejects_invalid_max_age_at_constructor_before_database_access(
+    tmp_path, age
+) -> None:
+    with pytest.raises(ValueError, match="max_age_seconds"):
+        SQLiteMarketCapturePoller(
+            MarketCaptureConsumerIngestor(ConsumerRuntime()),
+            database_path=tmp_path / "not-opened.sqlite3",
+            max_age_seconds=age,
+            start_after_sequence=0,
+            poll_interval_seconds=0.2,
+        )

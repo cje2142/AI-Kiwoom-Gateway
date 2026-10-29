@@ -1,6 +1,15 @@
+from datetime import datetime, timedelta
+
 import pytest
 
 from ai_kiwoom_gateway.consumer.runtime import ConsumerRuntime
+
+
+_TEST_NOW = datetime.fromisoformat("2026-09-24T10:07:00+09:00")
+
+
+def _runtime() -> ConsumerRuntime:
+    return ConsumerRuntime(clock=lambda: _TEST_NOW)
 
 
 def _program(source_time, row_index, total=10, gate="DEGRADED", quality="PARTIAL"):
@@ -9,7 +18,7 @@ def _program(source_time, row_index, total=10, gate="DEGRADED", quality="PARTIAL
         "symbol": None,
         "market": "KOSPI",
         "source_time": source_time,
-        "received_at": "2026-09-24T10:10:00+09:00",
+        "received_at": (datetime.fromisoformat(source_time) + timedelta(seconds=1)).isoformat(),
         "data_quality": quality,
         "quality_report": {
             "gate_action": gate,
@@ -33,7 +42,7 @@ def _program(source_time, row_index, total=10, gate="DEGRADED", quality="PARTIAL
 
 @pytest.mark.asyncio
 async def test_market_runtime_keeps_latest_source_time_not_largest_row_index() -> None:
-    runtime = ConsumerRuntime()
+    runtime = _runtime()
     assert await runtime.ingest_event(_program(
         "2026-09-24T10:05:00+09:00", 0, total=100
     ))
