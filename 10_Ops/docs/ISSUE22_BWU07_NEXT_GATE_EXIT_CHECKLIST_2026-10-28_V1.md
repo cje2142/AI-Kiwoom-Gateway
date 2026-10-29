@@ -1,5 +1,9 @@
 # Issue #22 — BWU-07 Next-Gate Exit Checklist (2026-10-28 KST)
 
+> **SUPERSEDED FOR THE CURRENT SINGLE-OWNER PROJECT — 2026-10-29 KST.**
+> Do not continue the external-owner interview/packet loop as a prerequisite for project work. The owner confirmed no separate project team member or independent reviewer exists in the current staffing model. Use [the single-owner BWU-07 gate reconciliation](ISSUE22_BWU07_SINGLE_OWNER_GATE_RECONCILIATION_2026-10-29_V1.md) and [the current evidence ledger](ISSUE22_SINGLE_OWNER_EVIDENCE_LEDGER_2026-10-29_V1.md) instead.
+> This only changes the unavailable personnel workflow; it does **not** waive technical evidence, permit local/source/runtime operations, or prove live access controls or 404 recovery. Mark independent review unavailable rather than fabricating one. Historical checklist content below is retained for audit context.
+
 **Status: PREPARATION CHECKLIST — OWNER PACKET NOT RECEIVED — NO ACCESS OR EXECUTION AUTHORIZATION**
 
 Repository: `cje2142/AI-Kiwoom-Gateway`  
