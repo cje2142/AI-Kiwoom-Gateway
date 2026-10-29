@@ -2040,3 +2040,16 @@ The assistant completed the next permitted GitHub-only source-trace step after B
 **Disposition:** BWU-06N static trace COMPLETE. Live wiring and source/runtime identity remain BLOCKED / UNKNOWN; market aggregate acceptance and snapshot freshness remain NOT PROVEN; I-11 remains B — DEFER SOURCE ACCESS; BWU-07 BLOCKED; BWU-08 NOT READY; Issue #22 OPEN.
 
 Next: prepare a precise, evidence-based decision packet for the market-capture source provenance, exact path, cursor, and freshness requirements. No database content access, runtime/process inspection, HTTP request, process/service lifecycle action, configuration change, or capture activation was performed. Do not guess DB path/cursor or infer the live launch command from tracked source. Preserve all guardrails and canonical path `D:\\chatgpr\\AI-Kiwoom-Gateway`.
+
+## BWU-06O — market-ingress source decision brief prepared (2026-10-29 KST)
+
+After BWU-06N, the assistant converted the static wiring findings and existing R2/R3 gate requirements into a focused joint-decision brief.
+
+- Decision brief: [BWU-06O Market-Ingress Source Decision Brief V1](ISSUE22_BWU06O_MARKET_INGRESS_SOURCE_DECISION_BRIEF_2026-10-29_V1.md)
+- Document commit: `d42cb042c7c16a05ee9c22707d13fdc24edc33ec`.
+- The brief contrasts: **A** an already-existing persisted Raw capture source (requires exact path/provenance, read-only scope, cursor, max-age, timestamp/freshness and policy evidence); **B** a new direct Adapter-to-Consumer market aggregate bridge (requires a new source/contract design, offline review/tests, pinned release, and separate approval); **C** preserve the current block and avoid operational changes.
+- Recommended value: **C for now**. This is a recommendation, not approval. A is not presently executable because no actual approved DB path, cursor, max-age, or complete timestamp/budget decision is recorded. B is not designed or authorized.
+- Current safety posture unchanged. No local command, runtime/process query, HTTP/provider/OAuth, DB access, source/config change, process lifecycle action, capture activation or test was performed.
+- Current gates remain I-11 `B — DEFER SOURCE ACCESS`, E1 `BLOCKED / UNKNOWN`, market-event acceptance and snapshot freshness `NOT PROVEN`, root cause/recovery `NOT PROVEN`, BWU-07 `BLOCKED`, BWU-08 `NOT READY`, Issue #22 `OPEN`.
+
+Next: user and assistant jointly decide the recommended source-path posture. No local batch is prepared until a concrete source path/scope and required gate values are evidenced and explicitly authorized. Canonical path remains `D:\\chatgpr\\AI-Kiwoom-Gateway`.
