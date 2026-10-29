@@ -90,3 +90,18 @@ This cross-file configuration-to-launcher trace makes **disabled/unconfigured ma
 
 ### Current remaining dependency
 The intended existing Raw capture DB path and starting cursor are not recorded in the reviewed artifacts; config currently has them blank/null. Do not enable the setting with guessed values. Under the user's explicit Option C decision, do not inspect/modify the local checkout, execute local tests, configure the DB, start/restart Consumer, invoke APIs, or enable capture. The next action that can change the live diagnosis is a user-supplied non-secret existing-input reference or an explicit change from Option C to a separately scoped engineering/operation mode; until then, keep the static diagnosis recorded and do not fabricate recovery.
+
+
+## Existing Raw DB candidate and prior audit adjudication (2026-10-29 KST)
+
+The Issue #22 historical comments contain an existing candidate path; therefore the precise finding is **candidate path exists in prior records, but no fresh, approved operational input/cursor is available**.
+
+- Metadata-only candidate from comment #6431140086: `D:\\chatgpr\\Issue22-BoundedProductionCapture-REUSE-v4-20261026-094952-77dd746f\\raw.sqlite3`; recorded size 196,608 bytes, created 2026-10-26 00:49:55.1169474Z, last written 2026-10-26 00:49:58.0890270Z. Metadata alone did not establish contents/freshness/cursor.
+- The earlier candidate from comment #6398221317 was `D:\\chatgpr\\AI-Kiwoom-Gateway-Issue22-ProductionCapture-20261025-134419-204\\raw.sqlite3`; recorded size 253,952 bytes, last written 2026-10-25 13:44:22 local.
+- A read-only audit result in comment #6431434837 reported six raw rows, payload integrity 6/6 PASS, normalization 4 PASS / 2 FAIL (both ka90005), four normalized events, and exit code 12. Subsequent bounded normalization retest records for only the two ka90005 rows report 2/2 normalization PASS and 94 normalized events, but do not change the freshness result.
+- The historical audit records all six `received_at` age estimates at about 88,482 seconds (~24.6 hours), already far above the unchanged 300-second limit; four ka20001/ka10051 emitted events had missing source_time / DEGRADED quality. The two-row normalization retest was a normalization-only result, not fresh input, recovery, or permission to poll.
+- These old capture outputs are stale for the current 300-second freshness policy. A stale Raw DB cannot be presumed to restore current market snapshots, and no cursor should be inferred from its highest sequence. The exact intended starting cursor remains unapproved.
+- The currently reviewed config blob `b285cd9077bd4435a627eb8cdad07ad77c58c061` has capture disabled, blank database path, null max age, and null cursor. The launcher only passes poller arguments when enabled.
+
+### Corrected next dependency
+The missing artifact is not merely a filename: it is a **fresh (<=300-second compliant) approved market-capture input/run with explicit provenance and start cursor**, or an explicitly designed/approved alternate market-ingress source. Current Option C forbids making a new capture, activating the poller, checking local/DB state, running local tests or live API/runtime operations. Therefore this source-availability gate remains BLOCKED under Option C. Keep the existing old DB paths as historical evidence only; do not copy, reopen, or repurpose them.
