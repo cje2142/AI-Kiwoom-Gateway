@@ -1986,3 +1986,22 @@ GitHub-only review re-read existing BWU-05E, BWU-05F, BWU-05G-R, BWU-06B, BWU-06
 **Disposition unchanged:** I-11 `B — DEFER SOURCE ACCESS`; E1 `BLOCKED / UNKNOWN`; root cause and recovery `NOT PROVEN`; BWU-07 `BLOCKED`; BWU-08 `NOT READY`; Issue #22 `OPEN`.
 
 No local/runtime command, process query, HTTP, DB access, config change, lifecycle action, source instrumentation, capture activation, Actions, `main`, or PR mutation was performed. Preserve all guardrails and canonical local path `D:\\chatgpr\\AI-Kiwoom-Gateway`.
+
+## BWU-06L — Gateway/OpenAPI login screenshot evidence review completed (2026-10-29 KST)
+
+Reviewed the new user-provided screenshot and stored a bounded evidence interpretation.
+
+- Evidence review: [BWU-06L Gateway / OpenAPI Login Screenshot Evidence Review V1](ISSUE22_BWU06L_GATEWAY_LOGIN_SCREENSHOT_EVIDENCE_REVIEW_2026-10-29_V1.md)
+- Document commit: `b448d0252057e1ad3313f0866c90a9b40bea79de`
+- Uploaded screenshot SHA-256: `ee06ff553545ceea15d6c3114d2feae13386c5c3ea7a38e3afcd56c8db410d56`
+- Visible later diagnosis: `OPENAPI_CONNECTED`, Gateway `READY`, `ServerType=PRODUCTION`, `RealtimeRegistered=True`, `SetRealRegReturnCode=0`, `RawRealtimeCallbackCount=5`, `ExecutionEnabled=False`.
+- Visible Consumer health JSON: `status=READY`, `read_only=true`, `execution_enabled=false`, `raw_market_stream_exposed=false`, `feature_usage_class=RESEARCH`.
+- Initial screen state `OPENAPI_NOT_CONNECTED` is recorded as startup-stage status; the later connection diagnosis indicates connection succeeded by that diagnostic point.
+- The screen's `LastRealtimeAt` is `2026-10-28T23:56:26.7658378+00:00`, but the actual screenshot capture time is not independently established. The shown callback count and timestamp do not prove current market-data freshness.
+- No KOSPI/KOSDAQ snapshot response or Consumer market-event acceptance is shown. Screenshot does not bind the live process to an exact source/module/config identity.
+
+**Adjudication:** this is useful user-provided connectivity evidence, not market-ingress or source-provenance PASS. I-11 remains `B — DEFER SOURCE ACCESS`; E1 `BLOCKED / UNKNOWN`; market event delivery, snapshot freshness/completeness, 404 root cause, and recovery remain `NOT PROVEN`; BWU-07 `BLOCKED`; BWU-08 `NOT READY`; Issue #22 `OPEN`.
+
+No local command or additional HTTP request was run by the assistant. Desktop Commander was OFFLINE at the time of the check. No DB/process memory/handle/debugger, lifecycle, config, capture, Actions, `main`, or PR operation occurred.
+
+Next step: use this screenshot only as supporting historical/connectivity evidence while continuing the smallest permissible GitHub-only review. Any live market-ingress/freshness or source/runtime identity probe remains blocked by existing restrictions and requires a specific scope review/approval. Preserve canonical path `D:\\chatgpr\\AI-Kiwoom-Gateway`, P1–P10, READ_ONLY, execution/order disabled, capture disabled, and the 300-second freshness ceiling.
