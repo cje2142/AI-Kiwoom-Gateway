@@ -116,8 +116,12 @@ function Get-ManifestValidation {
     foreach ($capture in $captures) {
         if ($capture.status -ne 'PERSISTED') { $problems.Add("capture $($capture.market)/$($capture.endpoint) status is not PERSISTED") }
         $codeOk = $false
-        try { $codeOk = ([double]$capture.summary.return_code -eq 0) } catch { $codeOk = $false }
-        if (-not $codeOk) { $problems.Add("capture $($capture.market)/$($capture.endpoint) summary return_code is not numeric zero") }
+        $returnCode = $null
+        if ($null -ne $capture.summary) { $returnCode = $capture.summary.return_code }
+        if ($null -ne $returnCode -and -not [string]::IsNullOrWhiteSpace([string]$returnCode)) {
+            try { $codeOk = ([double]$returnCode -eq 0) } catch { $codeOk = $false }
+        }
+        if (-not $codeOk) { $problems.Add("capture $($capture.market)/$($capture.endpoint) summary return_code is not present numeric zero") }
     }
     return [pscustomobject]@{ Pass = ($problems.Count -eq 0); Problems = @($problems.ToArray()) }
 }
@@ -246,6 +250,14 @@ function Invoke-ApprovedCapture {
     $manifestPath = Join-Path $runRoot 'manifest.json'
     $stdoutPath = Join-Path $runRoot 'capture.stdout.log'
     $stderrPath = Join-Path $runRoot 'capture.stderr.log'
+
+    # Confirm every capture-script import before it can request OAuth or provider data.
+    $importProbe = 'import httpx; from ai_kiwoom_gateway.auth.kiwoom_issuer import KiwoomTokenIssuer; from ai_kiwoom_gateway.auth.token_manager import TokenManager; from ai_kiwoom_gateway.collectors.rest.base import BaseRestCollector; from ai_kiwoom_gateway.collectors.rest.endpoint_registry import get_endpoint; from ai_kiwoom_gateway.collectors.rest.ka10051 import build_ka10051_request; from ai_kiwoom_gateway.collectors.rest.ka20001 import build_ka20001_request; from ai_kiwoom_gateway.collectors.rest.ka90005 import build_ka90005_request; from ai_kiwoom_gateway.config.secrets import EnvironmentSecretProvider; from ai_kiwoom_gateway.errors import EndpointNotAllowedError; from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator; from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore; from ai_kiwoom_gateway.storage.writer import StorageWriter; from ai_kiwoom_gateway.transport.httpx_transport import HttpxRestTransport'
+    $importProbeResult = Invoke-ChildProcess -FilePath $python -Arguments @('-c', $importProbe) -WorkingDirectory $repoRoot -StdOutPath (Join-Path $runRoot 'package-preflight.stdout.log') -StdErrPath (Join-Path $runRoot 'package-preflight.stderr.log')
+    if ($importProbeResult.ExitCode -ne 0) {
+        throw "Capture blocked before OAuth/provider calls: Python package/import preflight failed with exit $($importProbeResult.ExitCode). Preserve RunRoot and package-preflight logs; install/verify dependencies in this isolated checkout before a separately approved retry."
+    }
+
     Write-Output "RunRoot=$runRoot"
     Write-Output "CandidateHEAD=$($head -join '')"
     Write-Output "CredentialsPresent=APP_KEY:$(-not [string]::IsNullOrWhiteSpace($env:KIWOOM_APP_KEY));APP_SECRET:$(-not [string]::IsNullOrWhiteSpace($env:KIWOOM_APP_SECRET))"
