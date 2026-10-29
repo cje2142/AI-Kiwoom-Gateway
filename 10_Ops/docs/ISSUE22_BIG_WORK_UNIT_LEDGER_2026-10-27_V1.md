@@ -2053,3 +2053,16 @@ After BWU-06N, the assistant converted the static wiring findings and existing R
 - Current gates remain I-11 `B — DEFER SOURCE ACCESS`, E1 `BLOCKED / UNKNOWN`, market-event acceptance and snapshot freshness `NOT PROVEN`, root cause/recovery `NOT PROVEN`, BWU-07 `BLOCKED`, BWU-08 `NOT READY`, Issue #22 `OPEN`.
 
 Next: user and assistant jointly decide the recommended source-path posture. No local batch is prepared until a concrete source path/scope and required gate values are evidenced and explicitly authorized. Canonical path remains `D:\\chatgpr\\AI-Kiwoom-Gateway`.
+
+## New-chat handoff V10 backup created — 2026-10-29 KST
+
+Created the consolidated continuation record after BWU-06O and linked the governance model and current gate status.
+
+- Handoff: [ISSUE22_NEW_CHAT_HANDOFF_2026-10-29_V10.md](ISSUE22_NEW_CHAT_HANDOFF_2026-10-29_V10.md)
+- Handoff commit: `f345b1d083aff15c76a5fb19c77ff1f0a13ca7fe`.
+- V10 includes completed work BWU-06K through BWU-06O, source blob pins, screenshot interpretation, prior bounded evidence outcomes, current I-11/E1/BWU-07/BWU-08 gates, canonical local path, execution ownership model, hard constraints, and the exact new-chat first message.
+- The BWU-06O decision is recorded precisely: Option C is the assistant's **recommendation only**, not yet approved by the user. A/B require further evidence and approvals; no source or operational change is authorized.
+- V9 is preserved unchanged as historical handoff. V10 does not close Issue #22 or imply root cause/recovery PASS.
+- No local/runtime action, HTTP, DB, Actions, main/PR mutation, process/service operation, or capture activation occurred in this backup step.
+
+**Resume point:** check the latest Issue #22 comments and any explicit user decision on BWU-06O before choosing the next stage. Continue permitted GitHub-only work; do not repeat BWU-05G-R or BWU-06B/C. All P1–P10 / READ_ONLY / execution-off / capture-disabled / 300-second freshness restrictions remain unchanged.
