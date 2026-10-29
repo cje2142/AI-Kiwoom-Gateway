@@ -110,3 +110,31 @@ The historic 600-second cadence conflicts with the 300-second maximum. A 240-sec
 - Issue #22 remains **OPEN**.
 
 No source/config files were changed, no PR was created or modified, no tests were run, and no local/runtime/HTTP/API/OAuth/database/service operations occurred.
+
+
+## Candidate-pinned revalidation addendum (2026-10-29 KST)
+
+This addendum supersedes any implication that the exact PR #56 candidate has no 300-second guard at both boundaries. The original table above records blobs from the tracking documentation branch, which differ from the source blobs at the PR #56 code candidate. Revalidation was performed against exact candidate HEAD `ed7ea78b59f5dcc1bf8aac8559140b5f275d2192`; no files were edited and no tests were run.
+
+| Candidate component | Candidate blob SHA | Verified finding |
+|---|---|---|
+| Runner `09_Validation/tools/run_consumer_api.py` | `1f21c3fdd3b7a06c6107735dc4db6ef73c79d9fd` | At lines 63–66, CLI validation checks only whether max age is absent or <=0. No finite-number check and no <=300 upper-bound check. Since argparse accepts floating-point strings such as NaN/Infinity, validate finite, positive, and <=300 at the CLI boundary. |
+| Poller `consumer/market_rest_bridge.py` | `5510201e83815672999e4f905dcc7bc91c3840ee` | Constructor already rejects non-finite/non-positive values and values above `MAX_MARKET_CAPTURE_AGE_SECONDS` (lines 308–311). Preserve this defense-in-depth check; do not duplicate or regress it. |
+| Runtime `consumer/runtime.py` | `3a465708e51d8586d307a6a15bedbc652188a9db` | `market_snapshot()` returns cached data if present and does not apply age expiry. |
+| API `consumer/app.py` | `445e3a8497667eb5e1ef4d1f90170f500f452930` | `/v1/markets/{market}/snapshot` returns 404 when `consumer.market_snapshot(market)` is None. This makes 404 an absence symptom. |
+| Readiness `consumer/readiness.py` | `b8c5ae1a3b712a12662222c09bab36013456d247` | Readiness examines missing/blocked/degraded components but does not independently expire a stale snapshot by elapsed age. |
+| Market builder `snapshot/market.py` | `b0d32ff64dca7aa66aca9fe8c12aa4baadf5bcc8` | Snapshot time is the latest component clock; completeness remains PARTIAL for one/two components and COMPLETE only for all three. |
+| Bridge tests `test_market_rest_bridge.py` | `66c1cdcc847cf4deca670e45b6e399bf50051de4` | The current file has no explicit regression case for 300/301/600-second max-age boundary values. Existing diagnostic and missing-source-time tests do not cover this contract. |
+
+### Corrected finding F1
+For the exact PR #56 candidate, the 300-second hard cap is present in the poller constructor but missing at the CLI boundary. Keep the poller check and add CLI validation using the shared policy constant; add focused tests proving 300 is accepted and 301/600/NaN/Infinity are rejected at argument parsing as well as at constructor level.
+
+### Additional static root-cause candidate for the 404
+At the candidate runner, the market poller is created and started only when `--market-capture-db` is provided (lines 92–106 and 108–114 of the pinned runner). The futures and stock bridges start unconditionally; they are not market snapshot sources. The API returns 404 when the runtime has no market snapshot (app.py lines 83–89). Issue #22's recorded configuration baseline says the official market-capture configuration was disabled and no DB path was configured. Together these records support a strong **static root-cause candidate**: the market ingestion poller was not configured/started, so no market events were available to build KOSPI/KOSDAQ snapshots.
+
+This is not proof of the exact live process state at the historical 404 time; loaded runtime identity and actual effective config remain unproven. Do not claim confirmed live root cause without time-aligned evidence.
+
+### Revised implementation priority
+1. The likely 404 fix is to restore/configure an approved market-event source for the actual Consumer run. The real existing Raw DB path, cursor, and safe runtime configuration are not currently recorded; do not invent a path or enable capture.
+2. Independently fix CLI max-age validation and add the missing boundary tests.
+3. Enforce stale-snapshot expiry at API and readiness boundaries using an explicitly reviewed timestamp policy; preserve the 300-second ceiling and PARTIAL/COMPLETE semantics.
