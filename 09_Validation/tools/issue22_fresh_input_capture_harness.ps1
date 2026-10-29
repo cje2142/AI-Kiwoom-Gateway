@@ -117,7 +117,13 @@ function Get-ManifestValidation {
         if ($capture.status -ne 'PERSISTED') { $problems.Add("capture $($capture.market)/$($capture.endpoint) status is not PERSISTED") }
         $codeOk = $false
         $returnCode = $null
-        if ($null -ne $capture.summary) { $returnCode = $capture.summary.return_code }
+        # StrictMode Latest throws when a JSON object lacks a property. Treat a
+        # missing summary/return_code as invalid evidence instead of aborting validation.
+        $summaryProperty = $capture.PSObject.Properties['summary']
+        if ($null -ne $summaryProperty -and $null -ne $summaryProperty.Value) {
+            $returnCodeProperty = $summaryProperty.Value.PSObject.Properties['return_code']
+            if ($null -ne $returnCodeProperty) { $returnCode = $returnCodeProperty.Value }
+        }
         if ($null -ne $returnCode -and -not [string]::IsNullOrWhiteSpace([string]$returnCode)) {
             try { $codeOk = ([double]$returnCode -eq 0) } catch { $codeOk = $false }
         }
@@ -134,6 +140,7 @@ function Read-And-ValidateManifest {
 }
 
 function Invoke-OfflineSelfTest {
+    $script:OfflineSelfTestFailed = $false
     $python = Resolve-PythonExecutable
     $stamp = [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssZ')
     $testRoot = Join-Path $env:TEMP ("AI-KG-Issue22-Harness-SelfTest-$stamp-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
@@ -195,12 +202,11 @@ function Invoke-OfflineSelfTest {
         Write-Output "EvidenceDirectory=$testRoot"
         Write-Output 'No capture script, provider API, OAuth, Consumer endpoint, DB read, or service/process lifecycle operation was invoked.'
         Write-Output 'This proves harness mechanics only; it does not prove production capture or source-time freshness.'
-        return 0
     }
     catch {
+        $script:OfflineSelfTestFailed = $true
         [Console]::Error.WriteLine("OFFLINE_SELF_TEST=FAIL: " + $_.Exception.Message)
         Write-Output "EvidenceDirectory=$testRoot"
-        return 1
     }
 }
 
@@ -294,8 +300,9 @@ if (($OfflineSelfTest.IsPresent -and $RunCapture.IsPresent) -or (-not $OfflineSe
     exit 64
 }
 if ($OfflineSelfTest) {
-    $result = Invoke-OfflineSelfTest
-    exit $result
+    Invoke-OfflineSelfTest
+    if ($script:OfflineSelfTestFailed) { exit 1 }
+    exit 0
 }
 try {
     $result = Invoke-ApprovedCapture
