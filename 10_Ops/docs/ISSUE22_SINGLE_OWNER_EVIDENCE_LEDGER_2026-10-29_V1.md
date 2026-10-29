@@ -51,3 +51,26 @@ Minimum technical patch against a named feature branch, based on the existing fr
 No implementation or test run is authorized by this ledger. After scope is separately approved, do one bounded source-change stage on an isolated feature branch and one grouped offline validation pass; preserve all logs and do not use GitHub Actions, edit main, merge PRs, operate live services, call providers, or access DB contents.
 
 Canonical local checkout to preserve: `D:\\chatgpr\\AI-Kiwoom-Gateway`.
+
+
+## Candidate-pinned technical revalidation — 2026-10-29 KST
+
+The exact PR #56 candidate HEAD `ed7ea78b59f5dcc1bf8aac8559140b5f275d2192` was statically rechecked because some blobs differ from the documentation tracking branch used by the original freshness spec.
+
+- Runner blob `1f21c3fdd3b7a06c6107735dc4db6ef73c79d9fd`: CLI at lines 63–66 checks missing/<=0 only; it does not reject non-finite or >300 values.
+- Poller blob `5510201e83815672999e4f905dcc7bc91c3840ee`: direct constructor already rejects non-finite/non-positive and >300 values. Preserve this existing guard.
+- Runtime blob `3a465708e51d8586d307a6a15bedbc652188a9db`: market snapshot cache read has no age expiry.
+- API blob `445e3a8497667eb5e1ef4d1f90170f500f452930`: snapshot route returns 404 if the runtime snapshot is None.
+- Readiness blob `b8c5ae1a3b712a12662222c09bab36013456d247`: no independent elapsed-age expiry.
+- Builder blob `b0d32ff64dca7aa66aca9fe8c12aa4baadf5bcc8`: latest component clock sets snapshot_time; PARTIAL/COMPLETE semantics are one/two versus all three components.
+- Test blob `66c1cdcc847cf4deca670e45b6e399bf50051de4`: no explicit 300/301/600/NaN/Infinity max-age regression cases.
+
+### Static 404 path
+The candidate runner only creates/starts the market capture poller when `--market-capture-db` is set; stock/futures bridges start separately and do not supply market snapshot events. The API returns 404 when runtime market_snapshot is None. Issue #22's historical configuration note says official capture configuration was disabled with no configured DB path. The leading source-level explanation is therefore **missing/unconfigured market ingestion**, not an age check causing the 404.
+
+Status: STRONG STATIC ROOT-CAUSE CANDIDATE — LIVE CAUSE NOT PROVEN. Exact loaded runtime SHA/effective config at the historical 404 time is unknown. Do not guess a Raw DB path or cursor, start the poller, enable capture, or make live observations under current restrictions.
+
+### Next smallest technical gate
+- Identify the intended existing Raw capture input and intended launch configuration from already documented, non-secret project artifacts. Current reviewed records do not supply a usable approved path/cursor.
+- Candidate source hardening: add finite/positive/<=300 CLI check; keep the already-existing poller constructor cap; add boundary tests; then add age-expiry behavior and tests at snapshot-serving/readiness boundaries.
+- Source edits, local tests, HTTP/API/OAuth, DB, service, runtime, and capture operations remain outside the current static-only scope unless separately authorized.
