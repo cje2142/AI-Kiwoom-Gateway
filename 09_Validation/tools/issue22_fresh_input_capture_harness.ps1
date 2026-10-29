@@ -58,7 +58,8 @@ function Invoke-ChildProcess {
     )
     $outParent = Split-Path -Parent $StdOutPath
     $errParent = Split-Path -Parent $StdErrPath
-    foreach ($parent in @($outParent, $errParent) | Select-Object -Unique) {
+    $parents = @($outParent, $errParent) | Select-Object -Unique
+    foreach ($parent in $parents) {
         if (-not [string]::IsNullOrWhiteSpace($parent) -and -not (Test-Path -LiteralPath $parent)) {
             New-Item -ItemType Directory -Path $parent -Force | Out-Null
         }
