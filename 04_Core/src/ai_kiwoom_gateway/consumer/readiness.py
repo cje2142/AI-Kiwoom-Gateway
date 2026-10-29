@@ -27,6 +27,7 @@ def evaluate_readiness(
     asset: str,
     snapshot: Mapping[str, Any] | None,
     quality_state: Mapping[str, Any],
+    freshness_reason: str | None = None,
 ) -> dict[str, Any]:
     required = _REQUIRED_EVENTS.get(asset)
     if required is None:
@@ -64,7 +65,9 @@ def evaluate_readiness(
 
     reasons: list[str] = []
     if snapshot is None:
-        reasons.append("SNAPSHOT_MISSING")
+        reasons.append(freshness_reason or "SNAPSHOT_MISSING")
+    elif freshness_reason:
+        reasons.append(freshness_reason)
     reasons.extend(f"{event_type}_BLOCKED" for event_type in blocked)
     if continuity in {"RESET_REQUIRED", "GAP_DETECTED"}:
         reasons.append(f"CONTINUITY_{continuity}")

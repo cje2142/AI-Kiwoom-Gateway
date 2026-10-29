@@ -122,8 +122,19 @@ def _component(event: Mapping[str, Any] | None, endpoint: str) -> dict[str, Any]
         return {"status": "MISSING", "source_endpoint": endpoint}
     report = event.get("quality_report")
     gate = report.get("gate_action") if isinstance(report, Mapping) else "BLOCK"
+    source_time = event.get("source_time")
+    received_at = event.get("received_at")
+    if isinstance(source_time, str) and source_time.strip():
+        timestamp_basis = "SOURCE_TIME"
+    elif isinstance(received_at, str) and received_at.strip():
+        timestamp_basis = "RECEIVED_AT_ONLY"
+    else:
+        timestamp_basis = "MISSING"
     return {
         "status": str(event.get("data_quality", "INVALID")),
         "gate_action": gate,
         "source_endpoint": endpoint,
+        "source_time": source_time,
+        "received_at": received_at,
+        "timestamp_basis": timestamp_basis,
     }

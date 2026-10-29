@@ -8,6 +8,7 @@ import uvicorn
 from fastapi import FastAPI
 
 from ai_kiwoom_gateway.consumer.app import create_app
+from ai_kiwoom_gateway.consumer.market_freshness import validate_max_age_seconds
 from ai_kiwoom_gateway.consumer.market_rest_bridge import (
     MarketCaptureConsumerIngestor,
     SQLiteMarketCapturePoller,
@@ -68,10 +69,14 @@ def main() -> int:
     if not 1024 <= args.port <= 65535:
         raise SystemExit("port must be between 1024 and 65535")
     if args.market_capture_db:
-        if args.market_capture_max_age_sec is None or args.market_capture_max_age_sec <= 0:
+        if args.market_capture_max_age_sec is None:
             raise SystemExit(
-                "--market-capture-max-age-sec must be positive with --market-capture-db"
+                "--market-capture-max-age-sec must be finite, positive, and <= 300 seconds with --market-capture-db"
             )
+        try:
+            validate_max_age_seconds(args.market_capture_max_age_sec)
+        except ValueError as exc:
+            raise SystemExit(str(exc)) from exc
         if args.market_capture_start_after_sequence is None or args.market_capture_start_after_sequence < 0:
             raise SystemExit(
                 "--market-capture-start-after-sequence must be non-negative with --market-capture-db"
