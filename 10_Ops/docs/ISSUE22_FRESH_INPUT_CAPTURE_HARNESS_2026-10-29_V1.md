@@ -59,7 +59,7 @@ Write-Output "Checkout=$checkout"
 Write-Output 'Capture was not invoked. Preserve the checkout and test evidence; do not run -RunCapture in this stage.'
 ```
 
-If this local test fails, preserve the complete output and the created self-test evidence directory. Do not run production capture as a debugging step. If it passes, report the full output back for read-back and GitHub recording; only then plan a separate capture window.
+This stage does not install project dependencies and does not require editable install: self-test uses Python's standard library only. The later capture stage must prepare and verify dependencies within the isolated checkout before any capture is allowed.\n\nIf this local test fails, preserve the complete output and the created self-test evidence directory. Do not run production capture as a debugging step. If it passes, report the full output back for read-back and GitHub recording; only then plan a separate capture window.
 
 ## Guard rails
 
