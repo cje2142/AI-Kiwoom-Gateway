@@ -144,6 +144,24 @@ def assess_market_snapshot(
             "age_seconds": aggregate.age_seconds,
             "decision_eligible": False,
         }
+
+    quality = snapshot.get("data_quality")
+    completeness = (
+        quality.get("market_snapshot_completeness")
+        if isinstance(quality, Mapping)
+        else None
+    )
+    if completeness != "COMPLETE":
+        return {
+            "status": "PARTIAL" if completeness == "PARTIAL" else "UNVERIFIED",
+            "reason_code": (
+                "SNAPSHOT_PARTIAL"
+                if completeness == "PARTIAL"
+                else "SNAPSHOT_COMPLETENESS_UNKNOWN"
+            ),
+            "age_seconds": aggregate.age_seconds,
+            "decision_eligible": False,
+        }
     return {
         "status": "FRESH",
         "reason_code": "FRESH",

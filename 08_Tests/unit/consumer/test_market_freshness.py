@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import importlib.util
+import sys
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 
@@ -114,3 +117,82 @@ def test_fresh_source_timestamps_make_complete_snapshot_decision_eligible():
     result = assess_market_snapshot(snapshot, now=NOW)
     assert result["status"] == "FRESH"
     assert result["decision_eligible"] is True
+
+
+def test_fresh_but_partial_snapshot_is_not_decision_eligible():
+    stamp = (NOW - timedelta(seconds=10)).isoformat()
+    snapshot = {
+        "snapshot_time": stamp,
+        "data_quality": {"market_snapshot_completeness": "PARTIAL"},
+        "component_status": {
+            "program_flow": _component(stamp, stamp),
+            "primary_market_index": {"status": "MISSING"},
+            "breadth": {"status": "MISSING"},
+            "investor_flow": {"status": "MISSING"},
+        },
+    }
+    result = assess_market_snapshot(snapshot, now=NOW)
+    assert result["status"] == "PARTIAL"
+    assert result["reason_code"] == "SNAPSHOT_PARTIAL"
+    assert result["decision_eligible"] is False
+
+
+_RUNNER_PATH = (
+    Path(__file__).resolve().parents[3]
+    / "09_Validation"
+    / "tools"
+    / "run_consumer_api.py"
+)
+_RUNNER_SPEC = importlib.util.spec_from_file_location(
+    "issue22_test_consumer_runner", _RUNNER_PATH
+)
+assert _RUNNER_SPEC is not None and _RUNNER_SPEC.loader is not None
+_runner = importlib.util.module_from_spec(_RUNNER_SPEC)
+sys.modules[_RUNNER_SPEC.name] = _runner
+_RUNNER_SPEC.loader.exec_module(_runner)
+
+
+@pytest.mark.parametrize("age", ["301", "600", "nan", "inf", "0", "-1"])
+def test_consumer_runner_cli_rejects_invalid_max_age_before_runtime(
+    monkeypatch, age
+):
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "run_consumer_api.py",
+            "--market-capture-db",
+            "synthetic-not-opened.sqlite3",
+            "--market-capture-max-age-sec",
+            age,
+            "--market-capture-start-after-sequence",
+            "0",
+        ],
+    )
+    with pytest.raises(SystemExit, match="finite, positive, and <= 300 seconds"):
+        _runner.main()
+
+
+def test_consumer_runner_cli_accepts_300_without_opening_db_or_starting_server(
+    monkeypatch,
+):
+    class _NoOpPoller:
+        def __init__(self, *args, **kwargs):
+            pass
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "run_consumer_api.py",
+            "--market-capture-db",
+            "synthetic-not-opened.sqlite3",
+            "--market-capture-max-age-sec",
+            "300",
+            "--market-capture-start-after-sequence",
+            "0",
+        ],
+    )
+    monkeypatch.setattr(_runner, "SQLiteMarketCapturePoller", _NoOpPoller)
+    monkeypatch.setattr(_runner.uvicorn, "run", lambda *args, **kwargs: None)
+    assert _runner.main() == 0

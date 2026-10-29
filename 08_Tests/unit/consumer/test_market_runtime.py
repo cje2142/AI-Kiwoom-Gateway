@@ -55,7 +55,7 @@ async def test_market_runtime_keeps_latest_source_time_not_largest_row_index() -
 
 @pytest.mark.asyncio
 async def test_market_bundle_is_degraded_when_market_components_missing() -> None:
-    runtime = ConsumerRuntime()
+    runtime = _runtime()
     await runtime.ingest_event(_program(
         "2026-09-24T10:05:00+09:00", 0
     ))
@@ -70,7 +70,7 @@ async def test_market_bundle_is_degraded_when_market_components_missing() -> Non
 
 @pytest.mark.asyncio
 async def test_blocked_market_event_does_not_replace_last_snapshot() -> None:
-    runtime = ConsumerRuntime()
+    runtime = _runtime()
     await runtime.ingest_event(_program(
         "2026-09-24T10:05:00+09:00", 0, total=100
     ))
