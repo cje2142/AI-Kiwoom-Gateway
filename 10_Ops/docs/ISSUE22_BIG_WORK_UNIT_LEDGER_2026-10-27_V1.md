@@ -2100,3 +2100,35 @@ Gate disposition:
 Restrictions preserved: no GitHub Actions; no `main` or PR mutation/merge/retarget; no additional HTTP/provider/OAuth; no DB content access/copy/dump; no process/runtime inspection or lifecycle operations; no local writes/config/source changes; no capture activation. Preserve P1–P10, `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`, and the 300-second freshness ceiling. Canonical local path remains `D:\\chatgpr\\AI-Kiwoom-Gateway`.
 
 Next major step: request/receive a concrete user A/B/C decision, or an accountable owner's completed non-secret I-11 packet if pursuing the owner-evidence route. Until then, retain the block and do not manufacture evidence.
+
+
+## BWU-06Q — user explicitly selected Option C (2026-10-29 KST)
+
+Status: **USER DECISION RECORDED; RESTRICTIONS RETAINED; NO OPERATIONAL CHANGE AUTHORIZED**
+
+Decision:
+- User explicitly selected: **“C — 기존 안전 제한 유지”** (Option C — preserve the existing safety restrictions).
+- This is now a recorded user decision, superseding BWU-06P's earlier “no explicit decision found” status as of the prior checkpoint.
+- Scope: keep the current block; no local/runtime/HTTP/provider/OAuth/DB/process/service/config/source/capture operation; continue only useful bounded GitHub-only work that does not repeat closed diagnostics.
+- This does not authorize source access, live probes, a new bridge, process metadata queries, local writes, GitHub Actions, changes to `main`, PR changes/merges/retargeting, or Issue closure.
+
+Basis:
+- BWU-06O recommended C because Option A lacks evidenced approved source/path/cursor/freshness and timestamp/budget decisions, while Option B is a new unapproved source/contract design.
+- BWU-06K already found the PID-only BWU-06J check insufficient to close E1 and not permissible under the current process/runtime inspection restriction.
+- No new source-owner packet or live-runtime evidence is added by this decision.
+
+Current gates remain:
+- I-11: `B — DEFER SOURCE ACCESS`.
+- E1 source/runtime identity: `BLOCKED / UNKNOWN`.
+- Market aggregate event delivery/acceptance and KOSPI/KOSDAQ snapshot completeness/freshness (maximum 300 seconds): `NOT PROVEN`.
+- Consumer snapshot 404 root cause and end-to-end recovery: `NOT PROVEN`.
+- BWU-07: `BLOCKED`.
+- BWU-08: `NOT READY`.
+- Issue #22: `OPEN`.
+
+Next major stage:
+- Continue with bounded GitHub-only evidence/document review only if it answers a new question; do not rerun BWU-05G-R or BWU-06B/C, repeat BWU-06J, or invent further diagnostics to manufacture a PASS.
+- If a completed, non-secret I-11 owner packet arrives, review it field-by-field as a separate evidence gate; it is not execution authorization.
+- Otherwise hold the current operational block. No local PowerShell batch is required or authorized under Option C.
+
+Invariants: P1–P10, `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`, capture disabled, 300-second maximum freshness, canonical path `D:\\chatgpr\\AI-Kiwoom-Gateway`. No local/runtime action was performed in this stage.
