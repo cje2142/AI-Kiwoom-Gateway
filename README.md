@@ -4,6 +4,10 @@ Shared Kiwoom connectivity and data-transport infrastructure for the downstream 
 - [AI-Futures-Trading-Master](https://github.com/cje2142/AI-Futures-Trading-Master)
 - [AI-Trading-Market-Master](https://github.com/cje2142/AI-Trading-Market-Master)
 
+## Common Project Operating Guide
+
+[Project Operating Guide](PROJECT_OPERATING_GUIDE.md) governs common work practices only. Gateway ownership boundaries, frozen contracts, runtime policies and execution restrictions remain authoritative.
+
 ## Purpose and ownership boundary
 
 AI-Kiwoom-Gateway owns the shared Kiwoom REST/OpenAPI+ connection/session observation, the shared OpenAPI+ Adapter lifecycle, local transport/API, common event reception/buffering, common normalization/contract behavior, infrastructure health, continuity diagnostics and controlled shared-runtime recovery.
