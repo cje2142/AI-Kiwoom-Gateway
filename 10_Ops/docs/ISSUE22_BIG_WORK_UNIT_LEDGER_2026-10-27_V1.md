@@ -2132,3 +2132,36 @@ Next major stage:
 - Otherwise hold the current operational block. No local PowerShell batch is required or authorized under Option C.
 
 Invariants: P1–P10, `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`, capture disabled, 300-second maximum freshness, canonical path `D:\\chatgpr\\AI-Kiwoom-Gateway`. No local/runtime action was performed in this stage.
+
+
+## BWU-06R — Option C post-decision evidence-availability sweep (2026-10-29 KST)
+
+Status: **BOUNDED GITHUB-ONLY SWEEP COMPLETE; TECHNICAL WORK REMAINS BLOCKED BY MISSING OWNER EVIDENCE**
+
+Scope checked:
+- Re-read Issue #22's current complete comment collection (826 comments returned by the connector at this check). Latest recorded project checkpoint is the user's explicit Option C decision in comment `6484408016`; no later technical-owner packet or independent reviewer decision was identified in the returned comments.
+- Listed the tracked branch's `10_Ops/docs` directory and re-read the existing I-11 owner packet compilation draft (blob `6b128134fd1638c23d7617861f622d3db3be8256`), Phase A review (blob `b349d56f2764f1b260d555614af5e41c92f4d019`), BWU-07 owner-field gap register (blob `adfcd948e9f1fc9da9b00d1a43dfa1b1a08669d6`), and owner request (blob `54b3f77bf9c7c5d250e380b8f76a57b6240fadb2`).
+- The tracking directory contains the owner request, request template and project-prepared compilation/review documents, but no separately supplied completed technical source/environment owner packet with a dated independent review.
+- Confirmed Option C: preserve existing restrictions and continue only bounded GitHub-only work that answers a new question. The existing compile draft and gap register already capture the missing fields; no duplicate evidence document or synthetic owner attestation is created.
+
+Decision and technical consequence:
+- No new admissible runtime/source evidence was found. This result is bounded to the connected Issue and tracked documentation branch; it does not claim external evidence cannot exist.
+- Do not promote project-prepared drafts into an owner attestation. Do not repeat BWU-05G-R, BWU-06B/C, BWU-06J or the completed static ingress trace.
+- Under approved Option C, no local PowerShell, process/runtime query, HTTP/provider/OAuth, DB content access, source/config change, capture activation, service lifecycle action, Actions, main/PR change or Issue closure is permitted or needed.
+- No local batch is supplied because it would conflict with the selected scope.
+
+Gate disposition remains unchanged:
+- I-11: `B — DEFER SOURCE ACCESS`.
+- E1 runtime/source identity: `BLOCKED / UNKNOWN`.
+- Market aggregate delivery/acceptance and snapshot freshness within the 300-second ceiling: `NOT PROVEN`.
+- Consumer snapshot 404 cause and end-to-end recovery: `NOT PROVEN`.
+- BWU-07 integrated gate: `BLOCKED`.
+- BWU-08 final acceptance: `NOT READY`.
+- Issue #22: `OPEN`.
+
+Remaining major stages:
+1. **BWU-07 — E1–E12 integrated evidence adjudication:** blocked until admissible source/runtime and owner-control evidence is supplied and reviewed through the approved gates.
+2. **BWU-08 — final acceptance/handoff:** not ready until BWU-07's required evidence gates pass.
+3. Under Option C, continue only when genuinely new GitHub evidence or a completed non-secret owner packet arrives; evaluate the new material without expanding permissions. A completed packet enables a separate review only, not automatic execution authorization.
+
+Invariants remain P1–P10, `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`, capture disabled, maximum freshness 300 seconds, canonical local path `D:\\chatgpr\\AI-Kiwoom-Gateway`. V10 and V9 handoffs remain unchanged.
