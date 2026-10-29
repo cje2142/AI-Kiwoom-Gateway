@@ -2,7 +2,7 @@
 
 ## State
 
-**Implemented on an isolated branch; local PowerShell self-test pending.** No production capture, OAuth/token request, provider request, Consumer HTTP request, service/process lifecycle action, or SQLite read was performed to create this harness.
+**Offline PowerShell self-test PASS (2026-10-29 KST).** Verified against harness commit `a3e35aa594dc5e5f4c495dc715a43f4ac927b93f`; `OFFLINE_SELF_TEST=PASS`, `SELFTEST_EXIT=0`, and `SELFTEST_PROCESS_EXIT=0`. The test used a synthetic child/manifest only. No production capture, OAuth/token request, provider request, Consumer HTTP request, service/process lifecycle action, or SQLite read occurred.
 
 - Branch: `tooling/issue22-fresh-input-harness-20261029`
 - Parent/candidate baseline: `448a83c698b6a4da117aee67a7e5f867aaf7c2ee`
@@ -27,9 +27,11 @@ A successful self-test proves only harness mechanics. It does not prove market d
 
 Even after a real capture manifest passes, the harness deliberately emits `FRESH_INPUT_GATE=NOT_PROVEN`: the current manifest check does not certify source timestamps. A separate evidence review must establish source-time freshness against the unchanged 300-second maximum. Receipt time alone is not source freshness. No consumer/Runtime recovery claim can be based on this harness alone.
 
-## Next local action — one grouped PowerShell run
+## Recorded offline self-test command (already PASS)
 
-Run only the offline self-test first. Use a brand-new temporary clone; do not reuse the failed-attempt checkout/run directory and do not touch `D:\chatgpr\AI-Kiwoom-Gateway`.
+The following command documents a reproducible test method; the offline self-test has already passed on harness commit `a3e35aa594dc5e5f4c495dc715a43f4ac927b93f`. Do not rerun it unless the harness source changes. The local canonical checkout `D:\chatgpr\AI-Kiwoom-Gateway` remains protected.
+
+If this command is used for a future re-validation, use a fresh temporary clone and never reuse the failed-attempt checkout/run directory.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -59,7 +61,9 @@ Write-Output "Checkout=$checkout"
 Write-Output 'Capture was not invoked. Preserve the checkout and test evidence; do not run -RunCapture in this stage.'
 ```
 
-This stage does not install project dependencies and does not require editable install: self-test uses Python's standard library only. The later capture stage must prepare and verify dependencies within the isolated checkout before any capture is allowed.\n\nIf this local test fails, preserve the complete output and the created self-test evidence directory. Do not run production capture as a debugging step. If it passes, report the full output back for read-back and GitHub recording; only then plan a separate capture window.
+This self-test uses Python's standard library only and does not install project dependencies. Recorded evidence directory: `%TEMP%\AI-KG-Issue22-Harness-SelfTest-20261029T084516Z-eaef73b1`; stdout/stderr retest logs were retained separately under `%TEMP%`. The exact test output reported exit code 0.
+
+**Remaining local operation is separate and not yet completed:** one read-only production capture during a confirmed KRX regular trading session at 09:05–09:10 KST, only when both credential environment variables are present. The capture run must be treated as a new run in a fresh isolated checkout and a fresh DB. A manifest PASS is not source-freshness proof; source-time freshness and Consumer end-to-end delivery remain separate acceptance gates.
 
 ## Guard rails
 
