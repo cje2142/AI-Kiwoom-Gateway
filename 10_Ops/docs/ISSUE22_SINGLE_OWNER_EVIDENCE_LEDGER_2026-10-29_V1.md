@@ -74,3 +74,19 @@ Status: STRONG STATIC ROOT-CAUSE CANDIDATE — LIVE CAUSE NOT PROVEN. Exact load
 - Identify the intended existing Raw capture input and intended launch configuration from already documented, non-secret project artifacts. Current reviewed records do not supply a usable approved path/cursor.
 - Candidate source hardening: add finite/positive/<=300 CLI check; keep the already-existing poller constructor cap; add boundary tests; then add age-expiry behavior and tests at snapshot-serving/readiness boundaries.
 - Source edits, local tests, HTTP/API/OAuth, DB, service, runtime, and capture operations remain outside the current static-only scope unless separately authorized.
+
+
+## Config-to-launcher static confirmation — 2026-10-29 KST
+
+A further read-only source trace connected the candidate configuration to the runner arguments:
+
+- `10_Ops/config/ops_config_v0.1.json`, blob `b285cd9077bd4435a627eb8cdad07ad77c58c061`: `consumer.market_capture.enabled=false`, `database_relative_path=""`, `max_age_sec=null`, and `start_after_sequence=null`.
+- `10_Ops/scripts/start_gateway.ps1`, blob `d893c63218ecd51630cbb39309f53653a7a3dbe5`: the script only appends `--market-capture-db`, max-age, cursor, and poll interval arguments when `consumer.market_capture.enabled` is true. If enabled, it requires a non-empty repository-relative DB path that exists, a positive max age, a non-negative cursor, and poll interval >=0.2 seconds.
+- Candidate runner `09_Validation/tools/run_consumer_api.py`, blob `1f21c3fdd3b7a06c6107735dc4db6ef73c79d9fd`: poller only exists/starts if `--market-capture-db` is passed.
+- API `consumer/app.py`, blob `445e3a8497667eb5e1ef4d1f90170f500f452930`: market snapshot route returns 404 for an absent runtime snapshot.
+
+### Updated confidence
+This cross-file configuration-to-launcher trace makes **disabled/unconfigured market ingestion the strongest static explanation** for absent market snapshots in the reviewed candidate/config set. It is stronger than inferring from the API response alone. It still does not prove the effective configuration or loaded source of the exact historical live process. The user-provided historical process report identified local HEAD `090c5c8ac04bc4c7ddb7325d1df31e26abc5338f`; that old checkout lacked the market poller wiring. The loaded Python modules and effective config were not proven, so the live historical root cause remains NOT PROVEN, with the static root-cause candidate HIGH CONFIDENCE.
+
+### Current remaining dependency
+The intended existing Raw capture DB path and starting cursor are not recorded in the reviewed artifacts; config currently has them blank/null. Do not enable the setting with guessed values. Under the user's explicit Option C decision, do not inspect/modify the local checkout, execute local tests, configure the DB, start/restart Consumer, invoke APIs, or enable capture. The next action that can change the live diagnosis is a user-supplied non-secret existing-input reference or an explicit change from Option C to a separately scoped engineering/operation mode; until then, keep the static diagnosis recorded and do not fabricate recovery.
