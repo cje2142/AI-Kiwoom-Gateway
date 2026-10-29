@@ -162,6 +162,19 @@ def assess_market_snapshot(
             "age_seconds": aggregate.age_seconds,
             "decision_eligible": False,
         }
+
+    if any(
+        isinstance(component, Mapping)
+        and component.get("status") not in {"VERIFIED", "VALID", "COMPLETE"}
+        for component in components.values()
+        if component.get("status") != "MISSING"
+    ):
+        return {
+            "status": "UNVERIFIED",
+            "reason_code": "COMPONENT_QUALITY_NOT_VERIFIED",
+            "age_seconds": aggregate.age_seconds,
+            "decision_eligible": False,
+        }
     return {
         "status": "FRESH",
         "reason_code": "FRESH",

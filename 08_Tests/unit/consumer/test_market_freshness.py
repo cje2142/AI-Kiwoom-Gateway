@@ -108,10 +108,10 @@ def test_fresh_source_timestamps_make_complete_snapshot_decision_eligible():
         "snapshot_time": stamp,
         "data_quality": {"market_snapshot_completeness": "COMPLETE"},
         "component_status": {
-            "program_flow": _component(stamp, stamp, "PARTIAL"),
-            "primary_market_index": _component(stamp, stamp, "PARTIAL"),
-            "breadth": _component(stamp, stamp, "PARTIAL"),
-            "investor_flow": _component(stamp, stamp, "PARTIAL"),
+            "program_flow": _component(stamp, stamp, "VERIFIED"),
+            "primary_market_index": _component(stamp, stamp, "VERIFIED"),
+            "breadth": _component(stamp, stamp, "VERIFIED"),
+            "investor_flow": _component(stamp, stamp, "VERIFIED"),
         },
     }
     result = assess_market_snapshot(snapshot, now=NOW)
@@ -196,3 +196,21 @@ def test_consumer_runner_cli_accepts_300_without_opening_db_or_starting_server(
     monkeypatch.setattr(_runner, "SQLiteMarketCapturePoller", _NoOpPoller)
     monkeypatch.setattr(_runner.uvicorn, "run", lambda *args, **kwargs: None)
     assert _runner.main() == 0
+
+
+def test_complete_snapshot_with_partial_component_quality_is_not_decision_eligible():
+    stamp = (NOW - timedelta(seconds=10)).isoformat()
+    snapshot = {
+        "snapshot_time": stamp,
+        "data_quality": {"market_snapshot_completeness": "COMPLETE"},
+        "component_status": {
+            "program_flow": _component(stamp, stamp, "PARTIAL"),
+            "primary_market_index": _component(stamp, stamp, "VERIFIED"),
+            "breadth": _component(stamp, stamp, "VERIFIED"),
+            "investor_flow": _component(stamp, stamp, "VERIFIED"),
+        },
+    }
+    result = assess_market_snapshot(snapshot, now=NOW)
+    assert result["status"] == "UNVERIFIED"
+    assert result["reason_code"] == "COMPONENT_QUALITY_NOT_VERIFIED"
+    assert result["decision_eligible"] is False
