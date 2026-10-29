@@ -2203,3 +2203,50 @@ Interpretation limits:
 - The actual test run remains pending until the registered desktop is online or the user executes the provided batch and returns the result. No local run is fabricated.
 
 Current gates remain I-11 `B — DEFER SOURCE ACCESS`; E1 `BLOCKED / UNKNOWN`; live market-event acceptance and snapshot freshness `NOT PROVEN`; 404 root cause/recovery `NOT PROVEN`; BWU-07 `BLOCKED`; BWU-08 `NOT READY`; Issue #22 `OPEN`. Continue to preserve Option C, P1–P10, `READ_ONLY`, execution/order disabled, capture disabled, no HTTP/provider/OAuth/DB content/process/service operation, no Actions/main/PR mutation, and the 300-second ceiling.
+
+## BWU-06T–06U — current project direction and pinned-source revalidation (superseding checkpoint, 2026-10-29 KST)
+
+**This checkpoint supersedes earlier entries in this append-only ledger where those entries require a separate external owner/reviewer or describe the old tracking-branch blob as if it were the current PR #56 candidate.** Earlier evidence remains as historical records; do not silently reinterpret it as current.
+
+### Project direction / governance
+- The user has explicitly set the current priority: **resolve the Consumer KOSPI/KOSDAQ market snapshot 404**; ChatGPT is responsible for project design, technical sequencing, documentation, and progress recording.
+- The external owner interview loop was stopped. The 1/11–9/11 answers in chat are not independent attestations or source environment access evidence.
+- Single-owner model records:
+- Decision: [ISSUE22_SINGLE_OWNER_PROJECT_DECISION_2026-10-29_V1.md](ISSUE22_SINGLE_OWNER_PROJECT_DECISION_2026-10-29_V1.md), commit 3b69709d458d8430e3adfc150c34356cdec243ab, blob bc5d188b10ef516e44f074feb5b4f80baae2f8c5.
+- BWU-07 gate reconciliation: [ISSUE22_BWU07_SINGLE_OWNER_GATE_RECONCILIATION_2026-10-29_V1.md](ISSUE22_BWU07_SINGLE_OWNER_GATE_RECONCILIATION_2026-10-29_V1.md), commit 98cb6e1695f3d0bc3ec822963faffc15533e6e46, blob dcfdaa9897b43f6e37f7586e0584e25f10ef08a3.
+- Current evidence ledger: [ISSUE22_SINGLE_OWNER_EVIDENCE_LEDGER_2026-10-29_V1.md](ISSUE22_SINGLE_OWNER_EVIDENCE_LEDGER_2026-10-29_V1.md), latest commit c49175b23ee2cd064d9a8831d69cd658b0c9eb17, blob 068d416762eb9a3d072078e579068288a58979b9.
+- Issue comments: project direction #6488294228; single-owner correction #6488200140; pinned-source revalidation #6488389367; config-to-launcher confirmation #6488419210; existing Raw DB candidates/staleness #6488443246.
+- This governance correction does not assert production ownership, current runtime flags, or live recovery.
+
+### Exact candidate source reconciliation
+The old tracking-branch source blobs and exact PR #56 candidate source blobs differ. Use exact PR #56 HEAD ed7ea78b59f5dcc1bf8aac8559140b5f275d2192 when describing that candidate:
+- Runner blob 1f21c3fdd3b7a06c6107735dc4db6ef73c79d9fd: CLI max-age validation checks missing/non-positive values but does not reject NaN/Infinity or values above 300 seconds.
+- Poller blob 5510201e83815672999e4f905dcc7bc91c3840ee: constructor already rejects non-finite/non-positive and >300-second values. Preserve this guard; the earlier statement that the candidate lacks a poller cap is not current for this pin.
+- Runtime blob 3a465708e51d8586d307a6a15bedbc652188a9db: cached market snapshot has no age expiry.
+- API blob 445e3a8497667eb5e1ef4d1f90170f500f452930: snapshot endpoint returns 404 when runtime market snapshot is None.
+- Readiness blob b8c5ae1a3b712a12662222c09bab36013456d247: no independent elapsed-age expiry.
+- Market snapshot builder blob b0d32ff64dca7aa66aca9fe8c12aa4baadf5bcc8: PARTIAL when one/two components exist, COMPLETE only when all three are present; preserve this contract.
+- Focused bridge test blob 66c1cdcc847cf4deca670e45b6e399bf50051de4: no explicit 300/301/600/NaN/Infinity upper-bound regression set.
+
+### Highest-confidence static root-cause candidate: market ingestion is disabled/unconfigured
+- 10_Ops/config/ops_config_v0.1.json blob b285cd9077bd4435a627eb8cdad07ad77c58c061 sets consumer.market_capture.enabled=false, empty database_relative_path, null max_age_sec, and null start_after_sequence.
+- 10_Ops/scripts/start_gateway.ps1 blob d893c63218ecd51630cbb39309f53653a7a3dbe5 passes market-capture CLI args only when that setting is true and validates the database path/cursor/max-age before process launch.
+- Runner creates/starts the market poller only when --market-capture-db is supplied. Stock/futures bridges do not generate the three broad-market aggregate events. The API returns 404 when no market snapshot is built.
+- This makes disabled/unconfigured market ingestion the **highest-confidence static explanation** for the absent KOSPI/KOSDAQ snapshots in the reviewed source/config set. It is still not a confirmed live root cause because effective settings and loaded modules at the exact historical 404 time are not proven.
+- Previous five-GET observation (PR #57/Issue #22 comment #6394388514) recorded health/capabilities/diagnostics 200, both market snapshots 404, market_capture_db_not_configured, zero market events, and no snapshot. That one-use observation was already consumed; do not repeat it under Option C.
+
+### Existing Raw DB candidates and stale-data determination
+Historical Issue comments record candidate files:
+- D:\\chatgpr\\Issue22-BoundedProductionCapture-REUSE-v4-20261026-094952-77dd746f\\raw.sqlite3 — metadata in comment #6431140086.
+- D:\\chatgpr\\AI-Kiwoom-Gateway-Issue22-ProductionCapture-20261025-134419-204\\raw.sqlite3 — metadata in comment #6398221317.
+Prior bounded audit reported 6/6 payload-integrity PASS, normalization 4 PASS / 2 FAIL (both ka90005), four resulting events with missing source_time / DEGRADED, and all six received_at age estimates about 88,482 seconds (~24.6 hours), already far beyond the 300-second ceiling. A later two-row ka90005 timezone normalization retest passed 94 normalized events but did not change freshness, the four missing source-time cases, or the absence of live recovery evidence. These captures are historical/stale and must not be presumed suitable for current polling. A current safe input needs a fresh capture within policy and a deliberate non-backfill starting cursor.
+
+### Current gate and ordered remaining work
+- **Completed in this checkpoint:** single-owner governance correction; exact candidate-pinned static revalidation; config-to-launcher trace; prior Raw DB candidate and audit results reconciled into the evidence ledger.
+- **Remaining under explicit Option C (preserve existing safety restrictions):** no new local/DB/HTTP/API/OAuth/process/runtime/service/capture operation, no source/config edits, no local tests, no Actions, no main/PR mutation, no issue closure.
+1. BWU-07B, implementation proposal: keep 300-second maximum; add finite/positive/<=300 CLI validation; preserve the existing poller constructor cap; design cached-snapshot expiry/readiness fail-closed behavior; add exact boundary/future/missing-time/completeness offline tests. Proposal/spec exists; source implementation not started.
+2. Source-input gate: a fresh compliant market capture (or explicitly designed alternate source) and non-backfill cursor are needed. Existing documented Raw DB candidates are stale; do not infer cursor from stored sequence.
+3. Scope change: user must explicitly replace Option C before any source edit/local test/capture/live observation. Any future local work must be one grouped stage using an isolated clone, preserve the canonical checkout D:\\chatgpr\\AI-Kiwoom-Gateway, and preserve logs/artifacts.
+4. BWU-08: actual recovery acceptance only after correct loaded source/config, ingested market events, KOSPI and KOSDAQ snapshots, approved freshness/completeness, and diagnostic evidence are established. Keep Issue #22 OPEN.
+
+**Current assessment:** strongest static configuration/ingress explanation identified; live cause and end-to-end recovery are NOT PROVEN. Current task direction remains 404 resolution, not further owner interviews.
