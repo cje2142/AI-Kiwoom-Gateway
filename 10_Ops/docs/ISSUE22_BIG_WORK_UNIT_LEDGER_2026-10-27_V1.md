@@ -2165,3 +2165,41 @@ Remaining major stages:
 3. Under Option C, continue only when genuinely new GitHub evidence or a completed non-secret owner packet arrives; evaluate the new material without expanding permissions. A completed packet enables a separate review only, not automatic execution authorization.
 
 Invariants remain P1–P10, `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`, capture disabled, maximum freshness 300 seconds, canonical local path `D:\\chatgpr\\AI-Kiwoom-Gateway`. V10 and V9 handoffs remain unchanged.
+
+
+## BWU-06S — local market-ingress test scope and freshness-ceiling review (2026-10-29 KST)
+
+Status: **TEST SCOPE PREPARED; LOCAL EXECUTION BLOCKED BY OFFLINE AUTHORIZED DESKTOP; NO SOURCE OR RUNTIME CHANGE**
+
+Execution availability:
+- Remote Desktop Commander reported the only registered device `DESKTOP-OP59I5G` as **Offline**, last seen about 352 hours ago.
+- Therefore no command or test was executed on `D:\\chatgpr\\AI-Kiwoom-Gateway`. Do not describe this checkpoint as a local test PASS.
+- A single grouped PowerShell batch is prepared for the user to run locally. It performs source-blob/worktree preflight, focused offline market-path tests, and a synthetic-only 300-second hard-ceiling probe. Logs/test temporary files remain under `%TEMP%`, not in the repository. It makes no HTTP/provider/OAuth call, does not open any existing user/Production DB, does not start Consumer/Gateway, and does not inspect or alter any running process.
+
+Reviewed source/test blob pins:
+- Consumer runner `09_Validation/tools/run_consumer_api.py`: `1f21c3fdd3b7a06c6107735dc4db6ef73c79d9fd`.
+- Market bridge `04_Core/src/ai_kiwoom_gateway/consumer/market_rest_bridge.py`: `4114662d8a9710a722aff8b6dbc66c7225c17495`.
+- Consumer runtime: `fcd6b4dd2fbf9c11fd30b98f6bc1efdb8ef6cd2a`; API app: `6d482b1fe43884927aecf9c3c7a4b2647ba5d7d1`; market quality module: `18051d29586a68bbe7380b829b8226d0340c5d47`.
+- Focused tests exist for Raw-to-event mapping, fail-closed ingestion, poller cursor/integrity, event aggregation, API snapshot/bundle, snapshot completeness and market quality. Test blobs are recorded in the local test batch, so a mismatched checkout must stop rather than test stale code.
+
+Static policy finding requiring local confirmation:
+- The tracked runner rejects an absent/non-positive `--market-capture-max-age-sec` but does not impose the project-wide `<=300` second upper bound itself.
+- `SQLiteMarketCapturePoller` likewise validates that `max_age_seconds` is finite and positive, then its freshness gate accepts age through the configured value. This means a value above 300 could admit an observation older than the immutable policy ceiling if supplied to this tracked-source path.
+- Existing focused tests cover a synthetic fresh row and a configurable freshness gate, but do not visibly assert that a maximum age above 300 seconds is rejected.
+- This is **tracked-source static evidence only**. It does not prove which runner/bridge/config the current local process loaded or that the current runtime has such a value. No source/config change is made under Option C.
+
+Prepared focused tests:
+- `08_Tests/unit/consumer/test_market_rest_bridge.py`
+- `08_Tests/unit/consumer/test_market_runtime.py`
+- `08_Tests/unit/consumer/test_market_snapshot_batch2.py`
+- `08_Tests/integration/test_market_consumer_api.py`
+- `08_Tests/unit/quality/test_market_snapshot_source_quality.py`
+- `08_Tests/unit/snapshot/test_market_snapshot.py`
+
+A separate synthetic probe should create a temporary test-only SQLite store, use a 300.5-second-old synthetic row and try a 301-second max age. Expected policy-compliant result is rejection of the >300 setting/sample. If the tracked code accepts it, report `MAX_AGE_300S_CAP=NOT_ENFORCED`; do not use that configuration against any real DB/runtime.
+
+Interpretation limits:
+- Passing offline tests proves behavior only for the exact locally pinned source/tests and synthetic fixtures. It does not prove live process identity, current KOSPI/KOSDAQ event delivery, current snapshots, or live freshness.
+- The actual test run remains pending until the registered desktop is online or the user executes the provided batch and returns the result. No local run is fabricated.
+
+Current gates remain I-11 `B — DEFER SOURCE ACCESS`; E1 `BLOCKED / UNKNOWN`; live market-event acceptance and snapshot freshness `NOT PROVEN`; 404 root cause/recovery `NOT PROVEN`; BWU-07 `BLOCKED`; BWU-08 `NOT READY`; Issue #22 `OPEN`. Continue to preserve Option C, P1–P10, `READ_ONLY`, execution/order disabled, capture disabled, no HTTP/provider/OAuth/DB content/process/service operation, no Actions/main/PR mutation, and the 300-second ceiling.
