@@ -248,6 +248,7 @@ def _market_runtime_snapshot_diagnostics(consumer: ConsumerRuntime) -> dict:
     }
     safe_component_gate_actions = {"BLOCK", "DEGRADED", "ALLOW", "PASS"}
     for market in ("KOSPI", "KOSDAQ"):
+        freshness = consumer.market_snapshot_freshness(market)
         snapshot = consumer.market_snapshot(market)
         quality = consumer.quality_state(asset="market", symbol=market)
         events = quality.get("events", [])
@@ -295,10 +296,17 @@ def _market_runtime_snapshot_diagnostics(consumer: ConsumerRuntime) -> dict:
                     and raw_gate_action in safe_component_gate_actions
                 ):
                     component["gate_action"] = raw_gate_action
+                raw_basis = raw_component.get("timestamp_basis")
+                if raw_basis in {"SOURCE_TIME", "RECEIVED_AT_ONLY", "MISSING"}:
+                    component["timestamp_basis"] = raw_basis
                 safe_component_status[component_name] = component
 
-        if snapshot is not None:
+        if snapshot is not None and freshness["status"] == "UNVERIFIED":
+            reason_code = freshness["reason_code"]
+        elif snapshot is not None:
             reason_code = "SNAPSHOT_AVAILABLE"
+        elif freshness["status"] == "STALE":
+            reason_code = freshness["reason_code"]
         elif observed_events:
             reason_code = "OBSERVED_EVENTS_WITHOUT_SNAPSHOT"
         else:
@@ -306,6 +314,12 @@ def _market_runtime_snapshot_diagnostics(consumer: ConsumerRuntime) -> dict:
 
         markets[market] = {
             "snapshot_available": snapshot is not None,
+            "snapshot_freshness": {
+                "status": freshness["status"],
+                "reason_code": freshness["reason_code"],
+                "age_seconds": freshness["age_seconds"],
+                "decision_eligible": freshness["decision_eligible"],
+            },
             "snapshot_time": snapshot.get("snapshot_time") if isinstance(snapshot, dict) else None,
             "snapshot_completeness": (
                 snapshot_quality.get("market_snapshot_completeness", "UNKNOWN")
