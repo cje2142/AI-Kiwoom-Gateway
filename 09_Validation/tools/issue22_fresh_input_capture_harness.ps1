@@ -189,7 +189,7 @@ function Invoke-OfflineSelfTest {
         return 0
     }
     catch {
-        Write-Error ("OFFLINE_SELF_TEST=FAIL: " + $_.Exception.Message)
+        [Console]::Error.WriteLine("OFFLINE_SELF_TEST=FAIL: " + $_.Exception.Message)
         Write-Output "EvidenceDirectory=$testRoot"
         return 1
     }
@@ -273,7 +273,7 @@ function Invoke-ApprovedCapture {
 }
 
 if (($OfflineSelfTest.IsPresent -and $RunCapture.IsPresent) -or (-not $OfflineSelfTest.IsPresent -and -not $RunCapture.IsPresent)) {
-    Write-Error 'Choose exactly one mode: -OfflineSelfTest or -RunCapture.'
+    [Console]::Error.WriteLine('Choose exactly one mode: -OfflineSelfTest or -RunCapture.')
     exit 64
 }
 if ($OfflineSelfTest) {
@@ -285,6 +285,6 @@ try {
     exit $result
 }
 catch {
-    Write-Error ("CAPTURE_HARNESS=BLOCKED_OR_FAILED: " + $_.Exception.Message)
+    [Console]::Error.WriteLine("CAPTURE_HARNESS=BLOCKED_OR_FAILED: " + $_.Exception.Message)
     exit 1
 }
