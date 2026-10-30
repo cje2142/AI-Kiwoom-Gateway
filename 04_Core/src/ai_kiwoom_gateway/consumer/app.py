@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Response, WebSocket, WebSocketDisconnect
 
 from ai_kiwoom_gateway.consumer.runtime import (
     ConsumerRuntime,
@@ -13,6 +13,31 @@ from ai_kiwoom_gateway.consumer.runtime import (
 
 
 API_VERSION = "0.1"
+
+
+def _snapshot_ws_delivery(
+    consumer: ConsumerRuntime,
+    *,
+    asset: str,
+    symbol: str,
+    queued_payload: dict,
+) -> dict | None:
+    """Re-read market state at send time and attach its eligibility metadata."""
+    if asset == "market":
+        freshness = consumer.market_snapshot_freshness(symbol)
+        payload = consumer.current_payload(asset=asset, symbol=symbol)
+        if payload is None:
+            return None
+        return {
+            "payload": payload,
+            "freshness": {
+                "status": freshness["status"],
+                "reason_code": freshness["reason_code"],
+                "age_seconds": freshness["age_seconds"],
+                "decision_eligible": freshness["decision_eligible"],
+            },
+        }
+    return {"payload": queued_payload}
 
 
 def create_app(
@@ -81,11 +106,18 @@ def create_app(
         return payload
 
     @app.get("/v1/markets/{market}/snapshot")
-    async def market_snapshot(market: str) -> dict:
+    async def market_snapshot(market: str, response: Response) -> dict:
         value = _safe_symbol(market)
+        freshness = consumer.market_snapshot_freshness(value)
         payload = consumer.market_snapshot(value)
         if payload is None:
             raise HTTPException(status_code=404, detail="market snapshot not found")
+        # Additive headers preserve the existing JSON body and HTTP status contract.
+        response.headers["X-Market-Snapshot-Freshness"] = freshness["status"]
+        response.headers["X-Market-Snapshot-Decision-Eligible"] = (
+            "true" if freshness["decision_eligible"] else "false"
+        )
+        response.headers["X-Market-Snapshot-Reason"] = freshness["reason_code"]
         return payload
 
     @app.get("/v1/sectors/{market}/{sector_code}/snapshot")
@@ -197,21 +229,42 @@ def create_app(
         try:
             current = consumer.current_payload(asset=asset, symbol=value)
             if current is not None:
-                await websocket.send_json({
-                    "type": "SNAPSHOT",
-                    "asset": asset,
-                    "symbol": value,
-                    "payload": current,
-                })
+                initial_delivery = _snapshot_ws_delivery(
+                    consumer,
+                    asset=asset,
+                    symbol=value,
+                    queued_payload=current,
+                )
+                if initial_delivery is not None:
+                    initial_message = {
+                        "type": "SNAPSHOT",
+                        "asset": asset,
+                        "symbol": value,
+                        "payload": initial_delivery["payload"],
+                    }
+                    if asset == "market":
+                        initial_message["freshness"] = initial_delivery["freshness"]
+                    await websocket.send_json(initial_message)
 
             while True:
-                payload = await queue.get()
-                await websocket.send_json({
+                queued_payload = await queue.get()
+                delivery = _snapshot_ws_delivery(
+                    consumer,
+                    asset=asset,
+                    symbol=value,
+                    queued_payload=queued_payload,
+                )
+                if delivery is None:
+                    continue
+                message = {
                     "type": "SNAPSHOT",
                     "asset": asset,
                     "symbol": value,
-                    "payload": payload,
-                })
+                    "payload": delivery["payload"],
+                }
+                if asset == "market":
+                    message["freshness"] = delivery["freshness"]
+                await websocket.send_json(message)
         except WebSocketDisconnect:
             pass
         finally:
