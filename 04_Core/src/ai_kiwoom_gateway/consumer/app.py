@@ -15,17 +15,29 @@ from ai_kiwoom_gateway.consumer.runtime import (
 API_VERSION = "0.1"
 
 
-def _snapshot_ws_payload(
+def _snapshot_ws_delivery(
     consumer: ConsumerRuntime,
     *,
     asset: str,
     symbol: str,
     queued_payload: dict,
 ) -> dict | None:
-    """Re-read market state at send time so queued stale snapshots are not delivered."""
+    """Re-read market state at send time and attach its eligibility metadata."""
     if asset == "market":
-        return consumer.current_payload(asset=asset, symbol=symbol)
-    return queued_payload
+        freshness = consumer.market_snapshot_freshness(symbol)
+        payload = consumer.current_payload(asset=asset, symbol=symbol)
+        if payload is None:
+            return None
+        return {
+            "payload": payload,
+            "freshness": {
+                "status": freshness["status"],
+                "reason_code": freshness["reason_code"],
+                "age_seconds": freshness["age_seconds"],
+                "decision_eligible": freshness["decision_eligible"],
+            },
+        }
+    return {"payload": queued_payload}
 
 
 def create_app(
@@ -226,20 +238,23 @@ def create_app(
 
             while True:
                 queued_payload = await queue.get()
-                payload = _snapshot_ws_payload(
+                delivery = _snapshot_ws_delivery(
                     consumer,
                     asset=asset,
                     symbol=value,
                     queued_payload=queued_payload,
                 )
-                if payload is None:
+                if delivery is None:
                     continue
-                await websocket.send_json({
+                message = {
                     "type": "SNAPSHOT",
                     "asset": asset,
                     "symbol": value,
-                    "payload": payload,
-                })
+                    "payload": delivery["payload"],
+                }
+                if asset == "market":
+                    message["freshness"] = delivery["freshness"]
+                await websocket.send_json(message)
         except WebSocketDisconnect:
             pass
         finally:
