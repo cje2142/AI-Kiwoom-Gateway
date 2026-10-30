@@ -94,7 +94,7 @@ def test_market_websocket_delivery_drops_stale_source_time_even_if_received_rece
     runtime = _runtime(snapshot)
     queued_payload = {"market": "KOSPI", "sentinel": "queued-stale-payload"}
 
-    delivered = _snapshot_ws_payload(
+    delivered = _snapshot_ws_delivery(
         runtime,
         asset="market",
         symbol="KOSPI",
@@ -112,7 +112,7 @@ def test_market_websocket_delivery_uses_current_fresh_runtime_snapshot() -> None
     runtime = _runtime(snapshot)
     queued_payload = {"market": "KOSPI", "sentinel": "older-queued-payload"}
 
-    delivered = _snapshot_ws_payload(
+    delivered = _snapshot_ws_delivery(
         runtime,
         asset="market",
         symbol="KOSPI",
@@ -135,7 +135,7 @@ def test_non_market_websocket_delivery_keeps_queued_payload_behavior() -> None:
     runtime = _runtime(_snapshot(source_age=301, complete=False))
     queued_payload = {"symbol": "005930", "sentinel": "stock-payload"}
 
-    delivered = _snapshot_ws_payload(
+    delivered = _snapshot_ws_delivery(
         runtime,
         asset="stock",
         symbol="005930",
