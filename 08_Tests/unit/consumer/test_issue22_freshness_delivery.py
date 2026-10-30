@@ -163,3 +163,17 @@ def test_market_websocket_delivery_marks_unverified_payload_as_display_only() ->
     assert delivered["payload"] == snapshot
     assert delivered["freshness"]["status"] == "UNVERIFIED"
     assert delivered["freshness"]["decision_eligible"] is False
+
+
+def test_market_websocket_initial_message_includes_unverified_freshness_metadata() -> None:
+    snapshot = _snapshot(source_age=None, complete=False)
+    runtime = _runtime(snapshot)
+
+    with TestClient(create_app(runtime)) as client:
+        with client.websocket_connect("/v1/ws/market/KOSPI") as websocket:
+            message = websocket.receive_json()
+
+    assert message["type"] == "SNAPSHOT"
+    assert message["payload"] == snapshot
+    assert message["freshness"]["status"] == "UNVERIFIED"
+    assert message["freshness"]["decision_eligible"] is False
