@@ -72,3 +72,10 @@ This self-test uses Python's standard library only and does not install project 
 - Keep PR #61 Draft/Open/Unmerged and Issue #22 open.
 - Official capture remains disabled; `execution_enabled=false`, `orders_authorized=false`, and max age remains 300 seconds.
 - Never print credential values, read/query the partial SQLite file, infer a starting cursor, reuse failed-run artifacts, or infer freshness from receipt time.
+
+
+## Follow-up hardening — numeric return-code contract (2026-10-30)
+
+A review of the manifest validator found that casting `summary.return_code` to `[double]` could accept a JSON string `"0"` as if it were numeric zero. The follow-up branch `fix/issue22-manifest-numeric-return-code-20261030` now accepts only explicit numeric scalar types and rejects strings and Booleans.
+
+The offline self-test has corresponding negative cases for string `"0"` and Boolean `true`, in addition to the existing non-zero and missing-return-code cases. This source change is **not yet locally executed or independently validated**. Run the offline self-test from a fresh isolated checkout of this follow-up branch before considering the hardening complete. No production capture is authorized by this change.

@@ -124,7 +124,22 @@ function Get-ManifestValidation {
             $returnCodeProperty = $summaryProperty.Value.PSObject.Properties['return_code']
             if ($null -ne $returnCodeProperty) { $returnCode = $returnCodeProperty.Value }
         }
-        if ($null -ne $returnCode -and -not [string]::IsNullOrWhiteSpace([string]$returnCode)) {
+        # Accept only JSON numeric scalar types. Do not coerce strings such as "0"
+        # or Boolean values into a successful return code.
+        $isNumericReturnCode = (
+            $returnCode -is [byte] -or
+            $returnCode -is [sbyte] -or
+            $returnCode -is [int16] -or
+            $returnCode -is [uint16] -or
+            $returnCode -is [int32] -or
+            $returnCode -is [uint32] -or
+            $returnCode -is [int64] -or
+            $returnCode -is [uint64] -or
+            $returnCode -is [single] -or
+            $returnCode -is [double] -or
+            $returnCode -is [decimal]
+        )
+        if ($isNumericReturnCode) {
             try { $codeOk = ([double]$returnCode -eq 0) } catch { $codeOk = $false }
         }
         if (-not $codeOk) { $problems.Add("capture $($capture.market)/$($capture.endpoint) summary return_code is not present numeric zero") }
@@ -179,6 +194,14 @@ function Invoke-OfflineSelfTest {
         $missingCodeManifest.captures[0].summary.PSObject.Properties.Remove('return_code')
         $missingCodeResult = Get-ManifestValidation -Manifest $missingCodeManifest
         if ($missingCodeResult.Pass) { throw 'manifest with missing return_code was incorrectly accepted' }
+        $stringCodeManifest = $goodManifest | ConvertTo-Json -Depth 10 | ConvertFrom-Json
+        $stringCodeManifest.captures[0].summary.return_code = '0'
+        $stringCodeResult = Get-ManifestValidation -Manifest $stringCodeManifest
+        if ($stringCodeResult.Pass) { throw 'manifest with string return_code "0" was incorrectly accepted' }
+        $booleanCodeManifest = $goodManifest | ConvertTo-Json -Depth 10 | ConvertFrom-Json
+        $booleanCodeManifest.captures[0].summary.return_code = $true
+        $booleanCodeResult = Get-ManifestValidation -Manifest $booleanCodeManifest
+        if ($booleanCodeResult.Pass) { throw 'manifest with Boolean return_code was incorrectly accepted' }
 
         $guardCases = @(
             @{ Name = 'calendar confirmation'; Expected = 'official KRX calendar'; Time = [DateTimeOffset]::Parse('2026-10-29T09:06:00+09:00'); Confirmed = $false; Key = $true; Secret = $true },
