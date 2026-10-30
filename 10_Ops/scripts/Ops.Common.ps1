@@ -167,7 +167,7 @@ function Get-ConsumerLaunchArguments {
         )
     }
 
-    return ,$launchArgs
+    return $launchArgs
 }
 
 function Get-PythonExecutable {
