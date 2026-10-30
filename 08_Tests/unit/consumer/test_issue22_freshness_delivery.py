@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi.testclient import TestClient
 
 from ai_kiwoom_gateway.consumer.app import (
-    _snapshot_ws_payload,
+    _snapshot_ws_delivery,
     create_app,
 )
 from ai_kiwoom_gateway.consumer.runtime import ConsumerRuntime
@@ -119,8 +119,16 @@ def test_market_websocket_delivery_uses_current_fresh_runtime_snapshot() -> None
         queued_payload=queued_payload,
     )
 
-    assert delivered == snapshot
-    assert delivered is not queued_payload
+    assert delivered == {
+        "payload": snapshot,
+        "freshness": {
+            "status": "FRESH",
+            "reason_code": "FRESH",
+            "age_seconds": 1.0,
+            "decision_eligible": True,
+        },
+    }
+    assert delivered["payload"] is not queued_payload
 
 
 def test_non_market_websocket_delivery_keeps_queued_payload_behavior() -> None:
@@ -134,4 +142,24 @@ def test_non_market_websocket_delivery_keeps_queued_payload_behavior() -> None:
         queued_payload=queued_payload,
     )
 
-    assert delivered is queued_payload
+    assert delivered == {"payload": queued_payload}
+    assert delivered["payload"] is queued_payload
+
+
+
+def test_market_websocket_delivery_marks_unverified_payload_as_display_only() -> None:
+    snapshot = _snapshot(source_age=None, complete=False)
+    runtime = _runtime(snapshot)
+    queued_payload = {"market": "KOSPI", "sentinel": "queued-payload"}
+
+    delivered = _snapshot_ws_delivery(
+        runtime,
+        asset="market",
+        symbol="KOSPI",
+        queued_payload=queued_payload,
+    )
+
+    assert delivered is not None
+    assert delivered["payload"] == snapshot
+    assert delivered["freshness"]["status"] == "UNVERIFIED"
+    assert delivered["freshness"]["decision_eligible"] is False
