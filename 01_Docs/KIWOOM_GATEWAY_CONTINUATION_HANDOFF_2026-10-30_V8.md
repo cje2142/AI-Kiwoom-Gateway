@@ -223,6 +223,26 @@ Clone은 승인된 workspace 아래 새로 생성하고 exact SHA를 **detached 
 - Desktop Commander 장치가 Offline이므로 실제 Clone, `.venv` 생성 및 package install은 아직 실행하지 않았다.
 - 이 승인은 격리 Python 환경 구성 승인에 한정된다. Provider/OAuth, Production Capture, DB 접근, 공유 Adapter/Consumer lifecycle 변경은 승인하지 않는다.
 
+### BWU-17 Stage 5 — Production Capture 실행 사전승인 (2026-10-30)
+
+사용자가 다음 조건부 실행을 명시적으로 승인했다.
+
+- 실행 예정 창: **2026-11-02(월) 09:05–09:10 KST** 단 1회 검토
+- OAuth token request 최대 1회
+- Provider read-only capture 6건: KOSPI/KOSDAQ × `ka90005`, `ka20001`, `ka10051`
+- Harness: `-RunCapture -ConfirmRegularSession`, no retry
+- 저장 루트: `D:\chatgpr\AI-Kiwoom-Gateway\runtime_data\validation\issue22_bwu17_20261102\` 아래 승인된 `workspace` / `evidence` 구조
+- Checkout: PR #63 exact HEAD `83c9c7f97f02aebcf8805272fe3d0b09189aebe0`, detached HEAD
+- Python: Clone 내부 `.venv`; Python 3.13.15가 설치 및 실행 가능하면 사용
+
+실행 당일 KRX 공식 거래일/정규장, 실제 09:05–09:10 KST 실행 창, 인증 환경변수 2개의 존재(값 비출력), 새 경로의 비충돌, exact HEAD/ancestry/allowlist/clean status, Python/의존성/import preflight를 다시 확인한다. 하나라도 실패하면 실행하지 않고 중단한다. OAuth/Provider 오류, 불완전 manifest, 프로세스 실패 등 어떤 실패에도 재시도하지 않는다.
+
+승인은 해당 날짜·시간·목적·요청 집합의 단일 Read-only capture에 한정된다. 주문/계좌/정정/취소/거래 실행, Auto-promotion, Consumer/Adapter lifecycle, 공유 서비스 설정 변경 및 기존/partial DB 접근·재사용은 포함하지 않는다. `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`, auto-promotion disabled, max freshness 300 seconds를 유지한다.
+
+Capture manifest PASS는 source-time freshness 또는 KOSPI/KOSDAQ Consumer end-to-end recovery를 입증하지 않는다. Stage 6에서 새 run-scoped evidence만으로 source-time/cursor lineage를 별도 판정한다.
+
+**Status: AUTHORIZED FOR SPECIFIED FUTURE WINDOW — NOT EXECUTED.** 2026-10-30時点で、この記録は事前承認のみであり、Provider/OAuth request、Production Capture、ローカル Clone/.venv 作成は未実行。実行当日のすべての Gate を再確認する。Desktop Commander は現在 Offline のため、ローカル実行手段が利用できない場合は実行完了と報告しない。
+
 - 본 결정은 저장 위치 승인이다. 실제 폴더/Clone 생성 및 Production Capture는 아직 실행하지 않았다. Capture는 2026-11-02 09:05–09:10 KST 조건과 당일 KRX/인증/격리 Clone/preflight를 다시 확인한 뒤 별도 판단한다.
 
 
