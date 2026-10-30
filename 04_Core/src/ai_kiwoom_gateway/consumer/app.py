@@ -229,12 +229,22 @@ def create_app(
         try:
             current = consumer.current_payload(asset=asset, symbol=value)
             if current is not None:
-                await websocket.send_json({
-                    "type": "SNAPSHOT",
-                    "asset": asset,
-                    "symbol": value,
-                    "payload": current,
-                })
+                initial_delivery = _snapshot_ws_delivery(
+                    consumer,
+                    asset=asset,
+                    symbol=value,
+                    queued_payload=current,
+                )
+                if initial_delivery is not None:
+                    initial_message = {
+                        "type": "SNAPSHOT",
+                        "asset": asset,
+                        "symbol": value,
+                        "payload": initial_delivery["payload"],
+                    }
+                    if asset == "market":
+                        initial_message["freshness"] = initial_delivery["freshness"]
+                    await websocket.send_json(initial_message)
 
             while True:
                 queued_payload = await queue.get()
