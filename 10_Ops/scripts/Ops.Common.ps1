@@ -122,6 +122,54 @@ function Test-TcpPortOpen {
         return $client.Connected
     } catch { return $false } finally { $client.Close() }
 }
+function Get-ConsumerLaunchArguments {
+    param($RepoRoot, $Config)
+
+    $runner = Resolve-RepoRelativePath $RepoRoot ([string]$Config.consumer.runner_relative_path)
+    if (-not (Test-Path $runner)) { throw "Consumer runner missing: $runner" }
+
+    $launchArgs = @(
+        $runner,
+        "--bind", [string]$Config.consumer.bind_host,
+        "--port", [string]$Config.consumer.port
+    )
+
+    # Market capture ingestion is explicitly opt-in and reads an existing DB only.
+    $marketCaptureProperty = $Config.consumer.PSObject.Properties["market_capture"]
+    if ($null -ne $marketCaptureProperty -and [bool]$marketCaptureProperty.Value.enabled) {
+        $marketCapture = $marketCaptureProperty.Value
+        $databaseRelativePath = [string]$marketCapture.database_relative_path
+        if ([string]::IsNullOrWhiteSpace($databaseRelativePath)) {
+            throw "consumer.market_capture.database_relative_path is required when market_capture.enabled=true"
+        }
+        if ([IO.Path]::IsPathRooted($databaseRelativePath)) {
+            throw "consumer.market_capture.database_relative_path must be repository-relative"
+        }
+        if ($null -eq $marketCapture.max_age_sec -or [double]$marketCapture.max_age_sec -le 0) {
+            throw "consumer.market_capture.max_age_sec must be positive when enabled"
+        }
+        if ($null -eq $marketCapture.start_after_sequence -or [long]$marketCapture.start_after_sequence -lt 0) {
+            throw "consumer.market_capture.start_after_sequence must be non-negative when enabled"
+        }
+        if ($null -eq $marketCapture.poll_sec -or [double]$marketCapture.poll_sec -lt 0.2) {
+            throw "consumer.market_capture.poll_sec must be at least 0.2 when enabled"
+        }
+
+        $captureDatabase = Resolve-RepoRelativePath $RepoRoot $databaseRelativePath
+        if (-not (Test-Path -LiteralPath $captureDatabase -PathType Leaf)) {
+            throw "Configured market capture database does not exist: $captureDatabase"
+        }
+        $launchArgs += @(
+            "--market-capture-db", $captureDatabase,
+            "--market-capture-max-age-sec", ([double]$marketCapture.max_age_sec).ToString([Globalization.CultureInfo]::InvariantCulture),
+            "--market-capture-start-after-sequence", ([long]$marketCapture.start_after_sequence).ToString([Globalization.CultureInfo]::InvariantCulture),
+            "--market-capture-poll-sec", ([double]$marketCapture.poll_sec).ToString([Globalization.CultureInfo]::InvariantCulture)
+        )
+    }
+
+    return ,$launchArgs
+}
+
 function Get-PythonExecutable {
     $cmd = Get-Command python -ErrorAction Stop
     return [string]$cmd.Source
