@@ -299,3 +299,47 @@ Canonical local path: D:\chatgpr\AI-Kiwoom-Gateway
 - Trading/order execution: DISABLED / NOT AUTHORIZED.
 
 이 문서는 새 채팅 인계를 위한 GitHub 문서 백업이다. 운영 설정 변경, Production capture, Consumer/Adapter 변경 또는 PR 병합을 수행했다는 의미가 아니다.
+
+
+## 12. Stage A–D progress record — 2026-10-30
+
+### Stage A — PR #66 source review: COMPLETE / PASS
+- PR #66 exact HEAD: `e0f5802682e25ce080706d45b3a021317b31cbb1`; base `8f28edbe50c90967b96509d30870c8da91bb0a00`.
+- GitHub compare: 6 commits ahead / 0 behind; exact five-file scope verified.
+- Shared `Get-ConsumerLaunchArguments` is called by both `start_gateway.ps1` and `restart_consumer.ps1`; capture args remain opt-in and validated.
+- Existing isolated SafeOffline record: 183 passed; PowerShell default-off/explicit-opt-in smoke PASS. Re-read only; not rerun in this review.
+- Detailed review recorded in PR #66 comment #6515744060.
+- No blocking defect in reviewed source scope. Edge-case validation (malformed/overflow/path normalization matrix) remains an optional hardening candidate.
+
+### Stage B — BWU-18 verifier design: COMPLETE / DESIGN PASS
+- Design document: `10_Ops/docs/ISSUE22_BWU18_SOURCE_TIME_CURSOR_VERIFIER_DESIGN_2026-10-30.md`.
+- Commit: `94c0eb8d85b739867b9ab2897fa1e8d08b142782`; blob `65c630a134f495259369442a0dccb319462e627c`.
+- Issue comment #6515822066.
+- Current contracts: ka90005 = DERIVED_DATE using request date + raw cntr_tm; ka20001 / ka10051 = source_time MISSING.
+- All-input Fresh Input Gate therefore remains NOT_PROVEN unless a separately reviewed source-time contract is added. Never replace source_time with received_at/normalized_at.
+- Design only; no verifier implementation, database access, or local test.
+
+### Stage C — BWU-19 isolated Consumer acceptance checklist: COMPLETE / DESIGN PASS
+- Checklist: `10_Ops/docs/ISSUE22_BWU19_ISOLATED_CONSUMER_ACCEPTANCE_CHECKLIST_2026-10-30.md`.
+- Commit: `031423592ebbc6d20123cf97be844bbb70314604`; blob `cf0198fc7f0387f5fc2c85a05a394fe8c82664ed`.
+- Covers pinned isolated Consumer, new dedicated run DB, loopback-only bind, poller and event lineage, separate KOSPI/KOSDAQ Snapshot/completeness/readiness, freshness/decision eligibility, stability and stop conditions.
+- Shared Runtime Policy v0.1 checked: Gateway owns shared Adapter/OpenAPI+ lifecycle; a healthy shared session must be reused. No Adapter restart/relogin for Consumer-only issue.
+- Design only; no Consumer launch, HTTP endpoint, database or process action.
+
+### Stage D — consolidated record: COMPLETE
+- Summary: `10_Ops/docs/ISSUE22_STAGE_A_TO_C_REVIEW_SUMMARY_2026-10-30.md`.
+- Commit: `e474e84bb0820079bd4bd079981b3abeff664550`; blob `1c06f7d1194816fb25a03c50b40fb0701eb49c56`.
+- Stage A, B and C records and remaining gates were read back from GitHub.
+- Issue #22 cross-reference comment is recorded separately.
+
+### Common disposition after Stage A–D
+- Issue #22 remains OPEN; Production Recovery NOT PROVEN.
+- PR #61/#63/#64/#66 remain Draft/Open/Unmerged; no main modification, merge or retarget.
+- No GitHub Actions.
+- `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`, auto-promotion disabled, 300-second maximum freshness unchanged.
+- BWU-17 is only conditionally authorized for 2026-11-02 09:05–09:10 KST; it has NOT been executed. All day-of gates must be rechecked, and any failure blocks the single attempt.
+- BWU-18 execution is blocked until a valid new BWU-17 run exists. BWU-19 execution additionally requires separate explicit Consumer/runtime authorization.
+- Canonical local checkout and its existing contents remain protected. No local work was executed in Stages A–D.
+
+### Next valid step
+On 2026-11-02, re-evaluate the official KRX calendar/session, exact approved window, credential-variable presence without revealing values, path conflict, pinned isolated clone/ancestry/scope/clean status, and Python/venv/dependency/import preflight. If every gate passes, consider the already authorized one-shot capture exactly once with no retry. If any gate fails, stop and preserve evidence. Only after successful fresh capture may BWU-18 be executed against that new run-scoped evidence.
