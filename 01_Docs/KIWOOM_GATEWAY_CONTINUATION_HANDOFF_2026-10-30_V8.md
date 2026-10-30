@@ -191,6 +191,23 @@ D:\\chatgpr\\AI-Kiwoom-Gateway\\
 - canonical checkout은 계속 보호한다. Clone은 반드시 `workspace` 아래의 별도 fresh checkout에서 수행하며, canonical checkout 자체를 수정하거나 검증에 사용하지 않는다.
 - PR #63 exact HEAD `83c9c7f97f02aebcf8805272fe3d0b09189aebe0`의 harness는 실행 프로세스 환경변수 `TEMP` 아래에 고유 RunRoot를 만든다. Stage 5 실행 wrapper는 자식 PowerShell 프로세스 범위에서만 `TEMP`와 `TMP`를 `evidence` 디렉터리로 지정한다. 사용자/시스템 환경변수는 영구 변경하지 않는다.
 - 실제 로컬 생성 전에 각 대상 경로가 이미 존재하는지 read-only로 확인한다. 충돌 시 기존 경로를 재사용·덮어쓰기·삭제하지 않고 중단한다.
+
+
+### BWU-17 Stage 5 — 승인된 격리 Clone 기준 커밋 (2026-10-30)
+
+사용자가 다음 기준으로 격리 Clone을 진행하도록 승인했다.
+
+- PR #63: Draft / Open / Unmerged
+- Branch: `fix/issue22-manifest-numeric-return-code-20261030`
+- Exact pinned HEAD: `83c9c7f97f02aebcf8805272fe3d0b09189aebe0`
+- PR base branch: `tooling/issue22-fresh-input-harness-20261029`
+- PR base SHA: `12518117cc8cace8dd8a2676a504ffdc946c5a81`
+- Harness required candidate baseline: `448a83c698b6a4da117aee67a7e5f867aaf7c2ee`
+
+Clone은 승인된 workspace 아래 새로 생성하고 exact SHA를 **detached HEAD**로 checkout한다. 움직이는 branch tip을 검증 식별자로 사용하지 않는다. Capture 전에는 HEAD exact match, required-baseline ancestry, 허용 변경 파일 범위, 전체 clean status(`--untracked-files=all`)를 확인한다. PR #63 exact HEAD의 OfflineSelfTest는 operator evidence에 PASS(exit 0)로 이미 기록되어 있으므로 이를 Production Capture 검증으로 오해하지 않는다.
+
+2026-10-30 현재 연결된 Desktop Commander 장치가 Offline 상태여서 이 채팅에서 로컬 Clone 생성은 수행하지 못했다. GitHub의 기준 커밋 및 PR 상태 확인과 사용자 승인 기록만 완료했다. 실제 Clone/로컬 파일 변경은 미실행이다. 본 승인은 source pin/checkout 방식 승인에 한정되며 Provider/OAuth 또는 Production Capture 승인이 아니다.
+
 - 본 결정은 저장 위치 승인이다. 실제 폴더/Clone 생성 및 Production Capture는 아직 실행하지 않았다. Capture는 2026-11-02 09:05–09:10 KST 조건과 당일 KRX/인증/격리 Clone/preflight를 다시 확인한 뒤 별도 판단한다.
 
 
