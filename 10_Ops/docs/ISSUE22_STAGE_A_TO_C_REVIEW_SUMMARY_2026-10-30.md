@@ -7,7 +7,7 @@
 | A | PR #66 start/reconnect source review | PASS | GitHub source review; existing SafeOffline 183-test result re-read, not rerun |
 | B | BWU-18 source-time/cursor verifier design | DESIGN PASS | GitHub source and schema review; no verifier implementation/run |
 | C | BWU-19 isolated Consumer acceptance checklist | DESIGN PASS | GitHub runtime policy/source review; no Consumer/API/DB operation |
-| D | Consolidated handoff and Issue #22 record | IN PROGRESS | Documentation only |
+| D | Consolidated handoff and Issue #22 record | COMPLETE | V8 handoff and Stage A–D consolidated record committed/read back; V9 corrects the stale Operational Stage 4D/4E table |
 
 ## Stage A — PR #66
 - PR #66 HEAD: `e0f5802682e25ce080706d45b3a021317b31cbb1`
@@ -51,3 +51,19 @@
 4. BWU-20 requires both KOSPI and KOSDAQ end-to-end evidence before any recovery/closure claim.
 
 This summary is a documentation handoff, not proof of operational recovery or permission to execute any unapproved runtime action.
+
+
+## Stage D completion correction — 2026-10-30
+
+The Stage D consolidation was completed after this summary's initial draft:
+- Stage summary commit: `e474e84bb0820079bd4bd079981b3abeff664550`
+- V8 handoff commit: `67490209e25b4cb7bd5b6b403595db6affd3646e`
+- Latest V8 handoff blob read back: `a09bc5a442599ef8bf28809ba8ef6d6d314dbf7c`
+- Completion record: Issue #22 comment `6515847344`.
+
+Operational Stage 4D and 4E are also complete on their exact local-validation heads:
+- Stage 4D / PR #64: 84 passed, 5 warnings, exit 0.
+- Stage 4E / PR #66: 183 passed; PowerShell launch-argument smoke PASS.
+
+These are offline/local validation results only. They do not establish Issue #22 Production Recovery. The canonical corrected continuation record is:
+`01_Docs/KIWOOM_GATEWAY_CONTINUATION_HANDOFF_2026-10-30_V9.md`.
