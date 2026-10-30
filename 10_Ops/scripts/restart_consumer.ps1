@@ -42,8 +42,6 @@ if ($consumerState.State -eq "RUNNING") {
 }
 
 $python = Get-PythonExecutable
-$runner = Resolve-RepoRelativePath $repo ([string]$config.consumer.runner_relative_path)
-if (-not (Test-Path $runner)) { throw "Consumer runner missing: $runner" }
 if (Test-TcpPortOpen ([string]$config.consumer.bind_host) ([int]$config.consumer.port)) {
     throw "Consumer port still in use; refusing duplicate reconnect"
 }
@@ -51,7 +49,7 @@ if (Test-TcpPortOpen ([string]$config.consumer.bind_host) ([int]$config.consumer
 $stamp = Get-Date -Format "yyyyMMdd_HHmmss"
 $stdout = Join-Path $paths.Logs ("consumer_" + $stamp + "_stdout.log")
 $stderr = Join-Path $paths.Logs ("consumer_" + $stamp + "_stderr.log")
-$args = @($runner, "--bind", [string]$config.consumer.bind_host, "--port", [string]$config.consumer.port)
+$args = Get-ConsumerLaunchArguments -RepoRoot $repo -Config $config
 $consumer = Start-Process -FilePath $python -ArgumentList $args -WorkingDirectory $repo -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
 Start-Sleep -Milliseconds 1000
 if ($consumer.HasExited) { throw "Consumer exited during reconnect with code $($consumer.ExitCode)" }
