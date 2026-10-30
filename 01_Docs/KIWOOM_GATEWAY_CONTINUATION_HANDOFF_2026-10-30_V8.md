@@ -166,6 +166,14 @@ BWU-17의 harness는 정확히 6개 data capture(KOSPI/KOSDAQ × 3 endpoints), �
 
 ## 8. 로컬 작업 및 보존 규칙
 
+Canonical local path: `D:\\chatgpr\\AI-Kiwoom-Gateway\\`
+
+**사용자가 재확인한 프로젝트 지정 로컬작업 경로:** `D:\\chatgpr\\AI-Kiwoom-Gateway\\` (2026-10-30 재기록 요청).
+
+이 경로는 canonical checkout(기준 저장소)이며 프로젝트의 지정 경로로 유지한다. 임의로 경로를 변경하거나 canonical checkout을 이동·삭제·초기화·정리하지 않는다. 단, 검증 실행은 canonical checkout 자체에서 하지 않고, 이 지정 경로를 기준으로 분리된 fresh isolated clone(격리 복제본)을 사용한다. 로컬 경로 하위에 clone/evidence 폴더를 둘 필요가 있을 때는 먼저 해당 디렉터리의 기존 여부 및 canonical 저장소의 Git 추적/ignore 영향을 read-only로 확인한다. 기존 파일·폴더를 덮어쓰거나 삭제하지 않는다. 하위 clone/evidence가 canonical 저장소에 untracked로 노출되거나 Git 작업을 오염시킬 가능성이 있으면 생성 전에 안전한 배치 방안을 정하고 canonical checkout의 .gitignore, .git/info/exclude 또는 기타 메타데이터를 승인 없이 수정하지 않는다.
+
+
+
 Canonical local path: D:\chatgpr\AI-Kiwoom-Gateway
 
 이 경로는 프로젝트의 지정 checkout이다. 이전 인벤토리에서 branch tooling/safe-offline-local-validation-20261014, HEAD 090c5c8ac04bc4c7ddb7325d1df31e26abc5338f, tracked modification 1개, untracked entries 3,162개가 기록되었다. 이후 2026-10-30 운영 기록은 canonical checkout을 수정하지 않았다고 보고한다. 현재 상태를 다시 확인할 때도 파일 정리/checkout/reset/clean 없이 read-only로만 확인한다.
