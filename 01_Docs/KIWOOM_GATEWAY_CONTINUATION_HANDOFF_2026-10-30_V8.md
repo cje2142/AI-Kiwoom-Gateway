@@ -208,6 +208,21 @@ Clone은 승인된 workspace 아래 새로 생성하고 exact SHA를 **detached 
 
 2026-10-30 현재 연결된 Desktop Commander 장치가 Offline 상태여서 이 채팅에서 로컬 Clone 생성은 수행하지 못했다. GitHub의 기준 커밋 및 PR 상태 확인과 사용자 승인 기록만 완료했다. 실제 Clone/로컬 파일 변경은 미실행이다. 본 승인은 source pin/checkout 방식 승인에 한정되며 Provider/OAuth 또는 Production Capture 승인이 아니다.
 
+### BWU-17 Stage 5 — 승인된 Python 격리 환경
+
+사용자가 권장안대로 진행하도록 승인했다.
+
+- PR #63 exact HEAD의 격리 Clone 내부에 전용 `.venv`를 생성한다: `workspace\AI-Kiwoom-Gateway\.venv\`.
+- 실행 PC에 Python 3.13.15가 설치되어 있고 실행 가능한 경우 이를 사용한다. 시스템/사용자 전역 Python, PATH, 다른 프로젝트 환경은 변경하지 않는다.
+- Clone 내부 가상환경에 프로젝트 및 테스트 의존성을 설치한다: `python -m pip install -e ".[test]"`.
+- harness 실행 시 해당 Clone의 `.venv\Scripts\Activate.ps1`를 활성화해 `python.exe` 탐색이 전용 interpreter를 가리키도록 한다.
+- 사전 점검으로 설치 버전을 확인한다. Python 3.13.15 미설치 또는 의존성 설치/검증 실패 시 전역 설치나 임의 업그레이드 없이 중단하고 기록한다.
+- 설치 후 Python/pip 버전, `pip check`, harness import preflight를 확인한다.
+- 의존성 설치에 한해 패키지 저장소 접속이 발생할 수 있다. Provider/OAuth 및 Production Capture 호출과는 분리한다.
+- `pyproject.toml`은 Python `>=3.11` 및 런타임/테스트 의존성을 선언하고, `.gitignore`는 `.venv/`를 제외한다.
+- Desktop Commander 장치가 Offline이므로 실제 Clone, `.venv` 생성 및 package install은 아직 실행하지 않았다.
+- 이 승인은 격리 Python 환경 구성 승인에 한정된다. Provider/OAuth, Production Capture, DB 접근, 공유 Adapter/Consumer lifecycle 변경은 승인하지 않는다.
+
 - 본 결정은 저장 위치 승인이다. 실제 폴더/Clone 생성 및 Production Capture는 아직 실행하지 않았다. Capture는 2026-11-02 09:05–09:10 KST 조건과 당일 KRX/인증/격리 Clone/preflight를 다시 확인한 뒤 별도 판단한다.
 
 
