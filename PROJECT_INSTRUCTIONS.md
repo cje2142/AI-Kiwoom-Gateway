@@ -31,3 +31,11 @@ If Adapter is READY / PRODUCTION, downstream projects must reuse the existing se
 17. Shared Gateway machine-readable coordination is mandatory before planned lifecycle changes. Use `10_Ops/scripts/shared_gateway_state.ps1` and `shared_gateway_guard.ps1`; if the shared session is reusable, downstream projects must not restart/relogin. Protected Trading Market checkpoints require operator review for lifecycle changes.
 
 18. Downstream shared-runtime lifecycle actions must use `10_Ops/scripts/controlled_gateway_action.ps1`. Use preflight-only by default; `-Execute` is required for process control. Healthy reusable sessions block Adapter restart/relogin. Consumer-only failure should use CONSUMER_RECONNECT. Raw start/stop scripts remain Gateway-owned low-level primitives.
+
+## Canonical Local Working Path
+
+- Project: `AI-Kiwoom-Gateway`
+- Exact authorized local working path: `D:\\chatgpr\\AI-Kiwoom-Gateway\\`
+- Use this exact absolute path as the project's canonical local workspace. Do not infer, rename, normalize, or substitute the folder name.
+- Verification folders, backups, and Git worktrees are separate task-specific locations and do not replace this canonical path.
+- Before local operations, verify the path and repository identity. If the exact directory is missing or ambiguous, stop rather than creating a substitute.
