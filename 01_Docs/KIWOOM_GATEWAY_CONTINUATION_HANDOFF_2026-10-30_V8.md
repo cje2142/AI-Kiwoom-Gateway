@@ -173,6 +173,28 @@ Canonical local path: `D:\\chatgpr\\AI-Kiwoom-Gateway\\`
 이 경로는 canonical checkout(기준 저장소)이며 프로젝트의 지정 경로로 유지한다. 임의로 경로를 변경하거나 canonical checkout을 이동·삭제·초기화·정리하지 않는다. 단, 검증 실행은 canonical checkout 자체에서 하지 않고, 이 지정 경로를 기준으로 분리된 fresh isolated clone(격리 복제본)을 사용한다. 로컬 경로 하위에 clone/evidence 폴더를 둘 필요가 있을 때는 먼저 해당 디렉터리의 기존 여부 및 canonical 저장소의 Git 추적/ignore 영향을 read-only로 확인한다. 기존 파일·폴더를 덮어쓰거나 삭제하지 않는다. 하위 clone/evidence가 canonical 저장소에 untracked로 노출되거나 Git 작업을 오염시킬 가능성이 있으면 생성 전에 안전한 배치 방안을 정하고 canonical checkout의 .gitignore, .git/info/exclude 또는 기타 메타데이터를 승인 없이 수정하지 않는다.
 
 
+### BWU-17 Stage 5 — 승인된 로컬 저장 구조 (2026-10-30)
+
+사용자가 다음 저장 구조를 확정했다.
+
+```
+D:\\chatgpr\\AI-Kiwoom-Gateway\\
+  runtime_data\\
+    validation\\
+      issue22_bwu17_20261102\\
+        workspace\\
+          AI-Kiwoom-Gateway\\   # fresh isolated clone
+        evidence\\              # harness run-scoped DB / manifest / logs
+```
+
+- `.gitignore`에서 `runtime_data/`가 ignore 대상임을 GitHub 소스에서 확인했다.
+- canonical checkout은 계속 보호한다. Clone은 반드시 `workspace` 아래의 별도 fresh checkout에서 수행하며, canonical checkout 자체를 수정하거나 검증에 사용하지 않는다.
+- PR #63 exact HEAD `83c9c7f97f02aebcf8805272fe3d0b09189aebe0`의 harness는 실행 프로세스 환경변수 `TEMP` 아래에 고유 RunRoot를 만든다. Stage 5 실행 wrapper는 자식 PowerShell 프로세스 범위에서만 `TEMP`와 `TMP`를 `evidence` 디렉터리로 지정한다. 사용자/시스템 환경변수는 영구 변경하지 않는다.
+- 실제 로컬 생성 전에 각 대상 경로가 이미 존재하는지 read-only로 확인한다. 충돌 시 기존 경로를 재사용·덮어쓰기·삭제하지 않고 중단한다.
+- 본 결정은 저장 위치 승인이다. 실제 폴더/Clone 생성 및 Production Capture는 아직 실행하지 않았다. Capture는 2026-11-02 09:05–09:10 KST 조건과 당일 KRX/인증/격리 Clone/preflight를 다시 확인한 뒤 별도 판단한다.
+
+
+
 
 Canonical local path: D:\chatgpr\AI-Kiwoom-Gateway
 
