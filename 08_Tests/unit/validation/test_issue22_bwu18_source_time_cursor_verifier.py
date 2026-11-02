@@ -190,6 +190,10 @@ def _build_run(root: Path) -> tuple[Path, Path, list[dict]]:
         "approved_window_end": "2026-11-02T10:10:00+09:00",
         "capture_started_at": "2026-11-02T10:01:52+09:00",
         "expected_run_root": str(root.resolve()),
+        "approved_markets": ["KOSPI", "KOSDAQ"],
+        "approved_endpoints": ["ka90005", "ka20001", "ka10051"],
+        "read_only": True,
+        "execution_enabled": False,
     }
     approval_path = root / "bwu18-approval-record.json"
     approval_path.write_text(json.dumps(approval, ensure_ascii=False), encoding="utf-8")
