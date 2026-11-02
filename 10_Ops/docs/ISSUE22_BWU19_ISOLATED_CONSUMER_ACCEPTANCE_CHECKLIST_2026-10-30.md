@@ -199,3 +199,43 @@ No API call, provider/OAuth request, capture, Consumer/Adapter operation, DB acc
 - **Stage 8 / BWU-20:** NOT_READY. Requires Stage 7 evidence and verified/accepted source-time contracts for all mandatory inputs.
 - **Stage 9 / Production Recovery closure:** NOT_READY. Requires all mandatory per-market gates to pass and separate operator authorization for any production operation.
 - Issue #22 remains OPEN; Production Recovery remains **NOT PROVEN**.
+
+
+## Stage G — BWU-17 recapture preflight / authorization readiness (2026-11-02)
+
+### Scope
+
+This stage determines whether the next fresh-input capture may be started. It does not execute the capture and does not grant runtime authorization.
+
+### Preflight result
+
+**BLOCKED — no current, unconsumed operator authorization for a new capture is present in the reviewed project record.**
+
+- The only confirmed BWU-17 production capture approval was scoped to 2026-11-02 10:00–10:10 KST and was consumed by the successful one-shot run beginning 10:01:52 KST.
+- PR #67's 09:30–11:00 KST guard is a code-level admissible window, not an operator approval and cannot be reused as one.
+- The existing capture is older than the 300-second freshness ceiling and cannot be reused as BWU-19 input.
+- A future capture requires a new explicit approval with a new KRX regular-session date/time window, exact run scope, and no retry. The capture's six-request allowlist remains KOSPI/KOSDAQ × ka90005/ka20001/ka10051.
+- Capture approval does not authorize Consumer launch, endpoint probes, DB inspection, Adapter lifecycle, Provider/OAuth beyond the capture harness's separately described operation, or any order/account action.
+
+### Required authorization record before execution
+
+The operator must explicitly authorize all of the following in a fresh request:
+1. Exact KRX trading date and local KST start/end window contained within the reviewed harness guard (09:30–11:00 KST), with confirmation that the market is in a regular session.
+2. One-shot BWU-17 capture only, exact six market/endpoint requests, no retries, and the intended isolated checkout/branch/commit.
+3. New unique run-scoped evidence output location and dedicated capture DB/output artifacts; no reuse of the historical RunRoot.
+4. Confirmation that the required credentials are already available through the approved local environment without exposing their values in chat/logs.
+5. Stop conditions: any preflight failure, protected checkpoint overlap, credential/config issue, nonzero return code, incomplete manifest, or unexpected request means stop and preserve evidence; do not retry.
+
+After the capture, run BWU-18 offline against only that exact new RunRoot. BWU-19 still requires its own independent approval naming the exact Consumer SHA, fresh DB input, unused loopback port, explicit cursor, maximum duration/watchdog, allowed GET endpoints, and teardown.
+
+### Disposition
+
+**No capture, OAuth/provider request, Consumer/Adapter operation, endpoint query, DB access, local command, or test was run in Stage G.** No new local command is issued before the exact authorization exists. This is a deliberate safety boundary, not a completed production capture.
+
+### Remaining major stages
+
+- **Stage 7A / new BWU-17 capture:** BLOCKED pending the separate one-shot authorization above.
+- **Stage 7B / BWU-18 review:** NOT_RUN; must consume only the exact new capture bundle.
+- **Stage 7C / BWU-19 isolated Consumer acceptance:** NOT_RUN / BLOCKED pending 7A, 7B, candidate pinning, and its own separate runtime authorization.
+- **Stage 8 / BWU-20:** NOT_READY until Stage 7 evidence exists and all mandatory source-time contracts are verified/accepted.
+- **Stage 9 / Production Recovery closure:** NOT_READY; Issue #22 remains OPEN and Production Recovery remains **NOT PROVEN**.
