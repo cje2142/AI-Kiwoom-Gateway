@@ -17,7 +17,7 @@ The 2026-10-29 attempt used separate interactive command blocks. The time/creden
 The harness replaces that flow with one saved script and explicit modes:
 
 - `-OfflineSelfTest`: does not call the project capture script or make a network request. Tests separation of stdout/stderr, retention of a synthetic child's non-zero exit code, strict manifest allowlisting, rejection of an incomplete synthetic manifest, and the time/calendar/credential guards.
-- `-RunCapture -ConfirmRegularSession`: opt-in only. Requires the operator to have verified the official KRX calendar and regular session, current time 09:05–09:10 KST, and both credential environment variables. Values are never printed. Requires a clean isolated checkout descended from the pinned baseline and refuses unexpected changes since that baseline. Runs once with no retry, writes a new run-specific directory under `%TEMP%`, separates process output/error logs, preserves the child's exit code, and checks for the exact six expected captures.
+- `-RunCapture -ConfirmRegularSession`: opt-in only. Requires the operator to have verified the official KRX calendar and regular session, current time 09:30–11:00 KST, and both credential environment variables. Values are never printed. Requires a clean isolated checkout descended from the pinned baseline and refuses unexpected changes since that baseline. Runs once with no retry, writes a new run-specific directory under `%TEMP%`, separates process output/error logs, preserves the child's exit code, and checks for the exact six expected captures.
 
 The manifest validator requires KOSPI/KOSDAQ × `ka90005`, `ka20001`, `ka10051`, each `PERSISTED` with numeric `return_code=0`, and the read-only/execution-disabled/no-auto-promotion flags.
 
@@ -29,7 +29,7 @@ Even after a real capture manifest passes, the harness deliberately emits `FRESH
 
 ## Recorded offline self-test command (already PASS)
 
-The following command documents a reproducible test method; the offline self-test has already passed on harness commit `a3e35aa594dc5e5f4c495dc715a43f4ac927b93f`. Do not rerun it unless the harness source changes. The local canonical checkout `D:\chatgpr\AI-Kiwoom-Gateway` remains protected.
+The following command documents a reproducible test method. The expanded-window offline self-test must be run for this revised harness commit. The local canonical checkout `D:\chatgpr\AI-Kiwoom-Gateway` remains protected.
 
 If this command is used for a future re-validation, use a fresh temporary clone and never reuse the failed-attempt checkout/run directory.
 
@@ -63,12 +63,12 @@ Write-Output 'Capture was not invoked. Preserve the checkout and test evidence; 
 
 This self-test uses Python's standard library only and does not install project dependencies. Recorded evidence directory: `%TEMP%\AI-KG-Issue22-Harness-SelfTest-20261029T084516Z-eaef73b1`; stdout/stderr retest logs were retained separately under `%TEMP%`. The exact test output reported exit code 0.
 
-**Remaining local operation is separate and not yet completed:** one read-only production capture during a confirmed KRX regular trading session at 09:05–09:10 KST, only when both credential environment variables are present. The capture run must be treated as a new run in a fresh isolated checkout and a fresh DB. A manifest PASS is not source-freshness proof; source-time freshness and Consumer end-to-end delivery remain separate acceptance gates.
+**Remaining local operation is separate and not yet completed:** one read-only production capture during a confirmed KRX regular trading session at 09:30–11:00 KST, only when both credential environment variables are present. The capture run must be treated as a new run in a fresh isolated checkout and a fresh DB. A manifest PASS is not source-freshness proof; source-time freshness and Consumer end-to-end delivery remain separate acceptance gates.
 
 ## Guard rails
 
 - No GitHub Actions.
-- No changes to `main`, PR #56, or PR #57. Do not merge this branch or PR #61.
+- No changes to `main`, PR #56, or PR #57. Do not merge this branch or any related PR. Preserve existing PR branches and keep Issue #22 open.
 - Keep PR #61 Draft/Open/Unmerged and Issue #22 open.
 - Official capture remains disabled; `execution_enabled=false`, `orders_authorized=false`, and max age remains 300 seconds.
 - Never print credential values, read/query the partial SQLite file, infer a starting cursor, reuse failed-run artifacts, or infer freshness from receipt time.
@@ -78,4 +78,12 @@ This self-test uses Python's standard library only and does not install project 
 
 A review of the manifest validator found that casting `summary.return_code` to `[double]` could accept a JSON string `"0"` as if it were numeric zero. The follow-up branch `fix/issue22-manifest-numeric-return-code-20261030` now accepts only explicit numeric scalar types and rejects strings and Booleans.
 
-The offline self-test has corresponding negative cases for string `"0"` and Boolean `true`, in addition to the existing non-zero and missing-return-code cases. This source change is **not yet locally executed or independently validated**. Run the offline self-test from a fresh isolated checkout of this follow-up branch before considering the hardening complete. No production capture is authorized by this change.
+The offline self-test has corresponding negative cases for string `"0"` and Boolean `true`, in addition to the existing non-zero and missing-return-code cases. The numeric return-code hardening is included in the pinned harness source. The approved window adjustment is recorded below; the new commit requires a new offline self-test before acceptance. No production capture is authorized by this change.
+
+## Approved window adjustment — 2026-11-02
+
+- Harness preflight window: **09:30–11:00 KST inclusive**, on a confirmed KRX regular trading session.
+- Offline tests cover 09:29:59 (blocked), 09:30:00 (allowed), 11:00:00 (allowed), and 11:00:01 (blocked).
+- This changes only the harness time guard. It does not authorize a Production Capture on any date. The earlier 10:00–10:10 execution approval is not extended by this code change; obtain a fresh date-specific capture authorization and repeat every run-day gate.
+- One-shot only, no retries, exact six read-only endpoints, isolated clone, new evidence paths, credential secrecy, `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`, auto-promotion disabled, and 300-second freshness policy remain unchanged.
+- Offline self-test does not call OAuth/provider APIs, access existing DBs, or prove source-time freshness / Consumer recovery.
