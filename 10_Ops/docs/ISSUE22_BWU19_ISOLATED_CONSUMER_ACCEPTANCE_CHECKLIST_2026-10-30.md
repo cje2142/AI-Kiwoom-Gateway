@@ -131,3 +131,37 @@ BWU-19 runtime status remains **NOT_RUN / BLOCKED** until all of the following e
 - **Stage 7 / BWU-19:** after the above preconditions, run one isolated Consumer acceptance and preserve per-market Gate A–E evidence. Because ka20001/ka10051 source_time is currently MISSING, overall source freshness remains NOT_PROVEN unless a separately reviewed upstream source-time contract changes.
 - **Stage 8 / BWU-20:** not ready; requires successful per-market end-to-end evidence after Stage 7.
 - Issue #22 remains OPEN; Production Recovery remains **NOT PROVEN**.
+
+
+## Stage E — ka20001 / ka10051 source-time contract audit (2026-11-02)
+
+### Exact reviewed source pins
+
+- Review base: PR #68 tested HEAD `1a65acbd910d0d5e8a4dff2b8b3b3313ef42adbc`.
+- `normalizer/ka20001.py` blob `648e3664ef36529e5a0dbc5d33a87fadff363f65`.
+- `normalizer/ka10051.py` blob `8ae3b2e13115fed4c5246a971987b3e2ca721371`.
+- `collectors/rest/ka20001.py` blob `d903a82a3b6dddcd7292fbe82a777380ecee2a04`.
+- `collectors/rest/ka10051.py` blob `897fea4f6a36c5564b42bf50521ed18579614fb1`.
+- Comparator `normalizer/ka90005.py` blob `aaf546947f7458c119d0e882c291b64eb7940ca6`.
+
+### Findings
+
+1. **ka20001:** the normalizer consumes market code, sector code, index values, turnover/volume and breadth counts. It explicitly emits `source_time=None` and `source_time_quality=MISSING`. The request builder supplies only `mrkt_tp` and `inds_cd`. No response date/time field is parsed or retained by the reviewed implementation.
+2. **ka10051:** the normalizer consumes aggregate/sector investor net-flow values and request context (`mrkt_tp`, `amt_qty_tp`, optional `base_dt`, and `stex_tp`). It explicitly emits `source_time=None` and `source_time_quality=MISSING`. The optional `base_dt` is a request parameter, not proof of the response's observation/capture time; it must not be promoted to source_time.
+3. **ka90005 comparator:** its `cntr_tm` is an explicit response row time and the request context contains a date. The current normalizer derives an Asia/Seoul timestamp as `DERIVED_DATE`; this endpoint-specific behavior cannot be copied to ka20001/ka10051 without equivalent source fields and a reviewed semantic contract.
+4. Repository code search for timestamp/date/time response-field definitions for these two endpoints returned no indexed matches. The fetched normalizer/request-builder source is the positive evidence for this audit; this search result alone is not proof of an official API-wide absence.
+5. No official Kiwoom response specification artifact establishing a source timestamp for either endpoint was present in the reviewed files. Consequently, the defensible conclusion is **NO VERIFIED SOURCE-TIME FIELD IN THE CURRENT REVIEWED CONTRACT**, not a claim that the provider can never expose one.
+
+### Decision and scope
+
+**PASS_LIMITED — source-contract audit complete; implementation intentionally not changed.** Do not synthesize source_time from `received_at`, `normalized_at`, `capture_completed_at`, request `base_dt`, or the system clock. Do not change the 300-second ceiling, quality gate, or readiness semantics.
+
+To change this status, first obtain the authoritative Kiwoom endpoint specification or a provider response artifact that explicitly identifies a timestamp field and defines its semantic meaning (observation time vs. request date vs. publication time), timezone, precision, market scope, and update cadence. Then perform a separately reviewed contract change with negative tests for missing, malformed, future, and stale values. Until then, ka20001/ka10051 remain UNVERIFIED and the aggregate Fresh Input Gate remains NOT_PROVEN.
+
+No code, tests, local files, runtime, endpoint, DB, provider/OAuth, capture, Adapter, or Consumer operation was performed in Stage E.
+
+### Updated remaining stages
+
+- **Stage 7 / BWU-19:** still NOT_RUN / BLOCKED; a new separately approved capture and explicit isolated Consumer authorization are still required. The current source-time gap means BWU-19 can establish only ingestion/display diagnostics, not full decision eligibility.
+- **Stage 8 / BWU-20:** not ready; requires per-market end-to-end evidence after Stage 7 and a resolved/accepted source-time contract for every mandatory input.
+- Issue #22 remains OPEN; Production Recovery remains **NOT PROVEN**.
