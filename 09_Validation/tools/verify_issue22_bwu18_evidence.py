@@ -376,6 +376,8 @@ def verify_run(
                  "RAW_CAPTURE_COMPLETED_AT_OUTSIDE_APPROVED_WINDOW")
         _require(received_at <= completed_at + timedelta(seconds=CLOCK_SKEW_TOLERANCE_SECONDS),
                  "CAPTURE_COMPLETED_BEFORE_RECEIVED_AT")
+        _require(observed_at.astimezone(timezone.utc) >= completed_at.astimezone(timezone.utc),
+                 "OBSERVED_AT_PRECEDES_CAPTURE_COMPLETION")
 
         raw_source_raw = record["source_time_raw"]
         raw_source = record["source_time"]
