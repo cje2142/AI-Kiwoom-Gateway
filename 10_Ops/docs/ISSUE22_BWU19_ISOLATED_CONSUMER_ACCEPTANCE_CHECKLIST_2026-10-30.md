@@ -2,13 +2,15 @@
 
 ## Status
 
-**Stage C — CHECKLIST DESIGN COMPLETE; no Consumer was launched and no endpoint was queried.**
+**Stage D — OFFLINE SOURCE REVIEW COMPLETE; no Consumer was launched and no endpoint was queried.**
+
+Stage C remains complete as checklist design only. Stage D records the source-level isolation and freshness constraints below; it is not runtime acceptance or execution authorization.
 
 This checklist is for a future isolated acceptance run only. It is not authorization to operate the shared Gateway, Adapter, Consumer, Provider/OAuth, or production databases.
 
 ## Preconditions — all mandatory
 
-1. BWU-17 must have completed in its expressly approved 2026-11-02 09:05–09:10 KST window. The exact six-capture manifest must pass and a new run-scoped evidence bundle must exist.
+1. A new BWU-17 one-shot capture must complete in its own separately approved time window, with an exact six-capture manifest and a new run-scoped evidence bundle. The historical 2026-11-02 capture was separately approved for 10:00–10:10 KST and actually started at 10:01:52 KST (RunRoot: `runtime_data/validation/issue22_bwu17_20261102/evidence/AI-KG-Issue22-FreshInput-Harness-20261102T010153Z-39b11464`). PR #67's harness guard allows 09:30–11:00 KST, but that wider code window does not expand the one-shot operator approval. The historical RunRoot is now older than the 300-second freshness ceiling and MUST NOT be reused for a new BWU-19 runtime attempt.
 2. BWU-18 must review that new bundle only. Record the verifier result separately for each market and endpoint. Do not substitute received_at for source_time. Under current contracts ka20001/ka10051 are UNVERIFIED, so do not describe a full six-input Fresh Input Gate as passed.
 3. The isolated Consumer candidate must be pinned to an exact reviewed commit and clean isolated clone. Record commit, base, allowed file list, Python environment, config hash and test evidence.
 4. A separate explicit user authorization must cover the precise Consumer execution, DB input path, bind/port, duration, allowed endpoints and teardown. Existing BWU-17 capture authorization does not authorize Consumer execution or HTTP probes.
@@ -96,3 +98,36 @@ Preserve:
 **PASS — checklist design only.** The checklist deliberately separates runtime liveness, market ingestion, Snapshot completeness, freshness/decision eligibility, and end-to-end acceptance. It preserves the shared-runtime ownership boundary: no downstream project or isolated Consumer test may restart/relogin the shared Adapter/OpenAPI+ session.
 
 No code, tests, local files, DB, service, endpoint, PR, branch, or main ref changed during Stage C. Stage D will consolidate Stage A–C results into the handoff record and cross-link them from Issue #22.
+
+## Stage D — offline source review (2026-11-02)
+
+### Exact source review pins
+
+- PR #66 Consumer launch-argument helper HEAD: `e0f5802682e25ce080706d45b3a021317b31cbb1`; base: `8f28edbe50c90967b96509d30870c8da91bb0a00`.
+- Consumer runner: `09_Validation/tools/run_consumer_api.py`, blob `aed1bc97c24d982cfb47e908e54a66a60b393447`. The runner blob is identical at PR #66 HEAD and its base; PR #66 changes the Ops launch-argument builder, not the runner implementation.
+- Reviewed source files also include `10_Ops/scripts/start_gateway.ps1`, `10_Ops/scripts/restart_consumer.ps1`, `10_Ops/scripts/Ops.Common.ps1`, `04_Core/src/ai_kiwoom_gateway/consumer/market_rest_bridge.py`, `consumer/app.py`, `consumer/market_freshness.py`, and the market quality evaluators, all read at PR #66 HEAD.
+
+### Source-level findings
+
+1. Do NOT use `start_gateway.ps1` for this isolated Consumer test. The script can start the Adapter when `adapter.enabled=true`, may request login, starts the Consumer, and invokes gateway status. The current Ops config has Adapter enabled and login-on-start enabled.
+2. Do NOT use `restart_consumer.ps1`. It requires the shared Adapter to be READY/PRODUCTION/realtime-registered and can stop an existing managed Consumer before starting another one. That lifecycle is outside BWU-19 isolation.
+3. The direct runner supports `--bind`, `--port`, `--market-capture-db`, `--market-capture-max-age-sec`, `--market-capture-start-after-sequence`, and `--market-capture-poll-sec`. The market poller remains independently started when a DB is supplied. Include `--disable-openapi-bridges` so the stock/futures bridge tasks that poll the Adapter are not started; source inspection confirms this flag does not disable the market-capture poller. This interaction is source-reviewed, not runtime-tested.
+4. The runner has no built-in duration limit. Any future run must use a separately authorized external process watchdog with a fixed maximum duration and deterministic teardown. Do not leave a Consumer process running after the authorized window.
+5. `SQLiteMarketCapturePoller` opens the input SQLite database with `mode=ro` and `PRAGMA query_only=ON`, requires an explicit non-negative starting cursor, and caps the age parameter at 300 seconds. Its runtime freshness gate is explicitly `RECEIVED_AT_AGE_ONLY`; that is not a substitute for source-time verification.
+6. The current quality contract is intentionally fail-closed:
+   - `ka90005` is evaluated as `PENDING_DIRECT_RUNTIME` with `runtime_freshness_verified=false`, so its component is at most PARTIAL/DEGRADED in this path.
+   - `ka20001` and `ka10051` are evaluated as SPEC_VERIFIED but explicitly have no source_time; their quality remains PARTIAL/DEGRADED.
+   - `assess_market_snapshot` returns UNVERIFIED / `SOURCE_TIMESTAMP_UNAVAILABLE` and `decision_eligible=false` when component source timestamps are missing.
+   - Therefore BWU-19 may test ingestion and diagnostic/display behavior, but it cannot prove the full six-input fresh-source gate or make the affected market snapshot decision-eligible under the current contracts. Do not loosen the 300-second rule or substitute received_at.
+
+### Stage D disposition
+
+**PASS_LIMITED — offline source review only.** The direct-run isolation approach and its limits are identified. No local test, Consumer launch, API request, Adapter operation, database access, new capture, or runtime acceptance was performed.
+
+BWU-19 runtime status remains **NOT_RUN / BLOCKED** until all of the following exist: (a) a new capture with currently fresh source evidence, (b) completed BWU-18 review for that exact run, and (c) separate explicit approval naming the Consumer SHA, run-scoped DB path, dedicated unused loopback port, explicit cursor, bounded duration/watchdog, exact allowed GET endpoints, and teardown. The approval must not authorize Adapter lifecycle or any Provider/OAuth/TR/account/order operation.
+
+### Next major stages
+
+- **Stage 7 / BWU-19:** after the above preconditions, run one isolated Consumer acceptance and preserve per-market Gate A–E evidence. Because ka20001/ka10051 source_time is currently MISSING, overall source freshness remains NOT_PROVEN unless a separately reviewed upstream source-time contract changes.
+- **Stage 8 / BWU-20:** not ready; requires successful per-market end-to-end evidence after Stage 7.
+- Issue #22 remains OPEN; Production Recovery remains **NOT PROVEN**.
