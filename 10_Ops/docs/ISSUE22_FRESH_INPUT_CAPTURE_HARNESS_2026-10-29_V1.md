@@ -17,7 +17,7 @@ The 2026-10-29 attempt used separate interactive command blocks. The time/creden
 The harness replaces that flow with one saved script and explicit modes:
 
 - `-OfflineSelfTest`: does not call the project capture script or make a network request. Tests separation of stdout/stderr, retention of a synthetic child's non-zero exit code, strict manifest allowlisting, rejection of an incomplete synthetic manifest, and the time/calendar/credential guards.
-- `-RunCapture -ConfirmRegularSession`: opt-in only. Requires the operator to have verified the official KRX calendar and regular session, current time 09:30–11:00 KST, and both credential environment variables. Values are never printed. Requires a clean isolated checkout descended from the pinned baseline and refuses unexpected changes since that baseline. Runs once with no retry, writes a new run-specific directory under `%TEMP%`, separates process output/error logs, preserves the child's exit code, and checks for the exact six expected captures.
+- `-RunCapture -ConfirmRegularSession`: opt-in only. Requires the operator to have verified the official KRX calendar and regular session, current time 09:30-11:00 KST, and both credential environment variables. Values are never printed. Requires a clean isolated checkout descended from the pinned baseline and refuses unexpected changes since that baseline. Runs once with no retry, writes a new run-specific directory under `%TEMP%`, separates process output/error logs, preserves the child's exit code, and checks for the exact six expected captures.
 
 The manifest validator requires KOSPI/KOSDAQ × `ka90005`, `ka20001`, `ka10051`, each `PERSISTED` with numeric `return_code=0`, and the read-only/execution-disabled/no-auto-promotion flags.
 

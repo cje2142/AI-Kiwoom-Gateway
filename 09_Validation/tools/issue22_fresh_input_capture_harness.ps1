@@ -94,7 +94,7 @@ function Assert-CapturePreflight {
     }
     $localTime = $NowKst.TimeOfDay
     if ($localTime -lt ([TimeSpan]::FromMinutes(9 * 60 + 30)) -or $localTime -gt ([TimeSpan]::FromMinutes(11 * 60))) {
-        throw 'Capture blocked: approved window is 09:30–11:00 KST on a confirmed regular trading session.'
+        throw 'Capture blocked: approved window is 09:30-11:00 KST on a confirmed regular trading session.'
     }
     if (-not $HasAppKey) { throw 'Capture blocked: KIWOOM_APP_KEY is absent. Credential values are never printed.' }
     if (-not $HasAppSecret) { throw 'Capture blocked: KIWOOM_APP_SECRET is absent. Credential values are never printed.' }
@@ -209,8 +209,8 @@ function Invoke-OfflineSelfTest {
             @{ Name = 'window lower boundary'; Expected = ''; Time = [DateTimeOffset]::Parse('2026-10-29T09:30:00+09:00'); Confirmed = $true; Key = $true; Secret = $true },
             @{ Name = 'window upper boundary'; Expected = ''; Time = [DateTimeOffset]::Parse('2026-10-29T11:00:00+09:00'); Confirmed = $true; Key = $true; Secret = $true },
             @{ Name = 'after-window guard'; Expected = 'approved window'; Time = [DateTimeOffset]::Parse('2026-10-29T11:00:01+09:00'); Confirmed = $true; Key = $true; Secret = $true },
-            @{ Name = 'missing app key'; Expected = 'KIWOOM_APP_KEY is absent'; Time = [DateTimeOffset]::Parse('2026-10-29T09:06:00+09:00'); Confirmed = $true; Key = $false; Secret = $true },
-            @{ Name = 'missing app secret'; Expected = 'KIWOOM_APP_SECRET is absent'; Time = [DateTimeOffset]::Parse('2026-10-29T09:06:00+09:00'); Confirmed = $true; Key = $true; Secret = $false }
+            @{ Name = 'missing app key'; Expected = 'KIWOOM_APP_KEY is absent'; Time = [DateTimeOffset]::Parse('2026-10-29T09:31:00+09:00'); Confirmed = $true; Key = $false; Secret = $true },
+            @{ Name = 'missing app secret'; Expected = 'KIWOOM_APP_SECRET is absent'; Time = [DateTimeOffset]::Parse('2026-10-29T09:31:00+09:00'); Confirmed = $true; Key = $true; Secret = $false }
         )
         foreach ($case in $guardCases) {
             $blockedForExpectedReason = $false
