@@ -15,7 +15,7 @@ import os
 import re
 import sqlite3
 import sys
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Mapping
 from urllib.parse import quote
@@ -164,6 +164,12 @@ def _verify_approval(
     _require(approval.get("capture_branch") ==
              "tooling/issue22-bwu17-window-0930-1100-20261102",
              "CAPTURE_BRANCH_MISMATCH")
+    _require(approval.get("approved_markets") == ["KOSPI", "KOSDAQ"],
+             "APPROVED_MARKETS_MISMATCH")
+    _require(approval.get("approved_endpoints") == ["ka90005", "ka20001", "ka10051"],
+             "APPROVED_ENDPOINTS_MISMATCH")
+    _require(approval.get("read_only") is True and approval.get("execution_enabled") is False,
+             "APPROVAL_SAFETY_FLAGS_MISMATCH")
     return start, end, captured
 
 
@@ -235,7 +241,7 @@ def verify_run(
     manifest = _json_object(manifest_bytes, "MANIFEST")
     observed_at = observed_at or datetime.now(SEOUL)
     _require(observed_at.tzinfo is not None and observed_at.utcoffset() is not None,
-             "OBSERVED_AT_MUST_BE_TIMEZONE_AWARE")
+             "OBSERVED_AT_MUST_INCLUDE_TIMEZONE_OFFSET")
 
     _require(manifest.get("status") == "MARKET_SNAPSHOT_PRODUCTION_CAPTURE_PASS",
              "MANIFEST_STATUS_NOT_PASS")
@@ -304,9 +310,6 @@ def verify_run(
     ka90005_freshness: list[bool] = []
     raw_source_missing = 0
 
-    for pair in pairs:
-        pass
-
     for item in captures:
         capture_id = str(item["capture_id"])
         market = str(item["market"])
@@ -349,6 +352,7 @@ def verify_run(
                  "PAYLOAD_SHA256_MISMATCH")
         payload_size = len(payload_raw)
         _require(type(record["payload_size_bytes"]) is int and
+                 type(item.get("payload_size_bytes")) is int and
                  payload_size == record["payload_size_bytes"] == item.get("payload_size_bytes"),
                  "PAYLOAD_SIZE_MISMATCH")
         payload = _json_object(payload_raw, "RAW_PAYLOAD")
