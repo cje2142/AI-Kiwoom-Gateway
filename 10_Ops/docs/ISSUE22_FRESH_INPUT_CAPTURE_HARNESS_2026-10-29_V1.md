@@ -87,3 +87,49 @@ The offline self-test has corresponding negative cases for string `"0"` and Bool
 - This changes only the harness time guard. It does not authorize a Production Capture on any date. The earlier 10:00–10:10 execution approval is not extended by this code change; obtain a fresh date-specific capture authorization and repeat every run-day gate.
 - One-shot only, no retries, exact six read-only endpoints, isolated clone, new evidence paths, credential secrecy, `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`, auto-promotion disabled, and 300-second freshness policy remain unchanged.
 - Offline self-test does not call OAuth/provider APIs, access existing DBs, or prove source-time freshness / Consumer recovery.
+
+## Stage H — approved BWU-17 recapture preparation (2026-11-02 KST)
+
+### Operator-approved one-shot window
+
+- **2026-11-03 (Tuesday), 10:00:00–10:10:00 KST**.
+- Scope is BWU-17 only: KOSPI/KOSDAQ × `ka90005`, `ka20001`, `ka10051` (exactly six read-only capture requests).
+- One attempt; no retry. Require confirmed KRX regular session, clean isolated checkout, pinned candidate, credential presence without printing values, and all harness preflight gates.
+- New unique RunRoot and dedicated DB/log/manifest only. Never reuse the 2026-11-02 historical RunRoot.
+- The capture approval does not authorize BWU-18 data inspection ahead of the capture, BWU-19 Consumer execution, HTTP endpoint probes, shared Adapter/Consumer lifecycle, unrelated Provider/OAuth, or any account/order operation.
+
+### Exact implementation pin reviewed
+
+- Branch: `tooling/issue22-bwu17-window-0930-1100-20261102`
+- Candidate HEAD: `970672f78e880e51c73372f63deeb5e422b6446f`
+- Harness path: `09_Validation/tools/issue22_fresh_input_capture_harness.ps1`
+- Harness blob: `2178373df59f64495529099964049241697a352e`
+- Harness Runbook blob: `0eea0b1ac6d5de05bbc13f63bab47c0dc842d7b7`
+- The pinned commit changes only the two allowed files relative to its parent baseline: the PowerShell harness and its Runbook. The approved 10:00–10:10 operator window is narrower than the script's 09:30–11:00 KST guard.
+
+### Reviewed safe pre-capture checks
+
+- `-OfflineSelfTest` is explicitly synthetic/offline: child-process exit/stdout/stderr handling, six-item manifest allowlist, numeric return-code checks, calendar/time boundaries, and credential-presence guards. It does not invoke the capture script or provider.
+- `-RunCapture -ConfirmRegularSession` is the separate one-shot operation. It refuses the canonical checkout `D:\chatgpr\AI-Kiwoom-Gateway`, requires a clean isolated checkout descended from baseline `448a83c698b6a4da117aee67a7e5f867aaf7c2ee`, checks only the two allowed changed paths, requires a new temporary RunRoot, verifies Python imports before OAuth/provider calls, and does not retry.
+- The harness manifest gate requires exact six market/endpoint pairs, PERSISTED status, numeric `return_code=0`, `read_only=true`, `execution_enabled=false`, and auto-promotion false.
+- A manifest PASS explicitly remains `FRESH_INPUT_GATE=NOT_PROVEN`; BWU-18 must independently examine the new evidence, and missing Source Time in `ka20001`/`ka10051` remains unverified.
+- The capture harness prints only credential-presence booleans, not secret values.
+
+### Local preparation status
+
+- GitHub source/runbook review: **COMPLETE**.
+- Local isolated clone creation, dependency/import check, offline self-test on the Windows machine: **NOT EXECUTED / NOT VERIFIED in this session** because no authorized local-PC execution channel was available.
+- No local files, Python environment, DB, process, OAuth/provider, capture, Consumer, Adapter, endpoint, or service were touched in this stage.
+- No GitHub Actions, main update, PR merge/retarget, or Issue closure.
+
+### Day-of run protocol
+
+1. Use `D:\chatgpr\AI-Kiwoom-Gateway` only as the source reference; do not run in or mutate it.
+2. Create a fresh isolated clone at a new, non-existing path under `D:\chatgpr\AI-Kiwoom-Gateway\runtime_data\validation\issue22_bwu17_20261103\workspace\`. Preserve any existing path; if it exists, stop rather than overwrite.
+3. Fetch and detach exactly at `970672f78e880e51c73372f63deeb5e422b6446f`; verify the pinned script blob and parent/baseline ancestry, two-file allowed scope, and clean status.
+4. In that clone, run `-OfflineSelfTest` first and retain its stdout/stderr and exit code. A failure blocks capture; do not repair/retry inside the approved window.
+5. Confirm Python/dependencies/imports, official KRX regular session, exact local time inside 10:00–10:10, both credential variables present without displaying their values, and no protected-checkpoint conflict.
+6. Run `-RunCapture -ConfirmRegularSession` at most once. Stop on any failure; preserve the new RunRoot and logs. Do not retry.
+7. Afterward, run BWU-18 only against that exact new RunRoot under the verifier's offline/read-only constraints and record the result separately.
+
+**Stage H disposition:** GitHub-side source review and preparation record complete. Actual local self-test and capture remain pending. Production Recovery remains **NOT PROVEN**.
