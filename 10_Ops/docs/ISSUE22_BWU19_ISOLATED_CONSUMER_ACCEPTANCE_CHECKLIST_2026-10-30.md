@@ -165,3 +165,37 @@ No code, tests, local files, runtime, endpoint, DB, provider/OAuth, capture, Ada
 - **Stage 7 / BWU-19:** still NOT_RUN / BLOCKED; a new separately approved capture and explicit isolated Consumer authorization are still required. The current source-time gap means BWU-19 can establish only ingestion/display diagnostics, not full decision eligibility.
 - **Stage 8 / BWU-20:** not ready; requires per-market end-to-end evidence after Stage 7 and a resolved/accepted source-time contract for every mandatory input.
 - Issue #22 remains OPEN; Production Recovery remains **NOT PROVEN**.
+
+
+## Stage F — official Kiwoom sample-source corroboration (2026-11-02)
+
+### Official source reviewed
+
+Repository: `Kiwoom-Securities/Kiwoom-REST-API` (Kiwoom Securities' official public REST API client/sample repository, linked from the official Kiwoom REST API portal).
+
+- `examples/국내주식/업종/get_domestic_sector_price.py` — API `ka20001`, official repository file blob `bf8efe30b078baa8bb1eaca0111de6337ae60f5e`.
+- `examples/국내주식/업종/get_domestic_sector_investor_net_buy.py` — API `ka10051`, official repository file blob `339eb721a8e788d8fc3f980111d09569efb8e166`.
+
+### Findings
+
+1. **ka20001:** the official sample maps `inds_cur_prc_tm` to time-series rows with `tm_n`, current index, change, rate, volume and accumulated volume. Its summary field allowlist includes current index, change, rate, turnover/volume, breadth counts, open/high/low and 52-week values/dates. Its request body contains only `mrkt_tp` and `inds_cd`. No explicit source observation timestamp is defined or consumed by this sample.
+2. **ka10051:** the official sample maps `inds_netprps` to sector/investor net-buy values (securities, insurance, investment trust, bank, pension, individual, foreign, nation, institution, etc.). Its request body contains `mrkt_tp`, `amt_qty_tp`, `stex_tp`, and optional `base_dt`. The sample does not define a response observation timestamp. `base_dt` remains a request-side reference date, not a proven observation/capture timestamp.
+3. These are official Kiwoom sample clients and provide useful corroboration of the currently exposed fields. They are **not a complete authoritative response-schema/field-semantics specification**: sample field mappings can omit response fields. Therefore this review does not prove that Kiwoom never exposes a timestamp for either endpoint.
+4. The official Kiwoom REST API portal advertises a downloadable JSON API specification, but the complete downloadable schema artifact and its exact version/content were not obtained and reviewed in this stage.
+
+### Decision
+
+**PASS_LIMITED — official sample-source corroboration only; authoritative timestamp semantics remain UNVERIFIED.**
+
+The Stage E conclusion remains unchanged: **NO VERIFIED SOURCE-TIME FIELD IN THE CURRENT REVIEWED CONTRACT**. Keep `ka20001` and `ka10051` source-time quality MISSING/UNVERIFIED; do not synthesize from `received_at`, `normalized_at`, `capture_completed_at`, `base_dt`, or system time. Do not change the 300-second ceiling, readiness, or decision-eligibility policy.
+
+A future contract change requires the actual official JSON schema or a provider response artifact plus explicit field semantics: observation vs request date/publication time, timezone, precision, market scope, and update cadence. Until then, no normalizer or collector code change is justified.
+
+No API call, provider/OAuth request, capture, Consumer/Adapter operation, DB access, local file operation, test, Actions, main change, merge, retarget, or Issue closure was performed in Stage F.
+
+### Updated remaining stages
+
+- **Stage 7 / BWU-19:** NOT_RUN / BLOCKED. Requires a new separately approved one-shot capture, BWU-18 review of that exact fresh run, and separate explicit isolated Consumer authorization. With the current source-time gap, this can at most establish ingestion/display diagnostics; full decision eligibility remains NOT_PROVEN.
+- **Stage 8 / BWU-20:** NOT_READY. Requires Stage 7 evidence and verified/accepted source-time contracts for all mandatory inputs.
+- **Stage 9 / Production Recovery closure:** NOT_READY. Requires all mandatory per-market gates to pass and separate operator authorization for any production operation.
+- Issue #22 remains OPEN; Production Recovery remains **NOT PROVEN**.
