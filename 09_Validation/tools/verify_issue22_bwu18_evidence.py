@@ -329,6 +329,8 @@ def verify_run(
         collector_sequences.append(collector_sequence)
 
         context = _json_object(record["request_context_json"], "REQUEST_CONTEXT")
+        _require(context == item.get("request_context"),
+                 "MANIFEST_RAW_REQUEST_CONTEXT_MISMATCH")
         _validate_no_sensitive_keys(context)
         _require(_market_from_request(endpoint, context) == market,
                  "REQUEST_CONTEXT_MARKET_MISMATCH")
@@ -341,6 +343,7 @@ def verify_run(
                      "KA20001_AGGREGATE_CODE_MISMATCH")
 
         payload_raw = _payload_bytes(record["payload_raw"])
+        _require(record["payload_encoding"] == "UTF8_TEXT", "RAW_PAYLOAD_ENCODING_MISMATCH")
         payload_hash = _sha256_bytes(payload_raw)
         _require(payload_hash == record["payload_sha256"] == item.get("payload_sha256"),
                  "PAYLOAD_SHA256_MISMATCH")
@@ -361,6 +364,8 @@ def verify_run(
 
         received_at = _aware_datetime(record["received_at"], "RECEIVED_AT")
         completed_at = _aware_datetime(record["capture_completed_at"], "CAPTURE_COMPLETED_AT")
+        _require(received_at >= capture_started - timedelta(seconds=CLOCK_SKEW_TOLERANCE_SECONDS),
+                 "RAW_RECEIVED_AT_PRECEDES_CAPTURE_START")
         _require(approved_start <= received_at <= approved_end,
                  "RAW_RECEIVED_AT_OUTSIDE_APPROVED_WINDOW")
         _require(approved_start <= completed_at <= approved_end,
@@ -368,8 +373,10 @@ def verify_run(
         _require(received_at <= completed_at + timedelta(seconds=CLOCK_SKEW_TOLERANCE_SECONDS),
                  "CAPTURE_COMPLETED_BEFORE_RECEIVED_AT")
 
+        raw_source_raw = record["source_time_raw"]
         raw_source = record["source_time"]
         raw_source_quality = record["source_time_quality"]
+        _require(raw_source_raw is None, "RAW_SOURCE_TIME_RAW_CONTRACT_CHANGED")
         if raw_source is None and raw_source_quality == "MISSING":
             raw_source_missing += 1
         elif raw_source is not None:
