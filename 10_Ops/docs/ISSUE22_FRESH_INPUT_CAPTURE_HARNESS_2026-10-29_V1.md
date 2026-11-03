@@ -96,9 +96,11 @@ The offline self-test has corresponding negative cases for string `"0"` and Bool
 
 ## Stage H — approved BWU-17 recapture preparation (2026-11-02 KST)
 
-### Operator-approved one-shot window
+### Operator approval history — no active window
 
-- **2026-11-03 (Tuesday), 10:00:00–10:10:00 KST**.
+- Initial window: **2026-11-03 (Tuesday), 10:00:00–10:10:00 KST**. BLOCKED because it overlapped the protected 09:50–10:10 checkpoint; do not execute.
+- Replacement approval: **2026-11-03 (Tuesday), 10:15:00–10:25:00 KST**, separately approved on 2026-11-02. EXPIRED UNUSED; no `-RunCapture` was invoked.
+- **No active operator capture window remains.** Any future capture requires a new explicit date/time-scoped approval and a matching Runbook update.
 - Scope is BWU-17 only: KOSPI/KOSDAQ × `ka90005`, `ka20001`, `ka10051` (exactly six read-only capture requests).
 - One attempt; no retry. Require confirmed KRX regular session, clean isolated checkout, pinned candidate, credential presence without printing values, and all harness preflight gates.
 - New unique RunRoot and dedicated DB/log/manifest only. Never reuse the 2026-11-02 historical RunRoot.
@@ -111,7 +113,7 @@ The offline self-test has corresponding negative cases for string `"0"` and Bool
 - Harness path: `09_Validation/tools/issue22_fresh_input_capture_harness.ps1`
 - Harness blob: `2178373df59f64495529099964049241697a352e`
 - Harness Runbook blob: `0eea0b1ac6d5de05bbc13f63bab47c0dc842d7b7`
-- The pinned commit changes only the two allowed files relative to its parent baseline: the PowerShell harness and its Runbook. The approved 10:00–10:10 operator window is narrower than the script's 09:30–11:00 KST guard.
+- The pinned commit changes only the two allowed files relative to its parent baseline: the PowerShell harness and its Runbook. No operator capture window is currently active; the 09:30–11:00 KST harness guard is a code guard only and does not grant or extend authorization.
 
 ### Reviewed safe pre-capture checks
 
