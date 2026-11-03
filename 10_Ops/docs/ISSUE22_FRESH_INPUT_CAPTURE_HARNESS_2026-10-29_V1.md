@@ -94,6 +94,38 @@ The offline self-test has corresponding negative cases for string `"0"` and Bool
 - One-shot only, no retries, exact six read-only endpoints, isolated clone, new evidence paths, credential secrecy, `READ_ONLY`, `execution_enabled=false`, `orders_authorized=false`, auto-promotion disabled, and 300-second freshness policy remain unchanged.
 - Offline self-test does not call OAuth/provider APIs, access existing DBs, or prove source-time freshness / Consumer recovery.
 
+## Stage H — newly approved BWU-17 one-shot window (2026-11-03 KST approval)
+
+### Operator approval — date/time scoped
+
+- User explicitly approved **2026-11-04 (Wednesday), 10:15:00–10:25:00 KST** for exactly one BWU-17 capture invocation.
+- This is a new approval; it does not reuse, extend, or reactivate either 2026-11-03 window.
+- Scope: KOSPI/KOSDAQ × `ka90005`, `ka20001`, `ka10051` — exactly six requests total.
+- One invocation only; no retries. A request failure stops the run. Preserve all partial evidence and logs.
+- This approval is limited to BWU-17. BWU-18 may be run only afterward against the exact newly-created RunRoot under its offline/read-only verifier rules. BWU-19, Consumer HTTP probes, DB inspection outside the harness evidence path, Adapter/Consumer lifecycle, and unrelated provider/OAuth calls remain unauthorized.
+- READ_ONLY=true, execution_enabled=false, orders_authorized=false, auto-promotion disabled, and the 300-second freshness ceiling remain unchanged. Capture success does not establish full source-time freshness or Production Recovery.
+
+### Matching Runbook and day-of gates
+
+The 2026-11-04 window is recorded here as the approved operator window. This document update alone does not establish that day-of prerequisites have passed. Before invoking `-RunCapture -ConfirmRegularSession`, all of the following must independently pass:
+
+1. Confirm 2026-11-04 is a KRX regular trading session and that the actual run time remains within 10:15:00–10:25:00 KST.
+2. Reconfirm there is no protected checkpoint or other operational exclusion overlapping the window, including any required buffer. If checkpoint ownership/timing is unknown or ambiguous, stop.
+3. Use a fresh, isolated, clean clone; verify the approved candidate code pin `970672f78e880e51c73372f63deeb5e422b6446f`, harness blob `2178373df59f64495529099964049241697a352e`, baseline ancestry, and the exact two-file allowlist. Do not use or modify the canonical checkout.
+4. Run the offline self-test and required Python/import checks in that isolated clone before the approved window. Preserve logs and exit codes. Any failure blocks capture; do not repair/retry during the approved window.
+5. Verify both required process environment credential variables are present without printing or persisting values. The harness does not provision credentials. If credentials cannot be supplied through the already-approved process-only method, stop; do not guess, create a new credential store, or run OAuth separately.
+6. Verify a fresh, unique evidence destination/RunRoot and dedicated capture storage. Never reuse any historical RunRoot, database, or partial failed-run artifact.
+7. Invoke the capture harness at most once, strictly within the approved window. No retries or extra TRs. If the invocation cannot start or any gate fails, leave the approval unused and record the exact blocker.
+
+### Current execution state (recorded 2026-11-03)
+
+- Approval: **RECORDED** for 2026-11-04 10:15–10:25 KST.
+- Matching Runbook window: **RECORDED** in this PR candidate.
+- Day-of KRX session, checkpoint exclusion, clone verification, offline self-test/imports, credential presence, and fresh evidence destination: **NOT YET VERIFIED**.
+- Production capture: **NOT EXECUTED**. No OAuth/provider request, DB operation, Consumer/Adapter operation, endpoint probe, or lifecycle action was performed by this documentation update.
+- Therefore the one-shot approval is not a preflight PASS and does not imply execution readiness. At the approved time, proceed only if every gate above passes; otherwise stop without capture and preserve evidence.
+
+
 ## Stage H — approved BWU-17 recapture preparation (2026-11-02 KST)
 
 ### Operator approval history — no active window
