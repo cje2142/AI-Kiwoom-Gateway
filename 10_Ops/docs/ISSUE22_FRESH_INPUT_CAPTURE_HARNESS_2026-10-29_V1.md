@@ -23,6 +23,12 @@ The manifest validator requires KOSPI/KOSDAQ × `ka90005`, `ka20001`, `ka10051`,
 
 ## Important interpretation
 
+## Credential provisioning boundary (2026-11-03)
+
+The harness does not load or create credentials. It checks only whether the configured process environment variables are already present and never prints their values. The current Core implementation uses `EnvironmentSecretProvider`, which reads `KIWOOM_APP_KEY` and `KIWOOM_APP_SECRET` through `os.getenv`; it contains no file, Credential Manager, DPAPI, or interactive secret-loader implementation. The `SECURE_INTERACTIVE_PROCESS_ONLY` config value is a policy label, not proof of a credential loader.
+
+A read-only local audit found no confirmed existing source that populates these variables. The observed Process/User/Machine environment scopes were all absent; the bounded Credential Manager query found no Kiwoom/OpenAPI/Gateway-named target. These checks are not exhaustive proof that no credential exists elsewhere. Until the prior approved operator provisioning source is identified, credential provenance remains **UNRESOLVED**. Do not introduce a new storage mechanism, persist secrets, or run capture with guessed credentials.
+
 A successful self-test proves only harness mechanics. It does not prove market data availability.
 
 Even after a real capture manifest passes, the harness deliberately emits `FRESH_INPUT_GATE=NOT_PROVEN`: the current manifest check does not certify source timestamps. A separate evidence review must establish source-time freshness against the unchanged 300-second maximum. Receipt time alone is not source freshness. No consumer/Runtime recovery claim can be based on this harness alone.
@@ -128,8 +134,8 @@ The offline self-test has corresponding negative cases for string `"0"` and Bool
 2. Create a fresh isolated clone at a new, non-existing path under `D:\chatgpr\AI-Kiwoom-Gateway\runtime_data\validation\issue22_bwu17_20261103\workspace\`. Preserve any existing path; if it exists, stop rather than overwrite.
 3. Fetch and detach exactly at `970672f78e880e51c73372f63deeb5e422b6446f`; verify the pinned script blob and parent/baseline ancestry, two-file allowed scope, and clean status.
 4. In that clone, run `-OfflineSelfTest` first and retain its stdout/stderr and exit code. A failure blocks capture; do not repair/retry inside the approved window.
-5. Confirm Python/dependencies/imports, official KRX regular session, exact local time inside 10:00–10:10, both credential variables present without displaying their values, and no protected-checkpoint conflict.
+5. Confirm Python/dependencies/imports, official KRX regular session, a newly issued date/time-scoped one-shot operator approval, the exact same window recorded in this Runbook, both credential variables present without displaying their values, and no protected-checkpoint conflict. The 2026-11-03 10:00–10:10 window was blocked by the protected 09:50–10:10 checkpoint. The separate 2026-11-03 10:15–10:25 approval expired unused. Neither window is reusable; do not run capture until a new approval and matching Runbook window are recorded.
 6. Run `-RunCapture -ConfirmRegularSession` at most once. Stop on any failure; preserve the new RunRoot and logs. Do not retry.
 7. Afterward, run BWU-18 only against that exact new RunRoot under the verifier's offline/read-only constraints and record the result separately.
 
-**Stage H disposition:** GitHub-side source review and preparation record complete. Actual local self-test and capture remain pending. Production Recovery remains **NOT PROVEN**.
+**Stage H disposition:** The offline self-test passed on exact harness code HEAD `970672f78e880e51c73372f63deeb5e422b6446f` (harness blob `2178373df59f64495529099964049241697a352e`). The 2026-11-03 10:15–10:25 one-shot approval expired unused; Production Capture was NOT EXECUTED. The 09:30–11:00 harness guard is a code guard only, not operator authorization. A new date/time-scoped approval and fresh day-of preflight are required. Production Recovery remains **NOT PROVEN**.
