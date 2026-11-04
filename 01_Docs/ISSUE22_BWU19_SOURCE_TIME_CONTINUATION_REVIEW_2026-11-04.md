@@ -196,3 +196,40 @@ Next executable work:
 - Pinned official API specification reviewed: https://github.com/Kiwoom-Securities/Kiwoom-REST-API/blob/953e5dbff123f437ab4d11a78a95191a685eb51f/kiwoom/_data/kiwoom_api_spec.json
 
 **Project handling rule:** Do not change source-time mappings, TR selection, capture contract, parser, freshness threshold, or decision eligibility based on an informal assumption. Evaluate any reply against the exact TR/field semantics first. Until authoritative evidence closes the gaps, ka20001 and ka10051 remain UNVERIFIED and ALL_MARKETS_FRESH_INPUT_GATE remains NOT_PROVEN.
+
+
+## 11. Kiwoom REST API technical inquiry submitted (2026-11-04)
+
+**Status:** SUBMITTED (user-confirmed). The user confirmed registration of the technical inquiry through the Kiwoom REST API portal's bulletin board.
+
+- Subject: `[REST API 기술문의] ka20001 / ka10051 응답 데이터의 실제 기준시각 및 갱신주기 확인`
+- Scope: `ka20001` `inds_cur_prc_tm[].tm_n` semantics and relation to top-level summary fields; trading date/timezone; `ka10051` `base_dt` meaning and response timestamp availability; update cadence/latency; official equivalent TR/data route.
+- User confirmation is the evidence for submission. The actual receipt number, submission timestamp, and receipt screenshot have not been supplied or independently verified.
+- Official Kiwoom technical reply: PENDING; no answer has been received or verified as of this record.
+
+The original ready-to-send inquiry is retained in Issue #22 comment 6621965776 and this document's Section 10. The submission status is also recorded in Issue #22 comment 6622648018.
+
+### Evidence boundary and gates
+- Submission does not establish timestamp semantics. `ka20001` and `ka10051` remain UNVERIFIED.
+- `ALL_MARKETS_FRESH_INPUT_GATE=NOT_PROVEN`; 300-second freshness ceiling unchanged.
+- Do not alter source-time mapping, TR selection, capture contract, parser, or decision eligibility pending authoritative written semantics.
+- Existing review remains authoritative for candidates: `ka10010` is not equivalent to `ka10051`; `ka20004` is a distinct tick-chart contract and not proof for `ka20001` summary fields.
+
+### Next execution order
+1. Preserve the Kiwoom reply verbatim with receipt metadata when available; evaluate each TR/field/timezone/observation-time statement against the pinned official schema.
+2. Ask only targeted follow-up questions for unresolved semantics; do not infer missing dates or substitute receive/capture/normalization times.
+3. Do not run BWU-19 runtime until separately authorized and all fresh-capture/BWU-18 prerequisites pass. BWU-20 remains NOT READY; Production Recovery remains NOT PROVEN.
+4. Continue only bounded GitHub-only contract review while the vendor reply is pending. No Actions, main edit, merge/retarget, capture, Provider/OAuth/API request, Consumer/Adapter operation, DB mutation, or credential action.
+
+### Current disposition
+- Technical inquiry: SUBMITTED (user-confirmed)
+- Receipt metadata: NOT PROVIDED
+- Official written reply: PENDING
+- `ka20001` / `ka10051` source time: UNVERIFIED
+- All-market freshness: NOT PROVEN
+- BWU-17: prior approved capture PASS, historical only
+- BWU-18: PASS_LIMITED
+- BWU-19: BLOCKED / NOT RUN
+- BWU-20: NOT READY
+- Production Recovery: NOT PROVEN
+- Issue #22 remains OPEN; PR #71 remains Draft/Open/Unmerged.
