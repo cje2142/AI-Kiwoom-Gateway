@@ -102,7 +102,61 @@ main 전체 Git tree 591개 항목을 조회했다(응답 truncation 없음). �
 - 키움 개인 고객 데이터 및 파생 시장 데이터는 개인 투자용으로 비공개 유지. Raw payload, SQLite DB, credentials, 재배포 가능한 시장 데이터는 GitHub에 올리지 않는다.
 - 본 검토는 동결 규칙, schema, source mapping, freshness limit, runtime 동작을 변경하지 않는다.
 
-## 7. 실행 결과
+## 7. 후속 증거 대조 — 2026-11-05
+
+최신 Issue #22 댓글 및 V11의 기존 기록을 대조해 다음을 추가 확정했다.
+
+### 7.1 BWU-17 SQLite 원본 증거(2026-11-02 RunRoot)
+- 정확한 DB: `runtime_data/validation/issue22_bwu17_20261102/evidence/AI-KG-Issue22-FreshInput-Harness-20261102T010153Z-39b11464/raw.sqlite3`
+- 6행: ka90005/ka20001/ka10051 각 2행.
+- 여섯 행 모두 `source_time_raw=NULL`, `source_time=NULL`, `source_time_quality=MISSING`.
+- DB SHA256 before/after: `D82696C2E11ADCC21B4E30F546CA325AF1BE7BED8A9808A98612C45D20531E41`; unchanged.
+- 원본 근거: Issue #22 comments 6631856085, 6632118631.
+- 이 결과는 2026-11-02의 해당 RunRoot에만 적용된다. 별도 BWU-18의 ka90005 제한적 PASS와 합치지 않는다. 그 BWU-18 결과는 별개의 exact capture에 한정한다.
+
+### 7.2 REST↔HTS paired value observation
+- 2026-11-04 네 건의 read-only REST request는 모두 return_code=0으로 별도 DB에 저장되었다.
+- ka20001 KOSPI/KOSDAQ 및 ka10051 aggregate rows의 표시 값은 같은 날짜 HTS 0211/0797 관찰과 일치했다.
+- 적용 범위는 해당 paired observation뿐이다. Source-Time semantics 또는 일반 Freshness가 입증된 것은 아니다.
+- 원본 근거: Issue #22 comments 6633074528, 6633093342 및 `ISSUE22_REST_HTS_VALUE_RECONCILIATION_2026-11-04.md` on PR #71.
+
+### 7.3 Consumer 관찰은 acceptance가 아님
+- 기존 loopback 관찰: /health 및 /v1/capabilities HTTP 200, health=READY_NO_DATA.
+- /v1/diagnostics/market-ingest와 KOSPI/KOSDAQ snapshot routes는 404; snapshot response body 없음.
+- 이는 데이터 전달 acceptance PASS가 아니다. 실행 프로세스의 imported source revision도 입증되지 않았다.
+- 원본 근거: Issue #22 comments 6632189985, 6633218612 및 PR #71 V11.
+
+### 7.4 체크리스트 원본
+BWU-19 체크리스트는 누락된 것이 아니라 과거 문서 브랜치에 보존된 원본이다.
+- PR #65 / branch `docs/handoff-continuation-20261030`
+- commit `1101dc8112ab32e865fe1c9f3733c3c239ba2924`
+- blob `03f64ec8696a44301baa2d0602f6d6f3873fa466`
+- Gate A–E, prerequisites, stop/teardown, result vocabulary, evidence packet 모두 원문에서 확인했다.
+- 중복 체크리스트를 만들지 않는다.
+
+### 7.5 운영 소유권과 게이트 분리
+- Gateway는 shared runtime, adapter, common event/normalization, infrastructure boundary를 관리한다.
+- Market Master는 자체 ingestion, persistence, analysis readiness와 dashboard semantics를 소유한다.
+- Gateway HTTP/Consumer liveness PASS는 하위 Market Master의 decision readiness를 보증하지 않는다.
+- source_time이 MISSING/UNVERIFIED이면 display/diagnostic 관찰은 가능하더라도 all-market freshness/decision-eligible 상태로 승격하지 않는다.
+
+### 7.6 최신 hard gate
+| Gate | Status |
+|---|---|
+| BWU-17 | PASS — bounded run only |
+| BWU-18 | PASS_LIMITED — exact audit/run only |
+| REST↔HTS | PASS — paired display values only |
+| ka20001 Source-Time | UNVERIFIED |
+| ka10051 Source-Time | UNVERIFIED |
+| ALL_MARKETS_FRESH_INPUT_GATE | NOT_PROVEN; 300 sec unchanged |
+| BWU-19 | PARTIAL / INCOMPLETE |
+| BWU-20 | NOT READY |
+| Production Recovery | NOT PROVEN |
+| OpenAPI+ night callback inquiry | PENDING independently |
+
+이 후속 대조 결과는 Issue #22 comment 6634717742에도 기록했다.
+
+## 8. 실행 결과
 - main 전체 tree 열람: 완료 (591 entries, not truncated)
 - 핵심 지침/계약/코드/Ops 경로 정적 검토: 완료
 - 코드 변경: 없음
