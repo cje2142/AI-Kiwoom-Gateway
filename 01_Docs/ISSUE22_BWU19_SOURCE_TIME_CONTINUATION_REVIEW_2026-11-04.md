@@ -406,3 +406,38 @@ The user supplied both the Kiwoom mapping PDF and Excel workbook:
 - Production Recovery: NOT PROVEN.
 
 No API/TR request, HTS operation, new capture, Consumer/Adapter lifecycle, database access, code modification, or test execution was performed by this attachment review.
+
+
+## 16. HTS-PAIR-01 next-stage execution definition (2026-11-04)
+
+Issue #22 comment 6623106362 records the next-step decision. The operator-side observation sequence is:
+1. HTS 0211: identify exact fields attributable to ka20001 summary fields and its inds_cur_prc_tm rows.
+2. HTS 0213: resolve field attribution between ka20001 and ka20002; do not assume every field belongs to both.
+3. HTS 0797: inspect ka10051 investor net-buy values and determine whether the screen displays an observation/aggregation time or only a date/session marker.
+4. HTS 0768 is a ka90005 control only; HTS 0620 is limited to sector chart family checks.
+5. If paired TR/HTS observations are supplied, preserve private raw values/screenshots and expose only redacted metadata/evidence hashes in this public repository.
+
+### Acceptance packet fields
+- market: KOSPI or KOSDAQ;
+- local observation timestamp with explicit +09:00 offset;
+- HTS screen number and screen title;
+- TR code and request/response observation interval;
+- field-name correspondence between TR response and HTS display;
+- visible HTS date/time/update marker and refresh observation;
+- source evidence hash and private evidence location identifier (no raw path containing personal data);
+- reviewer disposition and unresolved semantics.
+
+### Acceptance boundaries
+- HTS screen-to-TR mapping is already CONFIRMED by the supplied mapping table; this stage tests visible field correspondence and time semantics.
+- A matching price/flow value alone does not prove a source timestamp.
+- Do not infer a date for HHmmss or derive ka10051 source_time from base_dt/received_at/normalized_at/capture time.
+- Do not change the 300-second limit, source_time quality, capture contract or decision eligibility until actual semantics are independently supported.
+- This HTS screen observation stage does not itself authorize API/TR calls, new capture, Gateway process lifecycle, database access or BWU-19.
+
+### Current stage state
+- Mapping artifact audit: PASS.
+- HTS-PAIR-01 paired screen observation: NOT RUN.
+- Source-time semantics for ka20001/ka10051: UNVERIFIED.
+- All-market Fresh Input Gate: NOT PROVEN.
+- BWU-19: BLOCKED / NOT RUN; BWU-20: NOT READY; Production Recovery: NOT PROVEN.
+- No code changes or tests were executed for this stage.
