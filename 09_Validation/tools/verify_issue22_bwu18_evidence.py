@@ -33,7 +33,20 @@ from ai_kiwoom_gateway.normalizer.ka90005 import normalize_ka90005_capture
 VERIFIER_VERSION = "bwu18-0.1.0"
 EXPECTED_HARNESS_HEAD = "970672f78e880e51c73372f63deeb5e422b6446f"
 EXPECTED_BASE_HEAD = "83c9c7f97f02aebcf8805272fe3d0b09189aebe0"
-EXPECTED_CAPTURE_DATE = "20261102"
+APPROVED_RUN_PROFILES = {
+    "issue22-comment-6566023059": {
+        "capture_date_kst": "20261102",
+        "approved_window_start": "2026-11-02T10:00:00+09:00",
+        "approved_window_end": "2026-11-02T10:10:00+09:00",
+        "capture_branch": "tooling/issue22-bwu17-window-0930-1100-20261102",
+    },
+    "issue22-comment-6619865816": {
+        "capture_date_kst": "20261104",
+        "approved_window_start": "2026-11-04T10:15:00+09:00",
+        "approved_window_end": "2026-11-04T10:25:00+09:00",
+        "capture_branch": "tooling/issue22-bwu17-window-0930-1100-20261102",
+    },
+}
 CLOCK_SKEW_TOLERANCE_SECONDS = 2
 MAX_SOURCE_AGE_SECONDS = 300
 SEOUL = ZoneInfo("Asia/Seoul")
@@ -141,17 +154,22 @@ def _request_date_time(date_text: str, time_text: Any) -> datetime:
 def _verify_approval(
     approval: dict[str, Any],
     run_root: Path,
-) -> tuple[datetime, datetime, datetime]:
-    _require(approval.get("approval_id") == "issue22-comment-6566023059",
-             "APPROVAL_REFERENCE_MISMATCH")
+) -> tuple[datetime, datetime, datetime, str]:
+    approval_id = approval.get("approval_id")
+    profile = APPROVED_RUN_PROFILES.get(approval_id)
+    _require(profile is not None, "APPROVAL_REFERENCE_NOT_ALLOWLISTED")
     _require(approval.get("harness_head") == EXPECTED_HARNESS_HEAD,
              "APPROVED_HARNESS_HEAD_MISMATCH")
     _require(approval.get("base_head") == EXPECTED_BASE_HEAD,
              "APPROVED_BASE_HEAD_MISMATCH")
-    _require(approval.get("approved_window_start") == "2026-11-02T10:00:00+09:00",
+    _require(approval.get("approved_window_start") == profile["approved_window_start"],
              "APPROVED_WINDOW_START_MISMATCH")
-    _require(approval.get("approved_window_end") == "2026-11-02T10:10:00+09:00",
+    _require(approval.get("approved_window_end") == profile["approved_window_end"],
              "APPROVED_WINDOW_END_MISMATCH")
+    _require(approval.get("capture_branch") == profile["capture_branch"],
+             "CAPTURE_BRANCH_MISMATCH")
+    _require(approval.get("capture_date_kst", profile["capture_date_kst"]) ==
+             profile["capture_date_kst"], "APPROVED_CAPTURE_DATE_MISMATCH")
     expected = approval.get("expected_run_root")
     _require(isinstance(expected, str) and
              os.path.normcase(os.path.abspath(expected)) ==
@@ -161,17 +179,13 @@ def _verify_approval(
     end = _aware_datetime(approval.get("approved_window_end"), "APPROVED_WINDOW_END")
     captured = _aware_datetime(approval.get("capture_started_at"), "CAPTURE_STARTED_AT")
     _require(start <= captured <= end, "CAPTURE_START_OUTSIDE_APPROVED_WINDOW")
-    _require(approval.get("capture_branch") ==
-             "tooling/issue22-bwu17-window-0930-1100-20261102",
-             "CAPTURE_BRANCH_MISMATCH")
     _require(approval.get("approved_markets") == ["KOSPI", "KOSDAQ"],
              "APPROVED_MARKETS_MISMATCH")
     _require(approval.get("approved_endpoints") == ["ka90005", "ka20001", "ka10051"],
              "APPROVED_ENDPOINTS_MISMATCH")
     _require(approval.get("read_only") is True and approval.get("execution_enabled") is False,
              "APPROVAL_SAFETY_FLAGS_MISMATCH")
-    return start, end, captured
-
+    return start, end, captured, profile["capture_date_kst"]
 
 def _load_records(db_path: Path, capture_ids: list[str]) -> list[dict[str, Any]]:
     uri = "file:" + quote(str(db_path.resolve()).replace("\\", "/"), safe="/:") + "?mode=ro"
@@ -232,7 +246,7 @@ def verify_run(
 
     approval_bytes = approval_path.read_bytes()
     approval = _json_object(approval_bytes, "APPROVAL_RECORD")
-    approved_start, approved_end, capture_started = _verify_approval(approval, run_root)
+    approved_start, approved_end, capture_started, approved_capture_date = _verify_approval(approval, run_root)
     _require(approval_path.name == "bwu18-approval-record.json",
              "APPROVAL_RECORD_FILENAME_MISMATCH")
 
@@ -250,7 +264,7 @@ def verify_run(
     _require(manifest.get("execution_enabled") is False, "MANIFEST_EXECUTION_NOT_DISABLED")
     _require(manifest.get("direct_runtime_auto_promotion") is False,
              "MANIFEST_AUTO_PROMOTION_NOT_DISABLED")
-    _require(manifest.get("capture_date_kst") == EXPECTED_CAPTURE_DATE,
+    _require(manifest.get("capture_date_kst") == approved_capture_date,
              "MANIFEST_CAPTURE_DATE_MISMATCH")
     _require(manifest.get("db_path") is not None and
              Path(str(manifest["db_path"])).resolve() == db_path,
@@ -338,7 +352,7 @@ def verify_run(
         _require(_market_from_request(endpoint, context) == market,
                  "REQUEST_CONTEXT_MARKET_MISMATCH")
         if endpoint == "ka90005":
-            _require(context.get("date") == EXPECTED_CAPTURE_DATE,
+            _require(context.get("date") == approved_capture_date,
                      "KA90005_REQUEST_DATE_MISMATCH")
         elif endpoint == "ka20001":
             expected_code = "001" if market == "KOSPI" else "101"
