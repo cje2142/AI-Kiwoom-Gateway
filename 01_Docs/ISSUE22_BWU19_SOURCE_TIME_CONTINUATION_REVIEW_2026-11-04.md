@@ -938,3 +938,70 @@ Issue #22 evidence references:
 Do not attach the historical DB or restart/reconfigure the running Consumer. Do not repeat the same five GETs or historical DB inspection. The remaining route to a valid BWU-19/BWU-20 proof requires a newly scoped and separately approved operational run using a current, fresh capture source, an exact Consumer source revision, isolated DB/cursor identity, and the existing acceptance checklist. The unresolved ka20001/ka10051 source-time semantics remain an independent blocker; a Consumer HTTP 200 alone cannot satisfy them.
 
 No Adapter/Consumer lifecycle change, provider/OAuth request, new Production capture, DB mutation, Actions, main update, PR merge/retarget, or execution/order action was performed in this follow-up documentation update.
+
+## 26. Repository-state reconciliation and next-step decision (2026-11-04)
+
+### Governance and source-of-truth recheck
+The following current-main governance sources were re-read:
+- `PROJECT_INSTRUCTIONS.md`
+- `PROJECT_OPERATING_GUIDE.md`
+- `README.md`
+- `10_Ops/architecture/GATEWAY_OPERATING_MODEL.md`
+- `01_Docs/SHARED_GATEWAY_RUNTIME_POLICY_v0.1.md`
+
+The current main SHA pinned by PR #71's base is `8f06d39a14a193ab9265caaa127bddc88b7a1715`. PR #71 compares as 18 commits ahead / 0 behind and changes only this review document. No main change is included.
+
+### PR #66 — reconnect argument candidate is not the present runtime fix
+PR #66 was re-reviewed, including its exact changed-file list, diff, config on its branch and current-main config.
+
+Verified:
+- PR #66 is Draft/Open/Unmerged and is based on `fix/issue22-freshness-delivery-contract-20261030`, not directly on current main.
+- Its five-file scope centralizes Consumer launch-argument construction in `Get-ConsumerLaunchArguments` and reuses it for normal start and controlled Consumer reconnect.
+- Its existing operator-recorded SafeOffline evidence on exact HEAD `e0f5802682e25ce080706d45b3a021317b31cbb1` reports 183 Ops tests passed and the PowerShell argument-builder smoke passed.
+- The current-main `10_Ops/config/ops_config_v0.1.json` explicitly has `consumer.market_capture.enabled=false`, empty database path, and null max-age/cursor. The same default-off configuration is present on PR #66's branch.
+- Therefore the observed live command line lacking `--market-capture-db` is consistent with the current default-off config; it is not, by itself, proof that PR #66's reconnect fix is missing or that enabling the feature is safe.
+- PR #66's source-level fix applies only when an operator has explicitly configured market capture. It does not supply a valid current DB, cursor, source-time semantics, or fresh data.
+
+Decision:
+1. Do not merge or retarget PR #66 as part of this BWU-19 task. Its base is stacked and it does not solve the current no-data/freshness blockers.
+2. Do not change the checked-in default to enable capture. A current database path, explicit cursor, approved capture cadence/session, source-time gate and operational authorization are not established.
+3. Preserve PR #66 and its 183-pass SafeOffline record as a conditional reconnect-argument candidate only.
+
+### PR #67 / #68 dependency-chain disposition
+- PR #67 is Draft/Open/Unmerged and is based on `fix/issue22-manifest-numeric-return-code-20261030`.
+- PR #68 is Draft/Open/Unmerged and is based on PR #67's branch `tooling/issue22-bwu17-window-0930-1100-20261102`.
+- Their history is a dependent candidate chain, not independent main-based PRs. Existing exact-head offline evidence remains historical and should not be rerun without a source change or a specific evidence discrepancy.
+- PR #71 remains a separate documentation-only branch based directly on main. No retarget or merge is proposed.
+
+### Official Kiwoom guide cross-check
+The current official REST API guide index lists:
+- `ka10051` — 업종별투자자순매수요청
+- `ka20001` — 업종현재가요청
+
+Official guide: https://openapi.kiwoom.com/m/guide/apiguide
+
+This confirms the current TR names/category only. The index does not publish the field-level date/timezone, observation-time, aggregation-time or update-cadence semantics needed for the active freshness gate. It does not supersede the pinned official schema audit or the pending vendor clarification. No source-time mapping change follows from this web check.
+
+### Current consolidated status and project-owner decision
+| Gate / work item | Status | Decision |
+|---|---|---|
+| Governance and shared runtime rules | RECONFIRMED | Preserve |
+| BWU-17 six-record capture/persistence | PASS for that run only | Historical evidence |
+| BWU-17 candidate DB source-time columns | PASS as an offline audit; all six source-time fields MISSING | Do not claim source freshness |
+| BWU-18 | PASS_LIMITED | ka20001/ka10051 remain UNVERIFIED |
+| BWU-19 | PARTIAL / INCOMPLETE | No snapshot body; no data-delivery pass |
+| BWU-20 | NOT READY | Blocked by prerequisites |
+| ALL_MARKETS_FRESH_INPUT_GATE | NOT_PROVEN | Keep fail-closed; 300 seconds unchanged |
+| PR #66 reconnect args | Conditional source fix reviewed; exact-head SafeOffline evidence exists | Preserve draft; do not enable capture |
+| Issue #9 stock live acceptance | NOT VERIFIED | Separate exact-symbol/window approval required |
+| Issue #23 history continuation | Existing candidate PR #24 remains unvalidated on exact deployed OCX behavior | Preserve Collector fail-closed; do not run live |
+
+### Minimum remaining work to reach the Issue #22 goal
+The remaining work is not another generic source review or another historical DB scan. It requires new evidence that cannot be manufactured from existing records:
+
+1. Obtain or preserve the Kiwoom written reply for the exact `ka20001` / `ka10051` timestamp/date/timezone/aggregation questions. The official guide index is insufficient.
+2. If the reply is incomplete, use the already mapped HTS screens (0211/0213 for ka20001; 0797 for ka10051) and the existing local request builders to prepare a narrowly scoped, same-observation comparison. Any new REST TR call or Production capture needs a separate explicit authorization for exact TR, market, parameters, count, time window and rate limit.
+3. Only after a current capture and its source-time/cursor review pass, prepare a separate BWU-19 operational authorization specifying exact Consumer SHA, isolated DB and cursor, loopback port, GET allowlist, watchdog and teardown. Do not attach the historical 2026-11-02 DB or restart/reconfigure the shared Consumer.
+4. Run BWU-20 only after BWU-19 and all-market source freshness are actually proven.
+
+No new runtime action, Provider/OAuth/API request, production capture, process lifecycle change, database mutation, config enablement, GitHub Actions, main update, PR merge/retarget, or order/execution action was performed by this reconciliation.
