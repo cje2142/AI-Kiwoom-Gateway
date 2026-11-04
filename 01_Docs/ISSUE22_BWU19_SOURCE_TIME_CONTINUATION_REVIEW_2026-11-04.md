@@ -119,3 +119,40 @@ Historical Issue #22 body mentions a five-GET bounded probe. V10's current hando
 - Operational application: no new runtime action performed by this review.
 
 This review changes no official contract, freshness threshold, execution policy, shared lifecycle rule or repository main state.
+
+
+## 8. Follow-up audit — official ka10010 sample (2026-11-04)
+
+The prior Issue #22 note 6622081118 identified ka10010 as an unreviewed adjacent TR. This follow-up inspected the exact official sample at:
+- Repository: Kiwoom-Securities/Kiwoom-REST-API
+- Commit: 953e5dbff123f437ab4d11a78a95191a685eb51f
+- File: `examples/국내주식/업종/get_domestic_sector_program.py`
+- API ID: `ka10010`, name: `업종프로그램요청`
+- Endpoint: `/api/dostk/sect`
+- GitHub file: https://github.com/Kiwoom-Securities/Kiwoom-REST-API/blob/953e5dbff123f437ab4d11a78a95191a685eb51f/examples/%EA%B5%AD%EB%82%B4%EC%A3%BC%EC%8B%9D/%EC%97%85%EC%A2%85/get_domestic_sector_program.py
+
+Exact sample findings:
+- The request requires `stk_cd` (individual stock code), e.g. 005930.
+- The response field map contains arbitrage/non-arbitrage program trading quantities and amounts, including `dfrt_trst_*`, `ndiffpro_trst_*`, and `all_dfrt_trst_*`.
+- It does not represent the sector-wide investor net-buy dimensions exposed by ka10051.
+- Its mapped response fields contain no date/time/source-observation timestamp.
+- The official sample is a field mapping/example, not a full response contract; findings are limited to the reviewed mapping.
+
+Decision:
+- `ka10010` is NOT an equivalent replacement for `ka10051`: it is stock-code scoped and reports program trading, not sector investor net-buy.
+- It does not close the source-time gap.
+- No TR mapping, capture list, normalizer, schema, or freshness policy change is justified.
+- `ka20001` and `ka10051` remain UNVERIFIED; 300-second threshold unchanged; aggregate Fresh Input Gate remains NOT_PROVEN.
+
+The public official guide currently lists these TRs under Domestic Stocks > Sector, confirming their names/categories only; it does not establish semantic equivalence or timestamp semantics: https://openapi.kiwoom.com/m/guide/apiguide
+
+## 9. Current execution decision
+
+No explicit BWU-19 runtime authorization is recorded in the reviewed Issue #22 comments after the 2026-11-04 capture. The existing checklist requires a separate authorization specifying exact Consumer SHA, new run-scoped DB, dedicated loopback port, duration/watchdog, allowed GET endpoints and teardown. Therefore BWU-19 remains NOT_RUN / BLOCKED. The general project-owner instruction is not treated as authorization for those bounded runtime probes or shared lifecycle operations.
+
+The existing 2026-11-04 capture is historical and cannot establish current 300-second freshness. No new capture authorization is currently recorded. Do not reuse the expired 10:15–10:25 window or old RunRoot.
+
+Next executable work:
+1. Obtain written Kiwoom support semantics for ka20001 and ka10051, using the prepared inquiry packet in Issue comment 6621965776; do not claim sent/replied without evidence.
+2. If/when a fresh capture and BWU-18 review are separately authorized and pass, request the exact BWU-19 runtime authorization packet.
+3. Until then, continue only GitHub-only contract/source review and preserve all gates fail-closed.
