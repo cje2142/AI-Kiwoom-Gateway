@@ -78,3 +78,23 @@ BWU-18 is complete only after:
 4. per-market endpoint results and limitations are recorded on this branch's Draft PR and Issue #22.
 
 A successful verifier audit does not authorize or prove BWU-19 Consumer execution. BWU-19 still requires separate explicit runtime authorization and a dedicated isolated Consumer/DB/loopback port.
+
+## Approved-run profile extension — 2026-11-04
+
+A second exact approval profile is now allowlisted in the verifier for the newly completed BWU-17 one-shot capture. This is an additive run identity only; it does not alter endpoint contracts, source-time semantics, the 300-second limit, or any runtime authorization.
+
+- Approval reference: Issue #22 comment `6619865816`.
+- Capture date: `20261104`.
+- Approved window: `2026-11-04T10:15:00+09:00` through `2026-11-04T10:25:00+09:00`.
+- Harness HEAD: `970672f78e880e51c73372f63deeb5e422b6446f`.
+- Base HEAD: `83c9c7f97f02aebcf8805272fe3d0b09189aebe0`.
+- Capture branch: `tooling/issue22-bwu17-window-0930-1100-20261102`.
+- Exact RunRoot: `C:\\Users\\CJE\\AppData\\Local\\Temp\\AI-KG-Issue22-FreshInput-Harness-20261104T011519Z-77abc3cf`.
+- Operator-reported invocation start: `2026-11-04T10:15:07+09:00`.
+
+The verifier now accepts only the two explicitly allowlisted approval profiles (2026-11-02 and 2026-11-04). The new profile is checked against its exact approval ID, date, window, branch, harness/base pins, six markets/endpoints, run-root identity and safety flags. It does not accept arbitrary dates or windows.
+
+For the 2026-11-04 run, create `bwu18-approval-record.json` in the exact RunRoot using create-new semantics (never overwrite). Set `capture_started_at` to the operator-reported invocation time above and include `capture_date_kst=20261104`. Derive the verifier's `observed_at` from the maximum `capture_completed_at` among the six capture IDs using a separate SQLite read-only/query_only connection; do not use the later review wall clock. The verifier itself independently checks DB integrity and before/after hash equality.
+
+The exact new run must be audited offline only. No provider/OAuth/network request, Consumer/Adapter endpoint probe or lifecycle operation is authorized by this profile.
+
