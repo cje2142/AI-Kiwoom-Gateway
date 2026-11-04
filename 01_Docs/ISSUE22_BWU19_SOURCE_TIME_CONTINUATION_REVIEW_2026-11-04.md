@@ -487,3 +487,58 @@ Do not run an improvised script, production capture, or Consumer. First obtain a
 HTS-only observations may confirm screen layout and visible time labels. They cannot alone prove API response field semantics or source_time. The decisive paired comparison still needs a safely obtained TR response from the exact same observation interval, with field correspondence and timing provenance. Keep source_time UNVERIFIED and all-market freshness NOT_PROVEN until then.
 
 No HTS operation, TR request, API capture, Consumer/Adapter lifecycle, DB access or code/test action was performed while authoring this procedure.
+
+## 18. Consolidated new-chat handoff — current disposition (2026-11-04 KST)
+
+This is the latest chronological status and supersedes earlier "reply pending" wording in Sections 2, 9, 10 and 11 where those statements predate the events below. Earlier sections remain as the audit trail.
+
+### Governance and source of truth
+- Repository: `cje2142/AI-Kiwoom-Gateway`; canonical local workspace: `D:\\chatgpr\\AI-Kiwoom-Gateway\\`.
+- `main` is unchanged at `8f06d39a14a193ab9265caaa127bddc88b7a1715` (2026-10-30). This handoff remains on the existing Draft branch for PR #71; do not merge or retarget it.
+- Canonical tracker: Issue #22 (OPEN). Current docs-only continuation: PR #71 (Draft / OPEN / UNMERGED), branch `docs/handoff-continuation-20261104-bwu19-review`.
+- No GitHub Actions. No main edit, PR merge/retarget, deployment, issue closure, destructive cleanup, Production configuration change, or unapproved runtime operation.
+- Preserve `read_only=true`, `execution_enabled=false`, `orders_authorized=false`, manual OpenAPI+ login, localhost-only transport, and the unchanged 300-second freshness ceiling.
+- Shared Gateway policy remains active: reuse a healthy READY/PRODUCTION Adapter session; recover the lowest failed layer first. No ad-hoc restart/relogin.
+- Kiwoom data and actual HTS/API values, screenshots, raw DBs and logs are restricted to the user's own private investment use. Public GitHub may contain only sanitized methodology/status/field mapping and evidence hashes, never market-data payloads or redistributable derived data.
+
+### Latest official evidence and unresolved semantics
+- Kiwoom support reply was received (user supplied). It instructs the customer to match REST TRs to HTS screens and compare the TR response directly with HTS. It does **not** answer the actual source-time semantics, timezone/date association, update cadence, latency or a 300-second guarantee for either target TR.
+- Official mapping attachment audit (PDF + Excel, updated 2025-11-06) is PASS:
+  - `ka20001` ↔ HTS 0211 and 0213; those screens also list `ka20002`, so field-level attribution between the two TRs remains OPEN.
+  - `ka10051` ↔ HTS 0797; exact screen mapping is confirmed, but timestamp/as-of semantics remain UNVERIFIED.
+  - `ka90005` ↔ HTS 0768 (control only).
+  - HTS 0620 is the separate sector-chart family; it is not a substitute for the summary fields above.
+- `ka20001.inds_cur_prc_tm[].tm_n` is documented as HHmmss, but public schema does not establish date/timezone association or prove it timestamps top-level summary fields.
+- `ka10051.base_dt` is a request date criterion; the published response does not establish an observation timestamp.
+- `ka10010` is stock-code-scoped sector program trading and is not semantically equivalent to sector investor net-buy `ka10051`. `ka20004` is a distinct tick-chart contract.
+- Both current normalizers explicitly emit `source_time=None` / `MISSING`; `received_at` and `normalized_at` must not be relabelled as source time.
+
+### Current technical work and evidence
+- PR #66: Draft/Open/Unmerged; launch argument parity candidate; existing SafeOffline evidence 183 passed plus PowerShell argument-builder smoke PASS.
+- PR #67: Draft/Open/Unmerged; BWU-17 one-shot capture persisted six records with numeric return_code=0. Capture/persistence only.
+- PR #68: Draft/Open/Unmerged; R6 exact-head isolated validation: 6 focused tests passed; read-only SQLite inspection found six rows; DB SHA-256 unchanged.
+- PR #69: V9 handoff, superseded operationally by V10.
+- PR #70: V10 handoff backup.
+- PR #71: this documentation-only continuation review.
+- BWU-17 RunRoot: `C:\\Users\\CJE\\AppData\\Local\\Temp\\AI-KG-Issue22-FreshInput-Harness-20261104T011519Z-77abc3cf`. It is historical; do not reuse it as current freshness evidence.
+- BWU-18: PASS_LIMITED. At the recorded capture observation, KOSPI/KOSDAQ `ka90005` latest source time was 10:14:00 KST, age 81.893 seconds. This observation is time-bounded and no longer proves current freshness.
+- `ka20001` / `ka10051`: UNVERIFIED.
+- `ALL_MARKETS_FRESH_INPUT_GATE`: NOT_PROVEN.
+- BWU-19 Consumer runtime probe: BLOCKED / NOT RUN. The existing checklist in `10_Ops/docs/ISSUE22_BWU19_ISOLATED_CONSUMER_ACCEPTANCE_CHECKLIST_2026-10-30.md` is reusable; do not recreate it. A separate exact bounded authorization and fresh prerequisite evidence are required.
+- BWU-20: NOT READY. Production Recovery: NOT PROVEN. Issue #22 remains OPEN.
+
+### Exact next task — HTS-PAIR-01 operator screen observation
+1. Open 영웅문4 screen **0211** and note the screen title, selected market/date, visible index fields and all visible time/update labels.
+2. Open **0213** and do the same. Distinguish which displayed fields correspond to `ka20001` versus `ka20002`; do not infer attribution from the duplicated mapping row.
+3. Open **0797** and note the investor net-buy fields and any as-of/aggregation/update time. If none is displayed, record exactly **NO TIME LABEL VISIBLE**.
+4. Optionally inspect **0768** only as a `ka90005` control. Do not use 0620/1052–1054 as replacements for the target TRs.
+5. Record local KST observation time (seconds if visible), market, screen number/title, selected date, field labels and whether the screen refreshed. Keep values and screenshots private; redact account/personal details before sharing any image for review.
+6. HTS-only observation proves screen layout/visible labels, not REST response source_time. A paired TR comparison requires a separately authorized, safely obtained TR response from the same observation interval. Do not run an improvised API script or reuse BWU-17 authorization.
+7. For `ka20001`, determine separately whether `tm_n` aligns with the time-series rows only or also with each top-level summary field. For `ka10051`, determine whether 0797 shows a true observation/aggregation time or only a date/session marker. One matching value or one observation does not prove timestamp semantics.
+8. Only after deterministic date/timezone/observation semantics are supported may a narrow parser/normalizer mapping be proposed with negative tests. Until then, do not change source-time mappings, TR selection, capture contract, schema, DQ policy, decision eligibility or the 300-second threshold.
+
+### Separate gates and completion definition
+- BWU-19 may be considered only after a new fresh capture is separately authorized, the exact run is reviewed under BWU-18, and a separate bounded runtime authorization names the exact Consumer SHA, isolated DB, unused loopback port, endpoint allowlist, timeouts/watchdog, response-field allowlist and teardown. Health/HTTP 200 alone is not acceptance.
+- BWU-20 and Production Recovery remain blocked until the source-time and runtime delivery/freshness gates are actually proven.
+- Do not claim implementation, local validation, runtime execution or Production application from a design note or prepared command. Record each separately and cite exact HEAD/log evidence.
+- When continuing in a new chat, first reread this document, Issue #22's latest comments (especially 6622822690, 6622831378, 6622980098, 6623106362 and 6623177281), PR #66–#71 and the project operating/runtime rules. Resume with HTS-PAIR-01; do not repeat completed schema and mapping research.
