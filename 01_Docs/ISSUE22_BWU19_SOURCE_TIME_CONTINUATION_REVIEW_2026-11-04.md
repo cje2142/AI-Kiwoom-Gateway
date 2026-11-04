@@ -719,3 +719,72 @@ Therefore:
 - REST↔HTS same-time paired response: NOT RUN.
 - ALL_MARKETS_FRESH_INPUT_GATE: NOT_PROVEN; 300-second ceiling unchanged.
 - BWU-19: BLOCKED / NOT RUN; BWU-20: NOT READY; Production Recovery: NOT PROVEN.
+
+## 22. Apply Kiwoom official support reply and existing private HTS evidence (2026-11-04)
+
+### Authoritative vendor guidance already recorded
+
+Issue #22 comment 6622822690 preserves the user-supplied Kiwoom REST API support reply. Its actionable instruction is to:
+- use the portal notice `영웅문4(HTS)-키움 REST API,키움 OPEN API+TR매칭_파일 업로드` and its attachment to identify the correct HTS screen for each TR;
+- directly compare the selected TR response with its mapped HTS screen;
+- consult FAQ 41 (rate limits), FAQ 42 (disconnect timing), FAQ 23 (continuation queries), and FAQ 39 / terms for usage scope.
+
+The reply also says REST API data are essentially the same HTS data and that detailed field semantics are not provided by support. It therefore does **not** answer timestamp definition, source date/timezone, update cadence, maximum latency or SLA for either target TR. It is procedural vendor guidance, not source-time contract evidence.
+
+### Official mapping attachment already retrieved and applied
+
+Issue #22 comment 6622980098 records the user's supplied PDF and Excel mapping attachment (updated 2025-11-06; cross-checked). Exact relevant mapping:
+- `ka20001` -> HTS **0211 업종현재가** and **0213 업종별주가**. Both screens list ka20001 and ka20002; field-level attribution between the two TRs remains unresolved.
+- `ka10051` -> HTS **0797 업종별투자자별순매수**.
+- `ka90005` -> HTS **0768 프로그램매매추이** as a separate control only.
+
+This means the previously open screen-number mapping is closed for ka10051. No further search for the same attachment or guessing of alternative screen numbers is needed.
+
+### Existing operator-side HTS observation already completed
+
+Issue #22 comments 6623352353 and 6623445738 contain the sanitized observation record:
+- 0211 KOSPI screen: PC clock 2026-11-04 14:31:19 KST; latest displayed time-series row 14:31:10. The 9-second difference is only between visible row label and PC observation clock; it is not REST latency or proof of source age.
+- 0213 KOSPI screen: PC clock 14:31:35; visible constituent quote fields, but no definitive ka20001-vs-ka20002 field attribution.
+- 0797 KOSPI screen: PC clock 14:31:35; selected business date 2026-11-04 and investor dimensions visible; no intraday as-of / aggregation / last-update timestamp label visible in the supplied view.
+- The 0211 frame is 16 seconds earlier than 0213/0797. The three screenshots are not a simultaneous multi-screen capture.
+- The operator-side HTS screen-observation portion is complete; the REST response pair was not provided or executed.
+
+### Combined evidence decision
+
+| Requirement | Current finding |
+|---|---|
+| Identify HTS screen for ka20001 | CONFIRMED: 0211 and 0213 |
+| Resolve ka20001 vs ka20002 field ownership | OPEN |
+| Identify HTS screen for ka10051 | CONFIRMED: 0797 |
+| ka10051 visible intraday as-of time | NOT VISIBLE in supplied 0797 view |
+| Compare ka20001 response to same-observation HTS | NOT RUN |
+| Compare ka10051 response to same-observation HTS | NOT RUN |
+| Prove ka20001 tm_n date/timezone / summary relationship | NOT PROVEN |
+| Prove ka10051 response source timestamp | NOT PROVEN |
+| Prove 300-second source freshness | NOT PROVEN |
+
+### Next action — narrow, already mapped comparison
+
+1. Do not repeat the completed HTS screen identification/photography as a standalone task.
+2. The remaining technical evidence is a paired TR response for KOSPI and KOSDAQ, compared with the corresponding HTS screen at the closest feasible observation instant:
+   - ka20001: screens 0211 and 0213, with field ownership explicitly separated; inspect both the top-level summary and `inds_cur_prc_tm` rows.
+   - ka10051: screen 0797; record whether any explicit as-of/aggregation time appears, not merely the selected date or PC clock.
+   - ka90005 / 0768 is only a control and must not be used to infer target-TR timestamp semantics.
+3. This comparison requires its own bounded, explicit authorization before any provider/TR call or new capture. No such exact authorization is inferred from the general request to continue project work.
+4. Keep real TR payload values, screenshots, data extracts, DBs and logs private. Public GitHub receives only screen/TR identifiers, sanitized process metadata, method, status and evidence hashes, consistent with the vendor's own-use-only guidance.
+5. If the paired display still cannot establish a deterministic timestamp meaning, send a narrow support follow-up quoting the exact mapped screen and field(s); do not guess a timestamp contract.
+
+### Data-use rule from the support reply
+
+The user-supplied support reply states that a personal customer may use REST API data only for their own investment purpose and may not provide or redistribute it to third parties. This project must therefore keep Kiwoom market data, screenshots, captures and derived data in the user's private environment. Public repository commits must remain free of actual market-data values/payloads and personal information. This records vendor guidance, not independent legal advice.
+
+### Gate status
+
+- Kiwoom support reply reviewed: COMPLETE (procedural answer only).
+- Official mapping attachment: PASS.
+- HTS operator observation for 0211/0213/0797: COMPLETE.
+- REST↔HTS paired response: NOT RUN / awaits separate bounded authorization.
+- ka20001 / ka10051 source-time semantics: UNVERIFIED.
+- ALL_MARKETS_FRESH_INPUT_GATE: NOT_PROVEN; 300-second ceiling unchanged.
+- BWU-19: BLOCKED / NOT RUN; BWU-20: NOT READY; Production Recovery: NOT PROVEN.
+- No source code, schema, normalizer, TR selection, capture contract, freshness threshold, runtime, DB, execution setting, main branch or PR lifecycle changed by this consolidation.
