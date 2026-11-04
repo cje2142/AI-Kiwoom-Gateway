@@ -839,3 +839,38 @@ Stop conditions:
 - `ALL_MARKETS_FRESH_INPUT_GATE`: NOT_PROVEN; 300-second ceiling unchanged.
 - BWU-19: BLOCKED / NOT RUN; BWU-20: NOT READY; Production Recovery: NOT PROVEN.
 - No provider API/TR call, capture, runtime/DB/lifecycle operation, code/schema/freshness change, Actions, main update, merge or retarget was performed by this documentation update.
+
+## 24. Operator-run BWU-17 SQLite source-time column audit (2026-11-04)
+
+### Exact candidate and method
+The operator located and inspected this exact historical candidate:
+`runtime_data/validation/issue22_bwu17_20261102/evidence/AI-KG-Issue22-FreshInput-Harness-20261102T010153Z-39b11464/raw.sqlite3`
+
+The local inspection used SQLite URI `mode=ro` and `PRAGMA query_only=ON`. It performed no API/provider calls, process lifecycle actions, Consumer attachment, or database writes.
+
+### Observed results
+- Required columns were present.
+- Six `raw_capture` rows were examined: two each for `ka90005`, `ka20001`, and `ka10051`.
+- For every endpoint, `source_time_raw_present=0/2`, `source_time_present=0/2`, and `source_time_quality=MISSING` for 2/2 rows.
+- All six displayed rows had `source_time_raw=NULL` and `source_time=NULL`.
+- The previous payload scan found no `source_time` key in any of the six `payload_raw` JSON payloads.
+- `received_at` and `capture_completed_at` were populated, separated by approximately 1–2 microseconds. They remain local capture/receipt timestamps and are not source observation timestamps.
+- SHA256 before and after was identical: `D82696C2E11ADCC21B4E30F546CA325AF1BE7BED8A9808A98612C45D20531E41`; `DB_UNCHANGED=True`.
+- Transcript: `runtime_data/validation/bwu19/bwu19_source_time_columns_20261104.log`.
+
+### Evidence interpretation
+This is direct evidence that this particular 2026-11-02 BWU-17 evidence DB persisted all six rows with source-time fields NULL and quality MISSING. It does not contradict the separate, limited BWU-18 ka90005 source-time PASS for a different capture; this DB does not upgrade that result.
+
+The candidate is historical and cannot satisfy the current 300-second freshness ceiling. No current all-market freshness conclusion can be drawn from it.
+
+### Gate disposition
+- BWU-17 offline storage/schema/source-time-column audit: PASS.
+- BWU-19 runtime Consumer delivery: PARTIAL / INCOMPLETE; not passed by this offline DB audit.
+- BWU-20: NOT READY.
+- ka20001 / ka10051 source-time: UNVERIFIED.
+- ALL_MARKETS_FRESH_INPUT_GATE: NOT_PROVEN.
+- 300-second ceiling and all fail-closed rules unchanged.
+
+The next material source-time evidence remains an authoritative Kiwoom clarification or a separately authorized, correctly paired observation that establishes the actual field/date/timezone/aggregation semantics. Do not repeat this historical DB inspection, infer source time from receipt/capture timestamps, or change TR mapping/schema/freshness policy.
+
+This addendum records operator-provided evidence only. No main update, PR merge/retarget, Actions, provider/OAuth/API request, runtime/process operation, database mutation, credential handling, or execution/order action was performed.
