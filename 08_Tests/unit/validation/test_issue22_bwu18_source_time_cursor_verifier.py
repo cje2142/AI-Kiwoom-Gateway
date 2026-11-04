@@ -84,10 +84,10 @@ def _payload(endpoint: str, market: str) -> dict:
     }
 
 
-def _context(endpoint: str, market: str) -> dict:
+def _context(endpoint: str, market: str, capture_date: str = "20261102") -> dict:
     if endpoint == "ka90005":
         return {
-            "date": "20261102",
+            "date": capture_date,
             "amt_qty_tp": "1",
             "mrkt_tp": "P00101" if market == "KOSPI" else "P10102",
             "min_tic_tp": "1",
@@ -105,8 +105,16 @@ def _context(endpoint: str, market: str) -> dict:
     }
 
 
-def _build_run(root: Path) -> tuple[Path, Path, list[dict]]:
+def _build_run(root: Path, profile: str = "legacy") -> tuple[Path, Path, list[dict]]:
     root.mkdir()
+    is_nov4 = profile == "20261104"
+    capture_date = "20261104" if is_nov4 else "20261102"
+    capture_start = "2026-11-04T10:15:19+09:00" if is_nov4 else "2026-11-02T10:01:52+09:00"
+    received_prefix = "2026-11-04T10:15" if is_nov4 else "2026-11-02T10:01"
+    received_base_second = 20 if is_nov4 else 52
+    window_start = "2026-11-04T10:15:00+09:00" if is_nov4 else "2026-11-02T10:00:00+09:00"
+    window_end = "2026-11-04T10:25:00+09:00" if is_nov4 else "2026-11-02T10:10:00+09:00"
+    approval_id = "issue22-comment-6619865816" if is_nov4 else "issue22-comment-6566023059"
     captures = []
     raw_rows = []
     seq = 0
@@ -117,7 +125,7 @@ def _build_run(root: Path) -> tuple[Path, Path, list[dict]]:
             payload = _payload(endpoint, market)
             raw_payload = json.dumps(payload, ensure_ascii=False).encode("utf-8")
             digest = hashlib.sha256(raw_payload).hexdigest()
-            context = _context(endpoint, market)
+            context = _context(endpoint, market, capture_date)
             summary = {"return_code": 0}
             if endpoint in {"ka90005", "ka10051"}:
                 summary["row_count"] = len(
@@ -139,8 +147,8 @@ def _build_run(root: Path) -> tuple[Path, Path, list[dict]]:
                 "KIWOOM", "KIWOOM_REST", endpoint, "REST",
                 "RAW_REST_RESPONSE", "KOREAN_MARKET", None,
                 None, None, "MISSING",
-                f"2026-11-02T10:01:{52 + seq:02d}+09:00",
-                f"2026-11-02T10:01:{53 + seq:02d}+09:00",
+                f"{received_prefix}:{received_base_second + seq:02d}+09:00",
+                f"{received_prefix}:{received_base_second + seq + 1:02d}+09:00",
                 json.dumps(context), "UTF8_TEXT", raw_payload, digest,
                 len(raw_payload), "HTTP_200",
                 json.dumps({"http_status": 200, "body_present": True}),
@@ -153,7 +161,7 @@ def _build_run(root: Path) -> tuple[Path, Path, list[dict]]:
         "execution_enabled": False,
         "session_id": "fresh-session",
         "db_path": str(root / "raw.sqlite3"),
-        "capture_date_kst": "20261102",
+        "capture_date_kst": capture_date,
         "captures": captures,
         "direct_runtime_auto_promotion": False,
     }
@@ -182,13 +190,14 @@ def _build_run(root: Path) -> tuple[Path, Path, list[dict]]:
     db.close()
 
     approval = {
-        "approval_id": "issue22-comment-6566023059",
+        "approval_id": approval_id,
         "harness_head": verifier.EXPECTED_HARNESS_HEAD,
         "base_head": verifier.EXPECTED_BASE_HEAD,
         "capture_branch": "tooling/issue22-bwu17-window-0930-1100-20261102",
-        "approved_window_start": "2026-11-02T10:00:00+09:00",
-        "approved_window_end": "2026-11-02T10:10:00+09:00",
-        "capture_started_at": "2026-11-02T10:01:52+09:00",
+        "approved_window_start": window_start,
+        "approved_window_end": window_end,
+        "capture_started_at": capture_start,
+        "capture_date_kst": capture_date if is_nov4 else capture_date,
         "expected_run_root": str(root.resolve()),
         "approved_markets": ["KOSPI", "KOSDAQ"],
         "approved_endpoints": ["ka90005", "ka20001", "ka10051"],
@@ -223,6 +232,28 @@ def test_valid_run_is_limited_pass_and_preserves_missing_source_contract(tmp_pat
     assert before == after
     assert report["raw_layer_source_time_missing_count"] == 6
 
+
+
+def test_20261104_approved_run_profile_is_accepted_without_relaxing_source_time_gates(tmp_path: Path) -> None:
+    root, approval, _ = _build_run(tmp_path / "run", profile="20261104")
+    before = hashlib.sha256((root / "raw.sqlite3").read_bytes()).hexdigest()
+
+    report = verifier.verify_run(
+        root,
+        approval_path=approval,
+        observed_at=datetime.fromisoformat("2026-11-04T10:15:27+09:00"),
+    )
+
+    after = hashlib.sha256((root / "raw.sqlite3").read_bytes()).hexdigest()
+    assert report["run_identity"]["capture_date_kst"] == "20261104"
+    assert report["manifest_gate"] == "PASS"
+    assert report["cursor_lineage_gate"] == "PASS"
+    assert report["ka90005_source_time_gate"] == "FAIL"
+    assert report["ka20001_source_time_gate"] == "UNVERIFIED"
+    assert report["ka10051_source_time_gate"] == "UNVERIFIED"
+    assert report["all_markets_fresh_input_gate"] == "NOT_PROVEN"
+    assert report["input_hashes"]["database_unchanged"] is True
+    assert before == after
 
 def test_ka90005_over_300_seconds_fails_only_its_freshness_gate(tmp_path: Path) -> None:
     root, approval, _ = _build_run(tmp_path / "run")
