@@ -663,3 +663,59 @@ Timestamp conclusion:
 - REST↔HTS paired response: NOT RUN.
 - ALL_MARKETS_FRESH_INPUT_GATE: NOT_PROVEN; 300-second ceiling unchanged.
 - BWU-19: BLOCKED / NOT RUN; BWU-20: NOT READY; Production Recovery: NOT PROVEN.
+
+
+## 21. Consumer dependency audit — minimum field scope (2026-11-04)
+
+### Audited implementation path
+
+The pinned continuation branch was inspected across the persisted-capture bridge, normalizers, market/sector snapshot builders, Consumer runtime, public sector schema, and focused tests.
+
+The actual data path is:
+
+`persisted Raw capture -> market_rest_bridge -> ka20001/ka10051 normalizer -> DQ gate -> ConsumerRuntime -> market/sector snapshot -> read-only REST/bundle`.
+
+The bridge does not issue provider REST requests. It reads existing persisted captures only. The market path accepts only aggregate `MARKET_INDEX_BREADTH` and `MARKET_INVESTOR_FLOW` events; non-aggregate rows are handled by the separate sector path. Consumer API does not expose broker-native TR fields.
+
+### Fields actually consumed downstream
+
+| Source | Consumer-visible fields | Current purpose |
+|---|---|---|
+| ka20001 aggregate | `value`, `change`, `change_pct`, native volume/turnover, advancers/decliners/unchanged, upper/lower limit, formed stocks | Market snapshot index and breadth |
+| ka20001 sector | Same index/breadth subset | Sector snapshot and descriptive relative strength |
+| ka10051 aggregate | foreign, institution-total, individual net flow and unit | Market snapshot investor flow |
+| ka10051 sector | foreign, institution-total, individual net flow, unit, sector name | Sector snapshot investor flow/name |
+| event envelope | `source_time`, `source_time_quality`, `received_at`, lineage/store sequence, quality report | Event ordering, snapshot timestamp fallback, quality/readiness |
+
+The snapshot builders do not currently consume the ka20001 time-series table, open/high/low, 52-week fields, or the full ka10051 participant subcategories. The current compact sector schema likewise exposes only foreign/institution/individual flow. No inspected downstream code or focused tests establish a current requirement for the extra official-example fields `jnsinkm_netprps` or `native_trmt_frgnr_netprps`.
+
+### Timestamp and freshness consequence
+
+Both market and sector snapshot builders select event time from `source_time` or fall back to `received_at`. The reviewed ka20001/ka10051 normalizers currently emit `source_time=null` and `source_time_quality=MISSING`. The persisted-capture poller and market DQ reports explicitly identify freshness as `RECEIVED_AT_ONLY` / `RECEIVED_AT_ONLY_NO_SOURCE_TIMESTAMP`.
+
+Therefore:
+- Current snapshot time is a capture/receive-time proxy, not a proven provider observation time.
+- Current event ordering can only use receive time and store sequence for these TRs.
+- A receive-age gate, including a 300-second ceiling, does not prove that the provider data itself was observed within that interval.
+- Official ka20001 `tm_n` is a time-series row field, but its date association, timezone, relationship to summary values, and freshness semantics remain unverified. It must not be promoted to top-level `source_time`.
+
+### Scope decision
+
+1. **Do not expand the public Consumer schema in this change.** The official-example fields absent from the normalizers are not consumed by the current market/sector snapshot builders or public schema.
+2. **Do not add the two extra ka10051 participant fields yet.** They have no demonstrated current downstream consumer requirement; adding them would increase the contract surface without resolving the active freshness blocker.
+3. **Keep the existing compact aggregate/sector fields and their current unit/sign contracts unchanged.** The existing sector production evidence supports its representative six-path scope; it does not establish timestamp semantics.
+4. **Keep source time MISSING.** Do not infer date/timezone for `tm_n`, and do not substitute receive time into `source_time`.
+5. **Treat source-time semantics as the blocking dependency for freshness proof.** A future change must first obtain an authoritative timestamp/date/timezone contract or a separately bounded same-time REST↔HTS paired observation, then define row-to-summary alignment and backward-compatible tests.
+6. No strategy logic, official consumer schema, source code, API request behavior, freshness threshold, 300-second ceiling, runtime, or execution policy was changed by this audit.
+
+### Evidence-based gate update
+
+- Consumer field dependency audit: COMPLETE for the inspected Gateway implementation path.
+- Current minimal consumer field subset: IDENTIFIED; no new optional TR fields required by current snapshot contracts.
+- ka20001 time-series row consumption: NOT IMPLEMENTED / NOT REQUIRED BY CURRENT CONSUMER CONTRACT.
+- ka20001 `tm_n` date/timezone and summary alignment: UNVERIFIED.
+- ka10051 extra participant fields: OFF-CONSUMER-SCHEMA / no current demonstrated demand.
+- Provider observation-time freshness: NOT PROVEN.
+- REST↔HTS same-time paired response: NOT RUN.
+- ALL_MARKETS_FRESH_INPUT_GATE: NOT_PROVEN; 300-second ceiling unchanged.
+- BWU-19: BLOCKED / NOT RUN; BWU-20: NOT READY; Production Recovery: NOT PROVEN.
