@@ -542,3 +542,56 @@ This is the latest chronological status and supersedes earlier "reply pending" w
 - BWU-20 and Production Recovery remain blocked until the source-time and runtime delivery/freshness gates are actually proven.
 - Do not claim implementation, local validation, runtime execution or Production application from a design note or prepared command. Record each separately and cite exact HEAD/log evidence.
 - When continuing in a new chat, first reread this document, Issue #22's latest comments (especially 6622822690, 6622831378, 6622980098, 6623106362 and 6623177281), PR #66–#71 and the project operating/runtime rules. Resume with HTS-PAIR-01; do not repeat completed schema and mapping research.
+
+
+## 19. HTS-PAIR-01 screenshot evidence and normalizer contract review (2026-11-04)
+
+### Operator screen observation — complete for supplied set
+
+The user supplied two sets of private 영웅문4 screenshots for screens 0211, 0213 and 0797. The second set includes the PC date/time at the upper right. No raw screenshots, actual market-data values, account identifiers or payloads are stored in this public repository.
+
+| Screen | PC observation (KST) | Confirmed visible content | Time interpretation |
+|---|---:|---|---|
+| 0211 업종현재가 (KRX) | 14:31:19 | KOSPI; summary index/open/high/low and breadth; time-series rows with HH:mm:ss and price/change/rate/volume/cumulative volume | Latest visible row 14:31:10, 9 seconds before PC clock. Display difference only; not REST age/latency proof. |
+| 0213 업종별주가 (통합) | 14:31:35 | KOSPI; constituent name/current/previous difference/rate/volume/bid/ask/open/high/low | No field-level attribution between ka20001 and ka20002 established. |
+| 0797 업종별투자자별순매수 (통합) | 14:31:35 | KOSPI; selected date 2026/11/04; investor dimensions; amount(억) selected | No intraday as-of/aggregation/last-update label visible. |
+
+The three screens were not captured simultaneously: 0213/0797 were observed 16 seconds after 0211. PC clock is the operator observation timestamp, not a source timestamp.
+
+Issue evidence:
+- First screenshot set: https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6623352353
+- Second screenshot set with PC clock: https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6623445738
+
+### Exact normalizer/request-builder source re-read
+
+Pinned branch: `validation/issue22-bwu18-source-time-cursor-20261102`, PR #68 HEAD `937e81ec6247b35cb6a1be7f7308c899e5ab43e3`.
+
+- `normalizer/ka20001.py` blob `648e3664ef36529e5a0dbc5d33a87fadff363f65`, version `ka20001-0.2.1`.
+  - Parses summary keys: `cur_prc`, `pred_pre`, `flu_rt`, `trde_qty`, `trde_prica`, `trde_frmatn_stk_num`, `upl`, `rising`, `stdns`, `fall`, `lst`.
+  - It does not parse an open/high/low field in this normalizer.
+  - It deliberately emits `source_time=None` and `source_time_quality=MISSING`.
+  - The normalizer's note that runtime freshness uses `received_at` must not be interpreted as source-time proof or permission to substitute receive time for the true source time.
+- `normalizer/ka10051.py` blob `8ae3b2e13115fed4c5246a971987b3e2ca721371`, version `ka10051-0.1.0`.
+  - Maps the response's investor net-buy fields: foreign, institution, individual, securities, insurance, investment trust, bank, fund, private fund, other corporation and state.
+  - It deliberately emits `source_time=None` and `source_time_quality=MISSING`.
+- Request builders:
+  - `collectors/rest/ka20001.py` blob `d903a82a3b6dddcd7292fbe82a777380ecee2a04`: KOSPI/KOSDAQ market and sector code are explicit request inputs.
+  - `collectors/rest/ka10051.py` blob `897fea4f6a36c5564b42bf50521ed18579614fb1`: market, amount/quantity mode, exchange type and optional `base_dt` are request inputs. The HTS 0797 screenshot's amount(억) selection is visually compatible with amount mode, but no paired request proves the actual request used that mode.
+
+### Technical conclusion
+
+- HTS observation subtask: COMPLETE for screen identification, visible fields and PC observation metadata.
+- 0211's displayed row clock and PC clock are distinct; no semantic link to REST `tm_n` has been demonstrated.
+- The current ka20001 normalizer maps a bounded summary/breadth field set, not every visible 0211 field. The screen contains open/high/low values, while the reviewed normalizer does not currently parse those fields. This is a scope difference to resolve against the exact official TR response schema/field definitions before claiming full screen parity; it is not justification to expand the normalizer now.
+- 0213 field attribution between ka20001 and ka20002 remains OPEN.
+- 0797 investor dimensions are consistent with the purpose of ka10051; however, the screenshot does not establish the response field-by-field equivalence or source observation/aggregation time.
+- No paired REST request/response exists. No source_time mapping, parser, schema, capture contract, data-quality policy, freshness threshold, or decision eligibility change is justified.
+
+### Updated gates
+
+- HTS-PAIR-01 operator observation: COMPLETE (visual/metadata only).
+- REST↔HTS paired comparison: NOT RUN; requires separate exact bounded authorization.
+- ka20001 / ka10051 source_time: UNVERIFIED.
+- ALL_MARKETS_FRESH_INPUT_GATE: NOT_PROVEN; 300-second ceiling unchanged.
+- BWU-19: BLOCKED / NOT RUN; BWU-20: NOT READY; Production Recovery: NOT PROVEN.
+- Issue #22 remains OPEN. PR #66–#71 remain Draft/Open/Unmerged. No Actions, main change, merge/retarget, API call, Consumer/Adapter lifecycle, DB operation, or credential operation was performed.
