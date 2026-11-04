@@ -97,4 +97,3 @@ The verifier now accepts only the two explicitly allowlisted approval profiles (
 For the 2026-11-04 run, create `bwu18-approval-record.json` in the exact RunRoot using create-new semantics (never overwrite). Set `capture_started_at` to the operator-reported invocation time above and include `capture_date_kst=20261104`. Derive the verifier's `observed_at` from the maximum `capture_completed_at` among the six capture IDs using a separate SQLite read-only/query_only connection; do not use the later review wall clock. The verifier itself independently checks DB integrity and before/after hash equality.
 
 The exact new run must be audited offline only. No provider/OAuth/network request, Consumer/Adapter endpoint probe or lifecycle operation is authorized by this profile.
-
