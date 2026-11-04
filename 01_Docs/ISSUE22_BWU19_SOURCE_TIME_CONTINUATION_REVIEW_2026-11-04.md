@@ -788,3 +788,54 @@ The user-supplied support reply states that a personal customer may use REST API
 - ALL_MARKETS_FRESH_INPUT_GATE: NOT_PROVEN; 300-second ceiling unchanged.
 - BWU-19: BLOCKED / NOT RUN; BWU-20: NOT READY; Production Recovery: NOT PROVEN.
 - No source code, schema, normalizer, TR selection, capture contract, freshness threshold, runtime, DB, execution setting, main branch or PR lifecycle changed by this consolidation.
+
+
+## 23. Additional HTS 0211 observation and narrowed REST-pair handoff (2026-11-04)
+
+### Additional private operator observation
+
+A further user-supplied screenshot was reviewed in the private conversation. No image or raw market data is committed.
+
+- Screen: `[0211] 업종시세 - 업종현재가 (KRX)`
+- Selected view: `종합(KOSPI)`, `시간대별`
+- Visible PC date/time: 2026-11-04 14:55:15 KST
+- Latest visible time-series row: 14:55:10
+- Difference between PC clock and latest row label: approximately 5 seconds
+- Visible time-series columns: time, current value, difference, rate, volume, cumulative volume.
+
+Interpretation:
+- This is another HTS-only observation, not a REST↔HTS pair.
+- The ~5-second display difference is not REST latency, a source-age guarantee, or proof that `tm_n` timestamps the top-level summary.
+- It does not establish the date/timezone semantics of `ka20001.inds_cur_prc_tm[].tm_n`, the summary timestamp, or field ownership between `ka20001` and `ka20002`.
+- The screenshot stays private; no values or image were published.
+- This observation is supplementary only. It does not reopen the already-completed screen-identification task.
+
+Related private-observation comment: Issue #22 comment 6623776423.
+
+### Correct next step — no repeat HTS photography
+
+The operator-side screen/layout observation is complete. The remaining comparison should be run only by the operator through the existing approved local procedure, after a separate explicit bounded authorization for the exact read-only TR call has been recorded. Do not improvise an API script or use credentials in chat.
+
+For each one-market-at-a-time pair:
+1. Select the matching HTS market and target screen (0211/0213 for `ka20001`; 0797 for `ka10051`) and note the PC KST clock immediately before the request.
+2. Issue only the specifically authorized read-only TR with the exact request parameters that match the HTS filters. Do not infer `ka10051` amount/quantity mode or exchange type from the 0211 image; obtain those from the actual 0797 selection and existing request-builder contract.
+3. Record request-start and response-received PC KST timestamps, TR code, market, exact non-secret request parameter values, HTTP/return status, and whether the HTS view refreshed during the interval.
+4. Capture the corresponding HTS screen as close to the request/response interval as practical, recording any visible row clock/as-of label. For 0211 distinguish the top-level summary from each `inds_cur_prc_tm` row; for 0797 distinguish selected business date from an actual as-of/aggregation time.
+5. Retain the raw JSON and screenshot privately on the user's machine. Do not paste raw market values/payloads into public GitHub. The review can use a private attachment or redacted field-level comparison; public GitHub receives only statuses, field names, sanitized timings/method and hashes.
+
+Stop conditions:
+- No request if the exact parameter set, endpoint, or bounded authorization is not explicit.
+- Respect Kiwoom's currently applicable rate-limit guidance; do not batch/retry or paginate unless explicitly included in the authorization.
+- Do not start/restart/stop Consumer, Adapter, OpenAPI+, or touch DB/process/config/ports as part of this TR comparison.
+- One matching value is not source-time proof. A same-interval match may support field correspondence, but timestamp semantics require authoritative field/date/timezone/aggregation definition.
+- If the API response lacks an authoritative timestamp, record `SOURCE_TIME_NOT_EXPOSED`; do not map receipt time, `base_dt`, PC clock or `tm_n` to an unrelated summary field.
+
+### Updated state
+
+- HTS-PAIR-01 screen identification/layout observation: COMPLETE.
+- Additional 0211 KOSPI observation at 14:55:15 KST: RECORDED.
+- REST↔HTS same-observation pair: NOT RUN.
+- `ka20001` / `ka10051` source-time semantics: UNVERIFIED / MISSING.
+- `ALL_MARKETS_FRESH_INPUT_GATE`: NOT_PROVEN; 300-second ceiling unchanged.
+- BWU-19: BLOCKED / NOT RUN; BWU-20: NOT READY; Production Recovery: NOT PROVEN.
+- No provider API/TR call, capture, runtime/DB/lifecycle operation, code/schema/freshness change, Actions, main update, merge or retarget was performed by this documentation update.
