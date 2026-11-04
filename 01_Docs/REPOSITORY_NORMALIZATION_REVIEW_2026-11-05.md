@@ -156,6 +156,26 @@ BWU-19 체크리스트는 누락된 것이 아니라 과거 문서 브랜치에 
 
 이 후속 대조 결과는 Issue #22 comment 6634717742에도 기록했다.
 
+## 7.7 BWU-19 재개 사전조건 판정표
+
+다음은 작업 재개 전에 충족 여부를 확인할 고정 gate다. 현재는 미충족 항목이 있으므로 runtime 실행은 NOT AUTHORIZED 상태다.
+
+| 사전조건 | 필요한 증거 | 현재 상태 |
+|---|---|---|
+| 신규 BWU-17 one-shot capture | 새 시간창의 별도 승인, 정확히 6개 manifest/persisted capture, run-scoped DB | NOT AVAILABLE / 별도 승인 필요 |
+| BWU-18 exact-run audit | 위 신규 RunRoot만 대상으로 manifest/cursor/source-time 검증, DB hash before/after | BLOCKED — 신규 capture 선행 |
+| Consumer candidate pin | 정확한 source commit, base, clean isolated clone, allowed file list, test/config hash | NEEDS FINAL PIN |
+| Isolated Consumer execution scope | 신규 DB path, loopback host, unused port, explicit cursor, max-age ≤300 sec, exact GET allowlist | NOT AUTHORIZED |
+| Duration / teardown | fixed watchdog, ≤approved duration, process provenance, deterministic teardown, stop conditions | NOT AUTHORIZED |
+| Poller isolation | `--disable-openapi-bridges`와 market poller 분리 동작 | SOURCE-REVIEWED ONLY; runtime untested |
+| Source-time eligibility | ka20001/ka10051 source_time semantics and current decision gate | UNVERIFIED |
+| Gateway/shared-runtime safety | no Adapter restart/relogin; read-only; execution/order disabled; capture default-off | POLICY FIXED; no runtime operation |
+| Market Master readiness | consumer-owned ingest/persistence/readiness gate proof | OUTSIDE GATEWAY OWNERSHIP; separate consumer repository required |
+
+**Stop immediately** if DB is absent/ambiguous, cursor lineage is uncertain, port is occupied, source SHA differs, watchdog/teardown is missing, non-loopback bind is selected, source-time is promoted from receipt time, or any shared Adapter/Consumer lifecycle operation would be required.
+
+The historical 2026-11-02 DB must not be reused for new current-freshness acceptance. Repeating the old five-GET observation, four-call paired capture, or offline BWU-18 audit without changed source evidence is not a useful next step.
+
 ## 8. 실행 결과
 - main 전체 tree 열람: 완료 (591 entries, not truncated)
 - 핵심 지침/계약/코드/Ops 경로 정적 검토: 완료
