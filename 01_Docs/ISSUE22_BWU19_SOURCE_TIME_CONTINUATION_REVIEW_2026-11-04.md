@@ -595,3 +595,71 @@ Pinned branch: `validation/issue22-bwu18-source-time-cursor-20261102`, PR #68 HE
 - ALL_MARKETS_FRESH_INPUT_GATE: NOT_PROVEN; 300-second ceiling unchanged.
 - BWU-19: BLOCKED / NOT RUN; BWU-20: NOT READY; Production Recovery: NOT PROVEN.
 - Issue #22 remains OPEN. PR #66–#71 remain Draft/Open/Unmerged. No Actions, main change, merge/retarget, API call, Consumer/Adapter lifecycle, DB operation, or credential operation was performed.
+
+
+## 20. Official Kiwoom TR example-source audit — field coverage and timestamp scope (2026-11-04)
+
+### Pinned official source
+
+Repository: `Kiwoom-Securities/Kiwoom-REST-API`  
+Commit: `953e5dbff123f437ab4d11a78a95191a685eb51f`
+
+1. `examples/국내주식/업종/get_domestic_sector_price.py`  
+   Blob: `bf8efe30b078baa8bb1eaca0111de6337ae60f5e`  
+   API: `ka20001`, endpoint `/api/dostk/sect`.
+
+2. `examples/국내주식/업종/get_domestic_sector_investor_net_buy.py`  
+   Blob: `339eb721a8e788d8fc3f980111d09569efb8e166`  
+   API: `ka10051`, endpoint `/api/dostk/sect`.
+
+These are official repository examples, not a substitute for a complete formal field contract or live paired response.
+
+### ka20001 — official example's two distinct response areas
+
+The official example separates:
+
+- Summary object: `cur_prc`, `pred_pre_sig`, `pred_pre`, `flu_rt`, `trde_qty`, `trde_prica`, `trde_frmatn_stk_num`, `trde_frmatn_rt`, `open_pric`, `high_pric`, `low_pric`, `upl`, `rising`, `stdns`, `fall`, `lst`, and 52-week high/low values and dates.
+- Time-series table `inds_cur_prc_tm`: `tm_n`, `cur_prc_n`, `pred_pre_sig_n`, `pred_pre_n`, `flu_rt_n`, `trde_qty_n`, `acc_trde_qty_n`.
+
+Important timestamp conclusion:
+- `tm_n` is explicitly mapped by the official example to the time column of the `inds_cur_prc_tm` time-series table.
+- The example does not map `tm_n` as a field of the separate top-level summary object.
+- This supports a narrow row-time interpretation only. It does not establish the row date, timezone, top-level summary observation time, or a 300-second freshness guarantee.
+
+Comparison with Gateway normalizer `ka20001-0.2.1`:
+- Existing normalizer parses a subset of summary/breadth fields and intentionally emits `source_time=None` / `MISSING`.
+- It does not currently normalize the official time-series table or its `tm_n` field.
+- It also does not currently parse several official summary fields, including `pred_pre_sig`, `trde_frmatn_rt`, `open_pric`, `high_pric`, `low_pric`, and the 52-week fields.
+- These are verified coverage differences against the official example, not automatic proof that every field must be added to the canonical Gateway event. Scope and downstream demand require a separate compatibility decision.
+
+### ka10051 — official investor-flow fields
+
+The official example's `inds_netprps` row mapping includes:
+- Existing Gateway-mapped fields: `frgnr_netprps`, `orgn_netprps`, `ind_netprps`, `sc_netprps`, `insrnc_netprps`, `invtrt_netprps`, `bank_netprps`, `endw_netprps`, `etc_corp_netprps`, `natn_netprps`, `samo_fund_netprps`.
+- Additional official row fields not currently in Gateway `_FLOW_FIELDS`: `jnsinkm_netprps` (종신금 순매수), `native_trmt_frgnr_netprps` (내국인대우외국인 순매수).
+- The example also lists row context fields such as sector code/name, current price, prior-day difference, rate and volume.
+
+Timestamp conclusion:
+- The official example's `inds_netprps` field map contains no response observation/as-of timestamp field.
+- Request `base_dt` is documented as a 기준일자 input, not as a response observation timestamp.
+- This confirms that the reviewed example does not expose a response timestamp in its displayed row mapping. It does not establish undocumented backend behavior or a time freshness SLA.
+
+### Engineering disposition
+
+1. Treat these findings as an official-example field-coverage audit, not a request to silently expand the public event schema.
+2. Do not reinterpret `ka20001.tm_n` as the summary timestamp. If row-time normalization is later required, preserve it as a row-level timestamp with date/timezone semantics unresolved until separately proven.
+3. Do not map receive/normalization/capture timestamps into `source_time`.
+4. Preserve the existing missing/unknown status for both TRs until an authoritative timestamp contract exists.
+5. Before any schema change, define the required consumer field subset, units/sign conventions, null semantics, version bump and backward-compatibility tests.
+6. No source code, schema, capture list, freshness threshold, 300-second ceiling, execution policy, or runtime was changed by this audit.
+
+### Updated gates
+
+- Official example source audit: COMPLETE (pinned examples and field names).
+- ka20001 row-time field identified: `tm_n` on `inds_cur_prc_tm`; date/timezone and summary relationship UNVERIFIED.
+- ka20001 summary field coverage: PARTIAL against official example.
+- ka10051 investor field coverage: PARTIAL against official example; two additional investor fields identified.
+- ka10051 response source timestamp: NOT PRESENT in reviewed example mapping; backend/source-time semantics remain UNVERIFIED.
+- REST↔HTS paired response: NOT RUN.
+- ALL_MARKETS_FRESH_INPUT_GATE: NOT_PROVEN; 300-second ceiling unchanged.
+- BWU-19: BLOCKED / NOT RUN; BWU-20: NOT READY; Production Recovery: NOT PROVEN.
