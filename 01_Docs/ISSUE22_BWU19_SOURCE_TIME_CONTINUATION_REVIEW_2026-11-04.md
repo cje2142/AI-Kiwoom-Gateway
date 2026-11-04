@@ -1006,3 +1006,105 @@ The remaining work is not another generic source review, mapping search, HTS scr
 5. Run BWU-20 only after BWU-19 and all-market source freshness are actually proven.
 
 No new runtime action, Provider/OAuth/API request, production capture, process lifecycle change, database mutation, config enablement, GitHub Actions, main update, PR merge/retarget, or order/execution action was performed by this reconciliation.
+
+## 27. Consolidated continuation checkpoint — superseding status (2026-11-04)
+
+This section is the latest authoritative checkpoint for this review branch. It supersedes earlier statements in Sections 3–26 wherever they say that the REST↔HTS capture/reconciliation or the bounded Consumer diagnostic observation is still pending. Historical evidence and its limitations remain preserved.
+
+### 27.1 Governance and branch state rechecked
+
+- Current `main` base: `8f06d39a14a193ab9265caaa127bddc88b7a1715`.
+- PR #66–#71 were re-read on 2026-11-04; all remain Draft / Open / Unmerged.
+- PR #66 is a conditional Consumer reconnect-argument candidate on a stacked base; its SafeOffline tests do not prove fresh-data delivery or justify enabling capture.
+- PR #67/#68 are a dependent capture/validation candidate chain; their existing exact-head evidence remains historical and should not be repeated without a source change or specific discrepancy.
+- PR #69/#70 are older handoff backups. PR #71 remains the active documentation-only continuation branch based directly on main.
+- No main update, PR merge/retarget, Actions run, deployment, issue closure, destructive cleanup, runtime/process/lifecycle action, shared DB/config change, provider/OAuth/API call, or order/execution action was performed.
+
+### 27.2 Kiwoom support and official HTS mapping — status corrected
+
+The REST API technical inquiry was submitted by the operator and a Kiwoom support reply was received (Issue #22 comment 6622822690). The reply recommends using Kiwoom's official HTS↔TR mapping attachment and comparing the selected TR response with the mapped HTS screen. It does not define the target TRs' source observation timestamp, date/timezone semantics, aggregation time, update cadence, maximum latency, or a 300-second guarantee.
+
+The official mapping attachment (PDF and Excel, update date 2025-11-06) was audited:
+- `ka20001` maps to HTS 0211 and 0213; both screens also list `ka20002`, so field-level attribution between the two TRs remains unresolved.
+- `ka10051` maps to HTS 0797.
+- `ka90005` maps to HTS 0768 as a separate control.
+- HTS 0620 is the distinct sector-chart family, not an automatic substitute.
+
+Operator-side HTS screen/layout observations for 0211, 0213 and 0797 are complete. They establish visible fields and labels only; they do not independently establish REST source-time semantics.
+
+**Do not describe the REST support reply or HTS mapping attachment as still pending.** The separate OpenAPI+ night-session callback inquiry is independent and remains pending; do not conflate the two inquiries.
+
+### 27.3 Bounded REST↔HTS capture and value reconciliation — completed
+
+The operator supplied the execution transcript for the separately approved four-request read-only capture. Issue #22 comment 6633074528 records:
+- Exactly four requests: `ka20001` KOSPI/KOSDAQ and `ka10051` KOSPI/KOSDAQ.
+- All four provider return codes were zero and all four responses were persisted to the isolated local evidence DB.
+- `ka10051` used amount basis and `stex_tp=3); the exchange choice remains qualified as inferred from the HTS global integrated-quote mode, not an explicit 0797 selector.
+- Raw payloads, SQLite DB and complete manifest remain local/private.
+
+Issue #22 comment 6633093342 records the value-level reconciliation:
+- `ka20001` displayed KOSPI/KOSDAQ summary and breadth values matched the supplied HTS 0211 observations.
+- `ka10051` aggregate investor rows matched the supplied HTS 0797 amount(억) observations.
+- These are same-date displayed-value matches only. They do not prove synchronized observation time, provider timestamp semantics, general all-session behavior, or a freshness SLA.
+
+No repeat of this four-call capture or value comparison is required absent a material source change or a specific evidence discrepancy.
+
+### 27.4 Source-time evidence — current exact disposition
+
+The official source pin remains Kiwoom-Securities/Kiwoom-REST-API commit `953e5dbff123f437ab4d11a78a95191a685eb51f`.
+
+- `ka20001`: official schema describes `inds_cur_prc_tm[].tm_n` as HHmmss. The official example maps it to the time-series rows, not to the separate top-level summary. Its trading date, timezone, and relationship to summary fields remain unproven.
+- `ka10051`: `base_dt` is a request 기준일자. The pinned published response schema/example does not expose a response observation timestamp. No timestamp-bearing market-wide sector-investor equivalent has been established.
+- `ka20004.cntr_tm` is a full date-time field on a separate sector tick-chart contract; it is not an automatic source-time substitute for `ka20001` summary or `ka10051` investor flow.
+- `ka20005`, `0J`, `0U`, and other adjacent candidates do not provide a proven equivalent contract for the target fields.
+- `ka10010` is stock-code-scoped program-trading data, not sector-wide investor net-buy; it is excluded as a `ka10051` substitute (Issue comment 6633527221).
+- Existing `ka20001` and `ka10051` normalizers emit `source_time=None` / `MISSING`. `received_at`, `normalized_at`, capture time, PC clock, `base_dt`, or an unrelated TR timestamp must not be promoted to source_time.
+
+The follow-on official example audit is recorded in Issue #22 comment 6633674628. It does not supersede the earlier pinned complete-schema findings; it narrows what the example field mappings alone demonstrate.
+
+Disposition:
+- `ka20001` source time: UNVERIFIED.
+- `ka10051` source time: UNVERIFIED / NOT EXPOSED in the pinned published response schema.
+- `ALL_MARKETS_FRESH_INPUT_GATE`: NOT_PROVEN.
+- 300-second freshness ceiling: unchanged.
+- No parser, normalizer, schema, capture-list, TR-selection, freshness-policy, or decision-eligibility change is justified.
+
+### 27.5 Consumer observation — diagnostic pass is not acceptance
+
+The bounded five-GET diagnostic observation against the already-existing loopback listener at `127.0.0.1:18766` was separately authorized and performed in the earlier evidence set:
+- `/health`: HTTP 200.
+- `/v1/capabilities`: HTTP 200; health state `READY_NO_DATA`.
+- `/v1/diagnostics/market-ingest`: HTTP 404.
+- KOSPI and KOSDAQ snapshot routes: HTTP 404.
+- No snapshot payload was obtained; actual Consumer data delivery and current snapshot completeness remain NOT PROVEN.
+- The observed process command line lacked market-capture DB/poller arguments; exact imported source revision was not proven.
+
+This diagnostic observation is complete and must not be repeated as if it were still pending. It is not a successful fresh-data acceptance run. Any further BWU-19 acceptance operation requires a new, exact scope and authorization, including current Consumer source SHA, fresh capture source, isolated DB/cursor identity, endpoint allowlist, loopback port, timeout/watchdog, response-field allowlist, stop conditions and teardown. Do not attach the historical DB or restart/reconfigure the shared Consumer. A new operational authorization is not supplied by this documentation update.
+
+### 27.6 Consolidated gate status
+
+| Work item / gate | Current status |
+|---|---|
+| BWU-17 bounded capture/persistence | PASS for the exact historical runs only |
+| BWU-18 offline source-time/cursor audit | PASS_LIMITED |
+| REST↔HTS displayed-value reconciliation | PASS for the paired same-date evidence; not timestamp proof |
+| Official REST support reply and HTS↔TR mapping | RECEIVED / AUDITED; source-time semantics not answered |
+| OpenAPI+ night-session callback inquiry | PENDING |
+| `ka20001` source time | UNVERIFIED |
+| `ka10051` source time | UNVERIFIED / NOT EXPOSED in published response schema |
+| `ALL_MARKETS_FRESH_INPUT_GATE` | NOT_PROVEN; 300-second ceiling unchanged |
+| Consumer diagnostic reachability | PASS for health/capabilities only |
+| Consumer snapshot delivery/completeness | NOT PROVEN; snapshot routes returned 404 |
+| BWU-19 | PARTIAL / INCOMPLETE |
+| BWU-20 | NOT READY |
+| Production Recovery | NOT PROVEN |
+| Issue #22 | OPEN |
+
+### 27.7 Next work order
+
+1. Await the separate OpenAPI+ night-session callback response. Preserve the full response and inquiry reference; make no FID, registration, relogin, restart or binary change while it is pending.
+2. Do not repeat the already completed REST↔HTS four-call capture, value reconciliation, HTS screen identification, official mapping/schema audit, five-GET diagnostic observation, or historical SQLite source-time scan.
+3. Continue only genuinely new, bounded GitHub-only review while waiting. The next implementation decision depends on authoritative evidence or a separately authorized new operation; do not manufacture progress by repeating completed work.
+4. Keep `ka20001`/`ka10051` source time UNVERIFIED, the 300-second gate fail-closed, BWU-19 PARTIAL/INCOMPLETE, and BWU-20 NOT READY until their actual prerequisites are met.
+
+This checkpoint is documentation-only. It does not authorize or perform a new TR/API request, Production capture, Consumer/Adapter operation, database access/mutation, configuration change, or any order/execution action.
