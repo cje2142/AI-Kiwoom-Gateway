@@ -997,11 +997,12 @@ This confirms the current TR names/category only. The index does not publish the
 | Issue #23 history continuation | Existing candidate PR #24 remains unvalidated on exact deployed OCX behavior | Preserve Collector fail-closed; do not run live |
 
 ### Minimum remaining work to reach the Issue #22 goal
-The remaining work is not another generic source review or another historical DB scan. It requires new evidence that cannot be manufactured from existing records:
+The remaining work is not another generic source review, mapping search, HTS screen-identification pass, or historical DB scan. Sections 13–25 supersede earlier statements in this document that the Kiwoom reply or HTS mapping was still pending.
 
-1. Obtain or preserve the Kiwoom written reply for the exact `ka20001` / `ka10051` timestamp/date/timezone/aggregation questions. The official guide index is insufficient.
-2. If the reply is incomplete, use the already mapped HTS screens (0211/0213 for ka20001; 0797 for ka10051) and the existing local request builders to prepare a narrowly scoped, same-observation comparison. Any new REST TR call or Production capture needs a separate explicit authorization for exact TR, market, parameters, count, time window and rate limit.
-3. Only after a current capture and its source-time/cursor review pass, prepare a separate BWU-19 operational authorization specifying exact Consumer SHA, isolated DB and cursor, loopback port, GET allowlist, watchdog and teardown. Do not attach the historical 2026-11-02 DB or restart/reconfigure the shared Consumer.
-4. Run BWU-20 only after BWU-19 and all-market source freshness are actually proven.
+1. **Vendor guidance and HTS mapping are already obtained.** The Kiwoom support reply is recorded in Issue #22 comment 6622822690; the official 2025-11-06 PDF/Excel mapping attachment is audited; and operator-side HTS observations for 0211, 0213 and 0797 are recorded. The reply did not define source-time semantics.
+2. **The next source-time evidence is a paired REST↔HTS observation**, not another HTS-only screenshot. Cover KOSPI and KOSDAQ with exact request parameters taken from the actual HTS selections: ka20001 against 0211/0213 (separating ka20001/ka20002 field ownership) and ka10051 against 0797. A separate explicit authorization is required before any TR/API request or new capture; general project autonomy is not that authorization. Use one market/request at a time, respect the verified Kiwoom rate limit, and retain raw responses/screenshots privately.
+3. Compare only corresponding fields and time labels. A matching value or PC clock does not prove source time. If no authoritative source timestamp/date/timezone/aggregation meaning is exposed, record `SOURCE_TIME_NOT_EXPOSED` / `UNVERIFIED`; do not derive it from `received_at`, `capture_completed_at`, `normalized_at`, `base_dt`, or an unrelated `tm_n` row.
+4. Only after a new current capture and its source-time/cursor review pass may a separate BWU-19 operational authorization be prepared with exact Consumer SHA, isolated DB/cursor, loopback port, GET allowlist, watchdog and teardown. Do not attach the historical 2026-11-02 DB or restart/reconfigure the shared Consumer.
+5. Run BWU-20 only after BWU-19 and all-market source freshness are actually proven.
 
 No new runtime action, Provider/OAuth/API request, production capture, process lifecycle change, database mutation, config enablement, GitHub Actions, main update, PR merge/retarget, or order/execution action was performed by this reconciliation.
