@@ -261,3 +261,44 @@ No code fix is justified before Kiwoom's written response defines an authoritati
 - Code changes: NONE.
 - Runtime/API/DB: NONE.
 - Main/Actions/merge: unchanged / not used.
+
+
+## 13. Kiwoom official support reply received — disposition and follow-up (2026-11-04)
+
+### User-supplied reply summary
+The user supplied the reply text from Kiwoom Securities REST API support ("Re: 문의에 대한 답변입니다."). The reply states that REST API provides HTS data as-is and is basically the same as 영웅문4 / 영웅문G; Kiwoom cannot give detailed field semantics. It directs the user to:
+- REST API portal > 게시판 > notice titled `영웅문4(HTS)-키움 REST API,키움 OPEN API+TR매칭_파일 업로드` for domestic TR-to-HTS screen matching attachment;
+- directly query the chosen TR and compare the actual response with the matching HTS screen;
+- FAQ 41 for rate limits, FAQ 42 for disconnection timing, FAQ 23 for continuation queries;
+- FAQ 39 and the terms notice for permitted data-use scope.
+
+The reply further states that personal customers may use REST API data only for their own investment purposes; providing or redistributing data to third parties is prohibited. It says Kiwoom does not provide a permission process for third-party sharing; corporate data-use arrangements with KOSCOM and NXT are separately required. This is recorded as vendor guidance, not independent legal advice.
+
+Reply date, ticket number, message URL and support operator identity beyond the generic Kiwoom operator signature were not supplied.
+
+### Technical answer classification
+- Official support reply received: YES (user-supplied reply text).
+- `ka20001` `tm_n` transaction date / timezone / relation to top-level summary: NOT ANSWERED.
+- `ka10051` response observation timestamp / `base_dt` semantics: NOT ANSWERED.
+- Precise source-time definition, KST guarantee, update cadence, maximum latency/SLA: NOT ANSWERED.
+- Vendor-provided next evidence path: official TR-to-HTS mapping attachment, followed by direct TR-vs-HTS comparison.
+
+**Decision:** This reply is authoritative evidence of the support team's recommended investigation path, but it is not a source-time contract. Keep both TRs UNVERIFIED, `ALL_MARKETS_FRESH_INPUT_GATE=NOT_PROVEN`, and the 300-second ceiling unchanged.
+
+### Data-use / repository guardrail
+Keep all Kiwoom-sourced market-data values, payloads, raw captures, and data-derived outputs restricted to the user's own investment purpose. Do not put live payloads, data extracts, screenshots containing market data, or raw DB/log content into public GitHub or share them with third parties. Public repository work must be limited to code and redacted metadata that contain no restricted market-data payloads, credentials, or personal information. Review applicable Kiwoom terms before any broader data use.
+
+### Next steps
+1. Retrieve the exact official portal notice and its attachment named in the vendor reply; record notice date and attachment filename/version.
+2. Use the official mapping to identify exact HTS screen number(s) for `ka20001` and `ka10051`; do not guess screen IDs.
+3. Design an operator-run, private comparison for KOSPI and KOSDAQ. Align each TR request and HTS screen observation as closely as possible; preserve local timestamps, displayed HTS time labels, request/response identifiers, and field correspondence. Keep raw values/screenshots in the user's private environment, not public GitHub.
+4. Specifically test whether `ka20001` `tm_n` tracks only its time-series rows or also the top-level summary fields; and whether the `ka10051` HTS screen displays any meaningful as-of time beyond a date/session label. A one-time value match does not by itself prove timestamp semantics or a 300-second freshness guarantee.
+5. If the official mapping and HTS help still do not define the relevant time semantics, send a narrower follow-up referencing the mapped screen numbers and ask whether the displayed screen time is the observation/aggregation time for the exact REST fields.
+6. Do not change normalizers, source-time mapping, TR choice, capture contract or freshness policy until deterministic timestamp semantics are supported.
+7. BWU-19 remains blocked pending a new separately approved fresh capture, BWU-18 review of that exact run, and separate bounded Consumer authorization. BWU-20 remains NOT READY; Production Recovery remains NOT PROVEN.
+
+### Evidence and implementation status
+- Vendor reply record: Issue #22 comment 6622822690.
+- This document records the reply and next comparison path only; no TR request, HTS session access, data capture, DB access or runtime operation was performed.
+- No code change or tests performed; no Actions; no main edit; PR merge/retarget unchanged.
+- BWU-17: prior six-record capture PASS, historical only; BWU-18 PASS_LIMITED; BWU-19 NOT RUN / BLOCKED; BWU-20 NOT READY; Production Recovery NOT PROVEN.
