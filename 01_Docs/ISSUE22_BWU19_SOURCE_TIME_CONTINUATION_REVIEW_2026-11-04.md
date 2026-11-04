@@ -156,3 +156,43 @@ Next executable work:
 1. Obtain written Kiwoom support semantics for ka20001 and ka10051, using the prepared inquiry packet in Issue comment 6621965776; do not claim sent/replied without evidence.
 2. If/when a fresh capture and BWU-18 review are separately authorized and pass, request the exact BWU-19 runtime authorization packet.
 3. Until then, continue only GitHub-only contract/source review and preserve all gates fail-closed.
+
+
+## 10. Ready-to-send Kiwoom technical support inquiry (2026-11-04)
+
+**Status:** Draft prepared for the user to submit through Kiwoom's official support channel. This inquiry has NOT been sent; no Kiwoom reply has been received. It does not authorize any API capture or runtime operation.
+
+**Subject:** [REST API 기술문의] ka20001 / ka10051 응답 데이터의 실제 기준시각·시간 필드·갱신주기 확인
+
+안녕하세요. 키움 REST API를 이용해 국내 업종 시세 및 업종별 투자자 순매수 데이터를 조회하고 있습니다. 데이터의 실제 관측·집계 기준시각과 시간 필드의 의미를 정확히 확인하고자 아래 사항에 대한 공식 기술 답변을 요청드립니다.
+
+### 1) ka20001 — 업종현재가요청
+1. 응답의 `inds_cur_prc_tm[].tm_n`(HHmmss)은 해당 배열의 개별 시계열 행이 실제로 관측 또는 집계된 시각입니까?
+2. `tm_n`에 적용되는 거래일자와 시간대는 무엇입니까? 날짜가 응답에 포함되지 않는 경우, 어떤 공식 규칙으로 거래일자를 결정해야 합니까? 호출일자를 단순 결합해도 되는지 명확히 확인 부탁드립니다.
+3. 최상위 요약 필드(`cur_prc`, `flu_rt`, `trde_qty` 등)도 `tm_n`과 동일한 기준시각의 데이터입니까? 아니라면 요약 필드 자체의 원천 관측시각 또는 최종 갱신시각을 확인할 수 있는 필드/API가 있습니까?
+4. 해당 값의 장중 갱신주기, 지연 가능성, 장 종료 후 값의 확정 여부를 안내 부탁드립니다.
+
+### 2) ka10051 — 업종별투자자순매수요청
+1. 요청 필드 `base_dt`(YYYYMMDD)는 조회 대상 기준일자입니까, 아니면 응답에 반환되는 투자자 순매수 값의 실제 관측·집계 기준시각까지 보장하는 값입니까?
+2. 응답에 실제 관측시각, 최종 갱신시각, 집계 완료시각 또는 이에 준하는 타임스탬프 필드가 존재합니까? 존재한다면 정확한 필드명, 형식, 시간대를 알려주시기 바랍니다.
+3. 타임스탬프가 제공되지 않는다면, 응답 값은 장중 어느 시점의 데이터이며 실시간·지연·누적 잠정·장마감 확정 중 어떤 성격입니까? 장중 갱신주기와 데이터 지연 기준도 확인 부탁드립니다.
+4. 동일한 업종별 투자자 순매수 데이터를 제공하면서 실제 데이터 기준시각을 확인할 수 있는 다른 공식 REST TR 또는 공식 데이터 경로가 있습니까? 있다면 TR 코드/endpoint, 필드명 및 데이터 범위를 안내 부탁드립니다.
+
+### 3) 시간 필드 및 데이터 기준시각 공통 확인
+1. 응답의 HHmmss 또는 YYYYMMDDHHmmss 필드는 KST 기준입니까? 날짜 경계, 휴장일·주말, 장 종료 후 처리 규칙도 확인 부탁드립니다.
+2. 각 응답에서 timestamp가 의미하는 시점은 거래소 원천 발생시각, 키움 서버 수신시각, 집계 완료시각, 응답 생성시각 중 무엇입니까?
+3. 공식적으로 보장되는 갱신주기나 최대 지연시간(SLA)이 있다면 알려주시기 바랍니다.
+4. 위 의미가 공개 API 명세에 정의되어 있지 않다면, 적용되는 공식 계약/명세 버전 또는 확인 가능한 기술문서를 안내 부탁드립니다.
+
+가능하면 각 TR별로 **정확한 필드명, 시간 형식, 시간대, 기준일자 결정 규칙, 관측/집계 시점의 정의, 장중 갱신 특성**을 구분하여 서면 회신 부탁드립니다. 데이터 신선도 판정과 관련된 구현에 사용하려는 목적이므로, 추정이 아닌 공식적으로 확인 가능한 정의를 요청드립니다.
+
+감사합니다.
+
+---
+
+**Official links**
+- Kiwoom REST API official guide: https://openapi.kiwoom.com/m/guide/apiguide
+- Kiwoom Securities official REST API GitHub repository: https://github.com/Kiwoom-Securities/Kiwoom-REST-API
+- Pinned official API specification reviewed: https://github.com/Kiwoom-Securities/Kiwoom-REST-API/blob/953e5dbff123f437ab4d11a78a95191a685eb51f/kiwoom/_data/kiwoom_api_spec.json
+
+**Project handling rule:** Do not change source-time mappings, TR selection, capture contract, parser, freshness threshold, or decision eligibility based on an informal assumption. Evaluate any reply against the exact TR/field semantics first. Until authoritative evidence closes the gaps, ka20001 and ka10051 remain UNVERIFIED and ALL_MARKETS_FRESH_INPUT_GATE remains NOT_PROVEN.
