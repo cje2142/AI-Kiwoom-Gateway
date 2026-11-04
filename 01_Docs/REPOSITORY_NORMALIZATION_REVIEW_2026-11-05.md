@@ -45,10 +45,16 @@ main 전체 Git tree 591개 항목을 조회했다(응답 truncation 없음). �
 - 16절과 Gateway Operating Model은 하위 Trading/Market Master의 consumer-side adapter, runner, persistence, analysis process는 각 하위 프로젝트 소유임을 분명히 한다.
 - 기존 문서에 후속 설명이 있으므로 정책 변경은 불필요하다. 운영 시 16절 및 Gateway Operating Model의 경계를 함께 적용한다.
 
-### N6 — BWU-19 체크리스트 참조 경로 미확인
-- handoff/evidence가 `10_Ops/docs/ISSUE22_BWU19_ISOLATED_CONSUMER_ACCEPTANCE_CHECKLIST_2026-10-30.md`를 참조하지만 이 경로는 main 및 확인한 V11 branch tree에 없다.
-- Issue #22 comment 6569908975가 설계 기록으로 인용되나 이 리뷰에서 원문 전체를 확인하지 못했다.
-- 조치: runtime acceptance 전에 원본 체크리스트를 지목된 댓글/PR review evidence에서 정확히 회수하고 경로·내용을 정정한다. 찾지 못하면 missing artifact로 기록한다. 추측으로 새 체크리스트를 만들지 않는다.
+### N6 — BWU-19 체크리스트는 과거 문서 브랜치에 보존된 원본
+- 원문 전체를 Issue #22 comment 6569908975의 정확한 원본 핀에서 회수해 읽었다.
+- 파일 경로: `10_Ops/docs/ISSUE22_BWU19_ISOLATED_CONSUMER_ACCEPTANCE_CHECKLIST_2026-10-30.md`
+- Branch: `docs/handoff-continuation-20261030`
+- Commit: `1101dc8112ab32e865fe1c9f3733c3c239ba2924`
+- Blob SHA: `03f64ec8696a44301baa2d0602f6d6f3873fa466`
+- 관련 PR: #65 (Draft / Open / Unmerged).
+- 이 경로가 main 및 V11 tree에는 없지만, 과거 전용 문서 브랜치의 커밋과 blob에 온전하게 보존되어 있다. 따라서 체크리스트 내용의 누락이 아니라 최신 handoff에서 원본 위치와 보존 위치를 연결하지 못한 문서 참조 문제다.
+- 체크리스트 원문에는 필수 선행조건, 격리 규칙, Gate A–E, stop/teardown 조건, 결과 상태 vocabulary, 증거 packet이 이미 정의되어 있다. `--disable-openapi-bridges` 사용 시 stock/futures bridge는 제외되고 market-capture poller는 독립적으로 실행된다는 소스 검토도 포함되어 있으나 이 상호작용은 런타임 검증된 것이 아니다.
+- 조치: 기존 blob/commit을 원본으로 재사용한다. 새 체크리스트를 중복 생성하거나 기존 브랜치 문서를 main으로 옮기지 않는다. 필요할 경우 향후 handoff에서 정확한 commit/blob 링크를 추가하되, 이 문서 자체는 런타임 실행 권한을 부여하지 않는다.
 
 ### N7 — Issue #22 댓글 999개 제한으로 최신 답변 부재를 단정할 수 없음
 - Issue API가 999개 댓글을 반환했으나 가장 최근 페이지까지 빠짐없이 반환됐는지 확인할 cursor가 없었다.
