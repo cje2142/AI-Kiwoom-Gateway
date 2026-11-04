@@ -30,7 +30,7 @@ from ai_kiwoom_gateway.normalizer.ka10051 import normalize_ka10051_capture
 from ai_kiwoom_gateway.normalizer.ka20001 import normalize_ka20001_capture
 from ai_kiwoom_gateway.normalizer.ka90005 import normalize_ka90005_capture
 
-VERIFIER_VERSION = "bwu18-0.1.0"
+VERIFIER_VERSION = "bwu18-0.1.1"
 EXPECTED_HARNESS_HEAD = "970672f78e880e51c73372f63deeb5e422b6446f"
 EXPECTED_BASE_HEAD = "83c9c7f97f02aebcf8805272fe3d0b09189aebe0"
 APPROVED_RUN_PROFILES = {
