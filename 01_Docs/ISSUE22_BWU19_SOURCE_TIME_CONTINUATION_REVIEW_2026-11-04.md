@@ -233,3 +233,31 @@ The original ready-to-send inquiry is retained in Issue #22 comment 6621965776 a
 - BWU-20: NOT READY
 - Production Recovery: NOT PROVEN
 - Issue #22 remains OPEN; PR #71 remains Draft/Open/Unmerged.
+
+
+## 12. Existing normalizer contract re-check while vendor reply is pending (2026-11-04)
+
+### Exact pinned source evidence re-read
+Branch: `validation/issue22-bwu18-source-time-cursor-20261102` (PR #68 tested HEAD `937e81ec6247b35cb6a1be7f7308c899e5ab43e3`).
+
+- `04_Core/src/ai_kiwoom_gateway/normalizer/ka20001.py` blob: `648e3664ef36529e5a0dbc5d33a87fadff363f65`.
+- `04_Core/src/ai_kiwoom_gateway/normalizer/ka10051.py` blob: `8ae3b2e13115fed4c5246a971987b3e2ca721371`.
+
+### Reconfirmed implementation behavior
+- Both normalizers explicitly emit `source_time=None` and `source_time_quality=MISSING`.
+- Both preserve the capture's `received_at` and separately write `normalized_at` from a passed normalization clock or current UTC clock.
+- The ka20001 note says its summary has no response source timestamp and runtime freshness uses received_at.
+- The ka10051 note says no response source timestamp exists and freshness uses received_at.
+- ka10051 retains request context and maps `base_dt` only as request context; it does not promote it to source_time.
+
+### Assessment and next implementation boundary
+This is a **reconfirmation of existing source evidence**, not a new test and not an implementation change. It confirms the technical issue precisely: the current normalizer emits a missing source timestamp, while operational freshness elsewhere may use received_at. A recent received_at can establish receipt recency only; it cannot establish the provider observation time or satisfy a source-time-based 300-second gate.
+
+No code fix is justified before Kiwoom's written response defines an authoritative timestamp field/meaning. When the response arrives, the minimum implementation review must determine separately for each TR whether (a) a field is truly present, (b) it timestamps the exact payload fields being normalized, (c) calendar date/timezone/precision are deterministic, and (d) update cadence supports the 300-second limit. Only then propose a narrowly scoped parser/normalizer change plus negative tests for missing, malformed, ambiguous-date, future, and stale timestamps. Do not change the threshold or substitute received_at.
+
+### Work status
+- Source re-read: COMPLETE (GitHub exact blob contents fetched).
+- New tests: NOT RUN / not required for this source-only recheck.
+- Code changes: NONE.
+- Runtime/API/DB: NONE.
+- Main/Actions/merge: unchanged / not used.
