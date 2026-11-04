@@ -1039,7 +1039,7 @@ Operator-side HTS screen/layout observations for 0211, 0213 and 0797 are complet
 The operator supplied the execution transcript for the separately approved four-request read-only capture. Issue #22 comment 6633074528 records:
 - Exactly four requests: `ka20001` KOSPI/KOSDAQ and `ka10051` KOSPI/KOSDAQ.
 - All four provider return codes were zero and all four responses were persisted to the isolated local evidence DB.
-- `ka10051` used amount basis and `stex_tp=3); the exchange choice remains qualified as inferred from the HTS global integrated-quote mode, not an explicit 0797 selector.
+- `ka10051` used amount basis and `stex_tp=3; the exchange choice remains qualified as inferred from the HTS global integrated-quote mode, not an explicit 0797 selector.
 - Raw payloads, SQLite DB and complete manifest remain local/private.
 
 Issue #22 comment 6633093342 records the value-level reconciliation:
