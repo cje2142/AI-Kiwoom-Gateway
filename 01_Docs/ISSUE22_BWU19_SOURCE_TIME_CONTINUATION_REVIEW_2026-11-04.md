@@ -336,3 +336,73 @@ The support reply states that personal customers may use REST API data only for 
 - No TR/API call, HTS operation, new capture, Consumer/Adapter operation or DB access was performed in this documentation stage.
 
 This stage records the vendor-directed evidence workflow only. It is not runtime evidence or an authorization to execute it.
+
+
+## 15. Kiwoom official HTS ↔ REST API mapping attachment audit (2025-11-06 file; reviewed 2026-11-04)
+
+### Source files and integrity scope
+The user supplied both the Kiwoom mapping PDF and Excel workbook:
+- PDF: \`영웅문4(HTS) - 키움 REST API, 키움 OPEN API + TR 매칭_251106.pdf\` (3 pages).
+- Excel: \`영웅문4(HTS) - 키움 REST API, 키움 OPEN API + TR 매칭_251106.xlsx\` (sheet \`HTS-API 매칭\`, 145 rows × 5 columns).
+- Both display update date \`2025.11.06\` and the Kiwoom REST API homepage.
+- PDF pages 1–3 and Excel rows were cross-checked for project-relevant TR IDs; the relevant rows agree.
+
+### Direct mappings established by the attachment
+
+| 영웅문4 screen | HTS screen name | Kiwoom REST API | Project role / disposition |
+|---|---|---|---|
+| 0211 | 업종현재가 | ka20001 업종현재가요청; ka20002 업종별주가요청 | Primary HTS comparison screen for ka20001; ka20002 is an adjacent separate TR |
+| 0213 | 업종별주가 (also appears as 업종별 주가 in a repeated row) | ka20001 업종현재가요청; ka20002 업종별주가요청; repeated row separately lists ka20002 | Secondary/duplicate screen mapping; preserve duplicate row, do not infer field-level equivalence |
+| 0797 | 업종별투자자별순매수 | ka10051 업종별투자자순매수요청 | Primary HTS comparison screen for ka10051; newly resolved screen-number gap |
+| 0768 | 프로그램매매 - 프로그램매매추이 | ka90005 프로그램매매추이요청 시간대별 | Existing source-time comparator; use only to validate its own program-trading dataset/time behavior |
+| 0620 | 미니업종차트 | ka20004 tick, ka20005 minute, ka20006 daily, ka20007 weekly, ka20008 monthly, ka20019 yearly sector charts | Adjacent chart-family cross-check candidates, not substitutes for ka20001 summary or ka10051 investor-net-buy |
+| 1052 | 장중투자자별매매종합(잠정) | ka10063, ka10064; workbook also lists OPT10041, OPT10063, OPT10064 | Provisional intraday investor-flow context only; not established as same universe/aggregation as ka10051 |
+| 1053 | 장중투자자별매매상위(잠정) | ka10065 | Provisional top investor-flow rankings; not equivalent to sector investor net-buy |
+| 1054 | 장마감후투자자별매매 | ka10066 | Post-close investor-flow context; not equivalent to ka10051 without field/market-scope evidence |
+
+### Important evidence limits
+1. The mapping attachment proves screen-to-TR association by Kiwoom's published mapping table. It does not specify response timestamp semantics, exact field-to-column mapping, timezone, update cadence, latency, or a 300-second freshness guarantee.
+2. 0211 and 0213 each list both ka20001 and ka20002. The mapping alone does not establish which HTS fields are supplied by which TR, or whether ka20001 top-level summary values share the tm_n timestamp.
+3. 0797 establishes the correct HTS screen for ka10051. It does not prove that the screen exposes an intraday observation timestamp or that base_dt is such a timestamp.
+4. 0768 maps to ka90005 and is a useful separate control/reference because existing Gateway source-time implementation derives an Asia/Seoul time from cntr_tm plus request-date context. This control does not prove the semantics of ka20001 or ka10051.
+5. The sheet includes multiple related investor TRs (1052–1054) and chart TRs (0620). They remain semantically distinct candidates; no substitution or capture-list expansion is justified.
+6. PDF page 1 has 0211/0213; page 2 has 0768, 0797, 1052–1054; page 3 includes the 0620 chart family. The Excel sheet independently confirms the same entries.
+
+### Applied project updates
+- New verified fact: ka10051 ↔ 영웅문4 screen 0797 업종별투자자별순매수.
+- New verified fact: ka20001 is mapped to screens 0211 업종현재가 and 0213 업종별주가 (also lists ka20002; field-level attribution remains unresolved).
+- New verified fact: ka90005 ↔ screen 0768 프로그램매매 - 프로그램매매추이.
+- Added a private operator comparison plan: inspect 0211 first for ka20001, then 0213 to resolve duplicate presentation; inspect 0797 for ka10051; use 0768 only as ka90005 control.
+- No parser/normalizer/source_time mapping or 300-second threshold changed.
+- No raw market-data values from future HTS/TR comparisons are to be posted to public GitHub; use only redacted metadata, screen/TR identifiers, test outcome, and private evidence hashes.
+
+### Comparison matrix to be filled from private operator observations
+
+| TR / screen | Observation to establish | Required private evidence | Current status |
+|---|---|---|---|
+| ka20001 / 0211 | Does tm_n describe only its time-series row or also the top-level summary? Which date/time does HTS show? | Same-time TR response + 0211 screen clock/update label + field-by-field mapping | MAPPING CONFIRMED; SEMANTICS NOT TESTED |
+| ka20001 / 0213 | Does this screen present the same index fields or a distinct view powered by ka20002? | Same-time 0213 display + TR identity/field correspondence | MAPPING CONFIRMED; FIELD ATTRIBUTION OPEN |
+| ka10051 / 0797 | Does the HTS screen expose an as-of time, aggregate time, date only, or another marker? | Same-time TR response + 0797 displayed date/time and field correspondence | MAPPING CONFIRMED; TIMESTAMP NOT TESTED |
+| ka90005 / 0768 | Control: how does existing cntr_tm correspond to the 0768 time-series display? | Same-time 0768 display + the existing approved ka90005 source-time evidence pattern | MAPPING CONFIRMED; PRIOR SOURCE-TIME EVIDENCE EXISTS, NEW HTS COMPARISON NOT RUN |
+| chart family / 0620 | Could a chart TR provide a corroborating timestamp for its own chart rows? | Matching chart interval/request plus HTS chart row timestamps | CANDIDATE ONLY; NOT A SUBSTITUTE |
+| investor pages / 1052–1054 | Are provisional intraday or post-close fields independently useful for comparison? | Correct TR request, matched HTS display, scope/aggregation/status definitions | CONTEXT ONLY; NOT A SUBSTITUTE |
+
+### Required next execution
+1. Operator opens 영웅문4 screen 0211 and identifies exact displayed fields corresponding to ka20001 response fields; compare with 0213 if duplicate/ambiguous.
+2. Operator opens screen 0797 and identifies whether any visible timestamp is an observation/aggregation time or only a date/session display.
+3. Record the operator-observed KST time and HTS display labels privately alongside corresponding TR request/response observation. Do not claim comparison PASS until paired observations exist.
+4. For ka10051, if 0797 offers no usable time label, check HTS on-screen help and related official user guide before considering a narrower vendor follow-up.
+5. Only after timestamp semantics and date/timezone derivation are deterministic should an isolated branch propose source-time parser/normalizer code and negative tests.
+
+### Current acceptance update
+- Mapping artifact review: PASS (PDF and Excel agree on relevant mapping rows).
+- ka20001 HTS screen mapping: CONFIRMED — 0211 and 0213; field-level attribution open.
+- ka10051 HTS screen mapping: CONFIRMED — 0797; timestamp semantics open.
+- ka90005 control screen: CONFIRMED — 0768.
+- Timestamp semantics ka20001/ka10051: UNVERIFIED.
+- ALL_MARKETS_FRESH_INPUT_GATE: NOT_PROVEN.
+- BWU-19: BLOCKED / NOT RUN.
+- BWU-20: NOT READY.
+- Production Recovery: NOT PROVEN.
+
+No API/TR request, HTS operation, new capture, Consumer/Adapter lifecycle, database access, code modification, or test execution was performed by this attachment review.
