@@ -874,3 +874,67 @@ The candidate is historical and cannot satisfy the current 300-second freshness 
 The next material source-time evidence remains an authoritative Kiwoom clarification or a separately authorized, correctly paired observation that establishes the actual field/date/timezone/aggregation semantics. Do not repeat this historical DB inspection, infer source time from receipt/capture timestamps, or change TR mapping/schema/freshness policy.
 
 This addendum records operator-provided evidence only. No main update, PR merge/retarget, Actions, provider/OAuth/API request, runtime/process operation, database mutation, credential handling, or execution/order action was performed.
+
+## 25. BWU-19 operator-authorized Consumer observation and runtime correlation (2026-11-04)
+
+This section supersedes the earlier pre-observation status statements in Sections 4, 5 and 9 where they said the five-GET runtime observation had not yet run. It does not change the source-time or freshness gates.
+
+### Bounded loopback GET observations
+The operator separately authorized and executed the exact five read-only GET observations against the existing listener at `127.0.0.1:18766`, one attempt each, without retries or redirects:
+
+| Route | HTTP result |
+|---|---:|
+| `GET /health` | 200 |
+| `GET /v1/capabilities` | 200 |
+| `GET /v1/diagnostics/market-ingest` | 404 |
+| `GET /v1/markets/KOSPI/snapshot` | 404 |
+| `GET /v1/markets/KOSDAQ/snapshot` | 404 |
+
+The earlier attempted `/v1/snapshots/{market}` spellings were invalid and are excluded from route conclusions.
+
+Health response reported `READY_NO_DATA`, `read_only=true`, `execution_enabled=false`, `raw_market_stream_exposed=false`, and `feature_usage_class=RESEARCH`. Capabilities returned HTTP 200 and advertised products, but declarations do not prove that the runtime has populated or fresh data.
+
+### Process and source correlation
+Operator read-only process inspection recorded:
+- Listener: `127.0.0.1:18766`
+- PID: `20524`
+- Executable: Python 3.12 at the user's LocalAppData installation.
+- Command: `09_Validation/tools/run_consumer_api.py --bind 127.0.0.1 --port 18766`
+- No `--market-capture-db`, `--market-capture-max-age-sec`, or `--market-capture-start-after-sequence` arguments were present.
+
+Current-main source inspection shows the `/v1/markets/{market}/snapshot` route returns 404 when the runtime has no market snapshot, and the optional market-capture poller is constructed only when `--market-capture-db` is supplied. This is consistent with the observed `READY_NO_DATA` and snapshot 404s. The exact imported source revision of the running process has not been proven, so this is a strong configuration correlation, not a complete runtime root-cause proof.
+
+### Offline BWU-17 database audit
+The exact historical candidate DB was inspected separately in read-only mode:
+- Six rows total, two each for ka90005, ka20001 and ka10051.
+- All six rows had `source_time_raw=NULL`, `source_time=NULL`, and `source_time_quality=MISSING`.
+- No `source_time` key was found in the raw payloads.
+- SHA256 before/after matched: `D82696C2E11ADCC21B4E30F546CA325AF1BE7BED8A9808A98612C45D20531E41`.
+- Transcript: `runtime_data/validation/bwu19/bwu19_source_time_columns_20261104.log`.
+
+This 2026-11-02 DB is historical, was not attached to the Consumer, and cannot satisfy current 300-second freshness.
+
+### Evidence and gate disposition
+- Existing Consumer process/listener and health/capabilities reachability: PASS.
+- Diagnostics endpoint: 404 observed.
+- Correct KOSPI/KOSDAQ snapshot routes: 404 observed; no snapshot payload obtained.
+- Optional market-capture poller flags: absent from observed process command line.
+- Consumer data delivery and current snapshot completeness: NOT PROVEN.
+- ka20001 / ka10051 source-time: UNVERIFIED.
+- ALL_MARKETS_FRESH_INPUT_GATE: NOT_PROVEN.
+- BWU-19: PARTIAL / INCOMPLETE — NOT PASS.
+- BWU-20: NOT READY.
+- Production Recovery: NOT PROVEN.
+
+Issue #22 evidence references:
+- 6631053012: first bounded Consumer probe and process identity.
+- 6631116434: health/capabilities payload interpretation.
+- 6631173779: corrected KOSPI/KOSDAQ route results.
+- 6631328191: process command-line and historical DB candidates.
+- 6632118631: dedicated source-time column audit.
+- 6632178081: source-time audit linked to this continuation review.
+
+### Next executable path
+Do not attach the historical DB or restart/reconfigure the running Consumer. Do not repeat the same five GETs or historical DB inspection. The remaining route to a valid BWU-19/BWU-20 proof requires a newly scoped and separately approved operational run using a current, fresh capture source, an exact Consumer source revision, isolated DB/cursor identity, and the existing acceptance checklist. The unresolved ka20001/ka10051 source-time semantics remain an independent blocker; a Consumer HTTP 200 alone cannot satisfy them.
+
+No Adapter/Consumer lifecycle change, provider/OAuth request, new Production capture, DB mutation, Actions, main update, PR merge/retarget, or execution/order action was performed in this follow-up documentation update.
