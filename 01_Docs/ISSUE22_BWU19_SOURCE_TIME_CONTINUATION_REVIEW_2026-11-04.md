@@ -441,3 +441,49 @@ Issue #22 comment 6623106362 records the next-step decision. The operator-side o
 - All-market Fresh Input Gate: NOT PROVEN.
 - BWU-19: BLOCKED / NOT RUN; BWU-20: NOT READY; Production Recovery: NOT PROVEN.
 - No code changes or tests were executed for this stage.
+
+## 17. Operator quick procedure — HTS screen observation (no API or Gateway runtime) — 2026-11-04
+
+This procedure is for recording what the operator can see in 영웅문4. It does not ask the operator to run an API request or operate Gateway processes. It is deliberately separate from BWU-17 capture and BWU-19 Consumer authorization.
+
+### Before starting
+- Open 영웅문4 and wait until the regular market data display is stable.
+- Use the confirmed official mapping: 0211 and 0213 for ka20001/ka20002; 0797 for ka10051; 0768 for ka90005 control.
+- Do not change accounts, settings, shared Gateway services, Adapter, Consumer, DB, firewall or credentials.
+- Note the PC clock in KST (seconds if visible). Record the HTS screen's date/time/last-update label exactly as shown. Do not infer missing dates or seconds.
+
+### Screen-by-screen collection
+1. Enter screen number 0211 in the HTS screen-number field. Record screen title and visible date/time/update labels. Identify visible market/index fields and time-series rows. Do not infer field ownership solely from matching table position.
+2. Enter 0213. Record its title and displayed fields. Compare visible field labels and values with 0211. The mapping lists both ka20001 and ka20002 on the related screens; it does not identify which field is returned by which TR.
+3. Enter 0797. Record title, selected market/date, visible investor net-buy columns, and every displayed time/as-of/update label. If there is no time label, explicitly record NO TIME LABEL VISIBLE; do not assume the PC clock is the data time.
+4. Optional control only: open 0768 and note displayed time labels for the ka90005 program-trading chart. Do not use this as timestamp proof for ka20001/ka10051.
+5. Optional context only: 0620 and 1052–1054 are distinct chart/provisional/ranking/post-close screens. Do not treat them as substitutes for the primary TRs.
+
+### Minimum evidence to send back for review
+For each screen (0211, 0213, 0797):
+- Screen number and exact screen title;
+- KST PC observation time (include seconds if visible);
+- HTS selected market (KOSPI/KOSDAQ) and date;
+- Exact visible time/as-of/last-update label, or NO TIME LABEL VISIBLE;
+- Names of visible data columns / labels;
+- Screenshot with account identifiers and personal data hidden.
+Take the screenshot immediately after noting the PC time. A screenshot can establish what the screen displayed at that moment; it does not by itself establish API payload timestamp semantics.
+
+### If a direct TR response is later required
+Do not run an improvised script, production capture, or Consumer. First obtain a separate explicit bounded approval for exact read-only TR request(s), market, request parameters, rate limit, time window, output location, secret-safe logging and stop conditions. Follow Kiwoom's FAQ/notice on rate limits. Store raw responses privately; do not upload values, screenshots, DB files or payloads to the public GitHub repository.
+
+### Ready-to-fill observation record (no market data values required in public GitHub)
+| Field | 0211 | 0213 | 0797 |
+|---|---|---|---|
+| Screen title | | | |
+| KST observation time | | | |
+| Selected market/date | | | |
+| HTS time/as-of/update label | | | |
+| No time label visible? | | | |
+| Visible field labels | | | |
+| Screenshot privately retained? | | | |
+
+### Decision
+HTS-only observations may confirm screen layout and visible time labels. They cannot alone prove API response field semantics or source_time. The decisive paired comparison still needs a safely obtained TR response from the exact same observation interval, with field correspondence and timing provenance. Keep source_time UNVERIFIED and all-market freshness NOT_PROVEN until then.
+
+No HTS operation, TR request, API capture, Consumer/Adapter lifecycle, DB access or code/test action was performed while authoring this procedure.
