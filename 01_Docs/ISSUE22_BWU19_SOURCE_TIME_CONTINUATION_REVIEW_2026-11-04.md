@@ -302,3 +302,37 @@ Keep all Kiwoom-sourced market-data values, payloads, raw captures, and data-der
 - This document records the reply and next comparison path only; no TR request, HTS session access, data capture, DB access or runtime operation was performed.
 - No code change or tests performed; no Actions; no main edit; PR merge/retarget unchanged.
 - BWU-17: prior six-record capture PASS, historical only; BWU-18 PASS_LIMITED; BWU-19 NOT RUN / BLOCKED; BWU-20 NOT READY; Production Recovery NOT PROVEN.
+
+
+## 14. Operationalizing Kiwoom's HTS/TR matching instruction (2026-11-04)
+
+Kiwoom support's reply (Issue #22 comment 6622822690) directs the user to find the exact domestic TR-to-HTS mapping attachment in the REST API portal notice titled `영웅문4(HTS)-키움 REST API,키움 OPEN API+TR매칭_파일 업로드`, then query the TR and compare its response with the mapped HTS screen.
+
+### Official portal routes
+- Portal navigation confirms separate 게시판 > 공지사항, Q&A and 자주묻는질문 entries: https://openapi2.kiwoom.com/intro?dummyVal=0
+- REST API guide: https://openapi.kiwoom.com/m/guide/apiguide
+- The exact mapping notice/attachment and FAQ #41/#42/#23/#39 contents were not retrieved in this pass. No notice ID, attachment filename/version or HTS screen number is asserted here.
+- The portal introduction currently summarizes domestic lookup TR limits as 5 calls/sec per account/token and mock-investment TR limits as 1 call/sec per TR. Treat that as general portal context only; verify exact operational limits from the notice/FAQ before planning any capture. Source: https://openapi2.kiwoom.com/intro?dummyVal=0
+
+### Required private comparison evidence
+1. Retrieve the exact notice and attachment; record notice date, attachment filename/version and exact mapping rows for ka20001 and ka10051.
+2. Open the mapped 영웅문4 screen(s) and, for KOSPI and KOSDAQ, compare direct TR response fields with same-time HTS displayed fields. Preserve request/response timing, visible HTS clock/last-update labels, field mapping, market identity and relevant time-series rows.
+3. Specifically test whether ka20001 `tm_n` corresponds only to each `inds_cur_prc_tm` row or also to the top-level summary fields. Establish date/timezone from documented HTS semantics/help, never by assuming the capture date.
+4. For ka10051, determine whether the matched HTS screen exposes an as-of/aggregation time or only a date/session label. A one-time value match is not timestamp proof.
+5. If help/mapping does not establish timestamp meaning, issue a targeted follow-up referencing exact screen/field names and ask which displayed time identifies the source observation time of those REST response fields.
+
+### Data handling restriction from Kiwoom reply
+The support reply states that personal customers may use REST API data only for their own investment and may not provide or redistribute it to third parties. Keep raw payloads, database captures, value screenshots and data extracts in the user's private environment. Public GitHub records may include redacted methodology, field names, notice/attachment metadata, evidence hashes and status only—not raw market-data values or redistributable extracts. Review the applicable terms before any broader use.
+
+### Current gate decision
+- Support reply received: YES; procedural instruction only.
+- Exact HTS screen mapping: NOT YET RETRIEVED.
+- ka20001 source_time semantics: UNVERIFIED.
+- ka10051 source_time semantics: UNVERIFIED.
+- ALL_MARKETS_FRESH_INPUT_GATE: NOT_PROVEN.
+- 300-second threshold unchanged.
+- No parser/normalizer/capture-contract change.
+- BWU-19 BLOCKED / NOT RUN; BWU-20 NOT READY; Production Recovery NOT PROVEN.
+- No TR/API call, HTS operation, new capture, Consumer/Adapter operation or DB access was performed in this documentation stage.
+
+This stage records the vendor-directed evidence workflow only. It is not runtime evidence or an authorization to execute it.
