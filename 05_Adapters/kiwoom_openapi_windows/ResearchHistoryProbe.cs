@@ -93,59 +93,60 @@ internal static class ResearchHistoryProbe
         int maxCaptureRows)
         => OcxRequestGate.RunAsync(async () =>
         {
-        api.SetInputValue("종목코드", symbol);
-        api.SetInputValue("시간단위", timeUnit);
-        var rows = new List<Dictionary<string, string>>();
-        var continuation = "";
-        var callbackReceived = false;
-        var reportedRowCount = 0;
-        string? pageError = null;
-        var requestName = NextRequestName("R50011");
-        var (ret, msg) = await api.CommRqDataAsync(
-            requestName,
-            "opt50011",
-            prevNext,
-            "5911",
-            e =>
-            {
-                callbackReceived = true;
-                if (!StringComparer.Ordinal.Equals(e.sRQName, requestName)
-                    || !StringComparer.OrdinalIgnoreCase.Equals(e.sTrCode, "opt50011"))
+            api.SetInputValue("종목코드", symbol);
+            api.SetInputValue("시간단위", timeUnit);
+            var rows = new List<Dictionary<string, string>>();
+            var continuation = "";
+            var callbackReceived = false;
+            var reportedRowCount = 0;
+            string? pageError = null;
+            var requestName = NextRequestName("R50011");
+            var (ret, msg) = await api.CommRqDataAsync(
+                requestName,
+                "opt50011",
+                prevNext,
+                "5911",
+                e =>
                 {
-                    pageError = "callback_identity_mismatch";
-                    return;
-                }
-                continuation = e.sPrevNext ?? "";
-                var count = api.GetRepeatCnt(e.sTrCode, e.sRQName);
-                reportedRowCount = count;
-                if (count < 0)
-                {
-                    pageError = "invalid_repeat_count";
-                    return;
-                }
-
-                // Capture at most cap+1 rows; cap+1 lets the pager reject overflow
-                // without materializing an unbounded callback result.
-                var captureCount = Math.Min(count, maxCaptureRows + 1);
-                for (var i = 0; i < captureCount; i++)
-                {
-                    rows.Add(new Dictionary<string, string>
+                    callbackReceived = true;
+                    if (!StringComparer.Ordinal.Equals(e.sRQName, requestName)
+                        || !StringComparer.OrdinalIgnoreCase.Equals(e.sTrCode, "opt50011"))
                     {
-                        ["호가시간"] = Get(api, e, i, "호가시간"),
-                        ["매도호가수량"] = Get(api, e, i, "매도호가수량"),
-                        ["최우선매도호가"] = Get(api, e, i, "최우선매도호가"),
-                        ["매수호가수량"] = Get(api, e, i, "매수호가수량"),
-                        ["최우선매수호가"] = Get(api, e, i, "최우선매수호가"),
-                        ["호가순잔량"] = Get(api, e, i, "호가순잔량"),
-                        ["매도호가총잔량"] = Get(api, e, i, "매도호가총잔량"),
-                        ["매수호가총잔량"] = Get(api, e, i, "매수호가총잔량"),
-                        ["순매수잔량"] = Get(api, e, i, "순매수잔량")
-                    });
-                }
-            });
+                        pageError = "callback_identity_mismatch";
+                        return;
+                    }
+                    continuation = e.sPrevNext ?? "";
+                    var count = api.GetRepeatCnt(e.sTrCode, e.sRQName);
+                    reportedRowCount = count;
+                    if (count < 0)
+                    {
+                        pageError = "invalid_repeat_count";
+                        return;
+                    }
 
-        return new HistoryRequestPage<Dictionary<string, string>>(
-            ret, msg, callbackReceived, continuation, rows, pageError, reportedRowCount);
+                    // Capture at most cap+1 rows; cap+1 lets the pager reject overflow
+                    // without materializing an unbounded callback result.
+                    var captureCount = Math.Min(count, maxCaptureRows + 1);
+                    for (var i = 0; i < captureCount; i++)
+                    {
+                        rows.Add(new Dictionary<string, string>
+                        {
+                            ["호가시간"] = Get(api, e, i, "호가시간"),
+                            ["매도호가수량"] = Get(api, e, i, "매도호가수량"),
+                            ["최우선매도호가"] = Get(api, e, i, "최우선매도호가"),
+                            ["매수호가수량"] = Get(api, e, i, "매수호가수량"),
+                            ["최우선매수호가"] = Get(api, e, i, "최우선매수호가"),
+                            ["호가순잔량"] = Get(api, e, i, "호가순잔량"),
+                            ["매도호가총잔량"] = Get(api, e, i, "매도호가총잔량"),
+                            ["매수호가총잔량"] = Get(api, e, i, "매수호가총잔량"),
+                            ["순매수잔량"] = Get(api, e, i, "순매수잔량")
+                        });
+                    }
+                });
+
+            return new HistoryRequestPage<Dictionary<string, string>>(
+                ret, msg, callbackReceived, continuation, rows, pageError, reportedRowCount);
+
         }, TimeSpan.FromMilliseconds(BoundedHistoryPager.RequestTimeoutMilliseconds));
 
     private static async Task<HistoryPageCollection<Dictionary<string, string>>> RunOpt50029Async(
@@ -169,55 +170,56 @@ internal static class ResearchHistoryProbe
         int maxCaptureRows)
         => OcxRequestGate.RunAsync(async () =>
         {
-        api.SetInputValue("종목코드", symbol);
-        api.SetInputValue("시간단위", chartTimeUnit);
-        var rows = new List<Dictionary<string, string>>();
-        var continuation = "";
-        var callbackReceived = false;
-        var reportedRowCount = 0;
-        string? pageError = null;
-        var requestName = NextRequestName("R50029");
-        var (ret, msg) = await api.CommRqDataAsync(
-            requestName,
-            "opt50029",
-            prevNext,
-            "5929",
-            e =>
-            {
-                callbackReceived = true;
-                if (!StringComparer.Ordinal.Equals(e.sRQName, requestName)
-                    || !StringComparer.OrdinalIgnoreCase.Equals(e.sTrCode, "opt50029"))
+            api.SetInputValue("종목코드", symbol);
+            api.SetInputValue("시간단위", chartTimeUnit);
+            var rows = new List<Dictionary<string, string>>();
+            var continuation = "";
+            var callbackReceived = false;
+            var reportedRowCount = 0;
+            string? pageError = null;
+            var requestName = NextRequestName("R50029");
+            var (ret, msg) = await api.CommRqDataAsync(
+                requestName,
+                "opt50029",
+                prevNext,
+                "5929",
+                e =>
                 {
-                    pageError = "callback_identity_mismatch";
-                    return;
-                }
-                continuation = e.sPrevNext ?? "";
-                var count = api.GetRepeatCnt(e.sTrCode, e.sRQName);
-                reportedRowCount = count;
-                if (count < 0)
-                {
-                    pageError = "invalid_repeat_count";
-                    return;
-                }
-
-                var captureCount = Math.Min(count, maxCaptureRows + 1);
-                for (var i = 0; i < captureCount; i++)
-                {
-                    rows.Add(new Dictionary<string, string>
+                    callbackReceived = true;
+                    if (!StringComparer.Ordinal.Equals(e.sRQName, requestName)
+                        || !StringComparer.OrdinalIgnoreCase.Equals(e.sTrCode, "opt50029"))
                     {
-                        ["현재가"] = Get(api, e, i, "현재가"),
-                        ["거래량"] = Get(api, e, i, "거래량"),
-                        ["체결시간"] = Get(api, e, i, "체결시간"),
-                        ["시가"] = Get(api, e, i, "시가"),
-                        ["고가"] = Get(api, e, i, "고가"),
-                        ["저가"] = Get(api, e, i, "저가"),
-                        ["전일종가"] = Get(api, e, i, "전일종가")
-                    });
-                }
-            });
+                        pageError = "callback_identity_mismatch";
+                        return;
+                    }
+                    continuation = e.sPrevNext ?? "";
+                    var count = api.GetRepeatCnt(e.sTrCode, e.sRQName);
+                    reportedRowCount = count;
+                    if (count < 0)
+                    {
+                        pageError = "invalid_repeat_count";
+                        return;
+                    }
 
-        return new HistoryRequestPage<Dictionary<string, string>>(
-            ret, msg, callbackReceived, continuation, rows, pageError, reportedRowCount);
+                    var captureCount = Math.Min(count, maxCaptureRows + 1);
+                    for (var i = 0; i < captureCount; i++)
+                    {
+                        rows.Add(new Dictionary<string, string>
+                        {
+                            ["현재가"] = Get(api, e, i, "현재가"),
+                            ["거래량"] = Get(api, e, i, "거래량"),
+                            ["체결시간"] = Get(api, e, i, "체결시간"),
+                            ["시가"] = Get(api, e, i, "시가"),
+                            ["고가"] = Get(api, e, i, "고가"),
+                            ["저가"] = Get(api, e, i, "저가"),
+                            ["전일종가"] = Get(api, e, i, "전일종가")
+                        });
+                    }
+                });
+
+            return new HistoryRequestPage<Dictionary<string, string>>(
+                ret, msg, callbackReceived, continuation, rows, pageError, reportedRowCount);
+
         }, TimeSpan.FromMilliseconds(BoundedHistoryPager.RequestTimeoutMilliseconds));
 
     private static object ToTrResponse(
