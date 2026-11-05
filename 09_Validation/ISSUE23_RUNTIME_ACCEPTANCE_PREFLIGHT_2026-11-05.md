@@ -20,9 +20,9 @@ The code path instantiates no OCX for `--self-test`; live probe calls require th
 
 1. Confirm operator has explicitly approved the live read-only research TR window and understands that the shared OCX session will be used.
 2. Query only `GET http://127.0.0.1:18765/status`.
-3. Require and record: `State=READY`, `Connected=true`, expected `ServerType=PRODUCTION`, `RealtimeRegistered=true`, `ExecutionEnabled=false`, and `BindHost=127.0.0.1`. Record Adapter PID and sequence marker if exposed.
-4. Confirm the research probe is enabled in the already-running Adapter. Do not infer enabled state from a 404 alone if status has no explicit field; record route presence/absence and stop on disabled/not-found.
-5. Confirm no other history probe or competing TR is running; do not launch parallel callers.
+3. Require and record: `State=READY`, `Connected=true`, expected `ServerType=PRODUCTION`, `RealtimeRegistered=true`, and `ExecutionEnabled=false`. The current `/status` DTO does not expose `BindHost`, Adapter PID, or probe-in-flight state. Verify localhost binding from the running Adapter's startup/configuration evidence without restarting it; record PID from the existing process/ops evidence if available. Mark unavailable fields as NOT EXPOSED rather than assuming a value.
+4. Confirm the research probe is enabled in the already-running Adapter. The current `/status` payload does not expose `ResearchHistoryProbe`; an HTTP response from the existing route distinguishes enabled/not-ready/disabled, but probing the route with a normal history request may issue real TRs. Do not use that as a harmless feature check. Use existing startup arguments/process evidence (`--research-history-probe`) or record NOT VERIFIED and stop. Do not infer enabled state from a 404 alone.
+5. Current code serializes callers through `ResearchHistoryProbeBridge` but does not expose an in-flight status flag or reject a queued second caller. Therefore the existing `/status` endpoint cannot prove that no other history probe/TR is running. Before any approved TR, require operator-side confirmation from existing process/log evidence that no history probe or competing TR is active. Do not use a second caller as a test.
 6. Check active Futures and Trading Market consumer checkpoints and protected-window policy before the TR. Do not restart/relogin or replace the Adapter.
 7. For any later approved probe, use one test symbol and one target time, with `time_unit=1`, `time_search=<single target HHMMSS>`, `chart_time_unit=5`. No order/account endpoints.
 
@@ -52,10 +52,10 @@ Do not run this matrix without a distinct explicit operator go-ahead after prefl
 
 - Date/time (KST):
 - Operator authorization reference:
-- Adapter PID / branch-build identity:
-- Status snapshot:
-- Probe enabled:
-- Active consumer checkpoints:
+- Adapter PID / branch-build identity (existing process/ops evidence only; otherwise NOT EXPOSED):
+- Status snapshot (record fields actually returned by `/status`; do not infer omitted fields):
+- Probe enabled (`--research-history-probe` startup evidence; otherwise NOT VERIFIED):
+- Active consumer checkpoints / no competing TR evidence (operator/ops logs; otherwise NOT VERIFIED):
 - Test symbol:
 - Query parameters:
 - OPT50011 page sequence and terminal token:
@@ -79,3 +79,12 @@ No automatic retry, hidden queue, Adapter restart, OpenAPI+ relogin, deployment,
 - Futures PR #25 focused exact-head tests: `18 passed in 0.11s` at `4f8aa6a93f68de187f602d9f88661ef3f091b639`.
 - No live TR, live Collector, login/restart, or deployed OCX callback test has been performed.
 - Issue #23 remains OPEN. Both PRs remain Draft/Open/Unmerged.
+
+
+## Code-observed observability limits (2026-11-05 review)
+
+- `AdapterStatus` returned by `/status` is not confirmed to expose `BindHost`, Adapter PID, probe-enabled, or probe-in-flight state. Collect those from existing startup/process/ops evidence only; do not label them as `/status` fields.
+- `ResearchHistoryProbeBridge` serializes the full probe with a semaphore but exposes no queue depth, in-flight status, cancellation, or acquisition timeout. Do not probe concurrently to infer this state.
+- The `/research/futures/history-probe` endpoint is a GET that can invoke live TRs. It is not safe for a feature-discovery GET while the operator only authorized status preflight.
+- The current result envelope reports aggregate counts and final continuation metadata. It does not expose a per-page audit trace in the public response. Do not claim page-by-page observability unless an existing local log supplies it.
+- These are observability/documentation gaps, not proof that the current serial implementation failed. No code behavior was changed in this review.
