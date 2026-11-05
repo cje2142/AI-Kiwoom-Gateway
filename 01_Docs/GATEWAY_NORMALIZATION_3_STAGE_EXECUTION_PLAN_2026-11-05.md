@@ -172,6 +172,15 @@ Ownership:
 
 ## 8. Dated execution log
 
+### 2026-11-05 — Operator inventory reconciled; no reusable live Consumer DB selected
+
+- New operator read-only transcript confirms Adapter PID 12296 and Consumer PID 5924 were created at 2026-11-05 10:25:47/48 local time (matching managed PID record UTC timestamps 01:25:48/49+00:00). Both still lack a market-capture DB argument. Shared parent PID 22164 is not present in the process snapshot; do not infer current supervisor ownership from this.
+- Checked local `ops_config_v0.1.json` output: market capture is disabled; DB path is empty; max-age and cursor are null. No effective poller configuration was established.
+- Runtime inventory lists historical per-run DBs/manifests: Issue #22 2026-10-20 captures, REST↔HTS 2026-11-04 capture, and earlier 2026-09-28/10-01 production validation outputs. These are historical run-scoped artifacts, not evidence of an approved active shared Consumer database. Do not repoint the live Consumer at any of them or repurpose a prior validation cursor.
+- The runtime directory and its DB/manifests are local-only/ignored; GitHub cannot verify their contents. The filenames alone do not prove schema, row completeness, capture terminal status, KOSPI/KOSDAQ pairing, source-time semantics or sequence cursor. The 2026-11-04 4-call comparison also does not by its filename alone prove the full six-endpoint aggregate Snapshot capture.
+- Current Stage 1 conclusion: the production Consumer's KOSPI/KOSDAQ aggregate poller is intentionally OFF under current Ops config, while historical validation DBs exist separately. There is no approved persistent DB/cursor choice in the repository. Stage 1 remains PARTIAL/BLOCKED; no configuration change is authorized under the current frozen scope.
+- Local execution time confirms these process IDs have a runtime origin, but the exact local repo checkout commit/source hash is still not tied to the running process. PID 22164 is absent at snapshot. Do not alter or restart the shared session to resolve these uncertainties.
+
 ### 2026-11-05 — Canonical Ops configuration confirms poller default-off
 
 - Read current-main `10_Ops/config/ops_config_v0.1.json`: `consumer.market_capture.enabled=false`, `database_relative_path=""`, `max_age_sec=null`, `start_after_sequence=null`; only `poll_sec=1.0` is populated.
