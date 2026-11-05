@@ -228,11 +228,12 @@ internal static class BoundedHistoryPager
         var merged = Collect(prev =>
         {
             calls.Add(prev);
-            return Task.FromResult(prev switch
+            return Task.FromResult(calls.Count switch
             {
-                0 => Page("2", new SampleRow("090500", "A"), new SampleRow("090600", "B")),
-                2 => Page("2", new SampleRow("090700", "C")),
-                _ => Page("0", new SampleRow("090800", "D"))
+                1 when prev == 0 => Page("2", new SampleRow("090500", "A"), new SampleRow("090600", "B")),
+                2 when prev == 2 => Page("2", new SampleRow("090700", "C")),
+                3 when prev == 2 => Page("0", new SampleRow("090800", "D")),
+                _ => Page("1")
             });
         });
         if (!merged.Complete || merged.PagesFetched != 3 || merged.RawRowCount != 4
