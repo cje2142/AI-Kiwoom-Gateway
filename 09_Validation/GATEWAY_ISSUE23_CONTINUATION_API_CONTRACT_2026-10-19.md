@@ -1,7 +1,7 @@
 # Issue #23 — Continuation API Contract and Completion Gate
 
 Date: 2026-10-19
-Status: STAGE 3 SOURCE CANDIDATE PREPARED / EXACT-SHA WINDOWS SAFE-OFFLINE VALIDATION PENDING
+Status: STAGE 3 SOURCE CANDIDATE PREPARED / EXACT-SHA WINDOWS X86 BUILD AND SYNTHETIC SELF-TEST PASSED; DEPLOYED OCX ACCEPTANCE PENDING
 Repository: cje2142/AI-Kiwoom-Gateway
 Base reviewed: 682a77ebdfabeca0c488904df0d76a854f5306f0
 Current main observed after subsequent docs-only commit: 9dc297d2691d4f394fbefbc2167c9f7687827a7b
@@ -202,8 +202,7 @@ Implemented in this PR candidate:
 - each page reapplies its same TR inputs immediately before its request, with a unique RQName and callback identity check; `ReportedRowCount` is kept separate from the bounded number of captured row payloads.
 
 Not yet proven:
-- Windows x86 build and exact-SHA SafeOffline result (must be run locally by
-  the operator; GitHub Actions are not used);
+- Deployed OCX continuation and late-callback behavior remain unverified; no live TR was run. The exact-head Windows x86 build and runtime-free Adapter self-test have since passed (see Section 10).
 - the deployed OCX's observed terminal token and end-to-end callback behavior.
   No live TR, restart, login, deployment, scheduler operation, or order call
   was performed by this PR candidate.
@@ -233,3 +232,22 @@ Evidence status:
   deployment, Task Scheduler edit, or order operation occurred.
 - Gateway PR #24 and consumer PR #25 remain Draft/open/unmerged; Issue #23 stays
   OPEN and the consumer fail-closed gate remains active.
+
+
+## 10. Exact-head Windows x86 SafeOffline validation record (2026-11-05)
+
+Operator-run local validation evidence supplied in the project conversation:
+
+- Gateway PR #24 branch: `docs/issue23-continuation-contract-20261019`.
+- Exact validated head: `e6cd7b8f01cf891dc914bc161f1530fa9ede3a63`.
+- Exact SHA checkout: PASS.
+- `dotnet publish ... -c Release -r win-x86 --self-contained true -p:PlatformTarget=x86`: exit 0; executable present.
+- Executable `--self-test`: exit 0; stdout `OPENAPI_ADAPTER_SELF_TEST_PASS`; stderr empty.
+- Confirmed synthetic outputs: `history_pagination=true`, `history_request_gate_quarantine=true`, `history_request_names_unique=true`.
+- Safety outputs: `execution_enabled=false`, `localhost_only=true`, `ocx_instantiated=false`.
+- The previous `multi_page_merge` test failure was a test-fixture response-selection defect. The fixture was corrected to select first/middle/terminal responses by request call sequence; the corrected exact-head self-test passed.
+- Evidence comment: https://github.com/cje2142/AI-Kiwoom-Gateway/pull/24#issuecomment-6649506214
+
+Evidence boundary: this proves a Windows x86 build and runtime-free synthetic test only. It does not establish deployed OCX terminal continuation values, actual page delivery, source ordering, or late callback behavior. No live TR, login, Adapter restart/relogin, deployment, GitHub Actions, Task Scheduler operation, or order path was performed.
+
+PR #24 remains Draft/open/unmerged and Issue #23 remains OPEN pending consumer exact-head validation and separately authorized runtime acceptance.
