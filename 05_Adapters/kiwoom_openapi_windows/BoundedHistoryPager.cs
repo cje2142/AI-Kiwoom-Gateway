@@ -230,12 +230,30 @@ internal static class BoundedHistoryPager
                 _ => Page("0", new SampleRow("090800", "D"))
             });
         });
-        if (!merged.Complete || merged.PagesFetched != 3 || merged.RawRowCount != 4
-            || merged.UniqueRowCount != 4 || merged.DuplicateRowCount != 0
-            || calls.Count != 3 || calls[0] != 0 || calls[1] != 2 || calls[2] != 2
-            || merged.Rows.Count != 4
-            || merged.Rows[0].Time != "090500" || merged.Rows[3].Time != "090800")
-            return "multi_page_merge_order";
+        if (!merged.Complete)
+            return "multi_page_merge_order:complete:" + merged.Status + ":" + (merged.ErrorCode ?? "null");
+        if (merged.PagesFetched != 3)
+            return "multi_page_merge_order:pages:" + merged.PagesFetched;
+        if (merged.RawRowCount != 4)
+            return "multi_page_merge_order:raw:" + merged.RawRowCount;
+        if (merged.UniqueRowCount != 4)
+            return "multi_page_merge_order:unique:" + merged.UniqueRowCount;
+        if (merged.DuplicateRowCount != 0)
+            return "multi_page_merge_order:duplicates:" + merged.DuplicateRowCount;
+        if (calls.Count != 3)
+            return "multi_page_merge_order:calls_count:" + calls.Count;
+        if (calls[0] != 0)
+            return "multi_page_merge_order:call0:" + calls[0];
+        if (calls[1] != 2)
+            return "multi_page_merge_order:call1:" + calls[1];
+        if (calls[2] != 2)
+            return "multi_page_merge_order:call2:" + calls[2];
+        if (merged.Rows.Count != 4)
+            return "multi_page_merge_order:rows_count:" + merged.Rows.Count;
+        if (merged.Rows[0].Time != "090500")
+            return "multi_page_merge_order:first:" + merged.Rows[0].Time;
+        if (merged.Rows[3].Time != "090800")
+            return "multi_page_merge_order:last:" + merged.Rows[3].Time;
 
         var duplicate = Collect(prev => Task.FromResult(prev == 0
             ? Page("2", new SampleRow("090500", "A"))
