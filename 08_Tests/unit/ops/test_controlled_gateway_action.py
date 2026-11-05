@@ -44,6 +44,7 @@ def test_consumer_reconnect_preserves_opt_in_market_capture_configuration() -> N
 
     for token in (
         'PSObject.Properties["market_capture"]',
+        'if ($null -ne $marketCaptureProperty -and [bool]$marketCaptureProperty.Value.enabled)',
         "consumer.market_capture.database_relative_path",
         "consumer.market_capture.max_age_sec",
         "consumer.market_capture.start_after_sequence",
@@ -54,6 +55,7 @@ def test_consumer_reconnect_preserves_opt_in_market_capture_configuration() -> N
         '"--market-capture-poll-sec"',
         'Join-Path $repo "04_Core\\src"',
         "Remove-Item Env:PYTHONPATH",
+        "$env:PYTHONPATH = $previousPythonPath",
     ):
         assert token in reconnect
 
