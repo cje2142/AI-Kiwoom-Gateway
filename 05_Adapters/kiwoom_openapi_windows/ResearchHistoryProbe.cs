@@ -5,6 +5,9 @@ namespace AI.Kiwoom.OpenApi.WindowsAdapter;
 internal static class ResearchHistoryProbe
 {
     private static long _requestSequence;
+    // Shared across both TRs and all probes. A timed-out caller must not release
+    // the OCX input/request path while CommRqDataAsync is still unresolved.
+    private static readonly ExclusiveAsyncRequestGate OcxRequestGate = new();
     private const int MaxOpt50029RowsPerPage = 900;
     private const int MaxCapturedOpt50011RowsPerPage = BoundedHistoryPager.MaximumTotalRows;
 
@@ -82,13 +85,14 @@ internal static class ResearchHistoryProbe
             MaxCapturedOpt50011RowsPerPage);
     }
 
-    private static async Task<HistoryRequestPage<Dictionary<string, string>>> FetchOpt50011PageAsync(
+    private static Task<HistoryRequestPage<Dictionary<string, string>>> FetchOpt50011PageAsync(
         AxKHOpenAPI api,
         string symbol,
         string timeUnit,
         int prevNext,
         int maxCaptureRows)
-    {
+        => OcxRequestGate.RunAsync(async () =>
+        {
         api.SetInputValue("종목코드", symbol);
         api.SetInputValue("시간단위", timeUnit);
         var rows = new List<Dictionary<string, string>>();
@@ -142,7 +146,7 @@ internal static class ResearchHistoryProbe
 
         return new HistoryRequestPage<Dictionary<string, string>>(
             ret, msg, callbackReceived, continuation, rows, pageError, reportedRowCount);
-    }
+        }, TimeSpan.FromMilliseconds(BoundedHistoryPager.RequestTimeoutMilliseconds));
 
     private static async Task<HistoryPageCollection<Dictionary<string, string>>> RunOpt50029Async(
         AxKHOpenAPI api,
@@ -157,13 +161,14 @@ internal static class ResearchHistoryProbe
             MaxOpt50029RowsPerPage);
     }
 
-    private static async Task<HistoryRequestPage<Dictionary<string, string>>> FetchOpt50029PageAsync(
+    private static Task<HistoryRequestPage<Dictionary<string, string>>> FetchOpt50029PageAsync(
         AxKHOpenAPI api,
         string symbol,
         string chartTimeUnit,
         int prevNext,
         int maxCaptureRows)
-    {
+        => OcxRequestGate.RunAsync(async () =>
+        {
         api.SetInputValue("종목코드", symbol);
         api.SetInputValue("시간단위", chartTimeUnit);
         var rows = new List<Dictionary<string, string>>();
@@ -213,7 +218,7 @@ internal static class ResearchHistoryProbe
 
         return new HistoryRequestPage<Dictionary<string, string>>(
             ret, msg, callbackReceived, continuation, rows, pageError, reportedRowCount);
-    }
+        }, TimeSpan.FromMilliseconds(BoundedHistoryPager.RequestTimeoutMilliseconds));
 
     private static object ToTrResponse(
         string trCode,
