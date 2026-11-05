@@ -56,9 +56,9 @@ This is the authoritative progress register for the three-stage plan. Update the
 
 | ID | Work package | Required evidence | Current disposition |
 |---|---|---|---|
-| S1-A | Correlate Adapter UI, Adapter /status, process identity, executable SHA, HTTP.sys request queue and localhost port | Same-run timestamped process/PID/path/hash, status snapshot, queue attachment and port evidence | PARTIAL — HTTP.sys queue and on-disk executable identity observed; same-run API/callback state incomplete |
-| S1-B | Distinguish connection, registration, raw callback, parsed event and Consumer ingestion | Supported product/session callback count, LastRawRealtimeAt, LastRealtimeAt, event identity/sequence and Consumer receipt | NOT_PROVEN — Connected/RealtimeRegistered do not prove Callback |
-| S1-C | Establish exact running Consumer code/config identity | Running process command, imported source SHA, runner path/version, capture DB/cursor/max-age arguments, sanitized config identity | NOT_PROVEN — process/listener observed; imported source SHA not established |
+| S1-A | Correlate Adapter UI, Adapter /status, process identity, executable SHA, HTTP.sys request queue and localhost port | Same-run timestamped UI/API/process/PID/path/hash, queue attachment and port evidence | PARTIAL — 2026-11-05 screenshots show UI READY/Connected/Realtime while Gateway diagnostics report LOGIN_REQUESTED/NOT_CONNECTED and callback count 0; separate 11:43 process evidence confirms Adapter PID 12296, executable SHA and HTTP.sys queue attachment, but does not correlate the same live session across UI/API/process |
+| S1-B | Distinguish connection, registration, raw callback, parsed event and Consumer ingestion | Supported product/session callback count, LastRawRealtimeAt, LastRealtimeAt, event identity/sequence and Consumer receipt | NOT_PROVEN — UI Realtime=True is not callback evidence; separate diagnostic screenshot reports RawRealtimeCallbackCount=0 and LastRealtimeAt UNKNOWN. No same-run callback/event receipt proof |
+| S1-C | Establish exact running Consumer code/config identity | Running process command, imported source SHA, runner path/version, capture DB/cursor/max-age arguments, sanitized config identity | PARTIAL — PID 5924, Python 3.12 and run_consumer_api.py --bind 127.0.0.1 --port 18766 observed; imported source SHA and complete effective capture DB/cursor/max-age arguments remain unproven |
 | S1-D | Prove KOSPI/KOSDAQ Snapshot delivery via existing bounded acceptance packet | Separately authorized fresh one-shot capture; isolated DB/cursor/run identity; five allowlisted GET statuses/reasons; both Snapshot presence, component completeness, timestamps and sequence/cursor | BLOCKED — prior diagnostic observation is historical; no active runtime authorization |
 | S1-E | Diagnose/repair only the lowest failed Gateway-owned layer | Exact failing layer and narrow change proposal with offline validation; no child-project ownership transfer | NOT_STARTED — do not implement speculative change |
 
@@ -171,6 +171,15 @@ Ownership:
 - Operator: manual OpenAPI+ login and explicit authorization for bounded live runtime actions.
 
 ## 8. Dated execution log
+
+### 2026-11-05 — Stage 1 evidence reconciliation update
+
+- Reconciled Issue #22 comments 6647088951, 6647134148 and 6648283800 with the existing PR #74 source review.
+- Operator screenshots show an earlier LOGIN_REQUESTED / Connected=False state, then a separate Adapter UI READY / Connected=True / Realtime=True observation while Gateway diagnostics still reported NOT_CONNECTED, RealtimeRegistered=False and RawRealtimeCallbackCount=0. These are separate observations; they do not establish same-time identity or prove a callback failure in the active UI session.
+- Read-only process evidence at 11:43 KST identifies Adapter PID 12296, executable path and SHA-256 1D2B1757FE43A224DFAA35350371EE62B9E8EF8386E963530D62F0E85B75518A; HTTP.sys PID 4 request-queue attachment and Consumer PID 5924 / Python 3.12 listener on 18766 were observed. Parent PID 22164 was absent from the process table.
+- Re-read current-main Adapter source: AdapterStatus exposes RawRealtimeCallbackCount, LastRawRealtimeAt and LastRealtimeAt; AdapterStateStore increments callback count only in the callback path. Current-main Consumer runner requires explicit market-capture DB, positive max-age and non-negative start-after-sequence to instantiate the market REST poller. Exact main source blobs: LocalStatusServer 957a0eee9910f67fd3c403f987939eb02a07603b; AdapterStatus 5ab02df5714ae88b0034f9ccd16c33618485c3bd; AdapterStateStore bee744254c9e9b83496b0caa08e90f7c6c5fb57f; OpenApiHostForm 2f5b7e631dafdbf7006dd899d08b01c5da933481; Consumer app.py 6d482b1fe43884927aecf9c3c7a4b2647ba5d7d1; market_rest_bridge.py 4114662d8a9710a722aff8b6dbc66c7225c17495; run_consumer_api.py 1f21c3fdd3b7a06c6107735dc4db6ef73c79d9fd.
+- Stage 1 diagnosis is narrowed but not closed: same-run Adapter UI/API/process correlation, supported-session callback/event evidence, Consumer imported source SHA and effective poller arguments, and fresh KOSPI/KOSDAQ snapshot acceptance remain missing.
+- Remote local-device access was unavailable during this execution; no local process/API observation was performed. No live HTTP, TR, Consumer probe, process lifecycle action, login/relogin, DB/config mutation, capture, Actions, main update or merge occurred.
 
 ### 2026-11-05 — baseline and evidence consolidation
 
