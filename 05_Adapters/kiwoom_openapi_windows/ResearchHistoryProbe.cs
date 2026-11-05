@@ -102,6 +102,7 @@ internal static class ResearchHistoryProbe
             string? pageError = null;
             var requestName = NextRequestName("R50011");
             var (ret, msg) = await CommRqDataUntilCallbackAsync(
+                api,
                 requestName,
                 "opt50011",
                 prevNext,
@@ -179,6 +180,7 @@ internal static class ResearchHistoryProbe
             string? pageError = null;
             var requestName = NextRequestName("R50029");
             var (ret, msg) = await CommRqDataUntilCallbackAsync(
+                api,
                 requestName,
                 "opt50029",
                 prevNext,
