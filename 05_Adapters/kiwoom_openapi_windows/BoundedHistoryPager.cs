@@ -201,6 +201,11 @@ internal static class BoundedHistoryPager
     // Runtime-free, deterministic checks execute the same page state machine.
     internal static bool SelfTest()
     {
+        static bool Fail(string name)
+        {
+            Console.Error.WriteLine($"BOUNDED_HISTORY_PAGER_SELF_TEST_FAIL:{name}");
+            return false;
+        }
         static HistoryRequestPage<SampleRow> Page(
             string continuation,
             params SampleRow[] rows) =>
@@ -235,14 +240,14 @@ internal static class BoundedHistoryPager
             || calls.Count != 3 || calls[0] != 0 || calls[1] != 2 || calls[2] != 2
             || merged.Rows.Count != 4
             || merged.Rows[0].Time != "090500" || merged.Rows[3].Time != "090800")
-            return false;
+            return Fail("multi_page_merge");
 
         var duplicate = Collect(prev => Task.FromResult(prev == 0
             ? Page("2", new SampleRow("090500", "A"))
             : Page("0", new SampleRow("090500", "A"))));
         if (!duplicate.Complete || duplicate.RawRowCount != 2
             || duplicate.UniqueRowCount != 1 || duplicate.DuplicateRowCount != 1)
-            return false;
+            return Fail("exact_duplicate");
 
         var conflict = Collect(prev => Task.FromResult(prev == 0
             ? Page("2", new SampleRow("090500", "A"))
@@ -250,7 +255,7 @@ internal static class BoundedHistoryPager
         if (conflict.Complete || conflict.ErrorCode != "conflicting_duplicate_identity"
             || conflict.UniqueRowCount != 1 || conflict.ConflictingDuplicateCount != 1
             || conflict.Rows.Count != 0)
-            return false;
+            return Fail("conflicting_duplicate");
 
         // Match the production opt50011 identity: distinct quote states that
         // share a timestamp are retained; exact full-row repeats are deduplicated.
@@ -265,7 +270,7 @@ internal static class BoundedHistoryPager
             pageDelayMilliseconds: 0).GetAwaiter().GetResult();
         if (!distinctQuoteStates.Complete || distinctQuoteStates.UniqueRowCount != 2
             || distinctQuoteStates.DuplicateRowCount != 0)
-            return false;
+            return Fail("distinct_quote_states");
 
         var repeatedQuoteState = CollectAsync(
             prev => Task.FromResult(prev == 0
@@ -278,7 +283,7 @@ internal static class BoundedHistoryPager
             pageDelayMilliseconds: 0).GetAwaiter().GetResult();
         if (!repeatedQuoteState.Complete || repeatedQuoteState.UniqueRowCount != 1
             || repeatedQuoteState.DuplicateRowCount != 1)
-            return false;
+            return Fail("repeated_quote_state");
 
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
