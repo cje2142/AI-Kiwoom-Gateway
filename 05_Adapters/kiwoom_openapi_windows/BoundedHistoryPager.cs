@@ -220,7 +220,9 @@ internal static class BoundedHistoryPager
                 requestTimeoutMilliseconds: timeoutMilliseconds).GetAwaiter().GetResult();
 
         var calls = new List<int>();
-        var merged = Collect(prev =>
+        // The opt50011 production identity is the full-row fingerprint, not
+        // timestamp alone. Exercise merge order with distinct quote states.
+        var merged = CollectAsync(prev =>
         {
             calls.Add(prev);
             return Task.FromResult(prev switch
@@ -229,7 +231,12 @@ internal static class BoundedHistoryPager
                 2 => Page("2", new SampleRow("090700", "C")),
                 _ => Page("0", new SampleRow("090800", "D"))
             });
-        });
+        },
+        row => row.Time + "\u001f" + row.Payload,
+        row => row.Payload,
+        _ => null,
+        100,
+        pageDelayMilliseconds: 0);
         if (!merged.Complete)
             return "multi_page_merge_order:complete:" + merged.Status + ":" + (merged.ErrorCode ?? "null");
         if (merged.PagesFetched != 3)
