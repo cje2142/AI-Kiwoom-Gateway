@@ -60,7 +60,7 @@ This is the authoritative progress register for the three-stage plan. Update the
 | S1-B | Distinguish connection, registration, raw callback, parsed event and Consumer ingestion | Supported product/session callback count, LastRawRealtimeAt, LastRealtimeAt, event identity/sequence and Consumer receipt | NOT_PROVEN — UI Realtime=True is not callback evidence; separate diagnostic screenshot reports RawRealtimeCallbackCount=0 and LastRealtimeAt UNKNOWN. No same-run callback/event receipt proof |
 | S1-C | Establish exact running Consumer code/config identity | Running process command, imported source SHA, runner path/version, capture DB/cursor/max-age arguments, sanitized config identity | PARTIAL — PID 5924, Python 3.12, runner path and exact command arguments were supplied. Local runner file SHA-256 is recorded below. Imported module/runtime source identity and effective config remain unproven. Command line has no visible market-capture DB/cursor/max-age arguments, so the required market poller configuration is not evidenced in this process invocation |
 | S1-D | Prove KOSPI/KOSDAQ Snapshot delivery via existing bounded acceptance packet | Separately authorized fresh one-shot capture; isolated DB/cursor/run identity; five allowlisted GET statuses/reasons; both Snapshot presence, component completeness, timestamps and sequence/cursor | BLOCKED — prior diagnostic observation is historical; no active runtime authorization |
-| S1-E | Diagnose/repair only the lowest failed Gateway-owned layer | Exact failing layer and narrow change proposal with offline validation; no child-project ownership transfer | NOT_STARTED — do not implement speculative change |
+| S1-E | Diagnose/repair only the lowest failed Gateway-owned layer | Exact failing layer and narrow change proposal with offline validation; no child-project ownership transfer | PARTIAL — identified Consumer reconnect argument/PYTHONPATH parity gap; correction proposed in Draft PR #76, focused test added but not run |
 
 ### Confirmed architecture and diagnosis boundary
 
@@ -171,6 +171,14 @@ Ownership:
 - Operator: manual OpenAPI+ login and explicit authorization for bounded live runtime actions.
 
 ## 8. Dated execution log
+
+### 2026-11-05 — Consumer reconnect parity correction proposed
+
+- Source review found `start_gateway.ps1` conditionally forwards the four opt-in market-capture arguments and scopes `04_Core/src` into child `PYTHONPATH`; `restart_consumer.ps1` previously forwarded only bind/port and did not restore that source path.
+- Proposed narrow correction in Draft PR #76: validate any enabled capture DB path/max-age/cursor/poll settings before stopping the existing Consumer; forward the same optional arguments; scope and restore `PYTHONPATH`; keep checked-in `market_capture.enabled=false` unchanged.
+- Added focused static test asserting launch-path parity and that the default remains OFF. Source-level checks on GitHub pass. Local pytest / PowerShell execution has NOT_RUN; PR #76 is not yet validated for merge.
+- This is a latent recovery-path parity defect, not the cause of the currently disabled production poller. No database, cursor, config, capture enablement, process, Adapter, login, HTTP/TR or runtime operation was changed.
+- PR #76: `fix/consumer-reconnect-market-capture-parity-20261105` → `main`, Draft/Open/Unmerged. Stage 1 remains PARTIAL; S1-D remains BLOCKED.
 
 ### 2026-11-05 — Operator inventory reconciled; no reusable live Consumer DB selected
 
