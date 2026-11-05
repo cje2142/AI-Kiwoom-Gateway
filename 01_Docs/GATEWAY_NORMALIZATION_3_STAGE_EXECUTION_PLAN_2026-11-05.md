@@ -172,6 +172,14 @@ Ownership:
 
 ## 8. Dated execution log
 
+### 2026-11-05 — Canonical Ops configuration confirms poller default-off
+
+- Read current-main `10_Ops/config/ops_config_v0.1.json`: `consumer.market_capture.enabled=false`, `database_relative_path=""`, `max_age_sec=null`, `start_after_sequence=null`; only `poll_sec=1.0` is populated.
+- Read current-main `10_Ops/scripts/start_gateway.ps1`: it adds the four `--market-capture-*` arguments only when the config's `consumer.market_capture.enabled` is true. With the checked-in config, the normal Gateway launcher intentionally starts Consumer without the market capture poller arguments. This matches the operator's observed Consumer command line.
+- This narrows the diagnosis from a possible Consumer launch omission to an explicit current-main default-off configuration. It is consistent with the project's opt-in/no-automatic-capture boundary and is not, by itself, a defect.
+- The canonical config contains no approved DB path, max-age value or start-after cursor. Do not enable capture or guess these values. The existing runtime/local capture DB and cursor must first be identified read-only, and any activation remains a separate explicitly scoped decision because this plan prohibits changing DB/cursor/config or enabling recurring capture.
+- Current operational conclusion: Adapter remains untouched; Consumer market poller is intentionally unconfigured by the checked-in Ops baseline. Stage 1 Snapshot acceptance is blocked pending operator-approved capture configuration/acceptance and source-time semantics; no automatic history backfill is implied.
+
 ### 2026-11-05 — Consumer poller configuration source trace
 
 - Read current-main `09_Validation/tools/run_consumer_api.py` directly. Its parser defaults `market_capture_db`, `market_capture_max_age_sec` and `market_capture_start_after_sequence` to `None`; `market_poller` starts as `None` and `SQLiteMarketCapturePoller` is instantiated only when `args.market_capture_db` is truthy.
