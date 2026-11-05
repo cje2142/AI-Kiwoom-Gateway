@@ -225,11 +225,14 @@ internal static class BoundedHistoryPager
         var merged = CollectAsync(prev =>
         {
             calls.Add(prev);
-            return Task.FromResult(prev switch
+            // Page content advances by request count; prevNext is 0 for the
+            // first request and 2 for every continuation request.
+            return Task.FromResult(calls.Count switch
             {
-                0 => Page("2", new SampleRow("090500", "A"), new SampleRow("090600", "B")),
+                1 => Page("2", new SampleRow("090500", "A"), new SampleRow("090600", "B")),
                 2 => Page("2", new SampleRow("090700", "C")),
-                _ => Page("0", new SampleRow("090800", "D"))
+                3 => Page("0", new SampleRow("090800", "D")),
+                _ => throw new InvalidOperationException("unexpected_page_request")
             });
         },
         row => row.Time + "\u001f" + row.Payload,
