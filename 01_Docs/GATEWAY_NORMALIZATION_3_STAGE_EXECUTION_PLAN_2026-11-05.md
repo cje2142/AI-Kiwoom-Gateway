@@ -179,6 +179,7 @@ Ownership:
 - This narrows the diagnosis from a possible Consumer launch omission to an explicit current-main default-off configuration. It is consistent with the project's opt-in/no-automatic-capture boundary and is not, by itself, a defect.
 - The canonical config contains no approved DB path, max-age value or start-after cursor. Do not enable capture or guess these values. The existing runtime/local capture DB and cursor must first be identified read-only, and any activation remains a separate explicitly scoped decision because this plan prohibits changing DB/cursor/config or enabling recurring capture.
 - Current operational conclusion: Adapter remains untouched; Consumer market poller is intentionally unconfigured by the checked-in Ops baseline. Stage 1 Snapshot acceptance is blocked pending operator-approved capture configuration/acceptance and source-time semantics; no automatic history backfill is implied.
+- Additional Ops recovery-path finding: current-main `10_Ops/scripts/restart_consumer.ps1` rebuilds Consumer arguments using only runner, bind and port; unlike `start_gateway.ps1`, it does not read `consumer.market_capture` or restore the optional poller arguments. If market capture is enabled in a future approved configuration, this Consumer-only reconnect path would silently return the Consumer to poller-disabled mode. Record this as a narrow Ops script correction required before enabling capture; do not change it or activate capture in this evidence-only checkpoint.
 
 ### 2026-11-05 — Consumer poller configuration source trace
 
