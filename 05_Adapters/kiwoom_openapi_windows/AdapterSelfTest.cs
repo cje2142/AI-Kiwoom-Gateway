@@ -22,8 +22,9 @@ internal static class AdapterSelfTest
                 return Fail("stock_subscription_must_default_off");
             if (Thread.CurrentThread.GetApartmentState() != ApartmentState.STA)
                 return Fail("entrypoint_sta");
-            if (!BoundedHistoryPager.SelfTest())
-                return Fail("history_pagination");
+            var historyFailure = BoundedHistoryPager.SelfTestFailure();
+            if (historyFailure is not null)
+                return Fail("history_pagination:" + historyFailure);
             var historyRqName1 = ResearchHistoryProbe.NextRequestName("R50011");
             var historyRqName2 = ResearchHistoryProbe.NextRequestName("R50011");
             if (historyRqName1 == historyRqName2
