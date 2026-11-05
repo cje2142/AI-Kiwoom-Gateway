@@ -35,7 +35,7 @@ This is the authoritative progress register for the three-stage plan. Update the
 
 | Stage | Status | Evidence-backed completion | Blocking acceptance gates | Next action |
 |---|---|---|---|---|
-| Stage 1 — Shared Adapter / Consumer path | PARTIAL | Adapter process and HTTP.sys request-queue attachment observed; exact main source paths reviewed; Consumer REST poller ownership and Snapshot path identified; historical bounded diagnostic results recorded | Same-run supported-session Callback count/time; running Consumer imported source SHA and arguments; authorized fresh KOSPI/KOSDAQ Snapshot delivery/completeness | Reuse PR #74 source trace; prepare one bounded read-only evidence collection. No process operation or HTTP call under this record |
+| Stage 1 — Shared Adapter / Consumer path | PARTIAL | Adapter process and HTTP.sys request-queue attachment observed; exact main source paths reviewed; Consumer REST poller ownership and Snapshot path identified; PR #76 reconnect-path parity correction locally validated at exact head | Same-run supported-session Callback count/time; running Consumer imported source SHA and arguments; separately authorized fresh KOSPI/KOSDAQ Snapshot delivery/completeness | Preserve current shared runtime; prepare the existing bounded five-GET acceptance packet for operator-specific authorization. No live HTTP or lifecycle action under general project autonomy |
 | Stage 2 — Source-Time / Freshness / Futures history | PARTIAL | ka20001/ka10051 official schema and normalizer behavior reviewed; 300-second policy preserved; PR #24 x86 build/Self-Test PASS; Futures focused tests 18 PASS at recorded implementation head | Official REST field semantics unanswered; all-market source-time gate not proven; deployed OCX continuation/terminal callback and late-callback quarantine not run; Collector live history acceptance pending | Await the already-submitted Kiwoom REST inquiry; retain PR #24/#25 offline evidence; prepare controlled acceptance only after separate approval |
 | Stage 3 — Cross-project operational acceptance | BLOCKED / NOT STARTED | Ownership boundaries, single-Adapter rule, localhost transport and recovery policy documented | Stage 1 PASS; Stage 2 mandatory gates resolved or explicitly unavailable and excluded from readiness; both downstream projects data-consumer acceptance; continuity and controlled recovery evidence | Do not start until Stage 1 and Stage 2 prerequisites are accepted |
 
@@ -60,7 +60,7 @@ This is the authoritative progress register for the three-stage plan. Update the
 | S1-B | Distinguish connection, registration, raw callback, parsed event and Consumer ingestion | Supported product/session callback count, LastRawRealtimeAt, LastRealtimeAt, event identity/sequence and Consumer receipt | NOT_PROVEN — UI Realtime=True is not callback evidence; separate diagnostic screenshot reports RawRealtimeCallbackCount=0 and LastRealtimeAt UNKNOWN. No same-run callback/event receipt proof |
 | S1-C | Establish exact running Consumer code/config identity | Running process command, imported source SHA, runner path/version, capture DB/cursor/max-age arguments, sanitized config identity | PARTIAL — PID 5924, Python 3.12, runner path and exact command arguments were supplied. Local runner file SHA-256 is recorded below. Imported module/runtime source identity and effective config remain unproven. Command line has no visible market-capture DB/cursor/max-age arguments, so the required market poller configuration is not evidenced in this process invocation |
 | S1-D | Prove KOSPI/KOSDAQ Snapshot delivery via existing bounded acceptance packet | Separately authorized fresh one-shot capture; isolated DB/cursor/run identity; five allowlisted GET statuses/reasons; both Snapshot presence, component completeness, timestamps and sequence/cursor | BLOCKED — prior diagnostic observation is historical; no active runtime authorization |
-| S1-E | Diagnose/repair only the lowest failed Gateway-owned layer | Exact failing layer and narrow change proposal with offline validation; no child-project ownership transfer | PARTIAL — identified Consumer reconnect argument/PYTHONPATH parity gap; correction proposed in Draft PR #76, focused test added but not run |
+| S1-E | Diagnose/repair only the lowest failed Gateway-owned layer | Exact failing layer and narrow change proposal with offline validation; no child-project ownership transfer | PARTIAL — reconnect argument/PYTHONPATH parity correction in Draft PR #76; exact-head Windows SafeOffline validation PASS (patch check, PowerShell AST parse, focused pytest 3 passed). Live reconnect behavior remains untested |
 
 ### Confirmed architecture and diagnosis boundary
 
@@ -176,9 +176,9 @@ Ownership:
 
 - Source review found `start_gateway.ps1` conditionally forwards the four opt-in market-capture arguments and scopes `04_Core/src` into child `PYTHONPATH`; `restart_consumer.ps1` previously forwarded only bind/port and did not restore that source path.
 - Proposed narrow correction in Draft PR #76: validate any enabled capture DB path/max-age/cursor/poll settings before stopping the existing Consumer; forward the same optional arguments; scope and restore `PYTHONPATH`; keep checked-in `market_capture.enabled=false` unchanged.
-- Added focused static test asserting launch-path parity and that the default remains OFF. Source-level checks on GitHub pass. Local pytest / PowerShell execution has NOT_RUN; PR #76 is not yet validated for merge.
+- Added focused static test asserting launch-path parity and that the default remains OFF. Source-level checks and exact-head Windows SafeOffline validation pass: `git diff --check` PASS, PowerShell AST parse PASS, focused pytest **3 passed in 0.08s**. Test extra `.[test]` installed only in the isolated validation worktree. A pytest-asyncio fixture-loop-scope deprecation warning was emitted; no tests failed. PR #76 remains Draft/Open/Unmerged; this is not live reconnect or Market Capture acceptance.
 - This is a latent recovery-path parity defect, not the cause of the currently disabled production poller. No database, cursor, config, capture enablement, process, Adapter, login, HTTP/TR or runtime operation was changed.
-- PR #76: `fix/consumer-reconnect-market-capture-parity-20261105` → `main`, Draft/Open/Unmerged. Stage 1 remains PARTIAL; S1-D remains BLOCKED.
+- PR #76: `fix/consumer-reconnect-market-capture-parity-20261105` → `main`, exact head `a77ca97c2cbd8a9cd571c02147ac29508d5cf7f7`, Draft/Open/Unmerged. Stage 1 remains PARTIAL; S1-D remains BLOCKED pending separate bounded runtime authorization.
 
 ### 2026-11-05 — Operator inventory reconciled; no reusable live Consumer DB selected
 
@@ -253,3 +253,13 @@ Ownership:
 - 2026-11-05: Consolidated prior work areas into three sequential acceptance stages.
 - 2026-11-05: Added explicit per-stage work packages, acceptance evidence, current dispositions, blockers, ownership, stop conditions, execution queue and dated evidence log. Existing evidence reused; no duplicate checklist or new runtime authorization created.
 - 2026-11-05: Added operator-supplied Adapter/Consumer process command evidence and local Consumer runner file hash; corrected S1-C assessment to distinguish file-at-path hash from already-imported runtime module identity.
+
+### 2026-11-05 — PR #76 exact-head local SafeOffline validation completed
+
+- Operator created isolated detached validation worktree at exact PR head `a77ca97c2cbd8a9cd571c02147ac29508d5cf7f7`; canonical checkout was not used for test execution.
+- `git diff --check refs/remotes/origin/main...HEAD`: PASS.
+- PowerShell AST parse of `10_Ops/scripts/restart_consumer.ps1`: PASS.
+- Repository test extra `.[test]` installed successfully in the validation worktree; focused `08_Tests/unit/ops/test_controlled_gateway_action.py`: **3 passed in 0.08s**.
+- Worktree remained at the expected HEAD; `git status --short` returned no changes. pytest-asyncio emitted a deprecation warning because fixture loop scope is unset; tests passed and no unrelated config change was made.
+- PR #76 description and comment updated with the exact validation evidence. PR remains Draft/Open/Unmerged. No Actions, main update, merge, runtime HTTP/TR, capture, DB/config/cursor mutation, Consumer/Adapter lifecycle operation or login/relogin occurred.
+- Disposition: S1-E offline correction validation is complete for the changed scope; Stage 1 overall remains PARTIAL. S1-D still requires the existing five-GET bounded acceptance packet and explicit operator authorization. Do not infer live Consumer delivery or Snapshot completeness from unit tests.
