@@ -236,7 +236,7 @@ internal static class BoundedHistoryPager
         row => row.Payload,
         _ => null,
         100,
-        pageDelayMilliseconds: 0);
+        pageDelayMilliseconds: 0).GetAwaiter().GetResult();
         if (!merged.Complete)
             return "multi_page_merge_order:complete:" + merged.Status + ":" + (merged.ErrorCode ?? "null");
         if (merged.PagesFetched != 3)
