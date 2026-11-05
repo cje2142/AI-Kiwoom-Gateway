@@ -1,0 +1,81 @@
+# Issue #23 — Runtime Acceptance Preflight (2026-11-05)
+
+Status: PREFLIGHT DESIGN ONLY / NO LIVE TR EXECUTED
+Gateway PR #24: https://github.com/cje2142/AI-Kiwoom-Gateway/pull/24
+Futures PR #25: https://github.com/cje2142/AI-Futures-Trading-Master/pull/25
+Canonical issue: https://github.com/cje2142/AI-Kiwoom-Gateway/issues/23
+
+## Purpose and boundary
+
+This checklist prepares a controlled acceptance of the already logged-in shared Gateway session. It does not authorize a live TR by itself.
+
+The candidate endpoint is the existing localhost route:
+`GET /research/futures/history-probe?time_unit=1&time_search=HHMMSS&chart_time_unit=5`.
+
+The route is opt-in and must already be enabled in the running Adapter. Do not start a second Adapter/OCX, log in again, restart, deploy a new binary, or change startup flags as part of preflight. If the probe is disabled or the endpoint is not present, stop and report; do not attempt lifecycle recovery.
+
+The code path instantiates no OCX for `--self-test`; live probe calls require the existing Adapter's current `AxKHOpenAPI` instance and run via the UI thread. Synthetic self-test output is not evidence of live TR behavior.
+
+## Non-invasive preflight only
+
+1. Confirm operator has explicitly approved the live read-only research TR window and understands that the shared OCX session will be used.
+2. Query only `GET http://127.0.0.1:18765/status`.
+3. Require and record: `State=READY`, `Connected=true`, expected `ServerType=PRODUCTION`, `RealtimeRegistered=true`, `ExecutionEnabled=false`, and `BindHost=127.0.0.1`. Record Adapter PID and sequence marker if exposed.
+4. Confirm the research probe is enabled in the already-running Adapter. Do not infer enabled state from a 404 alone if status has no explicit field; record route presence/absence and stop on disabled/not-found.
+5. Confirm no other history probe or competing TR is running; do not launch parallel callers.
+6. Check active Futures and Trading Market consumer checkpoints and protected-window policy before the TR. Do not restart/relogin or replace the Adapter.
+7. For any later approved probe, use one test symbol and one target time, with `time_unit=1`, `time_search=<single target HHMMSS>`, `chart_time_unit=5`. No order/account endpoints.
+
+## Controlled acceptance matrix (requires separate approval)
+
+Do not run this matrix without a distinct explicit operator go-ahead after preflight.
+
+### A. OPT50011 continuation
+- Capture request parameters, return code/message, each page count, `sPrevNext`, total pages, and raw/unique/duplicate/conflict counts.
+- Confirm first request `prevNext=0`; subsequent requests use `prevNext=2`; terminal response is accepted only when `sPrevNext=0`.
+- Preserve raw row order; check exact target `호가시간` selection is unique.
+- Do not interpret nonterminal `2` or a present target row as complete.
+
+### B. OPT50029 continuation
+- Keep actual chart interval explicit at `5`.
+- Record per-page row count (never assume a page has 900 rows), continuation token, and count reconciliation.
+- Confirm terminal `sPrevNext=0`, preserved row order, and exact target/close bar presence.
+- Do not reinterpret the screenshot's 900-row per-query ceiling as an aggregate limit.
+
+### C. Late callback quarantine
+- Do not intentionally force an OCX timeout in the first operational acceptance unless separately approved.
+- If an actual timeout naturally occurs, record request name, TR, screen, timestamp, caller result and late callback arrival details.
+- Verify request gate remains quarantined and no later request changes inputs or starts until the original matching callback settles.
+- If callback never arrives, leave gate quarantined; do not restart/relogin ad hoc. Escalate for an approved recovery window.
+
+## Evidence record template
+
+- Date/time (KST):
+- Operator authorization reference:
+- Adapter PID / branch-build identity:
+- Status snapshot:
+- Probe enabled:
+- Active consumer checkpoints:
+- Test symbol:
+- Query parameters:
+- OPT50011 page sequence and terminal token:
+- OPT50029 page sequence and terminal token:
+- Row/count reconciliation:
+- Ordering observations:
+- Exact target quote / bar:
+- Callback identity and any late callback:
+- Final outcome: PASS / FAIL / NOT RUN
+- Stop reason / follow-up:
+
+## Stop conditions
+
+Stop immediately without retry if Gateway is not READY/connected, server type differs, realtime is not registered, execution is enabled, order authorization appears enabled, bind is not localhost, probe is disabled, another TR/probe is active, callback identity mismatches, continuation is unexpected, callback is missing/timed out, counts mismatch, duplicate conflict occurs, row ordering is unexpected, metadata is incomplete, or a protected downstream checkpoint is active without explicit operator acceptance.
+
+No automatic retry, hidden queue, Adapter restart, OpenAPI+ relogin, deployment, task scheduler edit, or order action is part of this procedure.
+
+## Current evidence
+
+- Gateway x86 publish and runtime-free Adapter self-test passed at implementation head `e6cd7b8f01cf891dc914bc161f1530fa9ede3a63`.
+- Futures PR #25 focused exact-head tests: `18 passed in 0.11s` at `4f8aa6a93f68de187f602d9f88661ef3f091b639`.
+- No live TR, live Collector, login/restart, or deployed OCX callback test has been performed.
+- Issue #23 remains OPEN. Both PRs remain Draft/Open/Unmerged.
