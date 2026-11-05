@@ -106,3 +106,48 @@ The operator requested all remaining offline validation to be run locally throug
 Prior operator evidence exists for Gateway x86 publish/self-test at implementation source SHA `e6cd7b8f01cf891dc914bc161f1530fa9ede3a63` and Futures 18 focused tests at `4f8aa6a93f68de187f602d9f88661ef3f091b639`; the handoff run revalidates current PR HEAD SHA values above. These are offline only and do not prove deployed OCX behavior.
 
 Live OCX acceptance remains separately gated by protected operating windows and a contemporaneous no-competing-TR check. Keep Issue #23 Open and both PRs Draft/Open/Unmerged.
+
+
+## Operator PowerShell offline acceptance result (2026-11-05 14:16 KST)
+
+Exact current paired PR heads:
+- Gateway PR #24: `ccc1d6389679ddf3ae07217283abe9be21589a26`
+- Futures PR #25: `e19b98ab8123fb00b956edf837593d2f505979e8`
+
+Operator transcript: `Issue23_Offline_Validation_20261105_141642`.
+
+Gateway:
+- Windows x86 self-contained Release publish: PASS, exit 0.
+- Runtime-free `--self-test`: PASS, exit 0.
+- Assertions: pagination, request-gate quarantine, unique request names, `execution_enabled=false`, `localhost_only=true`, `ocx_instantiated=false`.
+- Published EXE SHA256: `1D2B1757FE43A224DFAA35350371EE62B9E8EF8386E963530D62F0E85B75518A`.
+
+Futures:
+- Python 3.13 focused test: `18 passed in 0.13s`, exit 0.
+- Final exact SHA and clean isolated checkout: PASS.
+
+Both isolated repositories finished at the requested SHAs and clean. No GitHub Actions, live TR, localhost route, OCX creation, Adapter lifecycle change, Collector, scheduler, trading artifact, login/relogin, deployment, or order call was performed.
+
+Evidence caveat: the last standalone PowerShell `finally {}` was entered after the try block had already ended, and PowerShell reported it as an unrecognized command. The already captured build/self-test/pytest/final SHA results passed, but the final JSON summary write and clean Transcript closure are not evidenced. Do not mark those administrative outputs as complete.
+
+## Code-path review — late callback and shared request gate (2026-11-05)
+
+Reviewed at the Gateway PR source:
+- The page collector's 15-second `WaitAsync` can return `request_timeout` to its caller.
+- Each production page fetch is wrapped by `OcxRequestGate.RunAsync` around `CommRqDataUntilCallbackAsync`.
+- The callback awaiter completes only on the matching `sRQName`, `sTrCode`, and screen number (or immediate request rejection). It unsubscribes in its own `finally`.
+- If the outer page wait times out while the underlying callback task remains pending, the gate's awaited operation has not settled; the semaphore therefore remains held. The callback, if it eventually arrives and matches, settles the original task. If it never arrives, the gate remains quarantined. Unique request names prevent an unrelated later callback from being treated as the original page.
+- This conclusion is source-level only, supplemented by the runtime-free synthetic self-test. It is not actual deployed OCX evidence.
+- The full probe bridge serializes the two-TR probe but provides no in-flight/queue telemetry or gate acquisition timeout. The status endpoint alone cannot prove there is no competing history probe/TR.
+
+## Remaining live acceptance gates — unchanged
+
+1. Existing single Adapter process/session identity and healthy READY/Connected state.
+2. Evidence of localhost-only binding and probe enabled using existing process/startup evidence; do not call the probe route merely to discover it.
+3. Operator/ops evidence that no other history probe or competing TR is in flight.
+4. OPT50011 actual continuation pages and terminal `sPrevNext=0`.
+5. OPT50029 actual continuation pages and terminal `sPrevNext=0`.
+6. Per-page sequence/count evidence, raw/unique/duplicate/conflict reconciliation, preserved source row order and exact target quote/bar.
+7. Actual callback identity and late-callback behavior under the already-running OCX session.
+
+Any live test requires its own explicit operator authorization and contemporaneous protected-window preflight. Do not restart/relogin, deploy, start a second Adapter, run a discovery probe, use Actions, or call order/account paths.
