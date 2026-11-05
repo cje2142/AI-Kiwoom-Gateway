@@ -88,3 +88,21 @@ No automatic retry, hidden queue, Adapter restart, OpenAPI+ relogin, deployment,
 - The `/research/futures/history-probe` endpoint is a GET that can invoke live TRs. It is not safe for a feature-discovery GET while the operator only authorized status preflight.
 - The current result envelope reports aggregate counts and final continuation metadata. It does not expose a per-page audit trace in the public response. Do not claim page-by-page observability unless an existing local log supplies it.
 - These are observability/documentation gaps, not proof that the current serial implementation failed. No code behavior was changed in this review.
+
+## Offline PowerShell validation handoff (2026-11-05)
+
+Current verified Gateway PR #24 head: `c4354cf261dd5b12d309cdb5fb1c3bc5c947b22c`.
+Current verified Futures PR #25 head: `4f8aa6a93f68de187f602d9f88661ef3f091b639`.
+
+The operator requested all remaining offline validation to be run locally through PowerShell, with each stage tested and recorded before proceeding. The handoff script must:
+- use exact detached worktrees/checkouts at the two PR head SHAs;
+- refuse to overwrite an existing validation directory or touch a dirty user worktree;
+- execute Gateway Windows x86 Release self-contained publish and runtime-free `--self-test` only (must assert `ocx_instantiated=false`, `execution_enabled=false`, `localhost_only=true`);
+- execute Futures focused Python 3.13 pytest only at exact PR #25 SHA (18 tests expected from recorded prior evidence);
+- not start Gateway/OCX, query any localhost route, perform live TR, run Collector, write trading artifacts, change scheduler, login/relogin, deploy, or call order paths;
+- save transcript, per-stage exit codes, exact SHA, clean-worktree result, and SHA256 manifest in a new timestamped output directory;
+- stop at first failed stage and print a machine-readable final summary. No GitHub Actions.
+
+Prior operator evidence exists for Gateway x86 publish/self-test at implementation source SHA `e6cd7b8f01cf891dc914bc161f1530fa9ede3a63` and Futures 18 focused tests at `4f8aa6a93f68de187f602d9f88661ef3f091b639`; the handoff run revalidates current PR HEAD SHA values above. These are offline only and do not prove deployed OCX behavior.
+
+Live OCX acceptance remains separately gated by protected operating windows and a contemporaneous no-competing-TR check. Keep Issue #23 Open and both PRs Draft/Open/Unmerged.
