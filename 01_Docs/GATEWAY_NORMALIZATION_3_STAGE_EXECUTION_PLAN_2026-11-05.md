@@ -172,6 +172,14 @@ Ownership:
 
 ## 8. Dated execution log
 
+### 2026-11-05 — Consumer poller configuration source trace
+
+- Read current-main `09_Validation/tools/run_consumer_api.py` directly. Its parser defaults `market_capture_db`, `market_capture_max_age_sec` and `market_capture_start_after_sequence` to `None`; `market_poller` starts as `None` and `SQLiteMarketCapturePoller` is instantiated only when `args.market_capture_db` is truthy.
+- The operator-supplied live Consumer command line contains only `--bind 127.0.0.1 --port 18766`. If the running process is executing the current-main runner implementation, this invocation leaves `app.state.market_capture_poller=None` and does not start the KOSPI/KOSDAQ REST Raw SQLite poller. This is now the leading, source-supported explanation for missing aggregate Snapshot ingestion.
+- This is not yet a definitive live root-cause finding: the SHA-256 of the local runner file at collection time is recorded, but it does not prove the already-running process imported that exact file contents; the current-main Git blob SHA is a different hash type and is not directly comparable.
+- No suitable existing launcher/config entry was established by this source read. Do not invent a DB path, cursor, max-age or poll interval; do not launch/restart Consumer or modify configuration until the existing approved capture DB/cursor and ownership are identified.
+- Next bounded step: read-only inspect the currently running Consumer process start time/parent PID and the existing local Consumer launch configuration/log/PID metadata. Do not query localhost, alter runtime, or expose secrets. Once the effective DB/cursor settings are established, prepare a separately authorized Consumer-only recovery/acceptance; Adapter remains untouched unless its own health is proven degraded.
+
 ### 2026-11-05 — Stage 1 process identity follow-up
 
 - Operator supplied a new read-only PowerShell transcript from canonical local repository path `D:\\chatgpr\\AI-Kiwoom-Gateway`.
