@@ -56,9 +56,9 @@ This is the authoritative progress register for the three-stage plan. Update the
 
 | ID | Work package | Required evidence | Current disposition |
 |---|---|---|---|
-| S1-A | Correlate Adapter UI, Adapter /status, process identity, executable SHA, HTTP.sys request queue and localhost port | Same-run timestamped UI/API/process/PID/path/hash, queue attachment and port evidence | PARTIAL — 2026-11-05 screenshots show UI READY/Connected/Realtime while Gateway diagnostics report LOGIN_REQUESTED/NOT_CONNECTED and callback count 0; separate 11:43 process evidence confirms Adapter PID 12296, executable SHA and HTTP.sys queue attachment, but does not correlate the same live session across UI/API/process |
+| S1-A | Correlate Adapter UI, Adapter /status, process identity, executable SHA, HTTP.sys request queue and localhost port | Same-run timestamped UI/API/process/PID/path/hash, queue attachment and port evidence | PARTIAL — screenshots show UI READY/Connected/Realtime while Gateway diagnostics report LOGIN_REQUESTED/NOT_CONNECTED and callback count 0; process evidence confirms Adapter PID 12296, executable SHA and HTTP.sys queue attachment, but does not correlate the same live session across UI/API/process |
 | S1-B | Distinguish connection, registration, raw callback, parsed event and Consumer ingestion | Supported product/session callback count, LastRawRealtimeAt, LastRealtimeAt, event identity/sequence and Consumer receipt | NOT_PROVEN — UI Realtime=True is not callback evidence; separate diagnostic screenshot reports RawRealtimeCallbackCount=0 and LastRealtimeAt UNKNOWN. No same-run callback/event receipt proof |
-| S1-C | Establish exact running Consumer code/config identity | Running process command, imported source SHA, runner path/version, capture DB/cursor/max-age arguments, sanitized config identity | PARTIAL — PID 5924, Python 3.12 and run_consumer_api.py --bind 127.0.0.1 --port 18766 observed; imported source SHA and complete effective capture DB/cursor/max-age arguments remain unproven |
+| S1-C | Establish exact running Consumer code/config identity | Running process command, imported source SHA, runner path/version, capture DB/cursor/max-age arguments, sanitized config identity | PARTIAL — PID 5924, Python 3.12, runner path and exact command arguments were supplied. Local runner file SHA-256 is recorded below. Imported module/runtime source identity and effective config remain unproven. Command line has no visible market-capture DB/cursor/max-age arguments, so the required market poller configuration is not evidenced in this process invocation |
 | S1-D | Prove KOSPI/KOSDAQ Snapshot delivery via existing bounded acceptance packet | Separately authorized fresh one-shot capture; isolated DB/cursor/run identity; five allowlisted GET statuses/reasons; both Snapshot presence, component completeness, timestamps and sequence/cursor | BLOCKED — prior diagnostic observation is historical; no active runtime authorization |
 | S1-E | Diagnose/repair only the lowest failed Gateway-owned layer | Exact failing layer and narrow change proposal with offline validation; no child-project ownership transfer | NOT_STARTED — do not implement speculative change |
 
@@ -68,7 +68,7 @@ This is the authoritative progress register for the three-stage plan. Update the
 - Adapter `Connected` and `RealtimeRegistered` are session/registration indicators. Actual callback evidence is `Api_OnReceiveRealData` count/time plus parsed/published event identity.
 - Futures/stock Adapter bridges do not create KOSPI/KOSDAQ aggregate market events.
 - KOSPI/KOSDAQ Snapshot components are produced by the separate persisted REST Raw SQLite market-capture poller: `ka90005` → `PROGRAM_FLOW`, `ka20001` → `MARKET_INDEX_BREADTH`, `ka10051` → `MARKET_INVESTOR_FLOW`.
-- The observed Consumer process arguments lacked market-capture DB/cursor arguments. This is consistent with missing aggregate snapshots, but is not a proven live root cause because the running imported source SHA and exact effective config were not established.
+- The current Consumer process command line lacks the market-capture DB/cursor/max-age arguments. This is consistent with the previously observed lack of aggregate snapshots, but is not yet a proven live root cause because the running imported source SHA and exact effective config were not established.
 - Current-main source defines `/v1/diagnostics/market-ingest` as HTTP 200 / DISABLED when no poller is configured. Historical 404 is not attributable to current main without the running imported source SHA.
 - Official OpenAPI+ response places unsupported night futures outside the supported scope. Do not add FIDs, change registration, relogin or restart to force night callbacks. This does not prove supported daytime Callback health.
 
@@ -172,6 +172,17 @@ Ownership:
 
 ## 8. Dated execution log
 
+### 2026-11-05 — Stage 1 process identity follow-up
+
+- Operator supplied a new read-only PowerShell transcript from canonical local repository path `D:\\chatgpr\\AI-Kiwoom-Gateway`.
+- Process identity reconfirmed: Adapter PID 12296 / parent PID 22164; Consumer PID 5924 / parent PID 22164; Python executable `C:\\Users\\CJE\\AppData\\Local\\Programs\\Python\\Python312\\python.exe`.
+- Adapter command line: `AI.Kiwoom.OpenApi.WindowsAdapter.exe --bind 127.0.0.1 --port 18765 --login --research-history-probe`. Adapter SHA-256 remains `1D2B1757FE43A224DFAA35350371EE62B9E8EF8386E963530D62F0E85B75518A`.
+- Consumer command line: `python.exe D:\\chatgpr\\AI-Kiwoom-Gateway\\09_Validation\\tools\\run_consumer_api.py --bind 127.0.0.1 --port 18766`. The invocation has no visible `--market-capture-db`, `--market-capture-max-age-sec` or `--market-capture-start-after-sequence` arguments. Therefore this process command does not evidence configuration of the market REST poller required for KOSPI/KOSDAQ aggregate Snapshots.
+- Local runner file `09_Validation/tools/run_consumer_api.py` SHA-256: `9A8F4FC42206913A301E4BFAF4B0217FE10E6282FF50B3A7D4C127C92005184B`. This is the hash of the file at the local path at collection time; it does not prove which bytecode/module version the already-running Python process imported.
+- Parent PID lookup in the submitted transcript returned no row because the filter compared ProcessId to the current pipeline object rather than the numeric parent ID. PID 22164 existence/image remains UNKNOWN from this transcript; do not infer missing parent or prove launcher identity.
+- These observations improve S1-A/S1-C but do not establish a same-run Adapter UI/API/callback correlation, Consumer imported source identity, effective poller/database/cursor config, or Snapshot delivery/completeness.
+- No HTTP/API request, TR, capture, Consumer restart, process lifecycle action, login/relogin, DB/config change or Actions run was performed in this update.
+
 ### 2026-11-05 — Stage 1 evidence reconciliation update
 
 - Reconciled Issue #22 comments 6647088951, 6647134148 and 6648283800 with the existing PR #74 source review.
@@ -207,3 +218,4 @@ Ownership:
 
 - 2026-11-05: Consolidated prior work areas into three sequential acceptance stages.
 - 2026-11-05: Added explicit per-stage work packages, acceptance evidence, current dispositions, blockers, ownership, stop conditions, execution queue and dated evidence log. Existing evidence reused; no duplicate checklist or new runtime authorization created.
+- 2026-11-05: Added operator-supplied Adapter/Consumer process command evidence and local Consumer runner file hash; corrected S1-C assessment to distinguish file-at-path hash from already-imported runtime module identity.
