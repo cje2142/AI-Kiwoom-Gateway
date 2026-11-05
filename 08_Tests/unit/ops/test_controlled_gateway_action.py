@@ -35,8 +35,12 @@ def test_controlled_wrapper_preserves_manual_and_fail_closed_boundaries() -> Non
 
 
 def test_consumer_reconnect_preserves_opt_in_market_capture_configuration() -> None:
+    import json
+
     reconnect = (SCRIPTS / "restart_consumer.ps1").read_text(encoding="utf-8-sig")
     start = (SCRIPTS / "start_gateway.ps1").read_text(encoding="utf-8-sig")
+    config = json.loads((ROOT / "10_Ops" / "config" / "ops_config_v0.1.json").read_text(encoding="utf-8-sig"))
+    assert config["consumer"]["market_capture"]["enabled"] is False
 
     for token in (
         'PSObject.Properties["market_capture"]',
@@ -48,7 +52,7 @@ def test_consumer_reconnect_preserves_opt_in_market_capture_configuration() -> N
         '"--market-capture-max-age-sec"',
         '"--market-capture-start-after-sequence"',
         '"--market-capture-poll-sec"',
-        'Join-Path $repo "04_Core\\\\src"',
+        'Join-Path $repo "04_Core\\src"',
         "Remove-Item Env:PYTHONPATH",
     ):
         assert token in reconnect
