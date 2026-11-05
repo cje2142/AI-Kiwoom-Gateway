@@ -34,6 +34,39 @@ def test_controlled_wrapper_preserves_manual_and_fail_closed_boundaries() -> Non
         assert token in reconnect
 
 
+def test_consumer_reconnect_preserves_opt_in_market_capture_configuration() -> None:
+    reconnect = (SCRIPTS / "restart_consumer.ps1").read_text(encoding="utf-8-sig")
+    start = (SCRIPTS / "start_gateway.ps1").read_text(encoding="utf-8-sig")
+
+    for token in (
+        'PSObject.Properties["market_capture"]',
+        "consumer.market_capture.database_relative_path",
+        "consumer.market_capture.max_age_sec",
+        "consumer.market_capture.start_after_sequence",
+        "consumer.market_capture.poll_sec",
+        '"--market-capture-db"',
+        '"--market-capture-max-age-sec"',
+        '"--market-capture-start-after-sequence"',
+        '"--market-capture-poll-sec"',
+        'Join-Path $repo "04_Core\\\\src"',
+        "Remove-Item Env:PYTHONPATH",
+    ):
+        assert token in reconnect
+
+    for token in (
+        '"--market-capture-db"',
+        '"--market-capture-max-age-sec"',
+        '"--market-capture-start-after-sequence"',
+        '"--market-capture-poll-sec"',
+    ):
+        assert token in start
+
+    # Validate optional settings before stopping the existing Consumer.
+    assert reconnect.index("market_capture.database_relative_path") < reconnect.index(
+        'Stop-Process -Id $consumerState.Pid'
+    )
+
+
 def test_raw_start_stop_scripts_remain_separate_from_controlled_wrapper() -> None:
     start = (SCRIPTS / "start_gateway.ps1").read_text(encoding="utf-8-sig")
     stop = (SCRIPTS / "stop_gateway.ps1").read_text(encoding="utf-8-sig")
