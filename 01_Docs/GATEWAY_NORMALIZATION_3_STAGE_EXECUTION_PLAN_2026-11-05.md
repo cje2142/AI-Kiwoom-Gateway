@@ -8,7 +8,7 @@ Related: Issue #22, Issue #23, Gateway PR #24, Futures Master PR #25, Gateway PR
 
 ## 1. Purpose
 
-Organize the remaining minimum work required to establish a healthy, evidence-backed shared Gateway runtime. This plan consolidates the previously identified five work areas into three execution stages. It does not remove acceptance criteria or authorize live operations.
+Organize the remaining minimum work required to establish a healthy, evidence-backed shared Gateway runtime. This plan consolidates the previously identified five work areas into three stages. It does not remove acceptance criteria or authorize live operations.
 
 The project remains a shared connectivity/transport/normalization infrastructure layer. Futures strategy, daily Collector scheduling/artifacts and Futures-specific readiness remain owned by AI-Futures-Trading-Master. Korean-equity analysis, domain persistence, freshness/readiness decisions and dashboard semantics remain owned by AI-Trading-Market-Master. Gateway owns shared session observation, the single Adapter lifecycle, localhost APIs, common event transport/buffering, infrastructure diagnostics and controlled recovery.
 
@@ -27,114 +27,174 @@ The project remains a shared connectivity/transport/normalization infrastructure
 - Night futures OpenAPI+ callback for A016C000 remains UNSUPPORTED / NOT GUARANTEED per Kiwoom's official reply. Do not add FID/subscription/relogin/restart work for that session.
 - Credentials, tokens, account identifiers, raw private market payloads and local databases stay out of GitHub.
 
-## 3. Three execution stages
+## 3. Stage execution register
 
-### Stage 1 — Shared Adapter and Consumer path normalization
+This is the authoritative progress register for the three-stage plan. Update the stage table and dated log only when new evidence is available. Do not infer PASS from design, source inspection, connectivity, offline tests or an operator intention.
+
+### Current stage status (2026-11-05)
+
+| Stage | Status | Evidence-backed completion | Blocking acceptance gates | Next action |
+|---|---|---|---|---|
+| Stage 1 — Shared Adapter / Consumer path | PARTIAL | Adapter process and HTTP.sys request-queue attachment observed; exact main source paths reviewed; Consumer REST poller ownership and Snapshot path identified; historical bounded diagnostic results recorded | Same-run supported-session Callback count/time; running Consumer imported source SHA and arguments; authorized fresh KOSPI/KOSDAQ Snapshot delivery/completeness | Reuse PR #74 source trace; prepare one bounded read-only evidence collection. No process operation or HTTP call under this record |
+| Stage 2 — Source-Time / Freshness / Futures history | PARTIAL | ka20001/ka10051 official schema and normalizer behavior reviewed; 300-second policy preserved; PR #24 x86 build/Self-Test PASS; Futures focused tests 18 PASS at recorded implementation head | Official REST field semantics unanswered; all-market source-time gate not proven; deployed OCX continuation/terminal callback and late-callback quarantine not run; Collector live history acceptance pending | Await the already-submitted Kiwoom REST inquiry; retain PR #24/#25 offline evidence; prepare controlled acceptance only after separate approval |
+| Stage 3 — Cross-project operational acceptance | BLOCKED / NOT STARTED | Ownership boundaries, single-Adapter rule, localhost transport and recovery policy documented | Stage 1 PASS; Stage 2 mandatory gates resolved or explicitly unavailable and excluded from readiness; both downstream projects data-consumer acceptance; continuity and controlled recovery evidence | Do not start until Stage 1 and Stage 2 prerequisites are accepted |
+
+### Status vocabulary
+
+- PASS: every acceptance item for the stated scope has direct, dated evidence at an exact source/runtime identity.
+- PARTIAL: some evidence exists, but one or more required acceptance items remain unproven.
+- NOT_PROVEN: evidence is absent or cannot support the claim.
+- BLOCKED: execution is held by a prerequisite, authorization boundary, unsupported provider capability or safety stop condition.
+- NOT_STARTED: no acceptance work has been performed for that stage.
+- OUT_OF_SCOPE: authoritative evidence places the behavior outside the supported product/session scope. This is not a Gateway defect and must not be fixed by workarounds.
+
+## 4. Stage 1 — Shared Adapter and Consumer path normalization
 
 **Goal:** Prove a consistent live runtime identity and a complete Gateway-owned delivery path to the shared Consumer API, without changing the shared runtime lifecycle.
 
-Scope:
-1. Correlate the same-time Adapter UI, Adapter `/status`, process identity, executable SHA, HTTP.sys/request-queue attachment and localhost port.
-2. Distinguish connection, subscription registration, raw callback, parsed event and Consumer ingestion. Adapter UI READY or `RealtimeRegistered=true` alone is not callback proof.
-3. Check Consumer health/capabilities/diagnostics and KOSPI/KOSDAQ snapshots using the existing bounded acceptance packet only when separately authorized.
-4. Establish the exact Consumer imported source revision and configured capture/poller/DB/cursor arguments from existing read-only evidence; do not start/restart or reconfigure Consumer.
-5. If the evidence shows a consumer-side failure, repair only the Gateway-owned shared Consumer API path. Consumer-project persistence and analysis readiness remain child-project responsibilities.
+### Work packages and acceptance evidence
 
-**Acceptance evidence:**
-- Same-run Adapter process/port/queue identity and status snapshot.
-- Raw callback count/time and event identity evidence for a supported product/session.
-- Consumer source SHA and configuration identity.
-- Allowlisted HTTP response statuses plus KOSPI and KOSDAQ snapshot existence/completeness/timestamp evidence.
-- No secret, credentials or raw private payload stored in GitHub.
+| ID | Work package | Required evidence | Current disposition |
+|---|---|---|---|
+| S1-A | Correlate Adapter UI, Adapter /status, process identity, executable SHA, HTTP.sys request queue and localhost port | Same-run timestamped process/PID/path/hash, status snapshot, queue attachment and port evidence | PARTIAL — HTTP.sys queue and on-disk executable identity observed; same-run API/callback state incomplete |
+| S1-B | Distinguish connection, registration, raw callback, parsed event and Consumer ingestion | Supported product/session callback count, LastRawRealtimeAt, LastRealtimeAt, event identity/sequence and Consumer receipt | NOT_PROVEN — Connected/RealtimeRegistered do not prove Callback |
+| S1-C | Establish exact running Consumer code/config identity | Running process command, imported source SHA, runner path/version, capture DB/cursor/max-age arguments, sanitized config identity | NOT_PROVEN — process/listener observed; imported source SHA not established |
+| S1-D | Prove KOSPI/KOSDAQ Snapshot delivery via existing bounded acceptance packet | Separately authorized fresh one-shot capture; isolated DB/cursor/run identity; five allowlisted GET statuses/reasons; both Snapshot presence, component completeness, timestamps and sequence/cursor | BLOCKED — prior diagnostic observation is historical; no active runtime authorization |
+| S1-E | Diagnose/repair only the lowest failed Gateway-owned layer | Exact failing layer and narrow change proposal with offline validation; no child-project ownership transfer | NOT_STARTED — do not implement speculative change |
 
-**Stop/hold conditions:**
-- Adapter identity mismatch, ambiguous session, unhealthy shared state, protected window, active competing TR, endpoint unavailable, unexpected response, stale/missing snapshot, or inability to establish the exact running source.
-- Do not launch another Adapter, restart/relogin, enable capture, or mutate DB/config to make the test pass.
+### Confirmed architecture and diagnosis boundary
 
-**Related work:** Issue #22, PR #71, PR #74, and existing bounded Consumer acceptance packet.
+- Adapter HTTP.sys listener PID 4 with the request queue attached to the Adapter process is expected; this does not itself prove successful data Callback.
+- Adapter `Connected` and `RealtimeRegistered` are session/registration indicators. Actual callback evidence is `Api_OnReceiveRealData` count/time plus parsed/published event identity.
+- Futures/stock Adapter bridges do not create KOSPI/KOSDAQ aggregate market events.
+- KOSPI/KOSDAQ Snapshot components are produced by the separate persisted REST Raw SQLite market-capture poller: `ka90005` → `PROGRAM_FLOW`, `ka20001` → `MARKET_INDEX_BREADTH`, `ka10051` → `MARKET_INVESTOR_FLOW`.
+- The observed Consumer process arguments lacked market-capture DB/cursor arguments. This is consistent with missing aggregate snapshots, but is not a proven live root cause because the running imported source SHA and exact effective config were not established.
+- Current-main source defines `/v1/diagnostics/market-ingest` as HTTP 200 / DISABLED when no poller is configured. Historical 404 is not attributable to current main without the running imported source SHA.
+- Official OpenAPI+ response places unsupported night futures outside the supported scope. Do not add FIDs, change registration, relogin or restart to force night callbacks. This does not prove supported daytime Callback health.
 
-### Stage 2 — Data semantics, freshness and futures-history continuity
+### Existing evidence to reuse
+
+- PR #71: BWU-19 and REST Source-Time continuation review; historical Consumer bounded observation and REST↔HTS value comparison.
+- PR #74: Adapter / Consumer process identity, exact main source trace and official night-session support answer.
+- Issue #22: existing BWU-19 Gate A–E / five-GET acceptance packet and all historical observations. Do not duplicate the checklist or repeat historical probes/captures.
+
+### Stage 1 stop / hold conditions
+
+Stop if Adapter identity is ambiguous, shared state is unhealthy, a protected checkpoint is active, a competing TR exists, the endpoint is unavailable, response shape is unexpected, data is stale/missing, or the running source identity cannot be established.
+
+Do not launch another Adapter; restart/relogin; activate recurring capture; alter DB, cursor, config, firewall, port or process lifecycle; or write private payloads to GitHub. A separately scoped runtime authorization is required before any live HTTP observation or capture.
+
+**Stage 1 exit gate:** S1-A through S1-D have direct evidence and any repair needed in Gateway-owned scope has been implemented and validated. Consumer Snapshot HTTP success alone is insufficient; completeness and timestamps must be established.
+
+## 5. Stage 2 — Data semantics, freshness and futures-history continuity
 
 **Goal:** Prove timestamp semantics and bounded history response completeness without weakening fail-closed gates.
 
-Scope A — market source-time/freshness:
-1. Obtain authoritative Kiwoom field-level semantics for `ka20001` and `ka10051`, including field name, what time it represents, date/time composition, timezone, precision and update cadence.
-2. Keep source timestamp distinct from local `received_at`; do not relabel `tm_n`, `cntr_tm`, `base_dt`, capture time or another TR's timestamp as source_time without official evidence.
-3. Keep the existing 300-second all-market freshness threshold unchanged. If a required source timestamp is not provided, record the gate NOT_PROVEN and keep the relevant data fail-closed. Any different policy requires a separate approved design decision.
+### Scope A — Market Source-Time / Freshness
 
-Scope B — OPT50011 / OPT50029 history:
-1. Reuse Gateway PR #24 and Futures PR #25 offline evidence; do not repeat exact-head tests without source change or a specific failure.
-2. Under a separately authorized, controlled live acceptance, prove actual continuation pages and terminal `sPrevNext=0` for both TRs.
-3. Verify page order, row/count contract, bounded page/row limits, duplicate handling and target bar/quote identity.
-4. Verify request identity binding (request name + TR code + screen) and late-callback quarantine against the actual deployed OCX.
-5. Verify Futures Collector consumption/acceptance in the owning AI-Futures-Trading-Master repository. Gateway does not take ownership of its scheduler, runner, strategy or artifacts.
+| ID | Work package | Required evidence | Current disposition |
+|---|---|---|---|
+| S2-A1 | Resolve ka20001 timestamp semantics | Official field-level meaning of tm_n; relation to summary fields; trading date, timezone, precision and cadence | UNVERIFIED |
+| S2-A2 | Resolve ka10051 timestamp semantics | Official response observation/aggregation timestamp or authoritative confirmation that none exists; base_dt meaning; date/timezone/cadence | UNVERIFIED |
+| S2-A3 | Prove all-market Freshness Gate | Per-input true source_time, deterministic age calculation and 300-second ceiling; missing source time remains fail-closed | NOT_PROVEN |
 
-**Acceptance evidence:**
-- Official Kiwoom source-time contract or explicit documented absence.
-- Freshness-gate result that preserves the 300-second ceiling and fails closed where semantics are missing.
-- Actual bounded page-by-page evidence for both TRs, terminal markers, order/count and callback identity.
-- Collector acceptance evidence from the owning repository.
+Rules:
+- The Kiwoom REST inquiry was submitted (user-confirmed); the support reply received to date did not answer these field-level semantics. Do not treat it as a timestamp contract.
+- Keep source timestamp separate from local `received_at`, `capture_completed_at`, `normalized_at`, request `base_dt`, or another TR's timestamp.
+- `ka20001` `tm_n` HHmmss lacks documented date/timezone association and proven relation to top-level summary; `ka10051` response schema lacks observation timestamp and `base_dt` is a request criterion.
+- Do not substitute ka10010, ka20004, ka20005, date-only fields or realtime fields without an authoritative semantic equivalence and exact payload scope.
+- Preserve the 300-second all-market ceiling unchanged. If a required source timestamp is not provided, retain `NOT_PROVEN` and fail closed. No threshold or decision-eligibility change is authorized.
 
-**Stop/hold conditions:**
-- No official source-time semantics: market freshness gate remains NOT_PROVEN.
-- Competing TR, uncertain active request, protected window, timeout/ambiguous pending callback, page/count overflow, duplicate/misordered rows, identity mismatch or missing terminal marker: stop; do not retry blindly.
-- No live TR from an exploratory endpoint call. The existing probe route executes both TRs and is not a discovery endpoint.
+### Scope B — OPT50011 / OPT50029 history continuity
 
-**Related work:** Issue #22, Issue #23, Gateway PR #24, Futures Master PR #25 and PR #71.
+| ID | Work package | Required evidence | Current disposition |
+|---|---|---|---|
+| S2-B1 | Offline implementation validation | Exact source SHA, Windows x86 self-contained publish and runtime-free Self-Test | PASS at recorded PR #24 tested head; no live OCX claim |
+| S2-B2 | Deployed OCX continuation | Actual page-by-page responses for both TRs; continuation markers through terminal `sPrevNext=0`; bounded row/page counts and ordering | NOT_RUN — separate approval required |
+| S2-B3 | Callback isolation | Request identity (request name + TR + screen), late-callback quarantine after timeout and no cross-TR misbinding | NOT_RUN — separate approval required |
+| S2-B4 | Futures Collector acceptance | Owning AI-Futures-Trading-Master exact source and real history envelope acceptance | PARTIAL — 18 focused offline tests passed at recorded implementation head; live acceptance pending |
 
-### Stage 3 — Cross-project operational acceptance
+Rules:
+- Reuse Gateway PR #24 and Futures PR #25 exact-head evidence; do not rerun tests unless source changes or a concrete failure requires targeted follow-up.
+- Actual live continuation must be a separately approved, controlled acceptance on the existing manually logged-in Adapter/OCX session, with immediate preflight, no competing TR and protected-window compliance.
+- The existing history-probe endpoint invokes both TRs and is not a discovery endpoint. No exploratory call.
+- No blind retry after timeout or ambiguous pending callback. Stop on identity mismatch, unexpected page/count, duplicate/misordered data, missing terminal marker, overflow or protected window.
+- Gateway owns shared Adapter/continuation transport; Futures project owns Collector, scheduling, strategy, daily artifacts and its readiness decision.
+
+### Stage 2 exit gate
+
+- Market Source-Time semantics are authoritative per TR, or explicit lack of a provider timestamp is documented and excluded from any claim of source-time freshness.
+- The 300-second ceiling remains unchanged and all unresolved inputs fail closed.
+- Both TR continuation and callback identity/terminal behavior are proven on the deployed OCX, or their unavailable scope is documented without claiming operational completion.
+- Futures Collector accepts the intended complete history envelope in its owning repository.
+- All evidence is exact-SHA, dated, and sanitized.
+
+## 6. Stage 3 — Cross-project operational acceptance
 
 **Goal:** Verify that the shared Gateway service is stable and safely consumable by both downstream projects.
 
-Scope:
-1. Confirm one Adapter lifecycle owner and reusable-session policy.
-2. Verify Gateway health/diagnostics, callback/event continuity and Consumer API health after Stages 1–2.
-3. Verify each child project consumes the intended normalized data contract and independently applies its own persistence, freshness, quality and readiness rules.
-4. Verify controlled diagnosis/recovery decision path using existing Ops scripts; only perform a lifecycle action when the policy and explicit approval allow it.
-5. Confirm the safety invariants and preserve all sanitized evidence and handoff references.
+| ID | Work package | Required evidence | Current disposition |
+|---|---|---|---|
+| S3-A | Single shared Adapter ownership | One process/session identity; manual login; localhost-only listener; no duplicate Adapter/OCX | NOT_STARTED |
+| S3-B | Continuity and API acceptance | Shared session, Callback/event sequence continuity, Consumer health/diagnostics and no unexplained gaps | NOT_STARTED |
+| S3-C | Market Master consumer acceptance | AI-Trading-Market-Master receives intended normalized data and independently validates persistence/freshness/quality/readiness | NOT_STARTED |
+| S3-D | Futures Master consumer acceptance | AI-Futures-Trading-Master receives intended futures/history contract and independently validates Collector continuity/quality/readiness | NOT_STARTED |
+| S3-E | Controlled recovery acceptance | Existing shared-state/guard/preflight policy; evidence-based lowest-layer diagnosis; post-action verification only if recovery is actually needed and separately authorized | NOT_STARTED |
+| S3-F | Final safety and closure | read_only=true, execution_enabled=false, orders_authorized=false; no open severity-1 supported-scope defect; exact issue/PR evidence | NOT_STARTED |
 
-**Acceptance evidence:**
-- Single Adapter/process identity; localhost-only transport.
-- Shared session, callback and event sequence continuity evidence.
-- Consumer API and child-project conformance/acceptance evidence.
-- Recovery preflight and post-recovery verification evidence, if recovery was actually needed; do not cause an artificial restart for the test.
-- `read_only=true`, `execution_enabled=false`, `orders_authorized=false`.
+Stage 3 must not start until Stage 1 and Stage 2 prerequisite gates are accepted. Do not cause an artificial restart to test recovery. No process lifecycle action may occur without the established policy and explicit operation-specific approval.
 
 **Final gate:**
 - Stage 1 PASS.
-- Stage 2 market and futures gates either PASS, or their documented unsupported/missing inputs remain explicitly unavailable and excluded from readiness. Do not claim full integrated readiness while a required gate is NOT_PROVEN.
+- Stage 2 required market and futures gates PASS, or documented provider-unavailable inputs are expressly excluded from readiness without pretending the gate passed.
 - Stage 3 PASS.
-- No open severity-1 operational defect affecting the supported, in-scope daytime products.
-- Issue #22/#23 and paired consumer acceptance records updated with exact evidence and no unsupported closure claims.
+- No open severity-1 operational defect affecting supported in-scope daytime products.
+- Issue #22/#23 and downstream acceptance records updated with exact evidence, ownership and status.
+- No full normal-operation claim while a mandatory gate remains `NOT_PROVEN`, `BLOCKED` or unaccepted.
 
-## 4. Current baseline at plan creation
+## 7. Evidence index and work ownership
 
-As of 2026-11-05, based on existing GitHub records:
-
-| Area | Current evidence | Disposition |
+| Record | Role | Handling |
 |---|---|---|
-| Architecture and v0.1 contract | Frozen project documentation | FROZEN / preserve |
-| REST↔HTS value comparison | 2026-11-04 paired observation for ka20001/ka10051 values | PASS for values only |
-| ka20001/ka10051 source_time | Official samples do not establish required observation-time semantics | UNVERIFIED |
-| All-market 300-second freshness | Cannot be proven from received_at or cross-TR inference | NOT_PROVEN |
-| Consumer market delivery | Health/capabilities 200, historical diagnostics and snapshots 404; running source revision not proven | PARTIAL / INCOMPLETE |
-| Adapter UI/API state | Same-time screenshots show READY UI vs NOT_CONNECTED API | INCONSISTENT / NOT_PROVEN |
-| Night-futures callback | Official Kiwoom support response says not supported/not guaranteed | CLOSED AS OUT-OF-SCOPE; no code workaround |
-| OPT50011/OPT50029 continuation | Exact-head Windows x86 publish and runtime-free self-test passed | OFFLINE PASS; deployed OCX acceptance NOT RUN |
-| Futures Collector | Focused suite 18 passed at recorded implementation head | OFFLINE PASS; live history acceptance pending |
-| Cross-project operation | Existing shadow/ops records exist, but current issue gates remain open | NOT ACCEPTED |
+| Issue #22 | Consumer / market Snapshot and Source-Time evidence | Keep open until acceptance gates pass |
+| Issue #23 | OPT50011 / OPT50029 continuation | Keep open until deployed OCX and Collector acceptance pass |
+| PR #24 | Gateway continuation implementation and offline proof | Reuse tested source; live acceptance separate |
+| AI-Futures-Trading-Master PR #25 | Futures Collector contract acceptance | Futures-owned; Gateway does not own scheduler/strategy |
+| PR #71 | BWU-19 / Source-Time details | Supporting evidence |
+| PR #74 | Adapter / Consumer runtime identity and support scope | Supporting evidence |
+| PR #75 | Single three-stage execution index | This document is the authoritative stage register |
 
-This table is a point-in-time handoff, not a live runtime health assertion.
+Ownership:
+- Gateway: shared Adapter lifecycle, localhost APIs, shared transport/buffering, common diagnostics and controlled recovery.
+- AI-Trading-Market-Master: domestic-equity persistence, market analysis, source freshness/readiness and dashboard semantics.
+- AI-Futures-Trading-Master: Futures Collector, history collection, scheduler, strategy, daily artifacts and Futures readiness.
+- Operator: manual OpenAPI+ login and explicit authorization for bounded live runtime actions.
 
-## 5. Repository work organization
+## 8. Dated execution log
 
-- This document is the single execution index for the three-stage normalization effort.
-- Keep detailed implementation and existing evidence in their current Issues/PRs. Do not copy large historical logs or create replacement checklists.
-- Stage status is updated only with dated evidence links, exact source refs/SHAs and explicit PASS / PARTIAL / NOT_PROVEN / BLOCKED disposition.
-- Keep issue ownership clear: Gateway PRs contain shared-infrastructure work; Futures and Market Master PRs contain their own consumer-specific work.
-- Keep existing documentation PRs Draft/Open/Unmerged until reviewed. This plan creates no merge or promotion instruction.
-- Do not declare the project normal until all mandatory gates for the intended supported runtime scope are proven.
+### 2026-11-05 — baseline and evidence consolidation
 
-## 6. Change log
+- Read current project instructions and operating guide.
+- Confirmed PR #75 three-stage plan as the controlling execution baseline.
+- Reviewed PR #71 Source-Time/BWU-19 evidence, PR #74 Adapter/Consumer static source trace and official OpenAPI+ night-futures support response, Issue #22 and Issue #23.
+- Confirmed PR #24 Windows x86 publish and runtime-free Self-Test PASS at recorded exact head; live OCX continuation remains NOT_RUN.
+- Confirmed Futures PR #25 focused 18-test result at recorded implementation head; live Collector acceptance remains pending.
+- Confirmed `ka20001` / `ka10051` Source-Time UNVERIFIED; all-market 300-second Freshness Gate NOT_PROVEN.
+- Confirmed Consumer Snapshot delivery and running imported source SHA NOT_PROVEN; no runtime authorization.
+- No code, config, frozen contract, runtime, database, scheduler, process, Adapter or Consumer setting changed.
+- No GitHub Actions, main update, PR merge/retarget or deployment.
 
-- 2026-11-05: Consolidated the five previously identified normalization work areas into three sequential acceptance stages. No code, configuration, frozen contract, runtime, database, scheduler, process, Adapter or Consumer setting changed.
+## 9. Current execution queue
+
+1. **Stage 1 — Evidence-only preparation:** use existing PR #74 and existing local diagnostics to identify the minimum missing same-run Adapter callback fields and Consumer imported-source/config identity fields. No live HTTP or process operation.
+2. **Stage 1 — Bounded acceptance readiness:** check that the existing BWU-19 Gate A–E packet contains exact Consumer SHA, isolated DB/cursor/run identity, dedicated port, endpoint allowlist, timeouts/watchdog, response allowlist and teardown. Do not run until separately authorized.
+3. **Stage 1 — Runtime acceptance:** after operation-specific authorization and immediate preflight, collect only the authorized evidence. Stop on any hold condition.
+4. **Stage 2 — Source-Time:** await the already-submitted REST support inquiry; preserve the reply and evaluate exact field/TR/date/timezone semantics. No mapping change before evidence.
+5. **Stage 2 — Futures history:** after separate authorization, execute controlled deployed-OCX acceptance and owning-project Collector acceptance, with no blind retries.
+6. **Stage 3 — Integration:** only after prior stage exit gates; verify both child projects and the shared recovery/safety policy.
+7. Update this same register with evidence links, exact SHAs, dated results and explicit dispositions. Do not create duplicate checklists or archives.
+
+## 10. Change log
+
+- 2026-11-05: Consolidated prior work areas into three sequential acceptance stages.
+- 2026-11-05: Added explicit per-stage work packages, acceptance evidence, current dispositions, blockers, ownership, stop conditions, execution queue and dated evidence log. Existing evidence reused; no duplicate checklist or new runtime authorization created.
