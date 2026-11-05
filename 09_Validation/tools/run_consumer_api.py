@@ -86,7 +86,6 @@ def main() -> int:
 
     runtime = ConsumerRuntime()
     app = create_app(runtime)
-    app.state.openapi_bridges_enabled = not args.disable_openapi_bridges
     bridge = OpenApiFuturesConsumerBridge(
         runtime,
         adapter_base_url=args.adapter_base_url,
