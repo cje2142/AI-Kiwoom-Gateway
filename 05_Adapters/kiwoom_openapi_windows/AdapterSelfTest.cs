@@ -24,6 +24,8 @@ internal static class AdapterSelfTest
                 return Fail("entrypoint_sta");
             if (!BoundedHistoryPager.SelfTest())
                 return Fail("history_pagination");
+            if (!ExclusiveAsyncRequestGate.SelfTest())
+                return Fail("history_request_gate_quarantine");
             var historyRqName1 = ResearchHistoryProbe.NextRequestName("R50011");
             var historyRqName2 = ResearchHistoryProbe.NextRequestName("R50011");
             if (historyRqName1 == historyRqName2
