@@ -24,7 +24,7 @@ internal static class AdapterSelfTest
                 return Fail("entrypoint_sta");
             if (!BoundedHistoryPager.SelfTest())
                 return Fail("history_pagination");
-            if (!ExclusiveAsyncRequestGate.SelfTest())
+            if (!Task.Run(ExclusiveAsyncRequestGate.SelfTest).GetAwaiter().GetResult())
                 return Fail("history_request_gate_quarantine");
             var historyRqName1 = ResearchHistoryProbe.NextRequestName("R50011");
             var historyRqName2 = ResearchHistoryProbe.NextRequestName("R50011");
@@ -188,6 +188,7 @@ internal static class AdapterSelfTest
             Console.WriteLine("localhost_only=true");
             Console.WriteLine("entrypoint_sta=true");
             Console.WriteLine("history_pagination=true");
+            Console.WriteLine("history_request_gate_quarantine=true");
             Console.WriteLine("history_request_names_unique=true");
             Console.WriteLine("ocx_instantiated=false");
             Console.WriteLine("futures_fid_registry=true");
