@@ -101,7 +101,7 @@ internal static class ResearchHistoryProbe
             var reportedRowCount = 0;
             string? pageError = null;
             var requestName = NextRequestName("R50011");
-            var (ret, msg) = await api.CommRqDataAsync(
+            var (ret, msg) = await CommRqDataUntilCallbackAsync(
                 requestName,
                 "opt50011",
                 prevNext,
@@ -178,7 +178,7 @@ internal static class ResearchHistoryProbe
             var reportedRowCount = 0;
             string? pageError = null;
             var requestName = NextRequestName("R50029");
-            var (ret, msg) = await api.CommRqDataAsync(
+            var (ret, msg) = await CommRqDataUntilCallbackAsync(
                 requestName,
                 "opt50029",
                 prevNext,
@@ -291,6 +291,61 @@ internal static class ResearchHistoryProbe
         if (!row.TryGetValue("현재가", out var price) || string.IsNullOrWhiteSpace(price))
             return "missing_현재가";
         return null;
+    }
+
+    // KHOpenApi.NET CommRqDataAsync internally times out at AsyncTimeOut and
+    // removes its pending node. A later OnReceiveTrData would then arrive after
+    // that wrapper has released its wait, so it cannot be used for quarantine.
+    // This awaiter completes only on the matching TR callback (or immediate
+    // CommRqData rejection). If no callback arrives, the outer pager may time out,
+    // but this task and the OCX request gate remain pending: fail closed.
+    private static async Task<(int ret, string msg)> CommRqDataUntilCallbackAsync(
+        AxKHOpenAPI api,
+        string requestName,
+        string trCode,
+        int prevNext,
+        string screenNo,
+        Action<_DKHOpenAPIEvents_OnReceiveTrDataEvent> onReceive)
+    {
+        var completion = new TaskCompletionSource<(int ret, string msg)>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+
+        void HandleReceiveTrData(object sender, _DKHOpenAPIEvents_OnReceiveTrDataEvent e)
+        {
+            if (!StringComparer.Ordinal.Equals(e.sRQName, requestName))
+                return;
+
+            if (!StringComparer.OrdinalIgnoreCase.Equals(e.sTrCode, trCode)
+                || !StringComparer.Ordinal.Equals(e.sScrNo, screenNo))
+            {
+                completion.TrySetException(new InvalidOperationException("callback_identity_mismatch"));
+                return;
+            }
+
+            try
+            {
+                onReceive(e);
+                completion.TrySetResult((0, string.Empty));
+            }
+            catch (Exception ex)
+            {
+                completion.TrySetException(ex);
+            }
+        }
+
+        api.OnReceiveTrData += HandleReceiveTrData;
+        try
+        {
+            var ret = api.CommRqData(requestName, trCode, prevNext, screenNo);
+            if (ret != 0)
+                return (ret, api.GetErrorMessage(ret));
+
+            return await completion.Task;
+        }
+        finally
+        {
+            api.OnReceiveTrData -= HandleReceiveTrData;
+        }
     }
 
     internal static string NextRequestName(string prefix) =>
