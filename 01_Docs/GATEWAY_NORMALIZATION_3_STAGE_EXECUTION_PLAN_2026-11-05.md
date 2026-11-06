@@ -284,3 +284,56 @@ Ownership:
 - Worktree remained at exact HEAD and `git status --short` was empty. The one warning summary included pytest-asyncio fixture-loop-scope and Starlette TestClient/httpx deprecations; no failures.
 - PR #77 body updated and Issue #22 comment `6656576658` records the validation. PR #77 remains Draft/Open/Unmerged; no Actions, merge, main update, live HTTP/API/TR, capture, DB/config/cursor mutation or process operation.
 - Disposition: current-main-based Consumer runner supports the required opt-in bridge isolation flag at the tested candidate SHA. This is offline source/test validation only; BWU-19 runtime acceptance remains NOT_RUN/BLOCKED.
+
+
+## 11. Current execution checkpoint — 2026-11-06 (GitHub-only reconciliation)
+
+This section supersedes the older "Current stage status (2026-11-05)" and queue wording above where later evidence is available. It does not change frozen contracts or grant runtime authorization.
+
+### Exact current GitHub state
+
+- Main baseline remains `8f06d39a14a193ab9265caaa127bddc88b7a1715`.
+- This plan branch remains `docs/gateway-normalization-3-stage-plan-20261105`; plan HEAD `d04d32d0528956e8820b7015476332710d128418`; plan file blob `d2b8ff78da702d1083b37a4663388f0aed54fc25`.
+- PR #75, #76, #77, #71, #74 and Gateway PR #24 are Draft/Open/Unmerged.
+- Futures PR #25 is also Draft/Open/Unmerged in `cje2142/AI-Futures-Trading-Master`, HEAD `15e69dfa4cd8303f06c82a6e48302073d454dfbc`, base `f7a527648d6fbd09a3923ab3765bc069ef8c30aa`. A prior connector response appeared to associate it with the wrong repository; the repository-qualified query above is authoritative.
+- Gateway PR #24 HEAD `5c914c7efd7e91a9ae8da102ce9bbf8376b221f9`; implementation source head `e6cd7b8f01cf891dc914bc161f1530fa9ede3a63`. A GitHub compare confirms five commits ahead and only two documentation files changed. Reuse the already recorded Windows x86 publish/runtime-free self-test at the implementation source pin; do not repeat unchanged tests.
+- Futures PR #25 HEAD `15e69dfa4cd8303f06c82a6e48302073d454dfbc`; tested implementation source head `4f8aa6a93f68de187f602d9f88661ef3f091b639`. GitHub compare confirms two commits ahead and only `09_Validation/GATEWAY_HISTORY_CONTINUATION_ACCEPTANCE_2026-10-19.md` changed. Reuse the previously recorded 18 focused tests at the implementation pin; do not claim they ran at the later docs-only head.
+
+### Stage 1 — current disposition
+
+- S1-A: PARTIAL. Existing Adapter PID/executable SHA/HTTP.sys attachment evidence exists, but same-run UI/API/process/session correlation remains incomplete.
+- S1-B: NOT_PROVEN. No supported-session same-run callback count/time, event identity/sequence and Consumer receipt proof.
+- S1-C: PARTIAL. Process command/path/port observations exist, but imported module identity and effective capture configuration remain unproven.
+- S1-D: BLOCKED. 2026-11-06 BWU-17 RunRoot `AI-KG-Issue22-FreshInput-Harness-20261106T012155Z-fbf34789` has valid strict UTF-8 JSON manifest (5662 bytes; SHA256 `FBDC9AD6BF3102A6C531F1245AA8B9A0403580B9C89F460741FF9DF0FC99B63E`), six KOSPI/KOSDAQ × ka90005/ka20001/ka10051 output records with return_code 0, and matching `raw.sqlite3` path. This is manifest/stdout persistence-level evidence only; no independent SQLite raw-row/hash lineage validation.
+- BWU-18 exact-run for 2026-11-06 remains BLOCKED: no contemporaneous approval/provenance tying approval ID/window, harness/base SHAs, capture branch and invocation start to this exact RunRoot. PSReadLine history and Downloads/TEMP filename scan did not establish these facts. The 11/02 and 11/04 approvals are not reusable. Do not synthesize an approval sidecar/profile, inspect SQLite, run the verifier or recapture.
+- S1-E: offline correction scope validated in existing PRs. PR #76 exact head `a77ca97c2cbd8a9cd571c02147ac29508d5cf7f7` has PowerShell AST PASS and 3 focused tests PASS. PR #77 exact head `a24aa722221a76e418b171e6cd7a2899c560f497` has diff-check/compileall PASS and 24 focused tests PASS (1 warning). Both patches were directly inspected: #76 preserves opt-in capture args/PYTHONPATH on Consumer reconnect and validates settings before stop; #77 adds opt-in `--disable-openapi-bridges`, leaves default bridge behavior and independent market poller unchanged. No repeat test is needed without source changes.
+- Main configuration still intentionally has `consumer.market_capture.enabled=false`, empty DB path, null max-age and null start-after-sequence. Main runner has no `--disable-openapi-bridges` option, while PR #77 adds it. Therefore do not run a BWU-19 isolated Consumer using Main's unmodified runner and do not turn capture on without approved DB/cursor/parameters and independent action authorization.
+- BWU-19 new acceptance NOT RUN; historical 11/04 five-GET diagnostics are not current acceptance. BWU-20 NOT READY.
+- Stage 1 remains PARTIAL / BLOCKED.
+
+### Stage 2 — current disposition
+
+- Source-Time for `ka20001` (`tm_n`) and `ka10051` (no documented response observation timestamp; `base_dt` request criterion) remains UNVERIFIED. All-market 300-second Fresh Input Gate remains NOT_PROVEN; preserve fail-closed semantics and do not substitute local timestamps.
+- Gateway PR #24 offline Windows x86 publish and runtime-free Adapter self-test are PASS at implementation source SHA `e6cd7b8f01cf891dc914bc161f1530fa9ede3a63`, with later docs-only changes through PR head `5c914c7efd7e91a9ae8da102ce9bbf8376b221f9`. Published EXE SHA256 `1D2B1757FE43A224DFAA35350371EE62B9E8EF8386E963530D62F0E85B75518A`.
+- Futures PR #25 focused tests: 18 passed at implementation head `4f8aa6a93f68de187f602d9f88661ef3f091b639`; later changes are docs-only through head `15e69dfa4cd8303f06c82a6e48302073d454dfbc`.
+- Deployed OCX page-by-page continuation, terminal `sPrevNext=0`, actual late-callback behavior and live Futures Collector envelope acceptance remain NOT RUN. One history-probe GET runs both TRs serially; it is not a discovery endpoint. Separate operation-specific authorization and contemporaneous preflight are mandatory.
+- Stage 2 remains PARTIAL / BLOCKED.
+
+### Stage 3 — current disposition
+
+- NOT STARTED. It depends on accepted Stage 1/2 gates and separate downstream evidence from AI-Trading-Market-Master and AI-Futures-Trading-Master.
+
+### Next work order (do not skip gates)
+
+1. GitHub-only static evidence reconciliation is complete for this checkpoint; reuse exact existing test evidence and PR source pins.
+2. If a contemporaneous original 2026-11-06 approval/launch artifact already exists outside the searched locations, review it read-only and verify exact binding to the RunRoot. If no such artifact exists, permanently retain BWU-18 BLOCKED; do not generate replacement proof.
+3. The next local task, if proceeding with Stage 1 evidence preparation, is a single read-only PowerShell inventory at the exact canonical repo path to confirm repo identity/branch/HEAD, worktree status without touching changes, current Adapter/Consumer PID/path/command identity, and sanitized Ops config identity. Do not run `shared_gateway_state.ps1` because it writes state/log files; do not call localhost, start/stop/restart, open DB, invoke capture/TR/API, or modify files. Full command follows in the execution handoff.
+4. Only after exact runner/PR candidate review, an operator-approved run-scoped DB/cursor/age envelope and independent operation-specific authorization exist may BWU-19 Gate A–E be executed. Keep existing checklist; no duplicate.
+5. Await authoritative Kiwoom REST Source-Time clarification. No schema/normalizer/threshold modification before source semantics are established.
+6. Deployed OCX and Futures Collector acceptance require a separate coordinated operation approval and protected-window preflight. No exploratory call or retry after ambiguous timeout.
+7. Stage 3 only after prior stage exit gates and both downstream repositories' own acceptance.
+
+### Guardrails reaffirmed
+
+No GitHub Actions; no Main changes; no PR merge/retarget/promotion; no deployment; no Adapter/Consumer lifecycle; no login/relogin; no live HTTP/API/TR/capture; no database/config/cursor/scheduler mutation; no orders. Preserve all worktrees, RunRoots, DBs, logs and user changes. Keep `read_only=true`, `execution_enabled=false`, `orders_authorized=false`, default capture OFF, localhost-only and manual login. Protected KST checkpoints remain 10:00, 11:00, 13:00, 14:00, 15:00 and 15:30 ±10 minutes.
+
