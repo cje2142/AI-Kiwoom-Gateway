@@ -173,3 +173,31 @@ The 2026-11-04 window is recorded here as the approved operator window. This doc
 7. Afterward, run BWU-18 only against that exact new RunRoot under the verifier's offline/read-only constraints and record the result separately.
 
 **Stage H disposition:** The offline self-test passed on exact harness code HEAD `970672f78e880e51c73372f63deeb5e422b6446f` (harness blob `2178373df59f64495529099964049241697a352e`). The 2026-11-03 10:15–10:25 one-shot approval expired unused; Production Capture was NOT EXECUTED. The 09:30–11:00 harness guard is a code guard only, not operator authorization. A new date/time-scoped approval and fresh day-of preflight are required. Production Recovery remains **NOT PROVEN**.
+
+## Stage I — BWU-17 one-shot operator approval (2026-11-06 KST)
+
+### Explicit operator approval
+
+- The user explicitly approved **2026-11-06 (Friday), 10:20:00–10:30:00 KST** for exactly one BWU-17 capture invocation.
+- Scope: KOSPI/KOSDAQ × `ka90005`, `ka20001`, `ka10051` — exactly six read-only requests.
+- One invocation only; no retries. Any failed request or failed preflight stops the operation. Preserve partial artifacts and logs.
+- This approval authorizes BWU-17 only. BWU-18 may run afterward, offline/read-only, against only the exact newly-created RunRoot. BWU-19, Consumer HTTP probes, DB inspection outside the capture evidence path, Adapter/Consumer lifecycle, and unrelated Provider/OAuth calls remain unauthorized.
+- Keep `read_only=true`, `execution_enabled=false`, `orders_authorized=false`, auto-promotion disabled, and the 300-second freshness ceiling unchanged.
+
+### Code and window checks
+
+- Harness branch: `tooling/issue22-bwu17-window-0930-1100-20261102`.
+- Harness code pin: commit `970672f78e880e51c73372f63deeb5e422b6446f`; harness blob `2178373df59f64495529099964049241697a352e`.
+- The branch head at approval recording is `debdadcd8479c446708f5cfa587edae12700a980`, descended from required baseline `448a83c698b6a4da117aee67a7e5f867aaf7c2ee`. Its history adds only the harness and this Runbook relative to that baseline.
+- The approved 10:20–10:30 window is inside the harness's inclusive 09:30–11:00 KST guard.
+- KRX calendar lookup on 2026-11-06 reports a regular Friday session. The operator must still verify the official KRX calendar and the actual local session immediately before capture.
+- Repository checkpoint documents reviewed for this window did not identify a time-specific overlap. The local runtime/protected-checkpoint state is **NOT YET VERIFIED** and remains a hard preflight gate.
+
+### Day-of execution state at approval recording (09:56:38 KST)
+
+- Operator approval: **RECORDED** for 2026-11-06 10:20–10:30 KST.
+- Matching code/harness source: **VERIFIED** at the pins above.
+- Isolated local checkout, clean status, offline self-test, Python imports/dependencies, process-only credential presence, local checkpoint exclusion, and new RunRoot: **NOT YET VERIFIED**.
+- Production capture: **NOT EXECUTED**. Approval is not a preflight PASS.
+- If any preflight fails or cannot be proven before 10:20, do not invoke capture. Do not shift the time, retry, reuse historical RunRoots, or perform BWU-19.
+- A passing capture manifest remains `FRESH_INPUT_GATE=NOT_PROVEN`; BWU-18 source-time review is still required and cannot infer source freshness from `received_at`.
