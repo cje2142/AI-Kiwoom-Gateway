@@ -201,3 +201,43 @@ The 2026-11-04 window is recorded here as the approved operator window. This doc
 - Production capture: **NOT EXECUTED**. Approval is not a preflight PASS.
 - If any preflight fails or cannot be proven before 10:20, do not invoke capture. Do not shift the time, retry, reuse historical RunRoots, or perform BWU-19.
 - A passing capture manifest remains `FRESH_INPUT_GATE=NOT_PROVEN`; BWU-18 source-time review is still required and cannot infer source freshness from `received_at`.
+
+
+## Stage J — BWU-17 one-shot approval (2026-11-09 KST)
+
+### Operator approval — date/time scoped
+
+- In the 2026-11-08 continuation, the operator explicitly approved **2026-11-09 (Monday), 10:15:00–10:25:00 KST** for at most one BWU-17 capture invocation.
+- Scope: KOSPI/KOSDAQ × `ka90005`, `ka20001`, `ka10051` — exactly six read-only requests.
+- One invocation only; no retries. Any failed preflight or request stops the operation. Preserve all partial evidence and logs.
+- This approval is limited to BWU-17 and a subsequent exact-RunRoot offline/read-only BWU-18 review. It does **not** authorize BWU-19 Consumer runtime, Consumer HTTP probes, Adapter/Consumer lifecycle, unrelated Provider/OAuth calls, DB inspection outside the harness evidence path, account changes, or orders.
+- Keep `read_only=true`, `execution_enabled=false`, `orders_authorized=false`, auto-promotion disabled, Market Capture default-off outside the approved harness path, and the 300-second freshness ceiling unchanged.
+
+### Exact candidate identity
+
+- PR: #67, branch `tooling/issue22-bwu17-window-0930-1100-20261102`.
+- PR head reviewed on 2026-11-08: `fc631c10066906a4560784980fbd5b4b10983b8a`.
+- Harness path: `09_Validation/tools/issue22_fresh_input_capture_harness.ps1`.
+- Harness blob: `2178373df59f64495529099964049241697a352e` (unchanged from the previously offline-tested harness source).
+- Runbook is updated in the same PR branch for this date-specific approval. The 09:30–11:00 KST time guard is only a code guard; it does not independently authorize capture.
+
+### Mandatory day-of gates — all must pass before invocation
+
+1. Verify 2026-11-09 is an official KRX regular trading session and confirm actual local time is within 10:15:00–10:25:00 KST.
+2. Confirm the operator-reported absence of a local checkpoint conflict remains accurate; stop if any new protected checkpoint or operational exclusion appears.
+3. Use a new, isolated, clean checkout. Do not run in or mutate `D:\chatgpr\AI-Kiwoom-Gateway` or reuse any existing worktree/run directory.
+4. Verify the exact harness blob above, baseline ancestry `448a83c698b6a4da117aee67a7e5f867aaf7c2ee`, exact two-file allowlist, and clean status.
+5. Run the offline self-test and required Python/import checks in that isolated checkout before the approved window; preserve logs and exit codes. Do not rerun or repair inside the window after a failure.
+6. Verify both existing process environment variables `KIWOOM_APP_KEY` and `KIWOOM_APP_SECRET` are present without printing or persisting their values. The harness does not provision credentials. **Credential provenance was still UNRESOLVED in the latest reviewed Runbook; no credential source may be invented, newly created, or guessed. If existing approved process-only provisioning cannot be established, stop and leave the approval unused.**
+7. Verify a fresh unique RunRoot and dedicated capture storage; never reuse historical/partial artifacts.
+8. Invoke `-RunCapture -ConfirmRegularSession` at most once. Exactly six allowlisted requests, no retries. Preserve manifest/stdout/stderr/logs and report the exact RunRoot and exit code.
+
+### Approval and execution disposition
+
+- Operator approval: **RECORDED** for 2026-11-09 10:15–10:25 KST.
+- User-reported local checkpoint conflict: **NONE REPORTED**.
+- Official KRX session, isolated checkout, exact source/ancestry, offline self-test/imports, credential presence/provenance, and new RunRoot: **NOT YET VERIFIED**.
+- Production capture: **NOT EXECUTED** as of this Runbook update.
+- If any mandatory gate is not proven before the window, do not invoke capture, do not shift the window, and do not retry.
+- A passing capture manifest remains `FRESH_INPUT_GATE=NOT_PROVEN`; only an exact-run BWU-18 review may assess source-time evidence. `ka20001`/`ka10051` Source-Time limitations remain unchanged.
+- BWU-19 remains **NOT RUN / BLOCKED** pending its separate Gate A–E resource and runtime authorization.
