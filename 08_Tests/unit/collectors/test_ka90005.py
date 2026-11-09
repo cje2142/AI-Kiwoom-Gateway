@@ -22,6 +22,7 @@ def test_ka90005_request_mapping() -> None:
         "stex_tp": "1",
     }
     assert request.request_context == request.body
+    assert request.market == "KOSPI"
 
 
 def test_ka90005_nxt_market_mapping() -> None:
@@ -33,6 +34,7 @@ def test_ka90005_nxt_market_mapping() -> None:
     )
 
     assert request.body["mrkt_tp"] == "P101_NX02"
+    assert request.market == "KOSDAQ"
 
 
 def test_ka90005_rejects_bad_date() -> None:
