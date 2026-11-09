@@ -252,6 +252,28 @@
             "source_endpoint": {
               "type": "string",
               "const": "ka90005"
+            },
+            "source_time": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            },
+            "received_at": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            },
+            "timestamp_basis": {
+              "type": "string",
+              "enum": [
+                "SOURCE_TIME",
+                "RECEIVED_AT_ONLY",
+                "MISSING"
+              ]
             }
           },
           "additionalProperties": false
@@ -272,6 +294,28 @@
             "source_endpoint": {
               "type": "string",
               "const": "ka20001"
+            },
+            "source_time": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            },
+            "received_at": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            },
+            "timestamp_basis": {
+              "type": "string",
+              "enum": [
+                "SOURCE_TIME",
+                "RECEIVED_AT_ONLY",
+                "MISSING"
+              ]
             }
           },
           "additionalProperties": false
@@ -292,6 +336,28 @@
             "source_endpoint": {
               "type": "string",
               "const": "ka20001"
+            },
+            "source_time": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            },
+            "received_at": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            },
+            "timestamp_basis": {
+              "type": "string",
+              "enum": [
+                "SOURCE_TIME",
+                "RECEIVED_AT_ONLY",
+                "MISSING"
+              ]
             }
           },
           "additionalProperties": false
@@ -312,6 +378,28 @@
             "source_endpoint": {
               "type": "string",
               "const": "ka10051"
+            },
+            "source_time": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            },
+            "received_at": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            },
+            "timestamp_basis": {
+              "type": "string",
+              "enum": [
+                "SOURCE_TIME",
+                "RECEIVED_AT_ONLY",
+                "MISSING"
+              ]
             }
           },
           "additionalProperties": false
