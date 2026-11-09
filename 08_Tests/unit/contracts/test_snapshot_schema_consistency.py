@@ -322,8 +322,12 @@ def _sector_events():
         9,
     )
     return index, flow
+def _market_snapshot_test_clock() -> datetime:
+    return datetime.fromisoformat("2026-09-28T15:00:10+09:00")
+
+
 def test_snapshot_and_bundle_schemas_match_runtime_outputs() -> None:
-    runtime = ConsumerRuntime()
+    runtime = ConsumerRuntime(clock=_market_snapshot_test_clock)
 
     for event in _stock_events():
         assert asyncio.run(runtime.ingest_event(event)) is True
