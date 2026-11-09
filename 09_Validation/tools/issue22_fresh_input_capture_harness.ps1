@@ -93,8 +93,8 @@ function Assert-CapturePreflight {
         throw 'Capture blocked: verify the official KRX calendar and regular session, then explicitly pass -ConfirmRegularSession.'
     }
     $localTime = $NowKst.TimeOfDay
-    if ($localTime -lt ([TimeSpan]::FromMinutes(9 * 60 + 5)) -or $localTime -gt ([TimeSpan]::FromMinutes(9 * 60 + 10))) {
-        throw 'Capture blocked: approved window is 09:05–09:10 KST on a confirmed regular trading session.'
+    if ($localTime -lt ([TimeSpan]::FromMinutes(9 * 60 + 30)) -or $localTime -gt ([TimeSpan]::FromMinutes(11 * 60))) {
+        throw 'Capture blocked: approved window is 09:30-11:00 KST on a confirmed regular trading session.'
     }
     if (-not $HasAppKey) { throw 'Capture blocked: KIWOOM_APP_KEY is absent. Credential values are never printed.' }
     if (-not $HasAppSecret) { throw 'Capture blocked: KIWOOM_APP_SECRET is absent. Credential values are never printed.' }
@@ -205,23 +205,30 @@ function Invoke-OfflineSelfTest {
 
         $guardCases = @(
             @{ Name = 'calendar confirmation'; Expected = 'official KRX calendar'; Time = [DateTimeOffset]::Parse('2026-10-29T09:06:00+09:00'); Confirmed = $false; Key = $true; Secret = $true },
-            @{ Name = 'time-window guard'; Expected = 'approved window'; Time = [DateTimeOffset]::Parse('2026-10-29T16:50:00+09:00'); Confirmed = $true; Key = $true; Secret = $true },
-            @{ Name = 'missing app key'; Expected = 'KIWOOM_APP_KEY is absent'; Time = [DateTimeOffset]::Parse('2026-10-29T09:06:00+09:00'); Confirmed = $true; Key = $false; Secret = $true },
-            @{ Name = 'missing app secret'; Expected = 'KIWOOM_APP_SECRET is absent'; Time = [DateTimeOffset]::Parse('2026-10-29T09:06:00+09:00'); Confirmed = $true; Key = $true; Secret = $false }
+            @{ Name = 'before-window guard'; Expected = 'approved window'; Time = [DateTimeOffset]::Parse('2026-10-29T09:29:59+09:00'); Confirmed = $true; Key = $true; Secret = $true },
+            @{ Name = 'window lower boundary'; Expected = ''; Time = [DateTimeOffset]::Parse('2026-10-29T09:30:00+09:00'); Confirmed = $true; Key = $true; Secret = $true },
+            @{ Name = 'window upper boundary'; Expected = ''; Time = [DateTimeOffset]::Parse('2026-10-29T11:00:00+09:00'); Confirmed = $true; Key = $true; Secret = $true },
+            @{ Name = 'after-window guard'; Expected = 'approved window'; Time = [DateTimeOffset]::Parse('2026-10-29T11:00:01+09:00'); Confirmed = $true; Key = $true; Secret = $true },
+            @{ Name = 'missing app key'; Expected = 'KIWOOM_APP_KEY is absent'; Time = [DateTimeOffset]::Parse('2026-10-29T09:31:00+09:00'); Confirmed = $true; Key = $false; Secret = $true },
+            @{ Name = 'missing app secret'; Expected = 'KIWOOM_APP_SECRET is absent'; Time = [DateTimeOffset]::Parse('2026-10-29T09:31:00+09:00'); Confirmed = $true; Key = $true; Secret = $false }
         )
         foreach ($case in $guardCases) {
             $blockedForExpectedReason = $false
             try {
                 Assert-CapturePreflight -NowKst $case.Time -CalendarConfirmed $case.Confirmed -HasAppKey $case.Key -HasAppSecret $case.Secret
+                if ([string]::IsNullOrEmpty($case.Expected)) { $blockedForExpectedReason = $true }
             }
             catch {
-                if ($_.Exception.Message -match [regex]::Escape($case.Expected)) { $blockedForExpectedReason = $true }
+                if (-not [string]::IsNullOrEmpty($case.Expected) -and $_.Exception.Message -match [regex]::Escape($case.Expected)) { $blockedForExpectedReason = $true }
                 else { throw "preflight '$($case.Name)' failed for an unexpected reason: $($_.Exception.Message)" }
             }
-            if (-not $blockedForExpectedReason) { throw "preflight did not block '$($case.Name)' for the expected reason" }
+            if (-not $blockedForExpectedReason) {
+                if ([string]::IsNullOrEmpty($case.Expected)) { throw "preflight did not allow '$($case.Name)'" }
+                throw "preflight did not block '$($case.Name)' for the expected reason"
+            }
         }
         Write-Output 'OFFLINE_SELF_TEST=PASS'
-        Write-Output 'Checks: child exit-code preservation; separate stdout/stderr; valid/incomplete manifest; calendar/time/credential guards.'
+        Write-Output 'Checks: child exit-code preservation; separate stdout/stderr; valid/incomplete manifest; KRX calendar; 09:30 and 11:00 inclusive boundaries; just-outside time guards; credential guards.'
         Write-Output "EvidenceDirectory=$testRoot"
         Write-Output 'No capture script, provider API, OAuth, Consumer endpoint, DB read, or service/process lifecycle operation was invoked.'
         Write-Output 'This proves harness mechanics only; it does not prove production capture or source-time freshness.'
