@@ -94,8 +94,8 @@ Do not launch another Adapter; restart/relogin; activate recurring capture; alte
 
 | ID | Work package | Required evidence | Current disposition |
 |---|---|---|---|
-| S2-A1 | Resolve ka20001 timestamp semantics | Official field-level meaning of tm_n; relation to summary fields; trading date, timezone, precision and cadence | UNVERIFIED |
-| S2-A2 | Resolve ka10051 timestamp semantics | Official response observation/aggregation timestamp or authoritative confirmation that none exists; base_dt meaning; date/timezone/cadence | UNVERIFIED |
+| S2-A1 | Resolve ka20001 timestamp semantics | Official field-level meaning of tm_n; relation to summary fields; trading date, timezone, precision and cadence | UNVERIFIED — public schema/sample/support reply do not establish an absolute timestamp or summary-field association |
+| S2-A2 | Resolve ka10051 timestamp semantics | Official response observation/aggregation timestamp or authoritative confirmation that none exists; base_dt meaning; date/timezone/cadence | UNVERIFIED — published response schema exposes no observation timestamp; absence of alternate provider metadata is not authoritatively confirmed |
 | S2-A3 | Prove all-market Freshness Gate | Per-input true source_time, deterministic age calculation and 300-second ceiling; missing source time remains fail-closed | NOT_PROVEN |
 
 Rules:
@@ -388,3 +388,13 @@ Local config extraction is now complete for the displayed fields: `execution_ena
 4. Do not begin Stage 3 until Stage 1 and mandatory Stage 2 exit criteria are evidenced.
 
 No Actions, Main update, PR merge/retarget/promotion, deployment, process lifecycle, login/relogin, live HTTP/API/TR/provider request, capture, database/config/cursor/scheduler mutation, order action, or destructive local operation was performed.
+### 2026-11-10 — REST Source-Time evidence boundary recorded
+
+- Reused the existing Issue #22 evidence; no HTS screenshot request, repeat value comparison, REST recapture, provider request, or duplicate support inquiry.
+- Existing paired HTS↔REST displayed-value comparisons remain PASS for the specific 2026-11-04 observation only (Issue #22 comments [6633074528](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6633074528) and [6633093342](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6633093342)). They do not establish timestamp semantics or freshness.
+- Official schema and sample-code review establishes ka20001.inds_cur_prc_tm[].tm_n as an HHmmss time label for the time-series table, but does not establish its trading date, timezone, relation to top-level summary fields, or a usable absolute timestamp. The field must not be promoted to source_time.
+- The published ka10051 response schema has no observation-time field; base_dt is a request reference date, not a response observation timestamp. The reviewed official support reply did not confirm whether another provider-side timestamp or metadata path exists. Therefore do not claim that no such metadata can ever exist; retain UNVERIFIED until authoritative evidence answers it.
+- Main normalizers continue to set source_time=None and source_time_quality=MISSING; local received_at remains receipt time only. No source-time synthesis or cross-TR inference is permitted.
+- Disposition: S2-A1 UNVERIFIED; S2-A2 UNVERIFIED; S2-A3 NOT_PROVEN; 300-second ceiling unchanged. ALL_MARKETS_FRESH_INPUT_GATE remains NOT_PROVEN and fail-closed.
+- No code/schema/normalizer/quality/freshness/runtime changes. No Actions, Main update, PR merge/retarget/state transition, local commands, live HTTP/API/TR/OAuth, capture, DB/config/cursor/scheduler mutation, process lifecycle, deployment, or order action.
+- Supporting Issue #22 records: [official schema review #6683029299](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6683029299), [normalizer/source inspection #6733954187](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6733954187), [official sample review #6735982752](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6735982752), [support reply disposition #6736208694](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6736208694), and [evidence reuse #6754326178](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6754326178).
