@@ -32,3 +32,4 @@ class CollectorRequest:
     symbol: str | None = None
     cont_yn: str | None = None
     next_key: str | None = None
+    market: str | None = None

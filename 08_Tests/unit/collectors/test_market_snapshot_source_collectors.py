@@ -6,21 +6,29 @@ from ai_kiwoom_gateway.errors import ConfigError
 
 
 def test_ka20001_market_mapping() -> None:
-    assert build_ka20001_request(market="KOSPI", request_id="x").body == {
-        "mrkt_tp": "0", "inds_cd": "001"
-    }
-    assert build_ka20001_request(market="KOSDAQ", request_id="x").body == {
-        "mrkt_tp": "1", "inds_cd": "101"
-    }
+    kospi = build_ka20001_request(market="KOSPI", request_id="x")
+    kosdaq = build_ka20001_request(market="KOSDAQ", request_id="x")
+    assert kospi.body == {"mrkt_tp": "0", "inds_cd": "001"}
+    assert kosdaq.body == {"mrkt_tp": "1", "inds_cd": "101"}
+    assert kospi.market == "KOSPI"
+    assert kosdaq.market == "KOSDAQ"
 
 
 def test_ka10051_market_mapping() -> None:
-    request = build_ka10051_request(
+    kospi = build_ka10051_request(
         market="KOSPI", basis="amount", stex_tp="1", request_id="x"
     )
-    assert request.body == {
+    kosdaq = build_ka10051_request(
+        market="KOSDAQ", basis="amount", stex_tp="1", request_id="x"
+    )
+    assert kospi.body == {
         "mrkt_tp": "0", "amt_qty_tp": "0", "stex_tp": "1"
     }
+    assert kosdaq.body == {
+        "mrkt_tp": "1", "amt_qty_tp": "0", "stex_tp": "1"
+    }
+    assert kospi.market == "KOSPI"
+    assert kosdaq.market == "KOSDAQ"
 
 
 def test_market_builders_reject_bad_inputs() -> None:

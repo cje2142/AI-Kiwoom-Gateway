@@ -74,4 +74,5 @@ def build_ka90005_request(
         body=dict(body),
         created_at=datetime.now(timezone.utc),
         symbol=None,
+        market=market_key,
     )

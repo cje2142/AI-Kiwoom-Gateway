@@ -28,6 +28,18 @@ class RawCaptureBuilder:
             allowed_keys=endpoint.request_context_allowlist,
         )
 
+        request_market = request.market.upper() if request.market else None
+        endpoint_market = endpoint.market.upper() if endpoint.market else None
+        if (
+            request_market is not None
+            and endpoint_market is not None
+            and request_market != endpoint_market
+        ):
+            raise ValueError(
+                "collector request market conflicts with endpoint market"
+            )
+        market = request_market or endpoint_market
+
         return PendingRawCapture(
             capture_id=str(uuid4()),
             session_id=session_id,
@@ -39,7 +51,7 @@ class RawCaptureBuilder:
             transport="REST",
             capture_type="RAW_REST_RESPONSE",
             asset_class=endpoint.asset_class,
-            market=endpoint.market,
+            market=market,
             symbol=request.symbol,
             request_id=request.request_id,
             subscription_id=None,

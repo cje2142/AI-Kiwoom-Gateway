@@ -38,4 +38,5 @@ def build_ka20001_request(
         body=dict(body),
         created_at=datetime.now(timezone.utc),
         symbol=None if inds_cd == aggregate_code else inds_cd,
+        market=key,
     )

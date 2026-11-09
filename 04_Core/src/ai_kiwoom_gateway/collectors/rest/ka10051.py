@@ -47,4 +47,5 @@ def build_ka10051_request(
         body=dict(body),
         created_at=datetime.now(timezone.utc),
         symbol=None,
+        market=key,
     )
