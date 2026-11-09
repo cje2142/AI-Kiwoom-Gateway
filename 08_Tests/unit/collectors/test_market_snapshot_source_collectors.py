@@ -15,13 +15,20 @@ def test_ka20001_market_mapping() -> None:
 
 
 def test_ka10051_market_mapping() -> None:
-    request = build_ka10051_request(
+    kospi = build_ka10051_request(
         market="KOSPI", basis="amount", stex_tp="1", request_id="x"
     )
-    assert request.body == {
+    kosdaq = build_ka10051_request(
+        market="KOSDAQ", basis="amount", stex_tp="1", request_id="x"
+    )
+    assert kospi.body == {
         "mrkt_tp": "0", "amt_qty_tp": "0", "stex_tp": "1"
     }
-    assert request.market == "KOSPI"
+    assert kosdaq.body == {
+        "mrkt_tp": "1", "amt_qty_tp": "0", "stex_tp": "1"
+    }
+    assert kospi.market == "KOSPI"
+    assert kosdaq.market == "KOSDAQ"
 
 
 def test_market_builders_reject_bad_inputs() -> None:
