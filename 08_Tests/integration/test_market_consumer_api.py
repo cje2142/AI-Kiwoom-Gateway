@@ -1,4 +1,5 @@
 import asyncio
+from datetime import datetime
 
 from fastapi.testclient import TestClient
 
@@ -31,8 +32,12 @@ def _program():
     }
 
 
+def _test_clock() -> datetime:
+    return datetime.fromisoformat("2026-09-24T10:05:02+09:00")
+
+
 def test_market_snapshot_and_bundle_are_exposed_as_degraded() -> None:
-    runtime = ConsumerRuntime()
+    runtime = ConsumerRuntime(clock=_test_clock)
     asyncio.run(runtime.ingest_event(_program()))
     with TestClient(create_app(runtime)) as client:
         snap = client.get("/v1/markets/KOSPI/snapshot")
@@ -49,7 +54,7 @@ def test_market_snapshot_and_bundle_are_exposed_as_degraded() -> None:
 
 
 def test_market_bundle_websocket_sends_compact_degraded_state() -> None:
-    runtime = ConsumerRuntime()
+    runtime = ConsumerRuntime(clock=_test_clock)
     asyncio.run(runtime.ingest_event(_program()))
     with TestClient(create_app(runtime)) as client:
         with client.websocket_connect(
