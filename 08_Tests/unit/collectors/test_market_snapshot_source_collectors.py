@@ -6,12 +6,12 @@ from ai_kiwoom_gateway.errors import ConfigError
 
 
 def test_ka20001_market_mapping() -> None:
-    assert build_ka20001_request(market="KOSPI", request_id="x").body == {
-        "mrkt_tp": "0", "inds_cd": "001"
-    }
-    assert build_ka20001_request(market="KOSDAQ", request_id="x").body == {
-        "mrkt_tp": "1", "inds_cd": "101"
-    }
+    kospi = build_ka20001_request(market="KOSPI", request_id="x")
+    kosdaq = build_ka20001_request(market="KOSDAQ", request_id="x")
+    assert kospi.body == {"mrkt_tp": "0", "inds_cd": "001"}
+    assert kosdaq.body == {"mrkt_tp": "1", "inds_cd": "101"}
+    assert kospi.market == "KOSPI"
+    assert kosdaq.market == "KOSDAQ"
 
 
 def test_ka10051_market_mapping() -> None:
@@ -21,6 +21,7 @@ def test_ka10051_market_mapping() -> None:
     assert request.body == {
         "mrkt_tp": "0", "amt_qty_tp": "0", "stex_tp": "1"
     }
+    assert request.market == "KOSPI"
 
 
 def test_market_builders_reject_bad_inputs() -> None:
