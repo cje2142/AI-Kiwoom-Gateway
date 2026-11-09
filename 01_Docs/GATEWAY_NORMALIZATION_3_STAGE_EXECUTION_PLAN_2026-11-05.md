@@ -337,3 +337,54 @@ This section supersedes the older "Current stage status (2026-11-05)" and queue 
 
 No GitHub Actions; no Main changes; no PR merge/retarget/promotion; no deployment; no Adapter/Consumer lifecycle; no login/relogin; no live HTTP/API/TR/capture; no database/config/cursor/scheduler mutation; no orders. Preserve all worktrees, RunRoots, DBs, logs and user changes. Keep `read_only=true`, `execution_enabled=false`, `orders_authorized=false`, default capture OFF, localhost-only and manual login. Protected KST checkpoints remain 10:00, 11:00, 13:00, 14:00, 15:00 and 15:30 ±10 minutes.
 
+
+
+## 12. Current execution checkpoint — 2026-11-09 (local evidence reconciliation)
+
+This checkpoint supplements and supersedes the 2026-11-06 local-inventory queue where the operator supplied newer read-only evidence. It does not authorize runtime work or alter the frozen contracts.
+
+### Operating rules re-confirmed
+The repository-root `PROJECT_OPERATING_GUIDE.md` is the governing project workflow: preserve project-specific constraints; reuse existing evidence; do not run GitHub Actions; do not update Main, merge/retarget/promote PRs, deploy, or perform destructive cleanup; group unavoidable local work; and distinguish implementation, tests, local runtime and operational acceptance. This checkpoint follows those rules.
+
+### Exact local checkout and preservation evidence
+Operator-supplied read-only inventory at `D:\\chatgpr\\AI-Kiwoom-Gateway` reports:
+- Branch: `tooling/safe-offline-local-validation-20261014`
+- HEAD: `090c5c8ac04bc4c7ddb7325d1df31e26abc5338f`
+- `git status --short`: 21 entries (one tracked modification plus 20 untracked entries).
+- `git worktree list --porcelain`: 130 record lines; two historical worktree records are marked prunable.
+- No matching Adapter/Consumer processes and no TCP listeners on 18765–18767 were observed at the time of this inventory only.
+- Local config SHA-256: `DF16C5EB5E1610346194F2AE9DB2D07100A4BE7BB39F04AE426B6D529F63642F`.
+- Local Consumer runner SHA-256: `9A8F4FC42206913A301E4BFAF4B0217FE10E6282FF50B3A7D4C127C92005184B`.
+
+All dirty/untracked files, backups, validation outputs, logs and worktrees remain operator data. Do not clean, reset, stash, checkout, prune, overwrite or delete any of them.
+
+### Exact-revision source comparison
+GitHub read-only inspection compared local HEAD `090c5c8ac04bc4c7ddb7325d1df31e26abc5338f` with Main:
+- Status: DIVERGED; local is 18 commits ahead and 157 behind; merge base `9e54f43635755af4313607a24f01db46265c1901`.
+- The local config at that exact commit has no `consumer.market_capture` object. Its `consumer` object contains only enabled, bind_host, port and runner_relative_path. Its `safety` flags are both false.
+- Main's config has an explicit `consumer.market_capture` block with `enabled=false`, empty DB path, null max-age and null starting cursor. These are different static configurations; neither proves a running process loaded them.
+- The local runner at that exact commit constructs the stock/futures bridges but has no market REST capture poller or bridge opt-out argument.
+- Main's runner contains the independent market REST capture poller but does not yet contain PR #77's `--disable-openapi-bridges` opt-out.
+- PR #77 exact head `a24aa722221a76e418b171e6cd7a2899c560f497` is the reviewed candidate that adds that opt-out while retaining the market poller. Existing exact-head SafeOffline evidence remains reusable: compileall/diff-check PASS and 24 focused tests PASS (1 warning). PR #76 exact head `a77ca97c2cbd8a9cd571c02147ac29508d5cf7f7` retains optional capture args/PYTHONPATH through reconnect; its existing AST and 3 focused tests PASS. The combined #76/#77 candidate's 5 focused SafeOffline tests, AST and diff-check already passed at the recorded four-file candidate; do not rerun unchanged tests.
+- PR #78 and #80 remain separate Draft proposals based on the BWU-17 tooling branch; they are not runtime acceptance evidence and do not resolve the missing fresh-input/provenance gates.
+
+### Decision
+The canonical local checkout is NOT a valid current-Main runtime candidate. Do not launch Consumer/Adapter from it and do not use its local configuration as proof of the current Main or PR #77 runtime behavior. The observed absence of processes/listeners is only point-in-time and does not authorize starting anything.
+
+Local config extraction is now complete for the displayed fields: `execution_enabled=false`, `orders_authorized=false`, Consumer enabled on loopback port 18766, and no `consumer.market_capture` object. The missing object must not be interpreted as proof that every capture mechanism is disabled; the local runner source itself has no market poller. Main remains the separate static source of truth for the current Main config.
+
+### Updated acceptance status
+- Stage 1: PARTIAL / BLOCKED. S1-A identity and S1-B callback/receipt remain unproven; S1-C local checkout identity is now statically understood but no running Consumer identity/effective args exist; S1-D/BWU-19 remains NOT_RUN/BLOCKED; S1-E offline source corrections remain validated at their recorded pins.
+- BWU-17: historical 11/02 and 11/04 evidence remains reusable for historical capture/persistence only. No new capture is needed to repeat that proof.
+- BWU-18: 11/06 exact-run remains BLOCKED because contemporaneous approval/provenance is absent. Do not retrofit or reuse prior approvals.
+- BWU-19: NOT_RUN/BLOCKED. A new current-input acceptance would require a new separately authorized one-shot BWU-17 capture, exact-run BWU-18 review, exact isolated Consumer candidate, dedicated run-scoped DB/cursor/unused loopback port/watchdog and independent operation-specific authorization. General project autonomy is not that authorization.
+- Even a successful BWU-19 ingestion/display run cannot prove decision eligibility while `ka20001`/`ka10051` source-time remains UNVERIFIED and the 300-second all-market gate remains NOT_PROVEN.
+- Stage 2: PARTIAL / BLOCKED. Stage 3: NOT_STARTED. BWU-20: NOT_READY. Production Recovery: NOT_PROVEN.
+
+### Next work order
+1. Reuse existing PR #76/#77 exact-head tests and the existing BWU-19 Gate A–E checklist; no duplicate test/checklist work.
+2. Keep work GitHub-only until an operation-specific authorization is supplied. The only permissible next runtime path is the documented fresh-input → exact-run BWU-18 → separately authorized isolated BWU-19 sequence. Do not start shared Adapter/Consumer, call localhost, inspect DB, invoke TR/provider/OAuth, or enable capture under this general instruction.
+3. Continue waiting for authoritative field-level Source-Time semantics; keep unresolved inputs UNVERIFIED and the 300-second ceiling unchanged.
+4. Do not begin Stage 3 until Stage 1 and mandatory Stage 2 exit criteria are evidenced.
+
+No Actions, Main update, PR merge/retarget/promotion, deployment, process lifecycle, login/relogin, live HTTP/API/TR/provider request, capture, database/config/cursor/scheduler mutation, order action, or destructive local operation was performed.
