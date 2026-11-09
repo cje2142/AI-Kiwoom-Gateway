@@ -241,3 +241,36 @@ The 2026-11-04 window is recorded here as the approved operator window. This doc
 - If any mandatory gate is not proven before the window, do not invoke capture, do not shift the window, and do not retry.
 - A passing capture manifest remains `FRESH_INPUT_GATE=NOT_PROVEN`; only an exact-run BWU-18 review may assess source-time evidence. `ka20001`/`ka10051` Source-Time limitations remain unchanged.
 - BWU-19 remains **NOT RUN / BLOCKED** pending its separate Gate A–E resource and runtime authorization.
+
+
+## Stage K — BWU-17 신규 1회성 승인 (2026-11-10 KST 기록)
+
+### 운영자 승인 범위
+- 운영자는 2026-11-10에 신규 BWU-17 1회성 캡처 승인을 진행하도록 요청했다. 이 승인은 과거 2026-11-04, 2026-11-06, 2026-11-09 실행 창을 재사용하거나 연장하지 않는다.
+- 신규 승인 실행 창: **2026-11-11 (수), 10:20:00–10:30:00 KST**, 1회 invocation.
+- KRX 거래일 일정의 외부 일정 조회에서는 2026-11-11 정규장 09:00–15:30 KST로 표시된다. 다만 이는 일정 사전 확인일 뿐이다. 실행 직전 운영자가 공식 KRX 당일 거래일/정규장 및 변경 공지를 다시 확인해야 한다.
+- 범위: KOSPI/KOSDAQ × `ka90005`, `ka20001`, `ka10051` — 정확히 6개 read-only 요청.
+- 단 한 번의 invocation만 허용한다. 요청 실패, 비정상 return code, 불완전 manifest, 사전조건 실패 또는 실행 창 이탈 시 즉시 중단하고 부분 증거를 보존한다. 같은 날 재시도하거나 시간대를 이동하지 않는다.
+- 본 승인은 BWU-17만 대상으로 한다. 이후 exact-RunRoot BWU-18 offline/read-only 검토는 별도 단계로만 허용한다. BWU-19, Consumer HTTP probe/runtime, Adapter/Consumer lifecycle, 별도 OAuth/provider/API/TR, DB 조사(하네스의 신규 evidence 산출 이외), 계정 변경, 주문 및 배포는 허용하지 않는다.
+- 안전 상태: `read_only=true`, `execution_enabled=false`, `orders_authorized=false`, 자동 승격 비활성, 운영 기본 Market Capture OFF, Freshness ceiling 300초 고정.
+
+### 고정 코드 및 실행 가드
+- PR #67: Draft/Open/Unmerged 유지.
+- Capture branch: `tooling/issue22-bwu17-window-0930-1100-20261102`.
+- Approved harness commit: `970672f78e880e51c73372f63deeb5e422b6446f`.
+- Harness script blob: `2178373df59f64495529099964049241697a352e`.
+- Runbook update는 이 PR의 동일 branch에만 기록한다. Main 변경, PR merge/retarget/promotion은 하지 않는다.
+- 하네스 코드 가드 09:30–11:00 KST 안의 날짜별 창이어야 하며, 이번 날짜별 창은 10:20–10:30 KST다.
+- Harness는 새 isolated checkout, baseline ancestry `448a83c698b6a4da117aee67a7e5f867aaf7c2ee`, harness pin, 두 파일 allowlist, clean status, Python/import preflight, process-only credential presence, 새 고유 RunRoot를 요구한다. canonical checkout `D:\\chatgpr\\AI-Kiwoom-Gateway`에서 실행하지 않는다.
+- 하네스는 `KIWOOM_APP_KEY` / `KIWOOM_APP_SECRET` 값을 출력하거나 생성하지 않는다. 이미 승인된 process-only 공급 경로와 credential provenance를 확립할 수 없으면 중단한다. 새 Credential Manager/파일/환경 영속 저장소를 만들거나 비밀번호를 추측하지 않는다.
+- RunRoot는 하네스가 새 고유 경로로 생성하게 한다. 기존 DB/RunRoot/partial artifact를 재사용하거나 덮어쓰지 않는다.
+- 2026-11-11의 공식 KRX 거래일 확인, 운영 PC checkpoint/exclusion 부재, 새 isolated checkout 검증, offline self-test/import, credentials 존재·출처, 새 RunRoot 경로는 **실행 직전 확인 필요 / 현재 미검증**이다. protected checkpoint 표에 있는 10:00 및 11:00 체크포인트의 ±10분 배제 구간과 10:20–10:30 실행 창이 충돌하는지 로컬 운영 상태까지 확인하고, 충돌/버퍼 불명확 시 실행하지 않는다.
+- 모든 사전조건이 10:20 이전에 입증되지 않으면 승인 창을 사용하지 않고 종료한다. 시간 이동, 재시도, 과거 RunRoot 사용은 금지한다.
+
+### 승인·실행 판정
+- 신규 날짜/시간 범위: **기록됨 — 2026-11-11 10:20–10:30 KST**.
+- 코드 pin/harness source: **기록 기준 검증됨** (위 commit/blob).
+- 공식 KRX 당일 세션 재확인, 로컬 checkpoint exclusion, isolated checkout/clean status, offline self-test/imports, credential provenance/presence, new RunRoot: **NOT YET VERIFIED**.
+- Production capture: **NOT EXECUTED**. 이 승인 기록은 사전 점검 PASS 또는 캡처 성공을 의미하지 않는다.
+- Capture manifest가 PASS해도 `FRESH_INPUT_GATE=NOT_PROVEN`은 유지된다. Source-Time 및 300초 기준은 exact-run BWU-18에서 별도 평가하며 `received_at`으로 source_time을 대체하지 않는다.
+- BWU-19는 **NOT RUN / BLOCKED**이며 별도 승인 없이는 실행하지 않는다.
