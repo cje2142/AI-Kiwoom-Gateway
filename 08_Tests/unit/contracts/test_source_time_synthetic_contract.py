@@ -159,29 +159,29 @@ def test_missing_and_malformed_full_datetime_fail_closed(raw: Any) -> None:
 
 
 @pytest.mark.parametrize(
-    ("raw_time", "request_date"),
+    ("raw_time", "request_date", "expected"),
     [
-        ("093000", "20261110"),
-        ("235959", "20261110"),
-        ("000000", "20261110"),
-        ("09:30:00", "20261110"),
-        ("12345", "20261110"),
-        ("1234567", "20261110"),
-        ("12A456", "20261110"),
-        ("093000", "20260230"),
-        ("093000", None),
-        (None, "20261110"),
+        ("093000", "20261110", datetime(2026, 11, 10, 9, 30)),
+        ("235959", "20261110", datetime(2026, 11, 10, 23, 59, 59)),
+        ("000000", "20261110", datetime(2026, 11, 10, 0, 0, 0)),
+        ("09:30:00", "20261110", None),
+        ("12345", "20261110", None),
+        ("1234567", "20261110", None),
+        ("12A456", "20261110", None),
+        ("093000", "20260230", None),
+        ("093000", None, None),
+        (None, "20261110", None),
     ],
 )
 def test_time_only_requires_verified_date_binding_and_strict_values(
-    raw_time: Any, request_date: Any
+    raw_time: Any, request_date: Any, expected: datetime | None
 ) -> None:
     assert bind_time_only_to_request_date(
         raw_time, request_date, date_binding_verified=False
     ) is None
     assert bind_time_only_to_request_date(
         raw_time, request_date, date_binding_verified=True
-    ) is None
+    ) == expected
 
 
 def test_time_only_explicit_binding_remains_naive_and_fails_freshness_gate() -> None:
