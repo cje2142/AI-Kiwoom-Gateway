@@ -466,3 +466,47 @@ N2-E can resume only in a separately permitted operator session that explicitly 
 ### Safety / repository status
 
 No local work, filesystem/DB access, DB creation/inspection/change, config mutation or enablement, capture, OAuth/provider/API/TR, Consumer HTTP, process/service/scheduler lifecycle, Actions, Main update, PR merge/retarget, deployment, or order action occurred. Preserve `read_only=true`, `execution_enabled=false`, `orders_authorized=false`, Market Capture default-OFF, and the existing 300-second fail-closed policy.
+
+
+## N2-E follow-up — local configuration drift diagnosis (2026-11-11 KST)
+
+### Operator-provided local evidence
+
+The operator supplied a read-only PowerShell transcript for:
+`D:\chatgpr\AI-Kiwoom-Gateway\10_Ops\config\ops_config_v0.1.json`
+
+Observed:
+- File length: 1886 bytes.
+- LastWriteTimeUtc shown by PowerShell: 2026-10-14 08:04:00.
+- JSON parses successfully.
+- `safety.execution_enabled=false` and `safety.orders_authorized=false`.
+- The parsed local `consumer` object contains `enabled`, `bind_host`, `port`, and `runner_relative_path`, but no `market_capture` property.
+
+### GitHub Main comparison
+
+Main `10_Ops/config/ops_config_v0.1.json`, blob `b285cd9077bd4435a627eb8cdad07ad77c58c061`, contains `consumer.market_capture` with:
+- `enabled=false`
+- `database_relative_path=""`
+- `max_age_sec=null`
+- `start_after_sequence=null`
+- `poll_sec=1.0`
+
+**Diagnosis: CONFIRMED — the local config is an older revision than current Main.** This explains why PowerShell returned no object for `$config.consumer.market_capture`. It is not evidence of malformed JSON.
+
+### Disposition and boundary
+
+- Local/Main config drift diagnosis: **CONFIRMED**.
+- Local config synchronization or overwrite: **NOT PERFORMED**.
+- Main config: **UNCHANGED**; Market Capture remains default-OFF.
+- N2-E: **BLOCKED / NOT EXECUTED**. The drift diagnosis does not prove that the approved DB exists or is empty, and does not prove actual Writer `--db` / Consumer resolved-path identity.
+- The operator's earlier path string `runtime_data\market_capture\market_raw\.sqlite3` is incorrect. The approved exact relative path remains `runtime_data/market_capture/market_raw.sqlite3`.
+
+Canonical evidence: Issue #22 comment [#6773613789](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6773613789).
+
+### Next action
+
+A local synchronization operation is a separate step because it modifies a tracked operational config file and must not be performed implicitly. First use a non-mutating local preflight to verify repository root, current branch, worktree status, and fetched Main config revision. Do not overwrite the local config, access/create/inspect the DB, enable Market Capture, run capture, call OAuth/provider/API/TR, access Consumer HTTP, or control processes as part of that preflight.
+
+N2-E can advance only after a separately permitted local config synchronization and the still-separate DB/new-empty and actual same-file proof. N3 authorization/provenance, N4, N5 and N6 remain blocked/not proven as previously recorded.
+
+No Actions, Main edit, PR merge/retarget, deployment, database operation, capture, provider request, Consumer HTTP, process lifecycle, or order action occurred.
