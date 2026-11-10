@@ -139,11 +139,11 @@ function Resolve-RepoRelativeDbPath {
     if ([string]::IsNullOrWhiteSpace($RelativePath)) {
         throw "Database path must be a non-empty repository-relative path"
     }
-    $native = $RelativePath.Replace("/", "\\")
+    $native = $RelativePath.Replace("/", "\")
     if ([IO.Path]::IsPathRooted($native)) {
         throw "Database path must not be rooted"
     }
-    $segments = $native.Split([char[]]@("\\"), [StringSplitOptions]::None)
+    $segments = $native.Split([char[]]@("\"), [StringSplitOptions]::None)
     if ($segments.Count -eq 0 -or @($segments | Where-Object { $_ -in @("", ".", "..") }).Count -gt 0) {
         throw "Database path must be canonical and must not traverse"
     }
