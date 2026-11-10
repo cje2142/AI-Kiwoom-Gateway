@@ -8,6 +8,9 @@ import os
 from pathlib import Path, PureWindowsPath
 
 
+CANONICAL_DB_RELATIVE_PATH = "runtime_data/market_capture/market_raw.sqlite3"
+
+
 def resolve_repo_relative_db_path(repo_root: str | Path, relative_path: str) -> Path:
     """Resolve a repository-relative DB path without touching the filesystem."""
     if not isinstance(relative_path, str) or not relative_path.strip():
