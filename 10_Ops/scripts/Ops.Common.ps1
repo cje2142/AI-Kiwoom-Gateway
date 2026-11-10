@@ -130,6 +130,9 @@ function Get-PythonExecutable {
 function Resolve-RepoRelativePath {
     param([string]$RepoRoot, [string]$RelativePath)
     $native = $RelativePath.Replace("/", "\")
+    if ($native.Replace("\\", "/") -cne "runtime_data/market_capture/market_raw.sqlite3") {
+        throw "Database path must match the approved canonical relative path"
+    }
     return [IO.Path]::GetFullPath((Join-Path $RepoRoot $native))
 }
 
