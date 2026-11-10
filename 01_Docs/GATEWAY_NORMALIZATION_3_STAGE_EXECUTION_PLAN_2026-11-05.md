@@ -284,3 +284,18 @@ These documents confirm the Gateway's shared Adapter/Consumer ownership boundary
 Next prerequisite is an existing approved operational record that binds all four settings to the same shared capture-writer/Consumer-reader DB. If no such record exists, the project owner must establish those values through the project's approval process before N2 can pass. Until then preserve Main config default-OFF and do not proceed to N3 or any runtime action.
 
 No code/config/Main/PR change, local work, Actions, process lifecycle, DB access/mutation, credentials, capture, provider/OAuth/API/TR, Consumer HTTP, deployment, merge, or order action occurred.
+
+## N2 final repository-wide approval-record search (2026-11-10 KST)
+
+A further GitHub-only search was performed for the exact N2 configuration keys and approval wording:
+- Issue search: `database_relative_path`.
+- Issue search: `approved` + `Consumer` + `SQLite`.
+- Repository code search: `database_relative_path`, `start_after_sequence`, and `max_age_sec poll_sec shared Raw SQLite`.
+
+Search returned only the already-known Consumer market-snapshot 404 issue and no additional qualifying approval record or code-search result. This is a negative search result, not proof that no record exists outside the indexed repository material. The canonical config, policy, plan and Issue #22 evidence already read remain controlling.
+
+**Decision unchanged: N2 BLOCKED.** No approved shared DB path, cursor, max-age or operational poll binding was found. No code/configuration values are selected. No runtime or live operation is authorized by this search.
+
+This completes the current GitHub-only N2 evidence-search pass. Further work cannot advance to N3/N4 without the missing owner-approved four-value record. Preserve default-OFF, READ_ONLY, execution-disabled, order-disabled and the 300-second Source-Time policy. Do not repeat broad searches or historical captures absent genuinely new evidence.
+
+No Main/PR state change, Actions, local work, DB/runtime/process, credential, capture, API/OAuth/TR, Consumer HTTP, deployment, merge or order operation occurred.
