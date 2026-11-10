@@ -18,7 +18,7 @@ def test_resolves_canonical_path_from_repository_root_without_filesystem_access(
     "value",
     ["", "   ", "/tmp/raw.sqlite3", r"C:\\temp\\raw.sqlite3",
      "../outside.sqlite3", "runtime_data/../outside.sqlite3",
-     "./runtime_data/raw.sqlite3", "runtime_data//raw.sqlite3"],
+     "./runtime_data/raw.sqlite3", "runtime_data//raw.sqlite3", "other/db.sqlite3"],
 )
 def test_rejects_empty_rooted_and_noncanonical_paths(value):
     with pytest.raises(ValueError):
