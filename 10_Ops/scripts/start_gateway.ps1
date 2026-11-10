@@ -112,7 +112,7 @@ if ($consumerState.State -ne "RUNNING" -and $config.consumer.enabled) {
             throw "consumer.market_capture.poll_sec must be at least 0.2 when enabled"
         }
 
-        $captureDatabase = Resolve-RepoRelativePath $repo $databaseRelativePath
+        $captureDatabase = Resolve-RepoRelativeDbPath $repo $databaseRelativePath
         if (-not (Test-Path -LiteralPath $captureDatabase -PathType Leaf)) {
             throw "Configured market capture database does not exist: $captureDatabase"
         }
