@@ -123,6 +123,7 @@ async def run(args: argparse.Namespace) -> int:
     run_dir.mkdir(parents=True, exist_ok=True)
     repo_root = Path(__file__).resolve().parents[2]
     db_path = resolve_repo_relative_db_path(repo_root, args.db)
+    db_path.parent.mkdir(parents=True, exist_ok=True)
     manifest_path = Path(args.manifest) if args.manifest else run_dir / "manifest.json"
     date_kst = datetime.now(_SEOUL).strftime("%Y%m%d")
 
