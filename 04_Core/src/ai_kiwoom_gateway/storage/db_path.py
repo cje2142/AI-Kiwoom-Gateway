@@ -17,6 +17,8 @@ def resolve_repo_relative_db_path(repo_root: str | Path, relative_path: str) -> 
         raise ValueError("database path must be a non-empty repository-relative path")
 
     normalized = relative_path.replace("\\", "/")
+    if normalized != CANONICAL_DB_RELATIVE_PATH:
+        raise ValueError("database path must match the approved canonical relative path")
     windows_path = PureWindowsPath(normalized)
     if windows_path.is_absolute() or windows_path.drive:
         raise ValueError("database path must not be rooted")
