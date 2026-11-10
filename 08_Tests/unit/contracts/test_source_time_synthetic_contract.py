@@ -245,7 +245,15 @@ def test_time_only_cannot_be_bound_to_request_date_even_across_midnight() -> Non
     request_date = "20261109"
     row_time = "000005"
     assert request_date + row_time == "20261109000005"
-    assert parse_time_only(row_time) is None
+    assert bind_time_only_to_request_date(
+        row_time, request_date, date_binding_verified=False
+    ) is None
+    # A date concatenation by the caller is not evidence of a provider binding.
+    bound = bind_time_only_to_request_date(
+        row_time, request_date, date_binding_verified=True
+    )
+    assert bound == datetime(2026, 11, 9, 0, 0, 5)
+    assert bound.tzinfo is None
 
 
 def test_request_date_mismatch_does_not_rewrite_full_row_timestamp() -> None:
