@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI
@@ -15,6 +16,7 @@ from ai_kiwoom_gateway.consumer.market_rest_bridge import (
 from ai_kiwoom_gateway.consumer.openapi_futures_bridge import OpenApiFuturesConsumerBridge
 from ai_kiwoom_gateway.consumer.openapi_stock_bridge import OpenApiStockConsumerBridge
 from ai_kiwoom_gateway.consumer.runtime import ConsumerRuntime
+from ai_kiwoom_gateway.storage.db_path import resolve_repo_relative_db_path
 
 
 def parse_args() -> argparse.Namespace:
@@ -79,6 +81,12 @@ def main() -> int:
             "require --market-capture-db"
         )
 
+    repo_root = Path(__file__).resolve().parents[2]
+    market_capture_db_path = (
+        resolve_repo_relative_db_path(repo_root, args.market_capture_db)
+        if args.market_capture_db else None
+    )
+
     runtime = ConsumerRuntime()
     app = create_app(runtime)
     bridge = OpenApiFuturesConsumerBridge(
@@ -90,11 +98,11 @@ def main() -> int:
         adapter_base_url=args.adapter_base_url,
     )
     market_poller = None
-    if args.market_capture_db:
+    if market_capture_db_path is not None:
         market_ingestor = MarketCaptureConsumerIngestor(runtime)
         market_poller = SQLiteMarketCapturePoller(
             market_ingestor,
-            database_path=args.market_capture_db,
+            database_path=market_capture_db_path,
             max_age_seconds=args.market_capture_max_age_sec,
             start_after_sequence=args.market_capture_start_after_sequence,
             poll_interval_seconds=args.market_capture_poll_sec,
