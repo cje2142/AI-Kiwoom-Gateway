@@ -299,3 +299,48 @@ Search returned only the already-known Consumer market-snapshot 404 issue and no
 This completes the current GitHub-only N2 evidence-search pass. Further work cannot advance to N3/N4 without the missing owner-approved four-value record. Preserve default-OFF, READ_ONLY, execution-disabled, order-disabled and the 300-second Source-Time policy. Do not repeat broad searches or historical captures absent genuinely new evidence.
 
 No Main/PR state change, Actions, local work, DB/runtime/process, credential, capture, API/OAuth/TR, Consumer HTTP, deployment, merge or order operation occurred.
+
+
+## N2-A / N2-B static implementation review after operator interview (2026-11-11 KST)
+
+### Operator decisions received (Issue #22)
+- Dedicated project-owned operational data folder; exact relative path to be selected from repository storage/retention conventions.
+- `start_after_sequence=0`, conditional on a new empty operational DB.
+- `max_age_sec=300`.
+- `poll_sec=1.0`.
+- These are operator decisions, not permission to create/modify a DB, enable configuration, run capture, make provider/OAuth requests, or start/restart processes.
+
+### N2-A — path and retention review
+Main `.gitignore` blob `4138accb41a4a08beeb307505ce0317af2089cda` ignores all `runtime_data/`, so runtime DBs are not intended to be committed.
+Main `ops_config_v0.1.json` blob `b285cd9077bd4435a627eb8cdad07ad77c58c061` sets `runtime.data_root=runtime_data`, `runtime.ops_root=runtime_data/ops`, and 7-day retention with apply disabled.
+Existing retention policy `01_Docs/RETENTION_ARCHIVE_POLICY_v0.1.md`, blob `c311c94924db55fda9332d588dedd0c8bf0889ee`, allows cleanup under `runtime_data/raw`, `runtime_data/ops`, and `runtime_data/shadow_*`; protects `runtime_data/validation`, `runtime_data/ops/pids`, `runtime_data/ops/state`, and unknown future top-level roots by default.
+Therefore do NOT place a long-lived shared Consumer DB under `runtime_data/raw` or general `runtime_data/ops`, because those roots are eligible for the 7-day cleanup allowlist.
+**Recommended exact relative-path candidate:** `runtime_data/market_capture/market_raw.sqlite3`. It is project-owned, inside the existing ignored runtime data root, separate from diagnostic `validation` and cleanup-eligible `raw/ops/shadow_*` roots, and the current retention policy's unknown-root default is PROTECT. This is a candidate derived from existing conventions, not yet applied to Main or created on disk. Keep the path out of Git as a DB artifact; only its config string may be tracked if later explicitly applied.
+N2-A static review: COMPLETE; recommended path candidate identified. Filesystem existence and DB creation intentionally NOT checked/performed.
+
+### N2-B — poller/capture static contract
+Main poller `04_Core/src/ai_kiwoom_gateway/consumer/market_rest_bridge.py`, blob `4114662d8a9710a722aff8b6dbc66c7225c17495`:
+- Requires an explicit non-negative integer `start_after_sequence`; no implicit default cursor.
+- Query is `store_sequence > cursor`, ordered ascending; `start_after_sequence=0` therefore selects rows beginning at sequence 1 or the first stored sequence greater than zero.
+- Poller opens SQLite with URI `mode=ro` and `PRAGMA query_only=ON`; required `raw_capture` schema is checked before polling.
+- Freshness gate uses timezone-aware `received_at`, computes age against UTC now, and accepts only `0 <= age <= max_age_seconds`. This is `RECEIVED_AT_AGE_ONLY`, not provider Source-Time. The existing 300-second ceiling is unchanged.
+- Poll interval must be finite and at least 0.2 seconds; 1.0 seconds is valid.
+- Stale/poison rows are advanced past in the in-memory cursor; no durable restart checkpoint is implemented. Restart behavior must therefore be treated as a new explicitly configured cursor, not as a persisted offset.
+Main capture tool `09_Validation/tools/capture_market_snapshot_production_readonly.py`, blob `b1f66e1f205e44cf61e81b898c67b99e44efb71e`:
+- Accepts explicit `--db`, initializes the existing SQLite schema, and writes through the existing StorageWriter/StoreSequenceAllocator.
+- Without `--db`, uses a run-scoped DB under `runtime_data/validation/...`; do not use that default as the shared operational path.
+- A capture with explicit `--db` still defaults its manifest under the run-scoped validation directory.
+Main `start_gateway.ps1`, blob `d893c63218ecd51630cbb39309f53653a7a3dbe5`, forwards configured DB/max-age/cursor/poll arguments only when Market Capture is enabled and requires the DB file already exists.
+Main `restart_consumer.ps1`, blob `c5c3349273f3adc3cda5354d7a9540efa8a7f499`, does not forward Market Capture arguments. Reuse existing Draft PR #76 parity candidate; do not duplicate the fix.
+N2-B static review: COMPLETE for the inspected contracts. No tests were rerun because no code changed and the prior exact-head focused evidence is retained.
+
+### N2 implementation gate — still pending
+The operator-approved values and code contracts are compatible in principle, but do not yet authorize runtime changes. Before any configuration application:
+1. Confirm/accept the recommended relative path `runtime_data/market_capture/market_raw.sqlite3` as the project-owned shared DB path. The user approved the folder policy, not this exact path string.
+2. Confirm that the initial DB is new/empty when cursor 0 is used; no existing DB was opened or inspected in this review.
+3. Prepare the exact configuration delta on a non-Main candidate only if permitted by the project's branch/PR rules; keep `market_capture.enabled=false` until separate operation approval and N3 provenance gates are satisfied.
+4. Ensure the writer and read-only Consumer use the exact same file.
+5. Do not claim N2 operational PASS until the approved path and configuration are bound to the same DB and required evidence exists.
+
+### Scope and safety
+This was GitHub-only static source review. No Main/default config change, PR merge/retarget, local work, Actions, DB/filesystem access, DB creation, capture, OAuth/provider/API/TR call, Consumer HTTP, process lifecycle, deployment, credentials, or order operation occurred. READ_ONLY, execution-disabled, order-disabled, default-OFF, and the 300-second freshness policy remain unchanged.
