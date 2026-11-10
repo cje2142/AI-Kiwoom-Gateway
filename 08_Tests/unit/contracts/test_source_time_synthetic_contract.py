@@ -39,9 +39,67 @@ def parse_explicit_offset_datetime(raw: Any) -> datetime | None:
     return parsed.astimezone(timezone.utc)
 
 
-def parse_time_only(raw: Any) -> None:
-    """A time-of-day alone is never a full Source-Time."""
-    return None
+def bind_time_only_to_request_date(
+    raw_time: Any,
+    request_date: Any,
+    *,
+    date_binding_verified: bool = False,
+) -> datetime | None:
+    """Synthetic oracle: bind only when an external contract proves the date relation.
+
+    The returned value remains naive; this helper does not establish timezone
+    or event semantics and therefore cannot pass the freshness gate by itself.
+    """
+    if not date_binding_verified:
+        return None
+    if (
+        not isinstance(raw_time, str)
+        or len(raw_time) != 6
+        or not raw_time.isascii()
+        or not raw_time.isdigit()
+        or not isinstance(request_date, str)
+        or len(request_date) != 8
+        or not request_date.isascii()
+        or not request_date.isdigit()
+    ):
+        return None
+    try:
+        date_value = datetime.strptime(request_date, "%Y%m%d").date()
+        time_value = datetime.strptime(raw_time, "%H%M%S").time()
+    except ValueError:
+        return None
+    return datetime.combine(date_value, time_value)
+
+
+def check_request_date_consistency(request_date: Any, row_timestamp: Any) -> str:
+    """Compare explicit dates without rewriting or repairing the row timestamp."""
+    if (
+        not isinstance(request_date, str)
+        or len(request_date) != 8
+        or not request_date.isascii()
+        or not request_date.isdigit()
+    ):
+        return "INVALID"
+    try:
+        datetime.strptime(request_date, "%Y%m%d")
+    except ValueError:
+        return "INVALID"
+    parsed_row = parse_full_datetime(row_timestamp)
+    if parsed_row is None:
+        return "INVALID"
+    return "MATCH" if request_date == parsed_row.strftime("%Y%m%d") else "CONFLICT"
+
+
+def classify_timestamp_semantics(
+    semantic: Any = None,
+    *,
+    authoritative_evidence: bool = False,
+) -> str:
+    """Do not infer event/bar/aggregate semantics from a field name or shape."""
+    allowed = {"TICK_EVENT", "BAR_MARKER", "AGGREGATE_OBSERVATION"}
+    if not authoritative_evidence or semantic not in allowed:
+        return "UNKNOWN"
+    return semantic
 
 
 def source_time_gate(
@@ -101,17 +159,46 @@ def test_missing_and_malformed_full_datetime_fail_closed(raw: Any) -> None:
 
 
 @pytest.mark.parametrize(
-    "raw",
+    ("raw_time", "request_date"),
     [
-        "09:30:00",
-        "093000",
-        "235959",
-        "000000",
-        None,
+        ("093000", "20261110"),
+        ("235959", "20261110"),
+        ("000000", "20261110"),
+        ("09:30:00", "20261110"),
+        ("12345", "20261110"),
+        ("1234567", "20261110"),
+        ("12A456", "20261110"),
+        ("093000", "20260230"),
+        ("093000", None),
+        (None, "20261110"),
     ],
 )
-def test_time_only_fields_never_become_absolute_source_time(raw: Any) -> None:
-    assert parse_time_only(raw) is None
+def test_time_only_requires_verified_date_binding_and_strict_values(
+    raw_time: Any, request_date: Any
+) -> None:
+    assert bind_time_only_to_request_date(
+        raw_time, request_date, date_binding_verified=False
+    ) is None
+    assert bind_time_only_to_request_date(
+        raw_time, request_date, date_binding_verified=True
+    ) is None
+
+
+def test_time_only_explicit_binding_remains_naive_and_fails_freshness_gate() -> None:
+    bound = bind_time_only_to_request_date(
+        "000005", "20261109", date_binding_verified=True
+    )
+    assert bound == datetime(2026, 11, 9, 0, 0, 5)
+    now = datetime(2026, 11, 9, 0, 0, 6, tzinfo=timezone.utc)
+    assert source_time_gate(bound, now=now) == "INVALID"
+
+
+def test_time_only_cannot_be_bound_to_request_date_even_across_midnight() -> None:
+    request_date = "20261109"
+    row_time = "000005"
+    assert bind_time_only_to_request_date(
+        row_time, request_date, date_binding_verified=False
+    ) is None
 
 
 @pytest.mark.parametrize(
@@ -196,7 +283,27 @@ def test_gate_requires_timezone_aware_now(source_time: datetime) -> None:
     ) == "INVALID"
 
 
-def test_semantic_classification_is_not_inferred_from_field_name() -> None:
-    # Tick/bar/aggregate semantics require separate authoritative evidence.
-    semantic_label = "UNKNOWN"
-    assert semantic_label == "UNKNOWN"
+@pytest.mark.parametrize("semantic", ["TICK_EVENT", "BAR_MARKER", "AGGREGATE_OBSERVATION"])
+def test_semantic_classification_stays_unknown_without_authoritative_evidence(
+    semantic: str,
+) -> None:
+    assert classify_timestamp_semantics(semantic) == "UNKNOWN"
+    assert classify_timestamp_semantics(
+        semantic, authoritative_evidence=False
+    ) == "UNKNOWN"
+
+
+@pytest.mark.parametrize("semantic", ["TICK_EVENT", "BAR_MARKER", "AGGREGATE_OBSERVATION"])
+def test_semantic_label_is_returned_only_with_explicit_authoritative_evidence(
+    semantic: str,
+) -> None:
+    assert classify_timestamp_semantics(
+        semantic, authoritative_evidence=True
+    ) == semantic
+
+
+def test_unknown_or_unrecognized_semantics_fail_closed_even_with_evidence_flag() -> None:
+    assert classify_timestamp_semantics("cntr_tm") == "UNKNOWN"
+    assert classify_timestamp_semantics(
+        "cntr_tm", authoritative_evidence=True
+    ) == "UNKNOWN"
