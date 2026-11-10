@@ -133,6 +133,29 @@ function Resolve-RepoRelativePath {
     return [IO.Path]::GetFullPath((Join-Path $RepoRoot $native))
 }
 
+
+function Resolve-RepoRelativeDbPath {
+    param([Parameter(Mandatory=$true)][string]$RepoRoot, [Parameter(Mandatory=$true)][string]$RelativePath)
+    if ([string]::IsNullOrWhiteSpace($RelativePath)) {
+        throw "Database path must be a non-empty repository-relative path"
+    }
+    $native = $RelativePath.Replace("/", "\\")
+    if ([IO.Path]::IsPathRooted($native)) {
+        throw "Database path must not be rooted"
+    }
+    $segments = $native.Split([char[]]@("\\"), [StringSplitOptions]::None)
+    if ($segments.Count -eq 0 -or @($segments | Where-Object { $_ -in @("", ".", "..") }).Count -gt 0) {
+        throw "Database path must be canonical and must not traverse"
+    }
+    $root = [IO.Path]::GetFullPath($RepoRoot).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)
+    $candidate = [IO.Path]::GetFullPath((Join-Path $root $native))
+    $prefix = $root + [IO.Path]::DirectorySeparatorChar
+    if (-not $candidate.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "Database path is outside repository root"
+    }
+    return $candidate
+}
+
 function Initialize-CoreRuntimeMetrics {
     param($Paths)
     $dir = Join-Path $Paths.Root "runtime_metrics"
