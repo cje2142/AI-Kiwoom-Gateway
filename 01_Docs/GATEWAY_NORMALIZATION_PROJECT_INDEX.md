@@ -1,6 +1,6 @@
 # Gateway project source-of-truth index
 
-Date: 2026-11-10 (KST)
+Date: 2026-11-11 (KST)
 Status: ACTIVE NAVIGATION / NO RUNTIME AUTHORIZATION
 Repository: cje2142/AI-Kiwoom-Gateway
 
@@ -57,15 +57,15 @@ The working plan's latest recorded checkpoint is the GitHub-only N2-D/N2-E recon
 - N2-A/B: static retention, poller, writer and reader contract review COMPLETE.
 - N2-C: exact shared DB path approved: `runtime_data/market_capture/market_raw.sqlite3`; parameter decisions are `start_after_sequence=0` (only for a separately verified new/empty DB), `max_age_sec=300`, and `poll_sec=1.0`.
 - N2-D: static writer/reader path and argument compatibility PASS; no operational configuration or DB was changed.
-- N2-E: BLOCKED / NOT EXECUTED. The physical new/empty DB condition and runtime proof that Writer `--db` and Consumer `database_relative_path` resolve to the same file remain unverified.
+- N2-E: BLOCKED / NOT EXECUTED. The physical new/empty DB condition and runtime proof that Writer `--db` and Consumer `database_relative_path` resolve to the same file remain unverified. Operator-provided local preflight found the local `ops_config_v0.1.json` (1886 bytes; LastWriteTimeUtc 2026-10-14 08:04) parses successfully but its `consumer` object has no `market_capture` property. GitHub Main blob `b285cd9077bd4435a627eb8cdad07ad77c58c061` does contain that object with `enabled=false`, empty DB path, null max-age/cursor, and poll 1.0. Root cause of the blank PowerShell object is confirmed as local/Main config drift; the local file was not modified or synchronized.
 - N3 current-input evidence chain: BLOCKED; the recorded BWU-17 one-shot window elapsed without required day-of evidence; no current operation-specific authorization/provenance packet exists.
 - N4 bounded isolated Consumer delivery acceptance (BWU-19): BLOCKED / NOT RUN.
 - N5 integrated same-window Adapter + REST persistence + Consumer delivery acceptance: NOT PROVEN.
 - N6 completion record: NOT STARTED.
 
-**Immediate next step:** N2-E may resume only in a separately permitted operator session that explicitly allows the minimum local filesystem/DB existence-and-emptiness verification and approved configuration-binding evidence. This index or the plan does not itself authorize that activity. Do not enable Market Capture, run capture, make OAuth/provider/API/TR calls, access Consumer HTTP, or control processes without their own exact authorization. Until then keep Main's canonical config unchanged and Market Capture default-OFF.
+**Immediate next step:** resolve the local/Main config drift only in a separately authorized local-file synchronization task; do not overwrite the local file implicitly. After that, N2-E still requires separately permitted physical new/empty DB verification and actual Writer `--db` versus Consumer resolved-path evidence. DB access/inspection remains prohibited under the current boundary. Do not enable Market Capture, run capture, make OAuth/provider/API/TR calls, access Consumer HTTP, or control processes without their own exact authorization. Until then keep Main's canonical config unchanged and Market Capture default-OFF.
 
-Canonical N2-E record: [Issue #22 comment #6772336319](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6772336319).
+Canonical records: [N2-E blocker, Issue #22 comment #6772336319](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6772336319); [local/Main config drift, Issue #22 comment #6773613789](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6773613789).
 
 ## Main / plan branch distinction
 
