@@ -4,6 +4,12 @@ Shared Kiwoom connectivity and data-transport infrastructure for the downstream 
 - [AI-Futures-Trading-Master](https://github.com/cje2142/AI-Futures-Trading-Master)
 - [AI-Trading-Market-Master](https://github.com/cje2142/AI-Trading-Market-Master)
 
+## Common Project Operating Guide — First Read
+
+Before any repository task, read [PROJECT_OPERATING_GUIDE.md](PROJECT_OPERATING_GUIDE.md) first and apply its Objective Lock, Scope Lock, minimal-change, out-of-scope, and Stop Rule requirements.
+
+This guide governs common work process only. It does not override this repository's approved project rules, frozen specifications, ownership boundaries, security controls, local-path restrictions, or execution permissions. When instructions conflict, the repository's more specific approved project authority remains controlling.
+
 ## Common Project Operating Guide
 
 [Project Operating Guide](PROJECT_OPERATING_GUIDE.md) governs common work practices only. Gateway ownership boundaries, frozen contracts, runtime policies and execution restrictions remain authoritative.
