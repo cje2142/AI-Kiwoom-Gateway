@@ -130,12 +130,6 @@ function Get-PythonExecutable {
 function Resolve-RepoRelativePath {
     param([string]$RepoRoot, [string]$RelativePath)
     $native = $RelativePath.Replace("/", "\")
-    if ($native.Replace([string][char]92, "/") -cne "runtime_data/market_capture/market_raw.sqlite3") {
-        throw "Database path must match the approved canonical relative path"
-    }
-    if ($native.Replace("\\", "/") -cne "runtime_data/market_capture/market_raw.sqlite3") {
-        throw "Database path must match the approved canonical relative path"
-    }
     return [IO.Path]::GetFullPath((Join-Path $RepoRoot $native))
 }
 
@@ -146,6 +140,9 @@ function Resolve-RepoRelativeDbPath {
         throw "Database path must be a non-empty repository-relative path"
     }
     $native = $RelativePath.Replace("/", "\")
+    if ($native.Replace([string][char]92, "/") -cne "runtime_data/market_capture/market_raw.sqlite3") {
+        throw "Database path must match the approved canonical relative path"
+    }
     if ([IO.Path]::IsPathRooted($native)) {
         throw "Database path must not be rooted"
     }
