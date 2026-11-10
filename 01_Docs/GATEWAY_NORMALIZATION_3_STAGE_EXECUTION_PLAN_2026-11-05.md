@@ -389,3 +389,48 @@ At this checkpoint the recorded approval window has elapsed. The historical appr
 The newly approved shared DB path and the previously approved cursor/max-age/poll values are operator configuration decisions only. They do not authorize DB creation/access, config/cursor mutation, Market Capture enablement, OAuth/provider/API/TR, Consumer HTTP, process lifecycle, or runtime operation. Main remains default-OFF. PR #75/#76 remain Draft/Open/Unmerged.
 
 No Actions, local work, DB/filesystem access, capture, OAuth/provider/API/TR, Consumer HTTP, process lifecycle, deployment, Main update, merge/retarget, or order operation was performed in this review.
+
+
+## N2-D — shared Raw DB static wiring contract (2026-11-11 KST)
+
+### Result: STATIC CONTRACT CONSISTENT / OPERATIONAL BINDING NOT APPLIED
+
+This is a repository-only source review. No operational configuration, database, filesystem, process, or runtime was accessed or changed.
+
+Approved values (Issue #22 N2-C and preceding parameter decisions):
+- Shared project-root-relative Raw DB path: `runtime_data/market_capture/market_raw.sqlite3`.
+- Consumer `start_after_sequence=0`, valid only when the target DB is independently verified to be new and empty.
+- Consumer `max_age_sec=300`.
+- Consumer `poll_sec=1.0`.
+
+Static writer/reader contract:
+- Existing REST writer: `09_Validation/tools/capture_market_snapshot_production_readonly.py`, Main blob `b1f66e1f205e44cf61e81b898c67b99e44efb71e`. Its existing `--db` argument selects the SQLite file opened by the existing `SQLiteStore` and `StorageWriter`; when omitted, it selects a run-scoped validation DB and therefore does not implicitly target the shared Consumer DB.
+- Consumer configuration: `consumer.market_capture.database_relative_path` is repository-relative and is resolved by the existing Ops start/reconnect scripts to the absolute `--market-capture-db` argument. To bind both sides to one file, the REST writer's explicit `--db` target must resolve to exactly the same project-root file as this Consumer setting.
+- Consumer parameters: the existing start path forwards `--market-capture-db`, `--market-capture-max-age-sec`, `--market-capture-start-after-sequence`, and `--market-capture-poll-sec` from `consumer.market_capture`. The PR #76 reconnect candidate forwards the same four arguments and restores Core `PYTHONPATH`; reuse this candidate without duplicating its change.
+- Consumer reader remains read-only (`mode=ro` and `PRAGMA query_only=ON`). Its freshness calculation is based on timezone-aware `received_at` age, not provider Source-Time; the 300-second Source-Time fail-closed policy is not changed by this transport-age setting.
+- Cursor zero is only a safe first-sequence starting point for a separately verified new/empty DB. The poller cursor is in-memory, not a durable restart checkpoint; reconnect reuses the explicitly configured cursor and can therefore replay rows. Do not claim exactly-once or durable resume semantics.
+
+### Candidate contract — NOT APPLIED
+
+| Contract field | Candidate value / rule | Current operational state |
+|---|---|---|
+| REST writer `--db` | Resolve to `runtime_data/market_capture/market_raw.sqlite3` under the project root | Not invoked / not applied |
+| Consumer `database_relative_path` | `runtime_data/market_capture/market_raw.sqlite3` | Main remains empty string |
+| Consumer `start_after_sequence` | `0`, only after independently proving a new empty DB | Main remains null |
+| Consumer `max_age_sec` | `300` | Main remains null |
+| Consumer `poll_sec` | `1.0` | Main remains 1.0 default |
+| Consumer `enabled` | `false` | Main remains false / default-OFF |
+
+No candidate config file or enabled sample was added: the existing canonical config already expresses the required fail-closed default, and a second config artifact would risk being mistaken for an applied operational profile. The approved values above are a static handoff contract only.
+
+### N2-D disposition
+
+- Static path/argument compatibility: **PASS** — the existing writer accepts an explicit DB target; normal Consumer start and the PR #76 reconnect candidate accept the same resolved DB path and four explicit poller arguments.
+- Candidate-to-operational configuration binding: **NOT APPLIED** — no configuration mutation is permitted in this task.
+- New/empty DB precondition for cursor zero: **UNVERIFIED** — no DB or filesystem access was performed.
+- N2 operational PASS: **NOT GRANTED**. It requires separately permitted application of the approved configuration and independent evidence that the target is a new/empty DB, while still keeping Market Capture disabled until its separate operation authorization.
+- PR #76 exact-head SafeOffline evidence remains reusable (3 focused tests passed at `a77ca97c2cbd8a9cd571c02147ac29508d5cf7f7)); no source change was made to PR #76, so its tests were not rerun.
+
+### Safety / scope
+
+Main Ops config remains unchanged: `consumer.market_capture.enabled=false`, empty DB path, null max-age/cursor, and `poll_sec=1.0`. No Actions, local work, DB/filesystem access, config mutation, capture, OAuth/provider/API/TR, Consumer HTTP, process lifecycle, credentials, deployment, Main update, PR merge/retarget, or order action occurred. Keep `read_only=true`, `execution_enabled=false`, `orders_authorized=false`, Market Capture default-OFF, and the existing 300-second fail-closed Source-Time policy.
