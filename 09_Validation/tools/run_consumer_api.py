@@ -27,7 +27,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--market-capture-db",
         default=None,
-        help="Optional existing Raw capture SQLite DB to read in read-only mode.",
+        help="Optional canonical repository-relative Raw DB path; resolved from repository root.",
     )
     parser.add_argument(
         "--market-capture-max-age-sec",
