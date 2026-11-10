@@ -434,3 +434,35 @@ No candidate config file or enabled sample was added: the existing canonical con
 ### Safety / scope
 
 Main Ops config remains unchanged: `consumer.market_capture.enabled=false`, empty DB path, null max-age/cursor, and `poll_sec=1.0`. No Actions, local work, DB/filesystem access, config mutation, capture, OAuth/provider/API/TR, Consumer HTTP, process lifecycle, credentials, deployment, Main update, PR merge/retarget, or order action occurred. Keep `read_only=true`, `execution_enabled=false`, `orders_authorized=false`, Market Capture default-OFF, and the existing 300-second fail-closed Source-Time policy.
+
+
+## N2-E — operational same-file / empty-DB proof disposition (2026-11-11 KST)
+
+### Result: BLOCKED BY CURRENT EXECUTION BOUNDARY — NO OPERATION PERFORMED
+
+The next acceptance item after N2-D requires evidence that (1) the approved target file `runtime_data/market_capture/market_raw.sqlite3` is a genuinely new/empty DB before cursor 0 is used, and (2) the REST writer's explicit `--db` runtime argument and the Consumer's resolved `database_relative_path` resolve to exactly the same file.
+
+Current GitHub evidence:
+- Main Ops config blob `b285cd9077bd4435a627eb8cdad07ad77c58c061` remains fail-closed: `consumer.market_capture.enabled=false`, `database_relative_path=""`, `max_age_sec=null`, `start_after_sequence=null`, and `poll_sec=1.0`.
+- N2-D static contract is documented in this plan; it proves code-path compatibility only, not a physical DB's existence/emptiness or a runtime writer/reader invocation binding.
+- PR #76 remains the existing Draft/Open/Unmerged reconnect-argument parity candidate at exact head `a77ca97c2cbd8a9cd571c02147ac29508d5cf7f7`; its already-recorded focused SafeOffline evidence (3 tests passed) is reused. No code changed and tests were not repeated.
+- PR #75 remains Draft/Open/Unmerged and contains only the working plan/index documentation; no PR lifecycle action was taken.
+
+The current task boundary explicitly prohibits local work, filesystem/DB access, database creation/inspection/change, configuration activation, capture, OAuth/provider/API/TR, Consumer HTTP, process control, Actions, Main edits and PR merge/retarget. Therefore this step cannot legitimately prove the empty-DB precondition or the actual runtime same-file binding. No PowerShell or runtime action was attempted.
+
+### N2-E disposition
+
+- Approved path/value decisions: **COMPLETE**.
+- Static writer/reader argument compatibility (N2-D): **PASS**.
+- Physical target DB new/empty condition: **UNVERIFIED / BLOCKED**.
+- Runtime writer `--db` and Consumer config same-file binding: **NOT EXECUTED / BLOCKED**.
+- Configuration application: **NOT APPLIED**; Market Capture remains default-OFF.
+- N2 operational exit condition: **NOT MET**.
+
+### Exact remaining prerequisite
+
+N2-E can resume only in a separately permitted operator session that explicitly allows the minimum local filesystem/DB existence-and-emptiness verification and approved configuration-binding step. That work must not enable Market Capture, perform capture, call OAuth/provider/API/TR, access Consumer HTTP, or control processes unless separately authorized. Until then keep the canonical Main config unchanged and do not promote N2 to PASS.
+
+### Safety / repository status
+
+No local work, filesystem/DB access, DB creation/inspection/change, config mutation or enablement, capture, OAuth/provider/API/TR, Consumer HTTP, process/service/scheduler lifecycle, Actions, Main update, PR merge/retarget, deployment, or order action occurred. Preserve `read_only=true`, `execution_enabled=false`, `orders_authorized=false`, Market Capture default-OFF, and the existing 300-second fail-closed policy.
