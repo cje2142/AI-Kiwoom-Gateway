@@ -189,3 +189,12 @@ Until then the truthful status remains PARTIAL / NOT PROVEN. Documentation, code
 ### Safety reaffirmation
 No GitHub Actions; no Main update, merge, PR promotion/retarget, deployment, branch cleanup, runtime/process lifecycle, OAuth/provider/API/TR request, capture, Consumer HTTP probe, DB/config/cursor mutation, credential or private payload publication, or order/account/transaction execution was performed.
 
+## 11. Canonical navigation and related-document precedence (2026-11-10)
+
+For new project work and new ChatGPT sessions, use the dedicated navigation index:
+- `01_Docs/GATEWAY_NORMALIZATION_PROJECT_INDEX.md`
+- Direct link: https://github.com/cje2142/AI-Kiwoom-Gateway/blob/docs/gateway-normalization-3-stage-plan-20261105/01_Docs/GATEWAY_NORMALIZATION_PROJECT_INDEX.md
+
+The index links this working plan and the authoritative related Issues/PRs, distinguishes Draft proposals from applied Main behavior, records the Main/plan-base SHA difference, and gives the reading order. It does not replace this plan, alter Main, promote any Draft PR, or authorize runtime activity.
+
+**Authority clarification:** this plan is the active working plan for the immediate minimum integrated Gateway objective on its own Draft branch. Approved safety/frozen contracts and the canonical ownership/runtime documents remain controlling. Issue #22 supplies capture provenance and Gate A–E evidence; Issue #82 is deferred Source-Time work; Issue #23 is deferred Futures history work. PR #76/#77/#78/#80 are separate implementation candidates and are not implicitly adopted by this document.
