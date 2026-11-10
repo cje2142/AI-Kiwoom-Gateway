@@ -451,12 +451,12 @@ This entry reconciles the latest Issue #22, PR #67, PR #75 and Issue #82 evidenc
 - The isolated preparation is already complete; see PR #67 comment [6755014755](https://github.com/cje2142/AI-Kiwoom-Gateway/pull/67#issuecomment-6755014755) and PR #75 comment [6755022166](https://github.com/cje2142/AI-Kiwoom-Gateway/pull/75#issuecomment-6755022166): exact HEAD c3c8bbda4bfd13991f54e929c37b879540fa3388; exact harness/Runbook blobs; required baseline ancestor; exactly two allowlisted changed paths; clean checkout; OfflineSelfTest exit 0. Capture was NOT executed by this preparation step.
 - Still-unverified day-of hard gates: official KRX session/notice; actual local protected-checkpoint exclusion and buffer; Python/import readiness; approved process-only credential source and presence without printing values; new unique RunRoot/dedicated DB. If any gate is missing or ambiguous before the approved window, do not invoke capture and do not move the window.
 
-**C. Current next sequence**
-1. On 2026-11-11, complete the remaining day-of preflight using the exact pinned isolated checkout and approved Runbook. No Adapter/Consumer lifecycle or unrelated provider/API requests.
-2. Only if all preconditions pass, invoke the approved six-request BWU-17 capture at most once inside 10:20–10:30 KST; preserve all output and partial evidence; no retries.
-3. Run BWU-18 offline/read-only against only that exact new RunRoot and record its independent result. It cannot turn received_at into Source-Time.
-4. BWU-19 remains BLOCKED until a separate authorization specifies exact Consumer SHA, dedicated run DB/cursor, unused loopback port, GET allowlist, timeout/watchdog and teardown.
-5. Keep ALL_MARKETS_FRESH_INPUT_GATE=NOT_PROVEN and Stage 3 NOT_STARTED until their own acceptance evidence exists.
+**C. Current next sequence — reconciled 2026-11-10**
+1. Reuse the completed 2026-11-10 BWU-17 RunRoot/manifest and source-contract audit. Do not run a duplicate capture to reproduce persistence evidence.
+2. Do not invoke the separate 2026-11-11 one-shot approval window merely because it remains in the historical Runbook; no new capture is required or authorized by this Source-Time work order. Leave that approval unused unless the owner later states a distinct current-input acceptance need and issues a fresh, valid approval.
+3. Source-Time work is now evidence-blocked, not capture-blocked. Continue only if genuinely new authoritative first-party field semantics become available; otherwise retain the endpoint dispositions and `ALL_MARKETS_FRESH_INPUT_GATE=NOT_PROVEN`. Do not repeat the completed 337-API survey, generic support inquiry, HTS↔REST comparison, or existing synthetic tests.
+4. No endpoint extractor/runtime/schema/normalizer/evaluator change is approved. Any future implementation requires an exact endpoint-specific authoritative contract and a separately reviewed isolated implementation/test scope.
+5. BWU-19 remains BLOCKED until a separate authorization specifies exact Consumer SHA, dedicated run DB/cursor, unused loopback port, GET allowlist, timeout/watchdog and teardown. Stage 3 remains NOT_STARTED until its own acceptance evidence exists.
 
 No GitHub Actions, Main change, PR merge/retarget/promotion, deployment, provider/API/OAuth/TR call, new capture, raw DB access, process lifecycle, credential mutation, config/cursor/scheduler change, or order action was performed by this documentation reconciliation.
 
