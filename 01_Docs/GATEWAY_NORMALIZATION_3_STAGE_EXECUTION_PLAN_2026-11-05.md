@@ -136,3 +136,56 @@ Until then the truthful status remains PARTIAL / NOT PROVEN. Documentation, code
 - PR #76 — existing Consumer reconnect configuration parity correction.
 - PR #77 — optional OpenAPI bridge isolation switch; not required automatically.
 - PR #67 — existing 2026-11-10 one-shot capture evidence.
+
+## 10. Execution checkpoint — 2026-11-10 KST (GitHub-only)
+
+### Scope lock and architecture confirmation
+- Confirmed target remains one AI-Kiwoom-Gateway operating system/repository boundary with three intentionally isolated processes: existing OpenAPI+ Adapter (C# x86/OCX), existing REST read-only capture process (Python/OAuth/HTTP → Raw SQLite), and existing Consumer (Python; Adapter bridge + read-only poller of the same Raw SQLite).
+- Process isolation is intentional; this is not two Gateway products and does not require a new repository, API platform, OAuth client, or DB schema.
+- No code, Main config, operational DB, credentials, process, or runtime was changed in this checkpoint.
+
+### Static wiring findings
+- Main `10_Ops/config/ops_config_v0.1.json` currently has `consumer.market_capture.enabled=false`, empty `database_relative_path`, null `max_age_sec` and `start_after_sequence`, and `poll_sec=1.0`.
+- Main `10_Ops/scripts/start_gateway.ps1` already validates the opt-in relative DB path, positive max-age, non-negative sequence cursor, poll interval >=0.2 sec, and requires the DB file to exist before passing Consumer arguments.
+- Main `10_Ops/scripts/restart_consumer.ps1` does not forward those optional args. Reuse the existing Draft PR #76 parity correction at exact head `a77ca97c2cbd8a9cd571c02147ac29508d5cf7f7`; do not duplicate it or rerun its unchanged focused test bundle.
+- Existing capture tool `09_Validation/tools/capture_market_snapshot_production_readonly.py` accepts `--db` and writes using the existing SQLite Raw writer/schema.
+- Existing `run_rest_shadow_series.ps1` deliberately assigns a different `.sqlite3` file to each probe. Those per-probe DBs are diagnostic artifacts and are not a stable shared Consumer DB.
+- Therefore the code paths needed for a shared DB are present, but the approved operational DB path and cursor/max-age values are not established by the current Main config or the static source findings. Do not infer them from the shadow runner.
+
+### Operational gate reconciliation
+- A historical approved capture is evidence of that historical run only; it is not a current fresh-input source for a new BWU-19 acceptance.
+- Existing Issue #22 Gate A–E checklist and approval/provenance restrictions remain authoritative. No duplicate checklist is created.
+- Prior checkpoint records say a fresh BWU-17 capture is required only when pursuing a current-input acceptance and only after operation-specific approval plus contemporaneous provenance are present before execution. Exact-run BWU-18 must then be bound to that new run.
+- BWU-19 remains separately authorized and isolated; general project autonomy does not authorize provider/OAuth calls, a new capture, Consumer HTTP probes, process lifecycle, or DB/config/cursor changes.
+- Do not bypass the unchanged fail-closed 300-second freshness policy or treat `received_at` as `source_time`.
+
+### Ordered minimum normalization stages
+| Step | Work | Exit condition | Current state |
+|---|---|---|---|
+| N0 | Preserve one-Gateway/three-process architecture and scope lock | This section and Sections 1–9 remain the sole active minimum objective | PASS |
+| N1 | Consumer start/reconnect config parity | Reuse PR #76 exact tested candidate; no duplicate fix | Candidate exists; Draft/Open |
+| N2 | Establish one approved shared Raw DB path and explicit cursor/max-age/poll settings | Same exact DB path supplied to existing capture writer and Consumer read-only poller; all values have existing approval/evidence | BLOCKED — approved operational values not evidenced |
+| N3 | Prepare current-input evidence chain | Existing Gate A–E provenance conditions satisfied; operation-specific approval exists before any new capture; exact-run BWU-17 then exact-run BWU-18 | BLOCKED — no current authorization/provenance packet established |
+| N4 | Bounded isolated Consumer delivery acceptance (BWU-19) | Separately authorized loopback-only Consumer observation on pinned isolated candidate with dedicated run-scoped DB/cursor/port, endpoint allowlist, bounded timeouts and teardown; no process startup/restart | BLOCKED / NOT RUN |
+| N5 | Integrated minimum Gateway acceptance | In one approved same-window run: Adapter identity/connection/callback evidence, REST persistence, Consumer same-DB ingestion, KOSPI/KOSDAQ Snapshot results, Adapter and Consumer health | NOT PROVEN |
+| N6 | Completion record | All N5 criteria pass; record exact source pins and bounded evidence; no Main merge/deploy implied | NOT STARTED |
+
+### Immediate next action and stop rule
+1. Keep PR #75 and PR #76 Draft/Open/Unmerged and Main unchanged.
+2. Do not change Main/default Ops config or invent DB/cursor/max-age values. Do not convert per-probe DBs into the shared operational DB by assumption.
+3. Continue only with existing GitHub evidence and the canonical Issue #22 Gate A–E packet. If any required original approval/provenance binding is missing, stop at N3 and record the exact missing item; do not create replacement approval evidence or run capture/HTTP/DB actions.
+4. Once N2 values are backed by an already-approved operational record and N3 has a valid operation-specific approval/provenance packet, proceed to the existing bounded sequence without creating a new harness or repeating completed offline tests.
+5. Fix only the first failing link in the REST capture → shared Raw DB → Consumer poller → Snapshot chain. Keep Futures, Source-Time research beyond its existing gate, dashboards, schedulers, watchdogs, recovery and long-duration campaigns outside this minimum completion work.
+
+### Current status
+- Architecture decision: CONFIRMED.
+- Static capture-to-poller plumbing: EXISTS.
+- Consumer reconnect parity: EXISTING PR #76 candidate; not applied to Main.
+- Shared operational DB and explicit poller values: NOT ESTABLISHED.
+- Fresh approval/provenance chain: BLOCKED pending operation-specific conditions.
+- BWU-19: BLOCKED / NOT RUN.
+- Minimum integrated Gateway: PARTIAL / NOT PROVEN.
+
+### Safety reaffirmation
+No GitHub Actions; no Main update, merge, PR promotion/retarget, deployment, branch cleanup, runtime/process lifecycle, OAuth/provider/API/TR request, capture, Consumer HTTP probe, DB/config/cursor mutation, credential or private payload publication, or order/account/transaction execution was performed.
+
