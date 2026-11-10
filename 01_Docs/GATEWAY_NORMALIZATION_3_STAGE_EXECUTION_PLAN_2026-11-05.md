@@ -344,3 +344,29 @@ The operator-approved values and code contracts are compatible in principle, but
 
 ### Scope and safety
 This was GitHub-only static source review. No Main/default config change, PR merge/retarget, local work, Actions, DB/filesystem access, DB creation, capture, OAuth/provider/API/TR call, Consumer HTTP, process lifecycle, deployment, credentials, or order operation occurred. READ_ONLY, execution-disabled, order-disabled, default-OFF, and the 300-second freshness policy remain unchanged.
+
+## N2-C — exact shared Raw DB path approved (2026-11-11 KST)
+
+### Operator decision
+The operator explicitly approved this exact project-root-relative path:
+
+`runtime_data/market_capture/market_raw.sqlite3`
+
+Resolved local location under the documented project root:
+`D:\\chatgpr\\AI-Kiwoom-Gateway\\runtime_data\\market_capture\\market_raw.sqlite3`
+
+This is a path decision only. It does not authorize directory/database creation, database inspection or mutation, configuration/cursor changes, Market Capture enablement, capture/OAuth/provider/API/TR calls, Consumer HTTP, process lifecycle, or runtime acceptance.
+
+### N2 status after N2-C
+- N2-A retention/path static review: COMPLETE.
+- N2-B poller/capture static contract review: COMPLETE.
+- N2 operator parameter decisions: 4/4 COMPLETE (`start_after_sequence=0`, `max_age_sec=300`, `poll_sec=1.0`, exact DB path now approved).
+- N2-C exact path decision: APPROVED.
+- N2 operational PASS: NOT YET. The new/empty DB condition has not been verified; the path has not been bound in a candidate config to both the existing capture writer and Consumer reader; no DB has been created or inspected.
+- Main/default Ops config remains unchanged and Market Capture remains default-OFF.
+- PR #75 and PR #76 remain Draft/Open/Unmerged. No PR merge/retarget or Main update.
+
+### Next bounded work
+Proceed with GitHub-only static preparation/reconciliation of the exact config contract on the existing non-Main candidate path only if repository scope permits. Keep `enabled=false`. Do not create or inspect the operational DB, change cursor/config, or perform runtime activity. N3 Gate A–E provenance and operation-specific authorization remain separate prerequisites; BWU-17/BWU-18/BWU-19 are not authorized by this path decision.
+
+No Actions, local work, database/filesystem access, config mutation, provider/OAuth/API/TR call, Consumer HTTP, process lifecycle, deployment, merge, or order operation was performed.
