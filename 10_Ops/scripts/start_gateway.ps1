@@ -117,7 +117,7 @@ if ($consumerState.State -ne "RUNNING" -and $config.consumer.enabled) {
             throw "Configured market capture database does not exist: $captureDatabase"
         }
         $args += @(
-            "--market-capture-db", $captureDatabase,
+            "--market-capture-db", $databaseRelativePath,
             "--market-capture-max-age-sec", ([double]$marketCapture.max_age_sec).ToString([Globalization.CultureInfo]::InvariantCulture),
             "--market-capture-start-after-sequence", ([long]$marketCapture.start_after_sequence).ToString([Globalization.CultureInfo]::InvariantCulture),
             "--market-capture-poll-sec", ([double]$marketCapture.poll_sec).ToString([Globalization.CultureInfo]::InvariantCulture)
