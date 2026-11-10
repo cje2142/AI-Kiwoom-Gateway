@@ -50,17 +50,22 @@ No plan, issue comment, PR description, test result, or static source review ind
 
 ## Latest confirmed execution-plan checkpoint
 
-The working plan's latest recorded checkpoint is GitHub-only, dated 2026-11-10:
+The working plan's latest recorded checkpoint is the GitHub-only N2-D/N2-E reconciliation dated 2026-11-11:
 
 - N0 architecture/scope lock: PASS.
-- N1 Consumer start/reconnect parity: exact PR #76 candidate exists, Draft/Open/Unmerged; not on Main.
-- N2 shared operational Raw DB path + explicit cursor/max-age/poll settings: BLOCKED; no approved operational values evidenced.
-- N3 current-input evidence chain: BLOCKED; operation-specific approval/provenance packet not established.
+- N1 Consumer start/reconnect parity: reuse existing PR #76 exact tested candidate; Draft/Open/Unmerged and not applied to Main.
+- N2-A/B: static retention, poller, writer and reader contract review COMPLETE.
+- N2-C: exact shared DB path approved: `runtime_data/market_capture/market_raw.sqlite3`; parameter decisions are `start_after_sequence=0` (only for a separately verified new/empty DB), `max_age_sec=300`, and `poll_sec=1.0`.
+- N2-D: static writer/reader path and argument compatibility PASS; no operational configuration or DB was changed.
+- N2-E: BLOCKED / NOT EXECUTED. The physical new/empty DB condition and runtime proof that Writer `--db` and Consumer `database_relative_path` resolve to the same file remain unverified.
+- N3 current-input evidence chain: BLOCKED; the recorded BWU-17 one-shot window elapsed without required day-of evidence; no current operation-specific authorization/provenance packet exists.
 - N4 bounded isolated Consumer delivery acceptance (BWU-19): BLOCKED / NOT RUN.
 - N5 integrated same-window Adapter + REST persistence + Consumer delivery acceptance: NOT PROVEN.
 - N6 completion record: NOT STARTED.
 
-Immediate next work is limited to read-only review of the existing Issue #22 Gate A–E evidence and records for an already-approved operational DB path, cursor, max-age, and poll interval. Do not invent values. If existing approval evidence is absent, record the exact missing items and stop before N3/live operations.
+**Immediate next step:** N2-E may resume only in a separately permitted operator session that explicitly allows the minimum local filesystem/DB existence-and-emptiness verification and approved configuration-binding evidence. This index or the plan does not itself authorize that activity. Do not enable Market Capture, run capture, make OAuth/provider/API/TR calls, access Consumer HTTP, or control processes without their own exact authorization. Until then keep Main's canonical config unchanged and Market Capture default-OFF.
+
+Canonical N2-E record: [Issue #22 comment #6772336319](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6772336319).
 
 ## Main / plan branch distinction
 
