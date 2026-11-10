@@ -35,7 +35,10 @@ from ai_kiwoom_gateway.collectors.rest.ka90005 import build_ka90005_request
 from ai_kiwoom_gateway.config.secrets import EnvironmentSecretProvider
 from ai_kiwoom_gateway.errors import EndpointNotAllowedError
 from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
-from ai_kiwoom_gateway.storage.db_path import resolve_repo_relative_db_path
+from ai_kiwoom_gateway.storage.db_path import (
+    CANONICAL_DB_RELATIVE_PATH,
+    resolve_repo_relative_db_path,
+)
 from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
 from ai_kiwoom_gateway.storage.writer import StorageWriter
 from ai_kiwoom_gateway.transport.httpx_transport import HttpxRestTransport
@@ -63,7 +66,11 @@ def validation_resolver(source_endpoint: str, execution_enabled: bool):
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser()
-    p.add_argument("--db")
+    p.add_argument(
+        "--db",
+        default=CANONICAL_DB_RELATIVE_PATH,
+        help="Canonical repository-relative shared Raw DB path.",
+    )
     p.add_argument("--manifest")
     p.add_argument("--ack-read-only-production", action="store_true")
     return p.parse_args()
@@ -115,10 +122,7 @@ async def run(args: argparse.Namespace) -> int:
     run_dir = Path("runtime_data") / "validation" / f"market_snapshot_production_{stamp}"
     run_dir.mkdir(parents=True, exist_ok=True)
     repo_root = Path(__file__).resolve().parents[2]
-    db_path = (
-        resolve_repo_relative_db_path(repo_root, args.db)
-        if args.db else run_dir / "raw.sqlite3"
-    )
+    db_path = resolve_repo_relative_db_path(repo_root, args.db)
     manifest_path = Path(args.manifest) if args.manifest else run_dir / "manifest.json"
     date_kst = datetime.now(_SEOUL).strftime("%Y%m%d")
 
