@@ -8,6 +8,7 @@ def test_writer_defaults_to_and_resolves_the_canonical_shared_db_path():
     source = (REPO_ROOT / "09_Validation/tools/capture_market_snapshot_production_readonly.py").read_text(encoding="utf-8")
     assert "default=CANONICAL_DB_RELATIVE_PATH" in source
     assert "resolve_repo_relative_db_path(repo_root, args.db)" in source
+    assert "db_path.parent.mkdir(parents=True, exist_ok=True)" in source
 
 
 def test_consumer_resolves_cli_db_with_the_shared_canonical_resolver():
