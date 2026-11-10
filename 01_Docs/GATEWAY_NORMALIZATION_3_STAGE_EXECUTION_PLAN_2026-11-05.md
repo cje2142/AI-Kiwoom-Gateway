@@ -486,3 +486,15 @@ No GitHub Actions, Main change, PR merge/retarget/promotion, deployment, provide
 **Next concrete work:** documentation/source-only endpoint contract matrix using existing official evidence; identify only genuinely new authoritative field definitions needed to qualify each endpoint. If no such source is available, preserve provider-unavailable/unverified disposition and fail closed. No duplicate capture, provider call, OAuth/TR, DB access, runtime probe, schema/normalizer/evaluator/freshness change, or decision-eligibility promotion.
 
 **Safety:** Main unchanged; PR #75 branch only; Draft/Open/Unmerged retained; no GitHub Actions, merge, retarget, deployment, live call, credential access, DB/config/cursor/scheduler change, Adapter/Consumer lifecycle action, or order action.
+
+### 2026-11-10 — fresh official upstream delta check (Step 2)
+
+Read the current `main` branch files in `Kiwoom-Securities/Kiwoom-REST-API` through GitHub, without API execution:
+- `kiwoom/_data/kiwoom_api_spec.json` current blob remains `15ee3a916d266a0e4c0a4f77e286e4ec9017ca84`, identical to the Step 11 pinned spec blob.
+- Current official `ka20001` example blob `bf8efe30b078baa8bb1eaca0111de6337ae60f5e` still treats `tm_n` as a display field and defines no date/timezone/observation semantics; summary contains no Source-Time.
+- Current official `ka10051` example blob `339eb721a8e788d8fc3f980111d09569efb8e166` keeps `base_dt` as request context and exposes no response observation timestamp.
+- No new first-party timestamp contract or 300-second availability semantics were found. This is a delta check, not a repeated full 337-entry survey.
+
+Result: upstream delta check PASS / no new qualifying evidence. Endpoint dispositions remain unchanged; `ALL_MARKETS_FRESH_INPUT_GATE=NOT_PROVEN`; 300-second ceiling unchanged; no local work, runtime, API/OAuth/TR, capture, DB, or credential operation required. Next action is event-driven: recheck only when Kiwoom publishes a new field-level definition/schema/example or the operator supplies new authoritative evidence. No speculative implementation.
+
+Record: Issue #22 comment [6762379337](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6762379337).
