@@ -370,3 +370,22 @@ This is a path decision only. It does not authorize directory/database creation,
 Proceed with GitHub-only static preparation/reconciliation of the exact config contract on the existing non-Main candidate path only if repository scope permits. Keep `enabled=false`. Do not create or inspect the operational DB, change cursor/config, or perform runtime activity. N3 Gate A–E provenance and operation-specific authorization remain separate prerequisites; BWU-17/BWU-18/BWU-19 are not authorized by this path decision.
 
 No Actions, local work, database/filesystem access, config mutation, provider/OAuth/API/TR call, Consumer HTTP, process lifecycle, deployment, merge, or order operation was performed.
+
+## N3 gate review after N2-C path approval (2026-11-11 KST)
+
+### Existing approval/provenance evidence reviewed
+Issue #22 records a BWU-17 one-shot approval window for 2026-11-11 10:20–10:30 KST (comment 6754549766), with exact harness/runbook pins and six read-only KOSPI/KOSDAQ requests. The same record explicitly states that day-of KRX session confirmation, local checkpoint exclusion, isolated checkout/pin/ancestry/cleanliness, offline self-test/import readiness, credential provenance/presence, and fresh RunRoot were NOT YET VERIFIED. A follow-up review (comment 6754677021) likewise records isolated preparation, offline self-test, credential provenance, checkpoint exclusion, fresh RunRoot and actual BWU-17 capture as not executed/not verified.
+
+At this checkpoint the recorded approval window has elapsed. The historical approval window is not a current authorization and must not be used for a late invocation, rescheduled run, retry, or substitute capture. No assumption is made that any day-of gate passed.
+
+### Gate disposition
+- BWU-17: NOT EXECUTED in the reviewed records; the 2026-11-11 approval window is elapsed and its required day-of gates were not evidenced. Do not invoke under that expired window.
+- BWU-18: BLOCKED / NOT RUN; no qualifying exact-RunRoot contemporaneous provenance binding was established by the reviewed records.
+- BWU-19: BLOCKED / NOT RUN; it remains separately authorized and requires its own exact candidate pin, isolated DB/cursor/loopback setup, allowlisted Consumer GETs, bounded timeout/teardown and operation-specific authorization.
+- N3: BLOCKED. No valid current operation-specific authorization/provenance packet is established.
+- N4/N5: unchanged — BWU-19 not run; integrated same-window Gateway acceptance NOT PROVEN.
+
+### N2-C does not waive the runtime gate
+The newly approved shared DB path and the previously approved cursor/max-age/poll values are operator configuration decisions only. They do not authorize DB creation/access, config/cursor mutation, Market Capture enablement, OAuth/provider/API/TR, Consumer HTTP, process lifecycle, or runtime operation. Main remains default-OFF. PR #75/#76 remain Draft/Open/Unmerged.
+
+No Actions, local work, DB/filesystem access, capture, OAuth/provider/API/TR, Consumer HTTP, process lifecycle, deployment, Main update, merge/retarget, or order operation was performed in this review.
