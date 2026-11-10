@@ -35,7 +35,7 @@ This is the authoritative progress register for the three-stage plan. Update the
 
 | Stage | Status | Evidence-backed completion | Blocking acceptance gates | Next action |
 |---|---|---|---|---|
-| Stage 1 — Shared Adapter / Consumer path | PARTIAL / BLOCKED | 2026-11-10 BWU-17 manifest shows six allowlisted KOSPI/KOSDAQ records persisted with numeric return_code=0 and read-only / execution-disabled / auto-promotion-off flags; source contract audit completed; isolated BWU-17 checkout at exact HEAD c3c8bbda4bfd13991f54e929c37b879540fa3388 passed pin/ancestry/two-file-scope/clean-status checks and OfflineSelfTest exit 0; PR #77 Consumer candidate remains pinned and its prior 24 focused tests are reused | 2026-11-10 capture source-time is MISSING / not promotable for the 300s gate; harness child-exit/final ManifestValidation summary not independently shown in the supplied capture transcript; 2026-11-11 one-shot approval still requires day-of KRX confirmation, local checkpoint exclusion, Python/import readiness, existing process-only credential provenance/presence and a fresh unique RunRoot; exact-RunRoot BWU-18 and separate BWU-19 authorization remain outstanding; same-run Adapter callback and Consumer identity/delivery remain unproven | Perform only the 2026-11-11 day-of preflight. Invoke the exact approved six-request BWU-17 capture once only if every hard gate passes inside 10:20–10:30 KST; otherwise leave approval unused. Then assess that exact RunRoot with offline/read-only BWU-18. Do not start BWU-19 without its independent authorization |
+| Stage 1 — Shared Adapter / Consumer path | PARTIAL / BLOCKED | 2026-11-10 BWU-17 capture is retained as the existing evidence: six allowlisted KOSPI/KOSDAQ records persisted with numeric return_code=0, sequences 1–6, and read-only / execution-disabled / auto-promotion-off flags; exact isolated prep checkout, pinned harness, OfflineSelfTest, and Python 3.13 import preflight are PASS | No provider Source-Time in the 2026-11-10 manifest; harness final child-exit/ManifestValidation transcript remains PARTIAL; exact-run BWU-18 and same-run Adapter callback / Consumer identity-delivery proof remain outstanding. Do not repeat the 2026-11-10 capture. Any separate 2026-11-11 approval is not evidence of a need to recapture and must not be invoked merely to duplicate persistence proof; BWU-19 remains separately authorized and BLOCKED | Reuse the 2026-11-10 artifacts; close the harness-transcript evidence gap from existing logs/artifacts only if available. Do not run another capture absent a newly stated current-input acceptance need and separate valid approval. Continue Source-Time contract investigation independently; BWU-19 remains blocked |
 | Stage 2 — Source-Time / Freshness / Futures history | PARTIAL / BLOCKED | Issue #82 Steps 13–18 and synthetic contract test at exact HEAD ad41ecefddc7936ceaa8261a5650dfd54987ce81 (46 passed) are recorded; Kiwoom's reply confirms domestic-stock data timezone KST only; first-party schema/SDK survey is complete; 300-second ceiling and fail-closed implementation remain unchanged; PR #24 offline build/Self-Test and paired Futures focused tests are reused | No endpoint currently qualifies for approved Source-Time extraction; ka90005 date/meaning binding unresolved, ka20001 tm_n lacks an absolute provider timestamp contract, ka10051 response timestamp remains unverified/absent from reviewed schema; ALL_MARKETS_FRESH_INPUT_GATE NOT_PROVEN; deployed OCX continuation/callback isolation and Futures Collector live acceptance not run | Do not write an extractor or change freshness. Reopen this track only on new authoritative field-level evidence; keep deployed-OCX acceptance separately gated |
 | Stage 3 — Cross-project operational acceptance | BLOCKED / NOT STARTED | Ownership boundaries, single-Adapter rule, localhost transport and recovery policy documented | Stage 1 exit gates; mandatory Stage 2 gates or explicitly excluded provider-unavailable inputs; both downstream Consumer acceptances; continuity and controlled-recovery evidence | Do not start until Stage 1 and Stage 2 prerequisites are accepted |
 
@@ -94,16 +94,29 @@ Do not launch another Adapter; restart/relogin; activate recurring capture; alte
 
 | ID | Work package | Required evidence | Current disposition |
 |---|---|---|---|
-| S2-A1 | Resolve ka20001 timestamp semantics | Official field-level meaning of tm_n; relation to summary fields; trading date, timezone, precision and cadence | UNVERIFIED — public schema/sample/support reply do not establish an absolute timestamp or summary-field association |
-| S2-A2 | Resolve ka10051 timestamp semantics | Official response observation/aggregation timestamp or authoritative confirmation that none exists; base_dt meaning; date/timezone/cadence | UNVERIFIED — published response schema exposes no observation timestamp; absence of alternate provider metadata is not authoritatively confirmed |
-| S2-A3 | Prove all-market Freshness Gate | Per-input true source_time, deterministic age calculation and 300-second ceiling; missing source time remains fail-closed | NOT_PROVEN |
+| S2-A1 | Resolve ka20001 timestamp semantics | Official field-level meaning of tm_n; relation to summary fields; trading date, timezone, precision and cadence | UNVERIFIED — existing official schema/sample/support evidence still does not bind tm_n to an absolute date/time or establish its relationship to the top-level summary |
+| S2-A2 | Resolve ka10051 timestamp semantics | Official response observation/aggregation timestamp or authoritative confirmation that none exists; base_dt meaning; date/timezone/cadence | UNVERIFIED — the reviewed response schema has no observation timestamp; base_dt is request context, not source observation time |
+| S2-A3 | Prove all-market Freshness Gate | Per-input true source_time, deterministic age calculation and 300-second ceiling; missing source time remains fail-closed | NOT_PROVEN — 2026-11-10 capture confirmed persistence, not source age |
+| S2-A4 | Establish endpoint-level Source-Time evidence matrix | Provider-documented source timestamp, date/timezone binding, payload path, precision, and update semantics per endpoint/market | PARTIAL — ka90005 cntr_tm is a candidate time-of-day field only; it is not a proven absolute timestamp or a cross-endpoint freshness contract; ka20001 and ka10051 remain unqualified |
 
 Rules:
 - The Kiwoom support reply confirms domestic-stock data are KST only. It does not answer field-level date binding, event-vs-aggregate semantics, summary association, or a 300-second freshness SLA; do not treat the timezone statement as a Source-Time contract.
-- Keep source timestamp separate from local `received_at`, `capture_completed_at`, `normalized_at`, request `base_dt`, or another TR's timestamp.
-- `ka20001` `tm_n` HHmmss lacks documented date/timezone association and proven relation to top-level summary; `ka10051` response schema lacks observation timestamp and `base_dt` is a request criterion.
+- Keep provider Source-Time separate from local `received_at`, `capture_completed_at`, `normalized_at`, request `base_dt`, another TR's timestamp, or the computer clock.
+- `ka90005.cntr_tm` is only a time-of-day candidate in the reviewed evidence. Do not join it to a date, infer timezone/cadence/summary applicability, or generalize it to `ka20001`/`ka10051` without authoritative field semantics.
+- `ka20001.tm_n` HHmmss lacks documented date/timezone association and proven relation to top-level summary; `ka10051` response schema lacks observation timestamp and `base_dt` is a request criterion.
 - Do not substitute ka10010, ka20004, ka20005, date-only fields or realtime fields without an authoritative semantic equivalence and exact payload scope.
-- Preserve the 300-second all-market ceiling unchanged. If a required source timestamp is not provided, retain `NOT_PROVEN` and fail closed. No threshold or decision-eligibility change is authorized.
+- Preserve the 300-second all-market ceiling unchanged. A freshness pass requires a true provider Source-Time for every mandatory input and deterministic age calculation against one fixed KST observation time. If any mandatory input lacks a qualified source timestamp, keep the aggregate gate `NOT_PROVEN` and fail closed. A subset/partial status must never be presented as an all-market PASS.
+- A new capture cannot establish field semantics merely by repetition. Existing 2026-11-10 artifacts must be reused; no recapture is authorized or required for Source-Time investigation.
+
+### Source-Time evidence work order (non-runtime, minimal path)
+
+1. Reuse the already-completed official field-schema/sample/support audit and exact source-contract audit. Do not resubmit the same generic Kiwoom inquiry or repeat HTS↔REST value comparisons.
+2. Build a sanitized endpoint matrix containing only field names, documented types, date/time binding, timezone, precision, semantic scope and authoritative source/reference. No raw customer payload, token, account identifier, or database content is copied to GitHub.
+3. For `ka90005`, classify `cntr_tm` as `TIME_OF_DAY_CANDIDATE` until official source confirms its date binding, timezone and relationship to each returned row/summary. Existing `source_time_raw=None` contract is not overridden by inference.
+4. For `ka20001`, require official definition of `tm_n`: whether it is observation/update time, its date binding, timezone, precision, which summary/component it describes, and whether it is refreshed on each response.
+5. For `ka10051`, request/locate an authoritative response-field definition for an observation timestamp; keep `base_dt` classified as request date unless the provider explicitly documents otherwise.
+6. If official materials show a field does not exist, record `PROVIDER_TIMESTAMP_UNAVAILABLE` for that endpoint and do not synthesize a timestamp. The all-market gate remains `NOT_PROVEN` unless the product owner explicitly changes which inputs are mandatory through a separately approved specification change.
+7. Only after authoritative semantics exist, propose a separately scoped implementation/test design. Do not change the frozen schema, normalizer, evaluator, 300-second ceiling or runtime behavior under this documentation task.
 
 ### Scope B — OPT50011 / OPT50029 history continuity
 
@@ -446,3 +459,30 @@ This entry reconciles the latest Issue #22, PR #67, PR #75 and Issue #82 evidenc
 5. Keep ALL_MARKETS_FRESH_INPUT_GATE=NOT_PROVEN and Stage 3 NOT_STARTED until their own acceptance evidence exists.
 
 No GitHub Actions, Main change, PR merge/retarget/promotion, deployment, provider/API/OAuth/TR call, new capture, raw DB access, process lifecycle, credential mutation, config/cursor/scheduler change, or order action was performed by this documentation reconciliation.
+
+
+### 2026-11-10 — 11/10 capture reuse; no duplicate capture; Source-Time work order
+
+**Owner direction:** retain the completed 2026-11-10 BWU-17 capture as evidence and proceed with Source-Time / 300-second Freshness proof. A duplicate 2026-11-11 capture is not required merely to reproduce the already-proven six-record persistence/read-only result.
+
+**Correction to previous sequencing:** the older 2026-11-11 one-shot approval record remains a historical, separate authorization entry. It is not a required next step for this Source-Time work. Do not invoke it simply because it exists; do not move, revive, or reinterpret its window. No new capture is authorized by this plan update.
+
+**Evidence reused:**
+- 2026-11-10 exact RunRoot and manifest disposition remain as recorded in PR #67 comment [6756537127](https://github.com/cje2142/AI-Kiwoom-Gateway/pull/67#issuecomment-6756537127): six allowlisted KOSPI/KOSDAQ × three endpoint records persisted; return_code=0; sequence 1–6; read-only and execution-disabled flags true; direct runtime auto-promotion false.
+- Manifest persistence/read-only result is PASS. Harness-level child exit/final ManifestValidation transcript completeness remains PARTIAL because those lines were not independently present in the supplied transcript.
+- Source-Time audit proves the capture manifest/source path used `received_at`, while the approved Raw builder passed `source_time_raw=None`, `source_time=None`, `source_time_quality=MISSING`. This does not supply provider source time. The raw SQLite file was not inspected.
+- Endpoint semantics already reviewed: `ka90005.cntr_tm` is a candidate time-of-day field but absolute date binding and applicability are not proven; `ka20001.tm_n` lacks authoritative date/time/summary semantics; `ka10051` reviewed schema has no observation timestamp and `base_dt` is request context.
+- 2026-11-10 Python import preflight is PASS, but it is only local module readiness and has no effect on Source-Time proof.
+
+**Source-Time and Freshness disposition:**
+- `ka90005`: `TIME_OF_DAY_CANDIDATE / NOT_QUALIFIED`.
+- `ka20001`: `SOURCE_TIME_UNVERIFIED`.
+- `ka10051`: `SOURCE_TIME_UNVERIFIED` (no observation timestamp in reviewed schema).
+- `ALL_MARKETS_FRESH_INPUT_GATE`: `NOT_PROVEN`.
+- 300-second ceiling: unchanged.
+- `received_at` is never a substitute for Source-Time.
+- No timestamp synthesis, inferred date join, fallback to another TR, or partial-to-all-market promotion.
+
+**Next concrete work:** documentation/source-only endpoint contract matrix using existing official evidence; identify only genuinely new authoritative field definitions needed to qualify each endpoint. If no such source is available, preserve provider-unavailable/unverified disposition and fail closed. No duplicate capture, provider call, OAuth/TR, DB access, runtime probe, schema/normalizer/evaluator/freshness change, or decision-eligibility promotion.
+
+**Safety:** Main unchanged; PR #75 branch only; Draft/Open/Unmerged retained; no GitHub Actions, merge, retarget, deployment, live call, credential access, DB/config/cursor/scheduler change, Adapter/Consumer lifecycle action, or order action.
