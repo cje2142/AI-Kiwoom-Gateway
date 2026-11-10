@@ -22,6 +22,8 @@ def parse_full_datetime(raw: Any) -> datetime | None:
         # Naive on purpose: the official field semantics must supply timezone
         # before this value can become a normalized UTC Source-Time.
         return datetime.strptime(raw, "%Y%m%d%H%M%S")
+    except ValueError:
+        return None
 
 
 def parse_explicit_offset_datetime(raw: Any) -> datetime | None:
