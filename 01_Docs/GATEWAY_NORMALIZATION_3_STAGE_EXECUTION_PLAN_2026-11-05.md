@@ -270,3 +270,17 @@ Only resume the blocked N2 parameter-selection gate when an already-approved ope
 - No local work, runtime/process, DB, credential, capture, Provider/OAuth/API/TR, Consumer HTTP, config/cursor/scheduler mutation, deployment, merge, or order operation.
 - `read_only=true`; `execution_enabled=false`; `orders_authorized=false`.
 - 300-second Source-Time policy unchanged; `received_at` is not Source-Time.
+
+## N2 follow-up — canonical ownership/policy documents checked (2026-11-10 KST)
+
+A final read-only check of the two canonical runtime/ownership documents was completed after the N2 parameter reconciliation:
+- `01_Docs/SHARED_GATEWAY_RUNTIME_POLICY_v0.1.md`, blob `86eb330c209fd8727b0590f601bb8282b5c13ce9`.
+- `10_Ops/architecture/GATEWAY_OPERATING_MODEL.md`, blob `1dd81fb00cffab91d2d73be2fa0c0317442bbfa0`.
+
+These documents confirm the Gateway's shared Adapter/Consumer ownership boundary, downstream consumer separation, and controlled lifecycle requirements. They do not supply an approved shared REST Raw SQLite path, initial sequence cursor, Market Capture max-age, or operational poll interval. They therefore do not close any missing N2 parameter.
+
+**N2 remains BLOCKED; GitHub-only source review is now exhausted for the identified canonical policy/config/plan/Issue #22 sources.** No further repository-only change can legitimately select the four values. Do not create a default path, infer a cursor from historical sequences, treat `poll_sec=1.0` as operational approval, or use per-probe Shadow DBs.
+
+Next prerequisite is an existing approved operational record that binds all four settings to the same shared capture-writer/Consumer-reader DB. If no such record exists, the project owner must establish those values through the project's approval process before N2 can pass. Until then preserve Main config default-OFF and do not proceed to N3 or any runtime action.
+
+No code/config/Main/PR change, local work, Actions, process lifecycle, DB access/mutation, credentials, capture, provider/OAuth/API/TR, Consumer HTTP, deployment, merge, or order action occurred.
