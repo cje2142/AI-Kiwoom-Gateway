@@ -198,3 +198,75 @@ For new project work and new ChatGPT sessions, use the dedicated navigation inde
 The index links this working plan and the authoritative related Issues/PRs, distinguishes Draft proposals from applied Main behavior, records the Main/plan-base SHA difference, and gives the reading order. It does not replace this plan, alter Main, promote any Draft PR, or authorize runtime activity.
 
 **Authority clarification:** this plan is the active working plan for the immediate minimum integrated Gateway objective on its own Draft branch. Approved safety/frozen contracts and the canonical ownership/runtime documents remain controlling. Issue #22 supplies capture provenance and Gate A–E evidence; Issue #82 is deferred Source-Time work; Issue #23 is deferred Futures history work. PR #76/#77/#78/#80 are separate implementation candidates and are not implicitly adopted by this document.
+
+## N2 evidence reconciliation — shared Raw DB and Consumer poller parameters (2026-11-10 KST)
+
+### Result: PARTIAL REVIEW COMPLETE / N2 BLOCKED — DO NOT CONFIGURE OR OPERATE
+
+This is a GitHub-only evidence review under the current PROJECT_OPERATING_GUIDE.md. No local/runtime or database access was performed. Completed tests and captures were not repeated.
+
+### Scope and acceptance
+N2 requires one already-approved operational Raw SQLite DB path, an explicit non-negative Consumer starting sequence cursor, an approved positive max-age value, and an approved poll interval. The exact same DB path must be used by the existing REST capture writer and the Consumer's existing read-only poller. A value merely present as a default or inferred from a diagnostic/shadow run does not satisfy the approved-operational-value requirement.
+
+### Main configuration read-back
+Main file: `10_Ops/config/ops_config_v0.1.json`
+Blob: `b285cd9077bd4435a627eb8cdad07ad77c58c061`
+
+Observed values:
+- `consumer.market_capture.enabled = false`
+- `consumer.market_capture.database_relative_path = ""`
+- `consumer.market_capture.max_age_sec = null`
+- `consumer.market_capture.start_after_sequence = null`
+- `consumer.market_capture.poll_sec = 1.0`
+
+Interpretation:
+- Market Capture is intentionally default-OFF.
+- No DB path, cursor, or max-age is configured.
+- `poll_sec=1.0` is a code/config default only; no approved operational configuration record was found binding it to an intended shared DB/run.
+- Do not enable the feature or change these values as part of N2 evidence review.
+
+### Capture tool and shadow DB distinction
+Main capture tool: `09_Validation/tools/capture_market_snapshot_production_readonly.py`, blob `b1f66e1f205e44cf61e81b898c67b99e44efb71e`.
+- Supports an explicit `--db`; without one, creates a unique run-scoped DB under `runtime_data/validation/market_snapshot_production_<timestamp>/raw.sqlite3`.
+- This establishes a tool capability, not an already-approved stable shared operational DB path.
+- Prior run-specific six-record capture evidence is historical persistence evidence only. Do not inspect raw SQLite contents, reuse old RunRoots as new fresh input, or infer a stable DB path from the run tool's default.
+
+Shadow-series behavior is already recorded in the working plan: each probe gets its own DB. Per-probe DBs are diagnostic artifacts, not a shared Consumer DB. They cannot satisfy N2 by assumption.
+
+### Issue #22 evidence reconciliation
+Read the existing Issue #22 Gate A–E timeline and the latest relevant capture/Consumer checkpoint records. Existing records state:
+- Main capture configuration is OFF and no approved shared DB/cursor/max-age exists.
+- A 2026-11-06 RunRoot's exact BWU-18 provenance binding was BLOCKED because original contemporaneous approval/launch artifacts did not bind the approval/window, harness/base pins, capture branch and invocation start to that exact RunRoot.
+- Historical 11/02 or 11/04 approvals are not reusable for a later capture run.
+- BWU-19 is BLOCKED / NOT RUN; isolated Consumer runtime requires its own separately approved exact candidate, dedicated DB/cursor/loopback port, allowlisted requests, bounded duration/watchdog/teardown, and operation-specific authorization.
+- The 2026-11-10 six-record capture may be cited for the exact persistence/read-only result already recorded, but it does not by itself create an approved shared DB configuration, source-time proof, or Consumer delivery acceptance.
+- No new live capture, provider/OAuth request, Consumer HTTP probe, or raw DB access was made for this N2 review.
+
+### N2 parameter disposition
+| Parameter | Evidence found | N2 result |
+|---|---|---|
+| Shared Raw DB path | Capture tool accepts `--db`, but no existing approved stable shared DB path is recorded | MISSING / BLOCKING |
+| Consumer start cursor | Main config is null; no approved cursor binding for a shared DB found | MISSING / BLOCKING |
+| Consumer Max Age | Main config is null; no approved operational max-age found | MISSING / BLOCKING |
+| Poll interval | Main config default is 1.0 sec; not established as approved operating value for a selected shared DB | DEFAULT ONLY / NOT APPROVED |
+
+### Final N2 decision
+**N2 remains BLOCKED.** This review completed the evidence reconciliation and confirms the exact missing items; it does not satisfy N2's parameter-approval exit condition.
+
+Do not:
+- invent or choose DB path, cursor, max-age, or operational poll interval;
+- enable `consumer.market_capture` or edit Main/default Ops config;
+- repurpose per-probe Shadow DBs;
+- reuse historical RunRoot/approval artifacts as new input;
+- open or inspect raw SQLite;
+- run BWU-17/BWU-18/BWU-19, Consumer HTTP probes, OAuth/provider/API/TR calls, or process lifecycle operations.
+
+### Next prerequisite
+Only resume the blocked N2 parameter-selection gate when an already-approved operational record explicitly identifies the shared DB path and compatible cursor/max-age/poll settings, or when the project owner supplies the missing decisions through the prescribed approval process. If no such record exists, retain the fail-closed defaults and stop before N3/live execution.
+
+### Unchanged invariants
+- Main, PR #75, PR #76, PR #77 unchanged by this evidence review.
+- GitHub Actions not used.
+- No local work, runtime/process, DB, credential, capture, Provider/OAuth/API/TR, Consumer HTTP, config/cursor/scheduler mutation, deployment, merge, or order operation.
+- `read_only=true`; `execution_enabled=false`; `orders_authorized=false`.
+- 300-second Source-Time policy unchanged; `received_at` is not Source-Time.
