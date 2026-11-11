@@ -62,7 +62,8 @@ Keep one repository, one operational owner and the existing safety model. Proces
 
 - Reuse Draft PR #76 (fix: preserve opt-in market capture on Consumer reconnect).
 - It forwards the same configured market-capture DB, max-age, start-after-sequence and poll interval arguments as the normal start path, and restores the Core source path for the child process.
-- Existing focused validation: PowerShell AST parse PASS; test_controlled_gateway_action.py 3 passed at exact PR #76 HEAD a77ca97c2cbd8a9cd571c02147ac29508d5cf7f7.
+- Existing focused validation: PowerShell AST parse PASS; `git diff --check` PASS; `08_Tests/unit/ops/test_controlled_gateway_action.py` 3 passed in 0.08s at exact PR #76 HEAD `a77ca97c2cbd8a9cd571c02147ac29508d5cf7f7` (recorded in PR #76 comment `6656020585`). No review submissions or additional validation evidence were found during the 2026-11-11 recheck.
+- N1 disposition: COMPLETE for the existing reconnect-parity implementation and its offline SafeOffline evidence. Live reconnect behavior and Market Capture ingestion remain unproven and are not N1 acceptance criteria.
 - Do not recreate the fix or rerun the unchanged test bundle. PR #76 remains Draft/Open/Unmerged under the repository's no-merge rule.
 
 ### Work 2 — connect the existing REST capture output to the existing Consumer
