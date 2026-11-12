@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI
@@ -16,7 +15,7 @@ from ai_kiwoom_gateway.consumer.market_rest_bridge import (
 from ai_kiwoom_gateway.consumer.openapi_futures_bridge import OpenApiFuturesConsumerBridge
 from ai_kiwoom_gateway.consumer.openapi_stock_bridge import OpenApiStockConsumerBridge
 from ai_kiwoom_gateway.consumer.runtime import ConsumerRuntime
-from ai_kiwoom_gateway.storage.db_path import resolve_repo_relative_db_path
+from ai_kiwoom_gateway.storage.db_path import resolve_operational_db_path
 
 
 def parse_args() -> argparse.Namespace:
@@ -27,7 +26,15 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--market-capture-db",
         default=None,
-        help="Optional canonical repository-relative Raw DB path; resolved from repository root.",
+        help="Optional canonical repository-relative Raw DB path.",
+    )
+    parser.add_argument(
+        "--market-capture-db-root",
+        default=None,
+        help=(
+            "Explicit absolute Gateway checkout root containing the shared Raw DB; "
+            "never inferred from the Consumer source Worktree."
+        ),
     )
     parser.add_argument(
         "--market-capture-max-age-sec",
@@ -62,6 +69,10 @@ def main() -> int:
     if not 1024 <= args.port <= 65535:
         raise SystemExit("port must be between 1024 and 65535")
     if args.market_capture_db:
+        if not args.market_capture_db_root:
+            raise SystemExit(
+                "--market-capture-db-root is required with --market-capture-db"
+            )
         if args.market_capture_max_age_sec is None or args.market_capture_max_age_sec <= 0:
             raise SystemExit(
                 "--market-capture-max-age-sec must be positive with --market-capture-db"
@@ -72,20 +83,24 @@ def main() -> int:
             )
         if args.market_capture_poll_sec < 0.2:
             raise SystemExit("--market-capture-poll-sec must be at least 0.2")
-    elif (
-        args.market_capture_max_age_sec is not None
-        or args.market_capture_start_after_sequence is not None
-    ):
-        raise SystemExit(
-            "--market-capture-max-age-sec and --market-capture-start-after-sequence "
-            "require --market-capture-db"
+        market_capture_db_path = resolve_operational_db_path(
+            args.market_capture_db_root,
+            args.market_capture_db,
         )
-
-    repo_root = Path(__file__).resolve().parents[2]
-    market_capture_db_path = (
-        resolve_repo_relative_db_path(repo_root, args.market_capture_db)
-        if args.market_capture_db else None
-    )
+    else:
+        if args.market_capture_db_root:
+            raise SystemExit(
+                "--market-capture-db-root requires --market-capture-db"
+            )
+        if (
+            args.market_capture_max_age_sec is not None
+            or args.market_capture_start_after_sequence is not None
+        ):
+            raise SystemExit(
+                "--market-capture-max-age-sec and --market-capture-start-after-sequence "
+                "require --market-capture-db"
+            )
+        market_capture_db_path = None
 
     runtime = ConsumerRuntime()
     app = create_app(runtime)
