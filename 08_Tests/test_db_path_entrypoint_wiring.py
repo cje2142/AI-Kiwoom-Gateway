@@ -29,7 +29,7 @@ def test_operational_root_validation_requires_gateway_checkout_markers():
     assert '"10_Ops" / "config" / "ops_config_v0.1.json"' in source
     assert '"03_Config" / "gateway_config.example.json"' in source
     assert 'root / ".git"' in source
-    assert 'APPROVED_OPERATIONAL_GATEWAY_ROOT = Path(r"D:\\\\chatgpr\\\\AI-Kiwoom-Gateway")' in source
+    assert 'APPROVED_OPERATIONAL_GATEWAY_ROOT = Path(r"D:\\chatgpr\\AI-Kiwoom-Gateway")' in source
 
 
 def test_market_capture_consumer_reader_remains_sqlite_read_only():
