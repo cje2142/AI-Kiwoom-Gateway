@@ -182,6 +182,12 @@ function Resolve-GatewayOperationalDbPath {
     if (-not (Test-Path -LiteralPath $root -PathType Container)) {
         throw "Operational data root must be an existing Gateway checkout directory"
     }
+    $approvedRoot = [IO.Path]::GetFullPath("D:\\chatgpr\\AI-Kiwoom-Gateway")
+    $rootForCompare = $root.TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)
+    $approvedForCompare = $approvedRoot.TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)
+    if (-not [String]::Equals($rootForCompare, $approvedForCompare, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "Operational data root must match the approved canonical Gateway checkout"
+    }
     if (-not (Test-Path -LiteralPath (Join-Path $root ".git"))) {
         throw "Operational data root must be a Gateway Git checkout"
     }
