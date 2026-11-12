@@ -700,3 +700,25 @@ This is not a simple fast-forward or uncommitted drift situation. Local source f
 
 ### Disposition
 Do not merge, rebase, fast-forward, reset, checkout, cherry-pick, overwrite files, or clean branches yet. First read the exact local branch name, upstream, and local remote refs. Preserve all local uncommitted config changes and the Approval B backup. N2-E remains NOT PROVEN; Market Capture remains disabled. No local/Git mutation or runtime action was performed.
+
+## 2026-11-12 — local checkout identity and worktree preservation checkpoint
+
+Canonical evidence: [Issue #22 comment #6811395201](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6811395201).
+
+### Local checkout and remote refs
+- Current local branch: `tooling/safe-offline-local-validation-20261014`; HEAD `090c5c8ac04bc4c7ddb7325d1df31e26abc5338f`.
+- Configured upstream: `origin/tooling/safe-offline-local-validation-20261014`.
+- User's local `branch -vv` showed behind 2 against its cached remote-tracking ref. Live GitHub branch SHA is `453490fe5c55e5acf16e6f3be1520d0a0ae0f304`; remote compare shows 3 commits ahead and 0 behind. Cached remote-tracking ref is stale relative to live GitHub. No fetch/ref update was performed.
+- Local `main` = `1a0bf835b62666ef189fe60dc90795ca4d437d23`; local `origin/main` = `eb45cc59485a76607a383d8f36345c63a0f6871b`. Live compare confirms local main is 32 commits behind.
+- Prior compare local tooling HEAD → current GitHub Main remains divergent (19 Main-only, 157 local-only, merge base `9e54f43635755af4313607a24f01db46265c1901`).
+
+### Preservation requirements
+- Tracked modifications reported: `10_Ops/SAFE_OFFLINE_LOCAL_VALIDATION.md`, `10_Ops/config/ops_config_v0.1.json`.
+- Numerous untracked evidence/build/run/diagnostic/backup paths reported under `05_Adapters`, `09_Validation`, `10_Ops`, repository root and preserved verification directories.
+- Multiple linked worktrees are registered (branch list `+` markers). Preserve all local branches, refs, worktrees, files, directories, backups, and local config.
+- No `reset`, `clean`, `stash`, branch checkout/switch, worktree prune/remove, fetch/ref refresh, merge/rebase/cherry-pick, overwrite, Main write, or PR lifecycle action as an incidental synchronization operation.
+
+### Next bounded investigation
+Inspect the exact three commits on the live upstream tooling branch relative to local HEAD, and compare only the relevant source files against current Main. Then formulate a non-destructive isolated candidate; do not modify local refs/files or operational runtime during this review.
+
+N2-E remains **NOT PROVEN**; Market Capture stays OFF. No runtime/process lifecycle or DB/HTTP/OAuth/REST/capture activity occurred.
