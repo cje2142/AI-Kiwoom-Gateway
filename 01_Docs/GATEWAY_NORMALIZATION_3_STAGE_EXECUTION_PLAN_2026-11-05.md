@@ -734,3 +734,77 @@ Canonical source review and history evidence: [Issue #22 comment #6811426365](ht
 - This is a committed historical branch difference; no local worktree edit or file corruption was found.
 - Do not merge divergent histories or overwrite the local worktree. If source restoration is required, prepare a narrow isolated candidate and preserve all dirty/untracked artifacts.
 - Market Capture remains OFF. No process restart, Writer invocation, DB operation, HTTP/OAuth/REST/capture is authorized by this source diagnosis. N2-E stays **NOT PROVEN**.
+
+
+## 2026-11-12 independent review — Main/Tooling reconciliation and Source-Time gate
+
+This section records the read-only review performed after the operator supplied the independent technical assessment. It supplements the historical local-branch checkpoint above; it does not change Main or authorize runtime activity.
+
+### 1. Branch and commit classification
+
+Reviewed refs:
+- Main: `eb45cc59485a76607a383d8f36345c63a0f6871b`.
+- Local Tooling checkout reported by the operator: `090c5c8ac04bc4c7ddb7325d1df31e26abc5338f`.
+- Live remote Tooling branch: `453490fe5c55e5acf16e6f3be1520d0a0ae0f304`.
+- Merge base between local Tooling HEAD and Main: `9e54f43635755af4313607a24f01db46265c1901`.
+- Main has 19 commits not in the local Tooling HEAD; the local Tooling line has 157 commits not in Main. The histories are divergent, not a fast-forward relationship.
+
+Main's 19-commit delta is broader than the two Market Capture wiring commits:
+- Stock realtime Adapter/Consumer ingestion and its SafeOffline prerequisites/tests (including `4fa7be5ba623c63dbc80773ba953090573d82a6d`).
+- Consumer read-only SQLite Raw poller/ingestor (`0925c64d4edab206b783d97ae1f3b9a40344bf97`), capture-session finalization (`96cc9978d3d50314bd5d1ed257790026145e2bdd`), and disabled-by-default launcher/config wiring (`a4ec8aa26018800acd0450ebe774b6f369e882dc`).
+- Diagnostic subscriber correction and documentation/governance commits.
+
+The three commits on the live remote Tooling branch were reviewed individually:
+- `9bd311596e4d800324d5bd8af09fac1bd394f98c`: historical handoff documentation.
+- `a96bf9c0c239566dc2bf6486bd41fc35dc2cc66b`: SafeOffline documentation wording.
+- `453490fe5c55e5acf16e6f3be1520d0a0ae0f304`: futures cursor query correction, related tests, and SafeOffline test/documentation updates.
+
+The relevant Tooling improvements are already present in Main. Exact blob comparisons found Main and live Tooling identical for:
+- `openapi_futures_bridge.py`
+- `test_openapi_futures_bridge.py`
+- `test_ops_foundation.py`
+- `validate_local.ps1`
+
+Main's `test_start_gateway_stock_symbols.py` contains the three additional Market Capture default-OFF/launcher contract tests absent from Tooling. Its SafeOffline report differs only in historical evidence wording. Therefore no cherry-pick of the three remote Tooling commits is required for the reviewed SafeOffline/futures fixes. Do not merge the divergent histories or copy old-tree artifacts into the candidate wholesale.
+
+### 2. Reconnect parity remains a separate candidate
+
+PR #76 remains Draft/Open/Unmerged:
+- Base: `8f06d39a14a193ab9265caaa127bddc88b7a1715`.
+- Tested head: `a77ca97c2cbd8a9cd571c02147ac29508d5cf7f7`.
+- Scope: `restart_consumer.ps1` plus focused reconnect contract tests.
+
+Main is now at `eb45cc5...`; the commit after PR #76's base is the governance documentation update. This reduces source-overlap concern but does not replace testing the patch on the exact new candidate. Reuse PR #76's narrow patch only in the isolated candidate, then run its relevant offline validation. Never invoke the reconnect script as part of this review; it contains a Consumer stop/start lifecycle.
+
+### 3. Material source-level acceptance gap — do not use receive time as Source-Time
+
+The current Main implementation does not establish the frozen Source-Time freshness contract:
+- `market_rest_bridge.py` Poller freshness calculation uses `received_at` only and reports `freshness_basis=RECEIVED_AT_AGE_ONLY`.
+- `capture/raw_builder.py` stores REST Raw rows with `source_time_raw=None`, `source_time=None`, and `source_time_quality=MISSING`.
+- `ka90005` normalizer derives a timestamp by combining request `date` with row `cntr_tm`; Issue #82 classifies this endpoint/field as HOLD because authoritative row-date binding and event/aggregate semantics remain unproven.
+- `ka20001` normalizer retains `source_time=None` / `MISSING`; Issue #82 classifies `tm_n` as unsupported for the current 300-second Source-Time gate.
+- `ka10051` normalizer retains `source_time=None` / `MISSING`; Issue #82 classifies it as unsupported because the approved response contract has no provider timestamp/date field.
+
+Issue #82 Steps 16–19 conclude that no endpoint currently meets the evidence threshold for Source-Time extraction. The synthetic 46-test result is only a fail-closed contract test; it does not authorize extraction or establish a live source timestamp. The 300-second ceiling is unchanged, and `received_at` remains transport receive-time only.
+
+Consequently:
+- Keep Market Capture OFF.
+- Do not extract/derive Source-Time, substitute `received_at`, alter the 300-second threshold, or describe a receive-time-only Poller result as Source-Time freshness.
+- Offline plumbing tests may prove parsing, storage, read-only access and diagnostics, but cannot pass the frozen fresh-input gate.
+- A new authoritative field-level contract or a separately reviewed/approved freshness policy is required before a live freshness acceptance can pass. Until then, minimum integrated Gateway remains PARTIAL / NOT PROVEN.
+
+### 4. Operational evidence boundary
+
+The operator's Approval A/B evidence applies to the existing canonical local checkout only:
+- Approved DB: `D:\\chatgpr\\AI-Kiwoom-Gateway\\runtime_data\\market_capture\\market_raw.sqlite3`, provisioned empty.
+- Approved local config values: path `runtime_data/market_capture/market_raw.sqlite3`, max-age 300, cursor 0, poll 1.0, with `enabled=false`.
+- The DB and private config are local operational artifacts; neither is to be committed or copied into a new worktree by assumption.
+- PID 3040 is an existing Consumer process, launched before the approved config edit; no Writer binding or active Market Capture Poller is proven. PID 1912 Adapter is not to be disturbed.
+
+A new Main-based worktree resolves repository-relative paths against its own root. It therefore cannot be assumed to share the old checkout's DB merely because the relative path string is the same. Do not copy, recreate, or attach the approved DB to the new worktree without a separate exact approval. Do not change processes, Consumer HTTP state, credentials, or the `enabled=false` setting.
+
+### 5. Safe next implementation boundary
+
+The read-only classification is complete. The viable engineering route remains a new isolated worktree based on the exact Main commit `eb45cc59485a76607a383d8f36345c63a0f6871b`; preserve the existing Tooling checkout, local changes, untracked evidence, branches and linked worktrees. The already-merged SafeOffline/futures fixes need no cherry-pick. Apply PR #76 reconnect parity only as a separate reviewed candidate patch and validate it locally against the exact new worktree HEAD.
+
+The Windows PC connector was unavailable during this session, so no local worktree, file, branch, test or process operation was executed. No GitHub Actions, Main update, PR merge/retarget/close, capture, OAuth/provider/API/TR call, DB access, Consumer HTTP probe or process lifecycle action was performed.
