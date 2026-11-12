@@ -2,11 +2,26 @@ from pathlib import Path
 
 import pytest
 
-from ai_kiwoom_gateway.storage.db_path import resolve_repo_relative_db_path
+from ai_kiwoom_gateway.storage.db_path import (
+    resolve_operational_db_path,
+    resolve_repo_relative_db_path,
+)
 
 
 ROOT = "/synthetic/repository"
 CANONICAL = "runtime_data/market_capture/market_raw.sqlite3"
+
+
+def _gateway_checkout_root(path: Path) -> Path:
+    path.mkdir(parents=True)
+    (path / ".git").mkdir()
+    config = path / "10_Ops" / "config"
+    config.mkdir(parents=True)
+    (config / "ops_config_v0.1.json").write_text("{}", encoding="utf-8")
+    gateway_config = path / "03_Config"
+    gateway_config.mkdir(parents=True)
+    (gateway_config / "gateway_config.example.json").write_text("{}", encoding="utf-8")
+    return path
 
 
 def test_resolves_canonical_path_from_repository_root_without_filesystem_access():
@@ -28,3 +43,35 @@ def test_rejects_empty_rooted_and_noncanonical_paths(value):
 def test_requires_absolute_repository_root():
     with pytest.raises(ValueError):
         resolve_repo_relative_db_path("relative/repository", CANONICAL)
+
+
+def test_explicit_operational_root_wins_over_candidate_source_root(tmp_path):
+    candidate_root = _gateway_checkout_root(tmp_path / "candidate-worktree")
+    operational_root = _gateway_checkout_root(tmp_path / "approved-gateway-checkout")
+
+    resolved = resolve_operational_db_path(operational_root, CANONICAL)
+
+    assert resolved == operational_root / "runtime_data" / "market_capture" / "market_raw.sqlite3"
+    assert resolved != candidate_root / "runtime_data" / "market_capture" / "market_raw.sqlite3"
+
+
+@pytest.mark.parametrize(
+    "relative_path",
+    ["", "/tmp/raw.sqlite3", r"C:\\temp\\raw.sqlite3",
+     "../outside.sqlite3", "runtime_data/../outside.sqlite3", "other/db.sqlite3"],
+)
+def test_operational_root_still_rejects_noncanonical_database_paths(tmp_path, relative_path):
+    operational_root = _gateway_checkout_root(tmp_path / "approved-gateway-checkout")
+    with pytest.raises(ValueError):
+        resolve_operational_db_path(operational_root, relative_path)
+
+
+def test_operational_root_must_be_existing_absolute_gateway_checkout(tmp_path):
+    non_checkout = tmp_path / "not-a-checkout"
+    non_checkout.mkdir()
+
+    with pytest.raises(ValueError, match="Gateway Git checkout"):
+        resolve_operational_db_path(non_checkout, CANONICAL)
+
+    with pytest.raises(ValueError, match="absolute"):
+        resolve_operational_db_path("relative/root", CANONICAL)
