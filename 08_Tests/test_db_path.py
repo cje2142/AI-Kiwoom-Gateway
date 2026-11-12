@@ -62,8 +62,9 @@ def test_explicit_operational_root_wins_over_candidate_source_root(tmp_path, mon
     ["", "/tmp/raw.sqlite3", r"C:\\temp\\raw.sqlite3",
      "../outside.sqlite3", "runtime_data/../outside.sqlite3", "other/db.sqlite3"],
 )
-def test_operational_root_still_rejects_noncanonical_database_paths(tmp_path, relative_path):
+def test_operational_root_still_rejects_noncanonical_database_paths(tmp_path, relative_path, monkeypatch):
     operational_root = _gateway_checkout_root(tmp_path / "approved-gateway-checkout")
+    monkeypatch.setattr(db_path, "APPROVED_OPERATIONAL_GATEWAY_ROOT", operational_root)
     with pytest.raises(ValueError):
         resolve_operational_db_path(operational_root, relative_path)
 
