@@ -83,3 +83,31 @@
 주요 단계마다 결과물·변경 파일, GitHub 링크·커밋·PR, 실제 테스트와 근거, 미완료 사항 및 다음 핵심 작업을 기록하고 간결히 보고한다. **완료**는 결과물과 필수 검증 확보, **부분 완료**는 작업·검증·적용 잔여, **차단**은 권한·환경·승인 등으로 진행 불가한 상태다. 완료된 작업을 반복 제안하지 않는다.
 
 **최종 원칙:** 목표 확인 → 기존 상태 확인 → 최소 경로 선택 → 실제 작업 → 필요한 검증 → GitHub 기록 → 결과 인계. 성공은 규칙과 안전 조건을 지키며 실제 사용 가능한 결과물을 확보했는지로 판단한다.
+
+
+## Repository structure and path-preservation checks
+
+Apply this section only when repository organization, cleanup, deduplication, path changes, or structural optimization is explicitly within the task scope. It is not an additional mandatory audit for ordinary code or documentation changes.
+
+Before structural changes:
+- Record the target repository, base branch and HEAD SHA, working branch, and in-scope paths.
+- Identify project-owned protected areas, including approved rules/specifications, core configuration and schemas, runtime data, results/evidence, backups, workflows, and paths referenced by open PRs/issues or external tools. The owning project's rules define the actual protected areas.
+- Establish a proportionate file/path baseline using existing records and tools; do not create a central inventory framework.
+- Review references and dependencies before moves, renames, or deletions. When evidence is insufficient, preserve the original path rather than guessing that a file is obsolete or duplicated.
+
+After structural changes:
+- Compare the changed tree with the baseline and review added, modified, deleted, and renamed paths.
+- Verify protected files and paths remain intact, using blob SHA comparison where appropriate and recording method and limits.
+- Check affected documentation links, entry points, imports, scripts, tests, workflow references, and open PR/issue dependencies as applicable.
+- Run only focused tests required by the acceptance criteria. Path-preservation checks or focused test passes do not establish full-suite, runtime, production, or performance acceptance.
+- Record base/result SHAs, changed-path summary, protected-area result, link/reference result, tests run and not run, and unresolved risks.
+
+Structural-change completion gate:
+- No unintended baseline deletion or rename remains unexplained.
+- Protected paths and project-owned rules remain unchanged unless separately approved by their owner.
+- Intentional moves/renames have a rationale and verified reference/dependency updates.
+- Affected documentation links and references resolve within the checked scope.
+- Relevant diff checks and focused regression results are recorded.
+- Final status is PASS, PARTIAL, or BLOCKED based only on acceptance criteria and observed evidence.
+
+This section does not authorize bulk moves/deletions, frozen-rule changes, main-branch changes, PR merges, deployments, GitHub Actions, or expanded central governance authority. Existing project-specific rules and approval gates remain controlling. It does not revive archived Central Preflight, Windows Root Validator, Pester infrastructure, or excluded workstreams.
