@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 
+import ai_kiwoom_gateway.storage.db_path as db_path
 from ai_kiwoom_gateway.storage.db_path import (
     resolve_operational_db_path,
     resolve_repo_relative_db_path,
@@ -45,9 +46,10 @@ def test_requires_absolute_repository_root():
         resolve_repo_relative_db_path("relative/repository", CANONICAL)
 
 
-def test_explicit_operational_root_wins_over_candidate_source_root(tmp_path):
+def test_explicit_operational_root_wins_over_candidate_source_root(tmp_path, monkeypatch):
     candidate_root = _gateway_checkout_root(tmp_path / "candidate-worktree")
     operational_root = _gateway_checkout_root(tmp_path / "approved-gateway-checkout")
+    monkeypatch.setattr(db_path, "APPROVED_OPERATIONAL_GATEWAY_ROOT", operational_root)
 
     resolved = resolve_operational_db_path(operational_root, CANONICAL)
 
@@ -66,12 +68,19 @@ def test_operational_root_still_rejects_noncanonical_database_paths(tmp_path, re
         resolve_operational_db_path(operational_root, relative_path)
 
 
-def test_operational_root_must_be_existing_absolute_gateway_checkout(tmp_path):
+def test_operational_root_must_match_approved_gateway_checkout_and_be_valid(tmp_path, monkeypatch):
     non_checkout = tmp_path / "not-a-checkout"
     non_checkout.mkdir()
+    monkeypatch.setattr(db_path, "APPROVED_OPERATIONAL_GATEWAY_ROOT", non_checkout)
 
     with pytest.raises(ValueError, match="Gateway Git checkout"):
         resolve_operational_db_path(non_checkout, CANONICAL)
 
     with pytest.raises(ValueError, match="absolute"):
         resolve_operational_db_path("relative/root", CANONICAL)
+
+    valid_root = _gateway_checkout_root(tmp_path / "valid-root")
+    other_root = _gateway_checkout_root(tmp_path / "other-root")
+    monkeypatch.setattr(db_path, "APPROVED_OPERATIONAL_GATEWAY_ROOT", valid_root)
+    with pytest.raises(ValueError, match="approved canonical Gateway checkout"):
+        resolve_operational_db_path(other_root, CANONICAL)
