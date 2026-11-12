@@ -37,9 +37,17 @@ function Invoke-LoggedCommand {
         } else {
             $env:PYTHONPATH = $script:SourceRoot + [IO.Path]::PathSeparator + $previousPythonPath
         }
-        $global:LASTEXITCODE = 0
-        & $Executable @Arguments *> $logPath
-        $code = [int]$global:LASTEXITCODE
+        $previousErrorActionPreference = $ErrorActionPreference
+        try {
+            # PowerShell 5.1 can promote native stderr records under Stop.
+            # Preserve stderr in the log; use the native process exit code.
+            $ErrorActionPreference = "Continue"
+            $global:LASTEXITCODE = 0
+            & $Executable @Arguments *> $logPath
+            $code = [int]$global:LASTEXITCODE
+        } finally {
+            $ErrorActionPreference = $previousErrorActionPreference
+        }
         if ($code -eq 0) { $status = "PASS"; $detail = "Command completed." }
         else { $detail = "Command returned exit code $code." }
     } catch {
