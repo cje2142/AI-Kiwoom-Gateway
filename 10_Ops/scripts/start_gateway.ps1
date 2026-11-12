@@ -91,13 +91,18 @@ if ($consumerState.State -ne "RUNNING" -and $config.consumer.enabled) {
     $stderr = Join-Path $paths.Logs ("consumer_" + $stamp + "_stderr.log")
     $args = @($runner, "--bind", [string]$config.consumer.bind_host, "--port", [string]$config.consumer.port)
 
-    # Market capture ingestion is explicitly opt-in and reads an existing DB only.
+    # Market capture ingestion remains explicit opt-in and resolves beneath a
+    # separately configured, validated operational Gateway checkout.
     $marketCaptureProperty = $config.consumer.PSObject.Properties["market_capture"]
     if ($null -ne $marketCaptureProperty -and [bool]$marketCaptureProperty.Value.enabled) {
         $marketCapture = $marketCaptureProperty.Value
         $databaseRelativePath = [string]$marketCapture.database_relative_path
+        $operationalDataRoot = [string]$marketCapture.operational_data_root
         if ([string]::IsNullOrWhiteSpace($databaseRelativePath)) {
             throw "consumer.market_capture.database_relative_path is required when market_capture.enabled=true"
+        }
+        if ([string]::IsNullOrWhiteSpace($operationalDataRoot)) {
+            throw "consumer.market_capture.operational_data_root is required when market_capture.enabled=true"
         }
         if ([IO.Path]::IsPathRooted($databaseRelativePath)) {
             throw "consumer.market_capture.database_relative_path must be repository-relative"
@@ -112,12 +117,13 @@ if ($consumerState.State -ne "RUNNING" -and $config.consumer.enabled) {
             throw "consumer.market_capture.poll_sec must be at least 0.2 when enabled"
         }
 
-        $captureDatabase = Resolve-RepoRelativeDbPath $repo $databaseRelativePath
+        $captureDatabase = Resolve-GatewayOperationalDbPath $operationalDataRoot $databaseRelativePath
         if (-not (Test-Path -LiteralPath $captureDatabase -PathType Leaf)) {
             throw "Configured market capture database does not exist: $captureDatabase"
         }
         $args += @(
             "--market-capture-db", $databaseRelativePath,
+            "--market-capture-db-root", $operationalDataRoot,
             "--market-capture-max-age-sec", ([double]$marketCapture.max_age_sec).ToString([Globalization.CultureInfo]::InvariantCulture),
             "--market-capture-start-after-sequence", ([long]$marketCapture.start_after_sequence).ToString([Globalization.CultureInfo]::InvariantCulture),
             "--market-capture-poll-sec", ([double]$marketCapture.poll_sec).ToString([Globalization.CultureInfo]::InvariantCulture)
