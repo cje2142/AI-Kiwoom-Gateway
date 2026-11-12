@@ -511,3 +511,74 @@ A local synchronization operation is a separate step because it modifies a track
 N2-E can advance only after a separately permitted local config synchronization and the still-separate DB/new-empty and actual same-file proof. N3 authorization/provenance, N4, N5 and N6 remain blocked/not proven as previously recorded.
 
 No Actions, Main edit, PR merge/retarget, deployment, database operation, capture, provider request, Consumer HTTP, process lifecycle, or order action occurred.
+
+
+## 2026-11-12 execution checkpoint — N2 operational preparation and N3 provenance review
+
+### Evidence added from the canonical local execution (2026-11-12 KST)
+This checkpoint supersedes earlier 2026-11-11 statements that N2 DB creation/config application were not performed. Those older statements remain historical snapshots.
+
+**Approval A — new operational DB provisioning: PASS**
+- Exact local repository HEAD at operation: 090c5c8ac04bc4c7ddb7325d1df31e26abc5338f.
+- Schema file `04_Core/storage/schema_v0.1.sql` HEAD/worktree blob: 81da0de5e727e8df61a6590558b6d837754018d5.
+- Target before creation and its sidecars: absent; parent reparse point checks passed.
+- New exact target: `runtime_data/market_capture/market_raw.sqlite3`.
+- Schema v0.1; eight required tables present.
+- `raw_capture=0`; `capture_session=0`; `sequence_allocator.store_sequence.next_value=1`.
+- `integrity_check=ok`; foreign-key errors=0; WAL mode.
+- Size 114688 bytes; SHA-256 `61df5605222f1c2b2a524759d0e459770e72345fee9030bc54c897258638fd27`.
+- Independent verification used SQLite read-only mode after initialization.
+- No capture/OAuth/provider/API/TR/Consumer HTTP or process lifecycle.
+
+**Approval B — narrow local config update: PASS**
+- Original config hash `222FF9B87BF417401BD818BD925F2CB942A79B99DF592437E09D197F143BC6A6`.
+- The first File.Replace attempt failed and left the original config unchanged; this is historical and superseded by the guarded retry.
+- Guarded retry verified the original config, temp candidate, DB hash/size, exact approved JSON leaf delta, and then completed File.Replace with a distinct backup path.
+- Backup: `10_Ops/config/ops_config_v0.1.json.pre-approvalB-20261112.bak`, SHA-256 matches the original config exactly.
+- Final config SHA-256 `85A6D070437BDEF7BBEBE0650D7793A6EF92048157706D93A5712D249FB7937E`, matches the validated temp candidate.
+- Only three leaf paths changed:
+  - `consumer.market_capture.database_relative_path=runtime_data/market_capture/market_raw.sqlite3`
+  - `consumer.market_capture.max_age_sec=300`
+  - `consumer.market_capture.start_after_sequence=0`
+- `poll_sec=1.0` and `enabled=false` preserved. JSON parse and `git diff --check` PASS. Existing local config remains a dirty modification (72 additions / 63 deletions); no staging/commit, all unrelated local content preserved.
+- No DB writes or runtime/API actions during Approval B.
+
+### Current N2 disposition
+- N2-A/B/C/D: PASS / operator decisions and static source contract retained.
+- Approval A DB creation and new/empty proof: PASS.
+- Approval B local config application: PASS.
+- N2-E actual operational Writer invocation + actual Consumer process binding to the same physical path: **NOT PROVEN**. The static source path resolvers and local config align, but no actual Writer invocation/Consumer runtime argument inspection has been carried out. Do not label N2 full operational acceptance PASS.
+- Consumer market capture remains disabled. No process was launched/restarted by A/B.
+
+### 2026-11-12 N3 offline provenance reconciliation
+- BWU-17 approval in Issue #22 comment #6754549766 was a one-time 2026-11-11 10:20–10:30 KST window, maximum one invocation and zero retries; all required day-of gates were initially unverified. That window has expired and cannot authorize a later operation.
+- Comment #6754677021 recorded isolated preparation/offline self-test, credential provenance, checkpoint exclusion, fresh RunRoot and capture not executed/not verified at that checkpoint.
+- Exact isolated BWU-17 capture evidence #6788980694/#6788991499 is reusable only for that historical RunRoot/run: six persisted records and Manifest/DB audit PASS, but all six Raw records had `source_time=NULL / MISSING`. Do not infer current input or substitute `received_at`.
+- Exact-run BWU-18 provenance/source-time/cursor disposition for that capture is not recorded; other RunRoot verdicts cannot be reused.
+- BWU-19 remains BLOCKED / NOT RUN and requires its own exact candidate, isolated DB/cursor/loopback setup, allowlisted GETs, bounded timeout/watchdog/teardown and operation-specific approval.
+- The 2026-11-12 credential re-entry only proved the values were set in one PowerShell Process scope. It does not prove source provenance for a new operation or inheritance by already-running processes.
+- N3 remains BLOCKED: no fresh contemporaneous Gate A–E packet or exact operation-specific authorization for a new capture/Consumer operation exists.
+
+### Current N0–N6 status
+| Gate | Status |
+|---|---|
+| N0 | PASS |
+| N1 | Existing PR #76 exact candidate evidence retained; Draft/Open/Unmerged |
+| N2-A/B/C/D + Approval A/B | PASS |
+| N2-E live Writer/Consumer same-file binding | NOT PROVEN |
+| N3 | BLOCKED |
+| N4 / BWU-19 | NOT RUN |
+| N5 same-window integration | NOT PROVEN |
+| N6 | NOT STARTED |
+
+Minimum Integrated Gateway remains **PARTIAL / NOT COMPLETE**.
+
+### Next bounded work
+1. Reconcile N2-E without launching processes: an explicitly authorized read-only observation of existing process command lines/environment and actual process executable/source root may establish whether any current Writer/Consumer process is bound to the canonical target. Do not infer live state from config alone; do not restart/start/stop any process.
+2. If no live Writer/Consumer exists or arguments do not bind the approved target, stop and request a separate exact process/operation authorization rather than starting anything.
+3. Continue N3 offline evidence accounting only; a new capture requires a new contemporaneous approval packet with day-of session/checkpoint gates, exact isolated pins/RunRoot, offline readiness, credential provenance and operation-specific authorization.
+4. Preserve `enabled=false`, `read_only=true`, `execution_enabled=false`, `orders_authorized=false`, localhost-only and the existing 300-second Source-Time fail-closed policy.
+5. Keep PR #75/#76 Draft/Open/Unmerged, Main unchanged, and do not use Actions.
+
+No runtime process, capture, OAuth/provider/API/TR, Consumer HTTP, Adapter lifecycle, Main edit, PR merge/retarget, Git staging/commit, or worktree cleanup was performed in this checkpoint.
+
