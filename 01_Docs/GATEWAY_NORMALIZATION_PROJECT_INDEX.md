@@ -136,3 +136,13 @@ This section refines earlier 2026-11-11 notes about missing Market Capture confi
 ## 2026-11-12 Approval C disposition
 
 Operator approval C is recorded in [Issue #22 comment #6810982463](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6810982463): **APPROVED / NOT EXECUTED** because Remote Desktop Commander reports the Windows device offline (last seen approximately 688 hours ago). No alternate execution path or runtime action was used. N2-E remains NOT PROVEN; Market Capture stays disabled. Resume only the approved read-only local diagnosis when the device is online or sanitized PowerShell output is supplied.
+
+## 2026-11-12 Approval C — local read-only diagnosis (partial)
+
+Latest operator transcript and limits are recorded in [Issue #22 comment #6811072900](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6811072900) and the active execution plan.
+
+- PID 3040 runs repository-local `run_consumer_api.py` under Python 3.12.10; PID record matches and an Ops log records `consumer started pid=3040` via `start_gateway`. Parent process metadata was unavailable.
+- Current Ops config was last written about 27m18s after the process launch. It now contains the approved DB path/max-age/cursor/poll values but deliberately retains `enabled=false`; do not assume the existing PID loaded later config.
+- Python 3.13.15 exists, but PATH currently resolves Python 3.12.10; helper is version-unpinned.
+- Launcher source booleans and file hashes from this diagnostic are indeterminate because an interactive PowerShell expression failed and left `$LauncherFile` null. A corrected local source/hash read is still required.
+- Approval C: APPROVED / PARTIALLY EXECUTED. N2-E remains NOT PROVEN. No lifecycle/runtime operation was performed; keep Market Capture OFF.
