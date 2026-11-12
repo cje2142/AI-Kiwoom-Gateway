@@ -157,3 +157,13 @@ For exact comparison, use read-only `git hash-object --path=<repo-relative-path>
 - run_consumer_api `1f21c3fdd3b7a06c6107735dc4db6ef73c79d9fd`
 
 Do not compare/overwrite the local private Ops config; retain approved values and `enabled=false`. No local mutation or runtime operation is authorized. N2-E remains NOT PROVEN.
+
+## 2026-11-12 exact local source identity and branch divergence
+
+See [Issue #22 source/history reconciliation](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6811130694) and the active execution plan.
+
+- Local HEAD `090c5c8...` source paths are clean and match their local HEAD blobs.
+- `Ops.Common.ps1` matches Main; local `start_gateway.ps1` and `run_consumer_api.py` blobs differ from current Main and lack the Market Capture support in Main.
+- GitHub compare local HEAD → Main: **diverged**, merge base `9e54f436...`, Main-only 19 commits, local-only 157 commits.
+- This is not a simple behind-Main fast-forward and not uncommitted source drift. Do not merge/rebase/reset/checkout/overwrite or cherry-pick until local branch/upstream/ref intent is confirmed.
+- Preserve local approved Ops config modification and backup. N2-E remains NOT PROVEN; Market Capture remains OFF.
