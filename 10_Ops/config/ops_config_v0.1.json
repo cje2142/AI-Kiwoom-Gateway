@@ -24,6 +24,7 @@
     "market_capture": {
       "enabled": false,
       "database_relative_path": "",
+      "operational_data_root": "",
       "max_age_sec": null,
       "start_after_sequence": null,
       "poll_sec": 1.0
