@@ -119,3 +119,16 @@ Latest read-only Windows process evidence is recorded in [Issue #22 comment #681
 - PID 1912 is the existing OpenAPI+ Adapter; its presence does not establish REST Writer/Consumer linkage.
 - N2-E remains **NOT PROVEN**: no live same-physical-file Writer/Consumer binding evidence. Keep `consumer.market_capture.enabled=false`.
 - No process lifecycle, HTTP, OAuth, REST, or DB connection occurred. Main and PR lifecycle remain untouched; no Actions.
+
+## 2026-11-12 N2-E source diagnosis refinement
+
+The latest read-only GitHub source review is recorded in [Issue #22 comment #6810901816](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6810901816) and the active execution plan.
+
+- `Get-PythonExecutable` resolves `Get-Command python` without a version pin; PID 3040's Python 3.12 path is consistent with PATH selection, but launch-time PATH and exact launcher remain unverified.
+- `start_gateway.ps1` forwards Market Capture arguments only when `consumer.market_capture.enabled=true`. The approved local config deliberately retains `false`, so the missing DB argument is expected on this start path; it is not proof of a config-load defect.
+- Main `restart_consumer.ps1` lacks the optional forwarding/PYTHONPATH parity; PR #76 contains the correction but remains Draft/Open/Unmerged.
+- Without `--market-capture-db`, `run_consumer_api.py` does not create the optional REST poller.
+- Therefore the optional poller is currently inactive and no Writer-to-shared-DB-to-Consumer integration is proven. N2-E remains NOT PROVEN; keep the opt-in OFF.
+- Approval C is still pending and authorizes only the proposed read-only local diagnosis if explicitly approved.
+
+This section refines earlier 2026-11-11 notes about missing Market Capture config fields; those are historical observations from the pre-Approval-B local config.
