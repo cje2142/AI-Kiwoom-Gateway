@@ -37,7 +37,7 @@ from ai_kiwoom_gateway.errors import EndpointNotAllowedError
 from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
 from ai_kiwoom_gateway.storage.db_path import (
     CANONICAL_DB_RELATIVE_PATH,
-    resolve_repo_relative_db_path,
+    resolve_operational_db_path,
 )
 from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
 from ai_kiwoom_gateway.storage.writer import StorageWriter
@@ -70,6 +70,11 @@ def parse_args() -> argparse.Namespace:
         "--db",
         default=CANONICAL_DB_RELATIVE_PATH,
         help="Canonical repository-relative shared Raw DB path.",
+    )
+    p.add_argument(
+        "--db-root",
+        default=None,
+        help="Explicit approved absolute Gateway checkout root for the shared Raw DB.",
     )
     p.add_argument("--manifest")
     p.add_argument("--ack-read-only-production", action="store_true")
@@ -119,10 +124,12 @@ async def run(args: argparse.Namespace) -> int:
 
     now = datetime.now(timezone.utc)
     stamp = now.strftime("%Y%m%dT%H%M%SZ")
+    if not args.db_root:
+        raise SystemExit("production capture requires explicit --db-root")
+
     run_dir = Path("runtime_data") / "validation" / f"market_snapshot_production_{stamp}"
     run_dir.mkdir(parents=True, exist_ok=True)
-    repo_root = Path(__file__).resolve().parents[2]
-    db_path = resolve_repo_relative_db_path(repo_root, args.db)
+    db_path = resolve_operational_db_path(args.db_root, args.db)
     db_path.parent.mkdir(parents=True, exist_ok=True)
     manifest_path = Path(args.manifest) if args.manifest else run_dir / "manifest.json"
     date_kst = datetime.now(_SEOUL).strftime("%Y%m%d")
