@@ -603,3 +603,20 @@ The operator inspected existing Windows process PID 3040 using `Win32_Process`; 
 - N2-E remains **NOT PROVEN**. N2-A/B/C/D and Approval A/B retain their prior PASS evidence; this observation does not promote overall N2 to operational acceptance.
 
 No full command line, credentials, environment values, DB content, or private payload was recorded. No process was started/stopped/restarted; no HTTP, OAuth, REST, or DB connection was made. Keep Market Capture disabled and do not take a lifecycle or runtime action without a separate exact authorization.
+
+## N2-E source-code diagnosis refinement — missing DB args under opt-in OFF (2026-11-12 KST)
+
+A read-only default-branch source review refines the PID 3040 process observation; it does not promote N2-E.
+
+- `Ops.Common.ps1` blob `5ad636116b62fe42c047bb65ee9d0fdb541f2560`: `Get-OpsConfig` reads the repository's `10_Ops/config/ops_config_v0.1.json`; `Get-PythonExecutable` uses `(Get-Command python).Source`, with no Python version pin.
+- `start_gateway.ps1` blob `d893c63218ecd51630cbb39309f53653a7a3dbe5`: Market Capture CLI args are forwarded only if `consumer.market_capture.enabled=true`. The operator-approved local value intentionally remains `false`, so no `--market-capture-db` argument is expected through this path. Absence of the argument alone is not proof of a config-load defect.
+- Main `restart_consumer.ps1` blob `c5c3349273f3adc3cda5354d7a9540efa8a7f499` does not forward those optional args or set Core PYTHONPATH. PR #76 contains the parity correction, remains Draft/Open/Unmerged, and is not applied to Main.
+- `run_consumer_api.py` blob `1f21c3fdd3b7a06c6107735dc4db6ef73c79d9fd` creates no REST poller when `--market-capture-db` is absent.
+
+Refined findings:
+- PID 3040's Python 3.12 path is consistent with the helper's PATH-based resolution, but launch-time PATH and launcher identity are not established.
+- With `enabled=false`, the optional Consumer REST poller is intentionally inactive.
+- Actual launcher, config provenance, and Python environment at PID launch still require Approval C's read-only local inspection.
+- No Writer is identified; Writer → shared DB → Consumer poller integration is not running/proven. N2-E remains **NOT PROVEN**.
+
+No local inspection, process lifecycle, DB access, HTTP/OAuth/REST/capture, config mutation, or Actions occurred. The opt-in switch stays OFF.
