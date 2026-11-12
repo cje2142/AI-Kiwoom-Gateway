@@ -10,6 +10,7 @@ from pathlib import Path, PureWindowsPath
 
 
 CANONICAL_DB_RELATIVE_PATH = "runtime_data/market_capture/market_raw.sqlite3"
+APPROVED_OPERATIONAL_GATEWAY_ROOT = Path(r"D:\\chatgpr\\AI-Kiwoom-Gateway")
 _GATEWAY_ROOT_MARKERS = (
     Path("10_Ops") / "config" / "ops_config_v0.1.json",
     Path("03_Config") / "gateway_config.example.json",
@@ -61,6 +62,15 @@ def resolve_operational_db_path(
     root = Path(operational_root)
     if not root.is_absolute():
         raise ValueError("operational database root must be absolute")
+    try:
+        root = root.resolve(strict=True)
+        approved_root = Path(APPROVED_OPERATIONAL_GATEWAY_ROOT).resolve(strict=True)
+    except OSError as exc:
+        raise ValueError("operational database root must exist") from exc
+    if os.path.normcase(os.path.normpath(str(root))) != os.path.normcase(
+        os.path.normpath(str(approved_root))
+    ):
+        raise ValueError("operational database root must match the approved canonical Gateway checkout")
     if not root.is_dir():
         raise ValueError("operational database root must be an existing directory")
     if not (root / ".git").exists():
