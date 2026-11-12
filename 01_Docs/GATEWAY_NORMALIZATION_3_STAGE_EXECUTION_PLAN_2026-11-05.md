@@ -677,3 +677,26 @@ GitHub Contents `sha` values previously recorded for source files are Git blob S
 The local Ops config is intentionally a private uncommitted operational config with approved values; do not overwrite or compare it to Main config blob `b285cd9077bd4435a627eb8cdad07ad77c58c061`.
 
 No local files, worktree, PATH, Python installation, process, config, or DB were changed. Do not stage/commit or perform lifecycle/runtime actions. Approval C remains read-only; N2-E remains **NOT PROVEN**.
+
+## Approval C — exact source identity and divergent local history (2026-11-12 KST)
+
+Canonical operator evidence: [Issue #22 comment #6811130694](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6811130694) (local file hashes) and the follow-up exact comparison recorded in Issue #22.
+
+### Exact source identity
+At local HEAD `090c5c8ac04bc4c7ddb7325d1df31e26abc5338f`, operator verified:
+- `Ops.Common.ps1` local working blob equals local HEAD and Main blob `5ad636116b62fe42c047bb65ee9d0fdb541f2560`.
+- `start_gateway.ps1` local working blob `213f174687450f9505d9b8dfd52972762445fc16` equals local HEAD; current Main blob is `d893c63218ecd51630cbb39309f53653a7a3dbe5`.
+- `run_consumer_api.py` local working blob `f1b35ee269d83d95a2d3e1d829c216e6ac716f52` equals local HEAD; current Main blob is `1f21c3fdd3b7a06c6107735dc4db6ef73c79d9fd`.
+- `git status --short` was empty for each source path. The differing files are committed local-HEAD content, not worktree modifications.
+
+### History relationship
+GitHub compare `090c5c8...` (base) to `main` (head) returned:
+- status `diverged`
+- Main HEAD `eb45cc59485a76607a383d8f36345c63a0f6871b`
+- merge base `9e54f43635755af4313607a24f01db46265c1901`
+- main-only commits 19; local-only commits 157.
+
+This is not a simple fast-forward or uncommitted drift situation. Local source files are clean relative to a divergent local history. The current Main source contains Market Capture gate/argument/poller support absent from the local commit's versions of `start_gateway.ps1` and `run_consumer_api.py`.
+
+### Disposition
+Do not merge, rebase, fast-forward, reset, checkout, cherry-pick, overwrite files, or clean branches yet. First read the exact local branch name, upstream, and local remote refs. Preserve all local uncommitted config changes and the Approval B backup. N2-E remains NOT PROVEN; Market Capture remains disabled. No local/Git mutation or runtime action was performed.
