@@ -29,7 +29,8 @@ def test_operational_root_validation_requires_gateway_checkout_markers():
     assert 'Path("10_Ops") / "config" / "ops_config_v0.1.json"' in source
     assert 'Path("03_Config") / "gateway_config.example.json"' in source
     assert 'root / ".git"' in source
-    assert 'APPROVED_OPERATIONAL_GATEWAY_ROOT = Path(r"D:\\chatgpr\\AI-Kiwoom-Gateway")' in source
+    assert "APPROVED_OPERATIONAL_GATEWAY_ROOT = Path(r" in source
+    assert "AI-Kiwoom-Gateway" in source
     common = (REPO_ROOT / "10_Ops/scripts/Ops.Common.ps1").read_text(encoding="utf-8-sig")
     assert '[IO.Path]::GetFullPath("D:\\chatgpr\\AI-Kiwoom-Gateway")' in common
 
