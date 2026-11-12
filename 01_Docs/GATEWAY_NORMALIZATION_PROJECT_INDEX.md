@@ -110,3 +110,12 @@ The latest local evidence is recorded in [Issue #22](https://github.com/cje2142/
 - PR #75 and #76 remain Draft/Open/Unmerged. Main unchanged. No Actions or runtime operation.
 - Continue with read-only existing-process evidence for N2-E only if separately authorized; do not start/restart processes. New capture/Consumer HTTP/process lifecycle needs exact operation-specific authorization.
 
+## 2026-11-12 N2-E live process follow-up
+
+Latest read-only Windows process evidence is recorded in [Issue #22 comment #6810707225](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6810707225) and the active execution plan.
+
+- PID 3040 is identified as a Consumer API-related runner, but uses Python 3.12 rather than the expected 3.13.15.
+- No Writer script, `--db`, `--market-capture-db`, or approved DB path reference was observed in that process.
+- PID 1912 is the existing OpenAPI+ Adapter; its presence does not establish REST Writer/Consumer linkage.
+- N2-E remains **NOT PROVEN**: no live same-physical-file Writer/Consumer binding evidence. Keep `consumer.market_capture.enabled=false`.
+- No process lifecycle, HTTP, OAuth, REST, or DB connection occurred. Main and PR lifecycle remain untouched; no Actions.
