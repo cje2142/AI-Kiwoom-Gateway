@@ -725,7 +725,7 @@ N2-E remains **NOT PROVEN**; Market Capture stays OFF. No runtime/process lifecy
 
 ## Main-only Market Capture implementation provenance (2026-11-12 KST)
 
-Canonical source review and history evidence: [Issue #22 comment #6811426365](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6811426365); timestamp correction: [comment #6811440190](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6811440190).
+Canonical source review and history evidence: [Issue #22 comment #6811426365](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6811426365); timestamp correction: [comment #6811435427](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6811440190).
 
 - Commit `0925c64d4edab206b783d97ae1f3b9a40344bf97` (2026-10-20 01:56:19 KST) introduced the Consumer read-only SQLite Raw capture bridge, optional CLI arguments, and market-ingest diagnostics.
 - Commit `a4ec8aa26018800acd0450ebe774b6f369e882dc` (2026-10-20 22:17:42 KST) introduced disabled-by-default `consumer.market_capture` configuration and conditional launcher validation/argument forwarding in `start_gateway.ps1`.
