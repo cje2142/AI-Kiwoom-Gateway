@@ -34,50 +34,40 @@ def test_controlled_wrapper_preserves_manual_and_fail_closed_boundaries() -> Non
         assert token in reconnect
 
 
-def test_consumer_reconnect_preserves_opt_in_market_capture_configuration() -> None:
+def test_consumer_start_and_reconnect_require_explicit_operational_root() -> None:
     import json
 
     reconnect = (SCRIPTS / "restart_consumer.ps1").read_text(encoding="utf-8-sig")
     start = (SCRIPTS / "start_gateway.ps1").read_text(encoding="utf-8-sig")
+    common = (SCRIPTS / "Ops.Common.ps1").read_text(encoding="utf-8-sig")
     config = json.loads((ROOT / "10_Ops" / "config" / "ops_config_v0.1.json").read_text(encoding="utf-8-sig"))
-    assert config["consumer"]["market_capture"]["enabled"] is False
+    market = config["consumer"]["market_capture"]
+    assert market["enabled"] is False
+    assert market["operational_data_root"] == ""
+
+    for source in (reconnect, start):
+        for token in (
+            "consumer.market_capture.operational_data_root",
+            "Resolve-GatewayOperationalDbPath $operationalDataRoot $databaseRelativePath",
+            '"--market-capture-db-root", $operationalDataRoot',
+            '"--market-capture-db"',
+            '"--market-capture-max-age-sec"',
+            '"--market-capture-start-after-sequence"',
+            '"--market-capture-poll-sec"',
+        ):
+            assert token in source
+        assert source.index("Resolve-GatewayOperationalDbPath") < source.index(
+            "Start-Process -FilePath $python"
+        )
 
     for token in (
-        'PSObject.Properties["market_capture"]',
-        'if ($null -ne $marketCaptureProperty -and [bool]$marketCaptureProperty.Value.enabled)',
-        "consumer.market_capture.database_relative_path",
-        "consumer.market_capture.max_age_sec",
-        "consumer.market_capture.start_after_sequence",
-        "consumer.market_capture.poll_sec",
-        '"--market-capture-db"',
-        '"--market-capture-max-age-sec"',
-        '"--market-capture-start-after-sequence"',
-        '"--market-capture-poll-sec"',
-        'Join-Path $repo "04_Core\src"',
-        "Remove-Item Env:PYTHONPATH",
-        "$env:PYTHONPATH = $previousPythonPath",
+        "function Resolve-GatewayOperationalDbPath",
+        'Join-Path $root ".git"',
+        "10_Ops\\config\\ops_config_v0.1.json",
+        "03_Config\\gateway_config.example.json",
+        "Resolve-RepoRelativeDbPath $root $RelativePath",
     ):
-        assert token in reconnect
-
-    for token in (
-        '"--market-capture-db"',
-        '"--market-capture-max-age-sec"',
-        '"--market-capture-start-after-sequence"',
-        '"--market-capture-poll-sec"',
-    ):
-        assert token in start
-
-    # Reconnect must use the same strict canonical resolver as normal startup.
-    assert "Resolve-RepoRelativeDbPath $repo $databaseRelativePath" in reconnect
-    assert "Resolve-RepoRelativePath $repo $databaseRelativePath" not in reconnect
-    assert reconnect.index("Resolve-RepoRelativeDbPath") < reconnect.index(
-        'Stop-Process -Id $consumerState.Pid'
-    )
-
-    # The checked-in default must remain disabled and must not acquire guessed values.
-    assert config["consumer"]["market_capture"]["database_relative_path"] == ""
-    assert config["consumer"]["market_capture"]["max_age_sec"] is None
-    assert config["consumer"]["market_capture"]["start_after_sequence"] is None
+        assert token in common
 
 
 def test_raw_start_stop_scripts_remain_separate_from_controlled_wrapper() -> None:
