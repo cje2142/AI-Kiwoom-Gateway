@@ -167,3 +167,15 @@ See [Issue #22 source/history reconciliation](https://github.com/cje2142/AI-Kiwo
 - GitHub compare local HEAD → Main: **diverged**, merge base `9e54f436...`, Main-only 19 commits, local-only 157 commits.
 - This is not a simple behind-Main fast-forward and not uncommitted source drift. Do not merge/rebase/reset/checkout/overwrite or cherry-pick until local branch/upstream/ref intent is confirmed.
 - Preserve local approved Ops config modification and backup. N2-E remains NOT PROVEN; Market Capture remains OFF.
+
+## 2026-11-12 local checkout and preservation status
+
+See [Issue #22 comment #6811395201](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6811395201) and the active plan.
+
+- Current local branch: `tooling/safe-offline-local-validation-20261014`, HEAD `090c5c8...`.
+- Live GitHub upstream tooling branch is at `453490fe...`, 3 commits ahead of local HEAD; local cached tracking ref output was stale by one commit compared with its reported `behind 2`.
+- Local `main` is `1a0bf83...`, 32 commits behind current `origin/main` `eb45cc5...`.
+- Worktree has 2 tracked modifications, numerous untracked evidence/build/run/backup paths and multiple linked worktrees. Preserve all.
+- No fetch/ref refresh, branch switch, reset/clean/stash, worktree action, merge/rebase/cherry-pick, overwrite, Main write, or PR merge.
+- Next: inspect only the exact 3 upstream tooling commits and relevant source diffs before proposing a non-destructive candidate.
+- N2-E remains NOT PROVEN; Market Capture remains OFF.
