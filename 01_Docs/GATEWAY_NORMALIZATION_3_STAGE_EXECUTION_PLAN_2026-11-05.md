@@ -582,3 +582,24 @@ Minimum Integrated Gateway remains **PARTIAL / NOT COMPLETE**.
 
 No runtime process, capture, OAuth/provider/API/TR, Consumer HTTP, Adapter lifecycle, Main edit, PR merge/retarget, Git staging/commit, or worktree cleanup was performed in this checkpoint.
 
+## N2-E follow-up — live Consumer process identified, shared DB binding not established (2026-11-12 KST)
+
+### Operator-provided read-only process evidence
+The operator inspected existing Windows process PID 3040 using `Win32_Process`; no process lifecycle or runtime connection was performed.
+
+- PID 1912: existing `AI.Kiwoom.OpenApi.WindowsAdapter.exe` under this repository's Adapter Release path.
+- PID 3040: `python.exe`, executable `C:\Users\CJE\AppData\Local\Programs\Python\Python312\python.exe`.
+- PID 3040 checks: `HasConsumerRunner=true`, `HasConsumerModule=true`, `HasWriterScript=false`, `HasDBArgument=false`, `HasConsumerDBArgument=false`, `ReferencesApprovedDB=false`.
+- The Python process is therefore identified as a Consumer API-related runner, but not as a Writer process and not as a Consumer process demonstrably bound to `runtime_data/market_capture/market_raw.sqlite3`.
+- Its executable is Python 3.12, not the expected Python 3.13.15 runtime.
+- The local approved configuration still keeps `consumer.market_capture.enabled=false`; no process was changed to activate it.
+
+### N2-E disposition
+- Existing Adapter process presence: OBSERVED; does not prove Writer/Consumer integration.
+- Consumer API process identity: OBSERVED.
+- Writer process bound to the approved operational DB: NOT OBSERVED.
+- Consumer argument/path binding to the approved DB: NOT OBSERVED.
+- Same-physical-file Writer → Consumer runtime integration: **NOT PROVEN**.
+- N2-E remains **NOT PROVEN**. N2-A/B/C/D and Approval A/B retain their prior PASS evidence; this observation does not promote overall N2 to operational acceptance.
+
+No full command line, credentials, environment values, DB content, or private payload was recorded. No process was started/stopped/restarted; no HTTP, OAuth, REST, or DB connection was made. Keep Market Capture disabled and do not take a lifecycle or runtime action without a separate exact authorization.
