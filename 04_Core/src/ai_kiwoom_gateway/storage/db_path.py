@@ -1,6 +1,7 @@
-"""Pure lexical path resolution for the shared Raw capture database.
+"""Strict path resolution for the shared Raw capture database.
 
-This module deliberately does not inspect or open the target path.
+The resolver is lexical except for checking that an explicitly supplied
+operational root is an existing Gateway checkout. It never opens the DB.
 """
 from __future__ import annotations
 
@@ -9,10 +10,14 @@ from pathlib import Path, PureWindowsPath
 
 
 CANONICAL_DB_RELATIVE_PATH = "runtime_data/market_capture/market_raw.sqlite3"
+_GATEWAY_ROOT_MARKERS = (
+    Path("10_Ops") / "config" / "ops_config_v0.1.json",
+    Path("03_Config") / "gateway_config.example.json",
+)
 
 
 def resolve_repo_relative_db_path(repo_root: str | Path, relative_path: str) -> Path:
-    """Resolve a repository-relative DB path without touching the filesystem."""
+    """Resolve the one approved repository-relative DB path without I/O."""
     if not isinstance(relative_path, str) or not relative_path.strip():
         raise ValueError("database path must be a non-empty repository-relative path")
 
@@ -37,3 +42,38 @@ def resolve_repo_relative_db_path(repo_root: str | Path, relative_path: str) -> 
     if os.path.normcase(common) != os.path.normcase(root_text):
         raise ValueError("database path is outside repository root")
     return Path(candidate)
+
+
+def resolve_operational_db_path(
+    operational_root: str | Path,
+    relative_path: str,
+) -> Path:
+    """Resolve the canonical DB beneath an explicitly supplied Gateway root.
+
+    The operational root is not inferred from the Consumer script location.
+    It must be absolute, exist, contain Git metadata, and contain the expected
+    Gateway configuration markers. These structural checks do not grant
+    runtime authorization; the caller must supply the separately approved root.
+    """
+    if not isinstance(operational_root, (str, Path)) or not str(operational_root).strip():
+        raise ValueError("operational database root must be explicitly supplied")
+
+    root = Path(operational_root)
+    if not root.is_absolute():
+        raise ValueError("operational database root must be absolute")
+    if not root.is_dir():
+        raise ValueError("operational database root must be an existing directory")
+    if not (root / ".git").exists():
+        raise ValueError("operational database root must be a Gateway Git checkout")
+    missing_markers = [
+        str(marker).replace("\\", "/")
+        for marker in _GATEWAY_ROOT_MARKERS
+        if not (root / marker).is_file()
+    ]
+    if missing_markers:
+        raise ValueError(
+            "operational database root is missing Gateway markers: "
+            + ", ".join(missing_markers)
+        )
+
+    return resolve_repo_relative_db_path(root, relative_path)
