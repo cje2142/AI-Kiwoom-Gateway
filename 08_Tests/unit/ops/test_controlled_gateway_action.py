@@ -67,10 +67,17 @@ def test_consumer_reconnect_preserves_opt_in_market_capture_configuration() -> N
     ):
         assert token in start
 
-    # Validate optional settings before stopping the existing Consumer.
-    assert reconnect.index("market_capture.database_relative_path") < reconnect.index(
+    # Reconnect must use the same strict canonical resolver as normal startup.
+    assert "Resolve-RepoRelativeDbPath $repo $databaseRelativePath" in reconnect
+    assert "Resolve-RepoRelativePath $repo $databaseRelativePath" not in reconnect
+    assert reconnect.index("Resolve-RepoRelativeDbPath") < reconnect.index(
         'Stop-Process -Id $consumerState.Pid'
     )
+
+    # The checked-in default must remain disabled and must not acquire guessed values.
+    assert config["consumer"]["market_capture"]["database_relative_path"] == ""
+    assert config["consumer"]["market_capture"]["max_age_sec"] is None
+    assert config["consumer"]["market_capture"]["start_after_sequence"] is None
 
 
 def test_raw_start_stop_scripts_remain_separate_from_controlled_wrapper() -> None:
