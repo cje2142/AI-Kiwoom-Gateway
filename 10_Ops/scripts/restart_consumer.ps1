@@ -23,6 +23,49 @@ if (-not $adapterReady) {
     throw "Consumer reconnect requires Adapter READY / PRODUCTION / realtime registered / execution disabled"
 }
 
+# Resolve and validate the complete Consumer launch configuration before stopping
+# the existing process. A bad optional market-capture setting must never strand a
+# previously healthy Consumer in a stopped state.
+$python = Get-PythonExecutable
+$runner = Resolve-RepoRelativePath $repo ([string]$config.consumer.runner_relative_path)
+if (-not (Test-Path $runner)) { throw "Consumer runner missing: $runner" }
+
+$args = @($runner, "--bind", [string]$config.consumer.bind_host, "--port", [string]$config.consumer.port)
+
+# Keep restart behavior in parity with start_gateway.ps1. Market capture remains
+# explicitly opt-in; this block only forwards an already configured existing DB.
+$marketCaptureProperty = $config.consumer.PSObject.Properties["market_capture"]
+if ($null -ne $marketCaptureProperty -and [bool]$marketCaptureProperty.Value.enabled) {
+    $marketCapture = $marketCaptureProperty.Value
+    $databaseRelativePath = [string]$marketCapture.database_relative_path
+    if ([string]::IsNullOrWhiteSpace($databaseRelativePath)) {
+        throw "consumer.market_capture.database_relative_path is required when market_capture.enabled=true"
+    }
+    if ([IO.Path]::IsPathRooted($databaseRelativePath)) {
+        throw "consumer.market_capture.database_relative_path must be repository-relative"
+    }
+    if ($null -eq $marketCapture.max_age_sec -or [double]$marketCapture.max_age_sec -le 0) {
+        throw "consumer.market_capture.max_age_sec must be positive when enabled"
+    }
+    if ($null -eq $marketCapture.start_after_sequence -or [long]$marketCapture.start_after_sequence -lt 0) {
+        throw "consumer.market_capture.start_after_sequence must be non-negative when enabled"
+    }
+    if ($null -eq $marketCapture.poll_sec -or [double]$marketCapture.poll_sec -lt 0.2) {
+        throw "consumer.market_capture.poll_sec must be at least 0.2 when enabled"
+    }
+
+    $captureDatabase = Resolve-RepoRelativePath $repo $databaseRelativePath
+    if (-not (Test-Path -LiteralPath $captureDatabase -PathType Leaf)) {
+        throw "Configured market capture database does not exist: $captureDatabase"
+    }
+    $args += @(
+        "--market-capture-db", $captureDatabase,
+        "--market-capture-max-age-sec", ([double]$marketCapture.max_age_sec).ToString([Globalization.CultureInfo]::InvariantCulture),
+        "--market-capture-start-after-sequence", ([long]$marketCapture.start_after_sequence).ToString([Globalization.CultureInfo]::InvariantCulture),
+        "--market-capture-poll-sec", ([double]$marketCapture.poll_sec).ToString([Globalization.CultureInfo]::InvariantCulture)
+    )
+}
+
 $consumerState = Get-ManagedProcessState $paths "consumer"
 $stopped = $false
 if ($consumerState.State -eq "STALE_PID") {
@@ -41,9 +84,6 @@ if ($consumerState.State -eq "RUNNING") {
     Write-OpsLog $paths "consumer reconnect stopped pid=$($consumerState.Pid)"
 }
 
-$python = Get-PythonExecutable
-$runner = Resolve-RepoRelativePath $repo ([string]$config.consumer.runner_relative_path)
-if (-not (Test-Path $runner)) { throw "Consumer runner missing: $runner" }
 if (Test-TcpPortOpen ([string]$config.consumer.bind_host) ([int]$config.consumer.port)) {
     throw "Consumer port still in use; refusing duplicate reconnect"
 }
@@ -51,8 +91,22 @@ if (Test-TcpPortOpen ([string]$config.consumer.bind_host) ([int]$config.consumer
 $stamp = Get-Date -Format "yyyyMMdd_HHmmss"
 $stdout = Join-Path $paths.Logs ("consumer_" + $stamp + "_stdout.log")
 $stderr = Join-Path $paths.Logs ("consumer_" + $stamp + "_stderr.log")
-$args = @($runner, "--bind", [string]$config.consumer.bind_host, "--port", [string]$config.consumer.port)
-$consumer = Start-Process -FilePath $python -ArgumentList $args -WorkingDirectory $repo -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+$coreSrc = Join-Path $repo "04_Core\src"
+$previousPythonPath = $env:PYTHONPATH
+$env:PYTHONPATH = if ([string]::IsNullOrWhiteSpace($previousPythonPath)) {
+    $coreSrc
+} else {
+    $coreSrc + [IO.Path]::PathSeparator + $previousPythonPath
+}
+try {
+    $consumer = Start-Process -FilePath $python -ArgumentList $args -WorkingDirectory $repo -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+} finally {
+    if ($null -eq $previousPythonPath) {
+        Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue
+    } else {
+        $env:PYTHONPATH = $previousPythonPath
+    }
+}
 Start-Sleep -Milliseconds 1000
 if ($consumer.HasExited) { throw "Consumer exited during reconnect with code $($consumer.ExitCode)" }
 Save-ManagedProcess $paths "consumer" $consumer "run_consumer_api.py"
