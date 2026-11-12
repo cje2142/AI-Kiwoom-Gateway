@@ -132,3 +132,7 @@ The latest read-only GitHub source review is recorded in [Issue #22 comment #681
 - Approval C is still pending and authorizes only the proposed read-only local diagnosis if explicitly approved.
 
 This section refines earlier 2026-11-11 notes about missing Market Capture config fields; those are historical observations from the pre-Approval-B local config.
+
+## 2026-11-12 Approval C disposition
+
+Operator approval C is recorded in [Issue #22 comment #6810982463](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6810982463): **APPROVED / NOT EXECUTED** because Remote Desktop Commander reports the Windows device offline (last seen approximately 688 hours ago). No alternate execution path or runtime action was used. N2-E remains NOT PROVEN; Market Capture stays disabled. Resume only the approved read-only local diagnosis when the device is online or sanitized PowerShell output is supplied.
