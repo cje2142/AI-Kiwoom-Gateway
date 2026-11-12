@@ -179,3 +179,13 @@ See [Issue #22 comment #6811395201](https://github.com/cje2142/AI-Kiwoom-Gateway
 - No fetch/ref refresh, branch switch, reset/clean/stash, worktree action, merge/rebase/cherry-pick, overwrite, Main write, or PR merge.
 - Next: inspect only the exact 3 upstream tooling commits and relevant source diffs before proposing a non-destructive candidate.
 - N2-E remains NOT PROVEN; Market Capture remains OFF.
+
+## Main-only Market Capture implementation provenance (2026-11-12)
+
+See [Issue #22 source commit record](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6811426365) and [timestamp correction](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6811440190).
+
+- Main commit `0925c64...` (2026-10-20 01:56 KST) introduced Consumer's read-only SQLite market capture poller/ingestor and CLI args.
+- Main commit `a4ec8aa...` (2026-10-20 22:17 KST) introduced disabled-by-default config and conditional Market Capture args in `start_gateway.ps1`.
+- Neither commit is in the current local tooling HEAD `090c5c8...`. The 3 later commits on its live remote tooling branch do not contain those source changes.
+- Diagnosis: local branch generation predates the required Market Capture implementation; it is not uncommitted source drift. Preserve local modifications, untracked artifacts and linked worktrees.
+- Do not merge histories or overwrite. N2-E remains NOT PROVEN; Market Capture remains OFF and no runtime action is authorized by this source review.
