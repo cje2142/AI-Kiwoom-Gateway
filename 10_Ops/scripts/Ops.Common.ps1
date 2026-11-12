@@ -170,6 +170,32 @@ function Resolve-RepoRelativeDbPath {
     return $candidate
 }
 
+function Resolve-GatewayOperationalDbPath {
+    param(
+        [Parameter(Mandatory=$true)][string]$OperationalDataRoot,
+        [Parameter(Mandatory=$true)][AllowEmptyString()][string]$RelativePath
+    )
+    if ([string]::IsNullOrWhiteSpace($OperationalDataRoot)) {
+        throw "consumer.market_capture.operational_data_root is required when enabled"
+    }
+    $root = [IO.Path]::GetFullPath($OperationalDataRoot)
+    if (-not (Test-Path -LiteralPath $root -PathType Container)) {
+        throw "Operational data root must be an existing Gateway checkout directory"
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $root ".git"))) {
+        throw "Operational data root must be a Gateway Git checkout"
+    }
+    foreach ($marker in @(
+        "10_Ops\config\ops_config_v0.1.json",
+        "03_Config\gateway_config.example.json"
+    )) {
+        if (-not (Test-Path -LiteralPath (Join-Path $root $marker) -PathType Leaf)) {
+            throw "Operational data root is missing Gateway marker: $marker"
+        }
+    }
+    return Resolve-RepoRelativeDbPath $root $RelativePath
+}
+
 function Initialize-CoreRuntimeMetrics {
     param($Paths)
     $dir = Join-Path $Paths.Root "runtime_metrics"
