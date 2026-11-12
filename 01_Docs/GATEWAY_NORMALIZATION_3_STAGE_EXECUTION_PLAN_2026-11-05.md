@@ -658,3 +658,22 @@ Operator transcript is recorded in [Issue #22 comment #6811072900](https://githu
 - Current config post-dates PID 3040's launch; the existing PID cannot be presumed to have loaded later config. Market Capture stays disabled.
 - N2-E same-file Writer/Consumer poller integration: **NOT PROVEN**.
 - Next work remains a corrected read-only inspection of exact local launcher/runner paths and hashes only. No process restart, Python switch, configuration change, capture, or runtime request is authorized.
+
+## Approval C follow-up — local source drift warning and hash proof pending (2026-11-12 KST)
+
+Operator's second local source inspection is recorded in [Issue #22 comment #6811130694](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6811130694).
+
+- Local checks confirm Ops.Common reads the Ops config and resolves Python through PATH.
+- The local string checks report no Market Capture gate/DB-argument token in `start_gateway.ps1` and no `--market-capture-db` token in `run_consumer_api.py`.
+- Local config values remain the approved path, max-age 300, cursor 0, poll 1.0, with `enabled=false`.
+- This strongly suggests local source drift relative to reviewed default-branch files, but exact local file identity is not proven because the attempted SHA-256 output failed with a PowerShell parser error.
+
+### Hash comparison correction
+GitHub Contents `sha` values previously recorded for source files are Git blob SHA-1 values, not SHA-256. To compare exact source identity, use a read-only local `git hash-object --path=<repo-relative-path> -- <repo-relative-path>` result (after Git filters) against the known remote blob SHA:
+- Ops.Common: `5ad636116b62fe42c047bb65ee9d0fdb541f2560`
+- start_gateway: `d893c63218ecd51630cbb39309f53653a7a3dbe5`
+- run_consumer_api: `1f21c3fdd3b7a06c6107735dc4db6ef73c79d9fd`
+
+The local Ops config is intentionally a private uncommitted operational config with approved values; do not overwrite or compare it to Main config blob `b285cd9077bd4435a627eb8cdad07ad77c58c061`.
+
+No local files, worktree, PATH, Python installation, process, config, or DB were changed. Do not stage/commit or perform lifecycle/runtime actions. Approval C remains read-only; N2-E remains **NOT PROVEN**.
