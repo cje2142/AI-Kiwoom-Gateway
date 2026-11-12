@@ -10,7 +10,7 @@ from pathlib import Path, PureWindowsPath
 
 
 CANONICAL_DB_RELATIVE_PATH = "runtime_data/market_capture/market_raw.sqlite3"
-APPROVED_OPERATIONAL_GATEWAY_ROOT = Path(r"D:\\chatgpr\\AI-Kiwoom-Gateway")
+APPROVED_OPERATIONAL_GATEWAY_ROOT = Path(r"D:\chatgpr\AI-Kiwoom-Gateway")
 _GATEWAY_ROOT_MARKERS = (
     Path("10_Ops") / "config" / "ops_config_v0.1.json",
     Path("03_Config") / "gateway_config.example.json",
@@ -51,10 +51,10 @@ def resolve_operational_db_path(
 ) -> Path:
     """Resolve the canonical DB beneath an explicitly supplied Gateway root.
 
-    The operational root is not inferred from the Consumer script location.
-    It must be absolute, exist, contain Git metadata, and contain the expected
-    Gateway configuration markers. These structural checks do not grant
-    runtime authorization; the caller must supply the separately approved root.
+    The operational root is not inferred from the Consumer or Writer source location.
+    It must equal the project's approved canonical checkout path, exist, contain
+    Git metadata, and contain the expected Gateway configuration markers. This
+    path binding does not grant runtime authorization.
     """
     if not isinstance(operational_root, (str, Path)) or not str(operational_root).strip():
         raise ValueError("operational database root must be explicitly supplied")
