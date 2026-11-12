@@ -97,3 +97,16 @@ At the time this index was written:
 5. Before any operation, verify its exact operation-specific authorization and all prerequisites.
 
 This index improves GitHub discoverability. It does not promote the working plan to Main, change project policy, or grant runtime authorization.
+
+## 2026-11-12 execution checkpoint
+
+The latest local evidence is recorded in [Issue #22](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6810490664) and the detailed active plan checkpoint.
+
+- Approval A: canonical operational SQLite DB created and verified new/empty (schema v0.1, integrity OK, Raw/session rows 0).
+- Approval B: only the three approved local config values were promoted with exact original backup preserved; poll 1.0 and enabled=false remain.
+- N2-A/B/C/D and DB/config preparation: PASS. N2-E live Writer/Consumer same-physical-file binding: NOT PROVEN.
+- N3: BLOCKED; the one-time 2026-11-11 BWU-17 window is expired. Historical six-record capture is exact-run evidence only; Source-Time was MISSING in all six rows. Exact-run BWU-18 verdict not recorded.
+- N4/BWU-19: NOT RUN; N5: NOT PROVEN; N6: NOT STARTED.
+- PR #75 and #76 remain Draft/Open/Unmerged. Main unchanged. No Actions or runtime operation.
+- Continue with read-only existing-process evidence for N2-E only if separately authorized; do not start/restart processes. New capture/Consumer HTTP/process lifecycle needs exact operation-specific authorization.
+
