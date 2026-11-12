@@ -620,3 +620,15 @@ Refined findings:
 - No Writer is identified; Writer → shared DB → Consumer poller integration is not running/proven. N2-E remains **NOT PROVEN**.
 
 No local inspection, process lifecycle, DB access, HTTP/OAuth/REST/capture, config mutation, or Actions occurred. The opt-in switch stays OFF.
+
+## Approval C — accepted, local execution blocked by offline PC connector (2026-11-12 KST)
+
+- Operator explicitly approved the exact read-only diagnostic package in Issue #22 comment #6810776082.
+- Remote Desktop Commander device inventory identified `DESKTOP-OP59I5G` as **Offline**, last seen approximately 688 hours ago.
+- Therefore Approval C is **APPROVED / NOT EXECUTED** in this session. No alternate route was used to access or control the PC.
+- No PID/parent/launcher/config/Python runtime evidence beyond the previously supplied transcripts was obtained in this step.
+- No process lifecycle, file/config/environment mutation, DB access, HTTP/Consumer endpoint, OAuth, REST, provider/API/TR, or capture occurred.
+- Keep `consumer.market_capture.enabled=false`; N2-E remains **NOT PROVEN**.
+- Resume only the same read-only Approval C scope when the PC connector is online or when the operator supplies its sanitized PowerShell output. Do not infer approval for process restart, Python switching, config enablement, DB/HTTP/API operations, or capture.
+
+Canonical record: [Issue #22 comment #6810982463](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6810982463).
