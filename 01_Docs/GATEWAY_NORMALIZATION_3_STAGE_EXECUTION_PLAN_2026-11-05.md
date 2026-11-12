@@ -722,3 +722,15 @@ Canonical evidence: [Issue #22 comment #6811395201](https://github.com/cje2142/A
 Inspect the exact three commits on the live upstream tooling branch relative to local HEAD, and compare only the relevant source files against current Main. Then formulate a non-destructive isolated candidate; do not modify local refs/files or operational runtime during this review.
 
 N2-E remains **NOT PROVEN**; Market Capture stays OFF. No runtime/process lifecycle or DB/HTTP/OAuth/REST/capture activity occurred.
+
+## Main-only Market Capture implementation provenance (2026-11-12 KST)
+
+Canonical source review and history evidence: [Issue #22 comment #6811426365](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6811426365); timestamp correction: [comment #6811440190](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6811440190).
+
+- Commit `0925c64d4edab206b783d97ae1f3b9a40344bf97` (2026-10-20 01:56:19 KST) introduced the Consumer read-only SQLite Raw capture bridge, optional CLI arguments, and market-ingest diagnostics.
+- Commit `a4ec8aa26018800acd0450ebe774b6f369e882dc` (2026-10-20 22:17:42 KST) introduced disabled-by-default `consumer.market_capture` configuration and conditional launcher validation/argument forwarding in `start_gateway.ps1`.
+- These two Main-only commits are absent from local tooling HEAD `090c5c8...`, explaining why its local `run_consumer_api.py` and `start_gateway.ps1` lack Market Capture support.
+- The three newer commits on the live remote tooling branch are about SafeOffline documentation/tests/validation and futures cursor test work; they do not modify the two Market Capture source files.
+- This is a committed historical branch difference; no local worktree edit or file corruption was found.
+- Do not merge divergent histories or overwrite the local worktree. If source restoration is required, prepare a narrow isolated candidate and preserve all dirty/untracked artifacts.
+- Market Capture remains OFF. No process restart, Writer invocation, DB operation, HTTP/OAuth/REST/capture is authorized by this source diagnosis. N2-E stays **NOT PROVEN**.
