@@ -632,3 +632,29 @@ No local inspection, process lifecycle, DB access, HTTP/OAuth/REST/capture, conf
 - Resume only the same read-only Approval C scope when the PC connector is online or when the operator supplies its sanitized PowerShell output. Do not infer approval for process restart, Python switching, config enablement, DB/HTTP/API operations, or capture.
 
 Canonical record: [Issue #22 comment #6810982463](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6810982463).
+
+## Approval C — local read-only process/config diagnosis (2026-11-12 KST, partial)
+
+Operator transcript is recorded in [Issue #22 comment #6811072900](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22#issuecomment-6811072900).
+
+### Confirmed
+- PID 3040 executable: Python 3.12.10 at `C:\Users\CJE\AppData\Local\Programs\Python\Python312\python.exe`.
+- Process start: 2026-11-12 08:40:57.4316 KST.
+- Script: repository-local `09_Validation/tools/run_consumer_api.py`; file exists.
+- PID record matches 3040.
+- Matching `ops_20261112.log` entry records `consumer started pid=3040`, classified as `start_gateway`. Parent PID 13004 could not be resolved to process metadata; parent-derived launcher remains UNKNOWN.
+- Scheduled-task and service searches returned no matching definitions.
+- Current config LastWriteTimeUtc 2026-11-12 00:08:15.5934032Z (09:08:15.5934 KST), approximately 27m18s after PID start. Current values: Market Capture enabled=false; approved DB relative path; max-age 300; cursor 0; poll 1.0; execution_enabled=false; orders_authorized=false.
+- Python candidate list: current PATH `python` resolves to Python 3.12.10; Python 3.13.15 also exists at the standard LocalAppData Python313 path. Ops helper source uses `Get-Command python` with no version pin.
+
+### Important limitations
+- The interactive PowerShell expression that assigned `$LauncherFile` failed because `if` was parsed as a command. The variable remained null. Consequently launcher-source booleans were evaluated against a missing source string, and the hash command failed on the null path. Those launcher booleans are INVALID/INDETERMINATE, not negative findings.
+- The transcript reports `RunnerAcceptsMarketCaptureDB=False`, but no local runner hash was produced. Verify local runner source/hash with a corrected narrow read-only check before relying on it.
+- The target process stability check completed without a STOP result; PID/executable/command/start-time remained stable.
+- No process lifecycle, config/environment/file change, DB access, HTTP/Consumer endpoint, OAuth, REST, provider/API/TR request, or capture occurred.
+
+### Disposition
+- Approval C: **APPROVED / PARTIALLY EXECUTED**.
+- Current config post-dates PID 3040's launch; the existing PID cannot be presumed to have loaded later config. Market Capture stays disabled.
+- N2-E same-file Writer/Consumer poller integration: **NOT PROVEN**.
+- Next work remains a corrected read-only inspection of exact local launcher/runner paths and hashes only. No process restart, Python switch, configuration change, capture, or runtime request is authorized.
