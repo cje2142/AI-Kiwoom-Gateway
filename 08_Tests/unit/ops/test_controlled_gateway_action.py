@@ -53,7 +53,7 @@ def test_consumer_reconnect_preserves_opt_in_market_capture_configuration() -> N
         '"--market-capture-max-age-sec"',
         '"--market-capture-start-after-sequence"',
         '"--market-capture-poll-sec"',
-        'Join-Path $repo "04_Core\\src"',
+        'Join-Path $repo "04_Core\src"',
         "Remove-Item Env:PYTHONPATH",
         "$env:PYTHONPATH = $previousPythonPath",
     ):
