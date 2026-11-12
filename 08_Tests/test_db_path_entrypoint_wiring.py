@@ -4,10 +4,12 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_writer_defaults_to_and_resolves_the_canonical_shared_db_path():
+def test_writer_uses_explicit_operational_root_and_canonical_shared_db_path():
     source = (REPO_ROOT / "09_Validation/tools/capture_market_snapshot_production_readonly.py").read_text(encoding="utf-8")
     assert "default=CANONICAL_DB_RELATIVE_PATH" in source
-    assert "resolve_repo_relative_db_path(repo_root, args.db)" in source
+    assert '"--db-root"' in source
+    assert 'resolve_operational_db_path(args.db_root, args.db)' in source
+    assert "Path(__file__).resolve().parents[2]" not in source
     assert "db_path.parent.mkdir(parents=True, exist_ok=True)" in source
 
 
@@ -27,6 +29,7 @@ def test_operational_root_validation_requires_gateway_checkout_markers():
     assert '"10_Ops" / "config" / "ops_config_v0.1.json"' in source
     assert '"03_Config" / "gateway_config.example.json"' in source
     assert 'root / ".git"' in source
+    assert 'APPROVED_OPERATIONAL_GATEWAY_ROOT = Path(r"D:\\\\chatgpr\\\\AI-Kiwoom-Gateway")' in source
 
 
 def test_market_capture_consumer_reader_remains_sqlite_read_only():
