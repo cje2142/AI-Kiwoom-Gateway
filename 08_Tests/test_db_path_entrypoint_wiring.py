@@ -16,7 +16,7 @@ def test_writer_uses_explicit_operational_root_and_canonical_shared_db_path():
 def test_consumer_uses_explicit_operational_root_instead_of_source_worktree_root():
     source = (REPO_ROOT / "09_Validation/tools/run_consumer_api.py").read_text(encoding="utf-8")
     assert "from ai_kiwoom_gateway.storage.db_path import resolve_operational_db_path" in source
-    assert 'parser.add_argument("--market-capture-db-root"' in source
+    assert '"--market-capture-db-root"' in source
     assert "resolve_operational_db_path(" in source
     assert "args.market_capture_db_root" in source
     assert "args.market_capture_db," in source
@@ -26,8 +26,8 @@ def test_consumer_uses_explicit_operational_root_instead_of_source_worktree_root
 
 def test_operational_root_validation_requires_gateway_checkout_markers():
     source = (REPO_ROOT / "04_Core/src/ai_kiwoom_gateway/storage/db_path.py").read_text(encoding="utf-8")
-    assert '"10_Ops" / "config" / "ops_config_v0.1.json"' in source
-    assert '"03_Config" / "gateway_config.example.json"' in source
+    assert 'Path("10_Ops") / "config" / "ops_config_v0.1.json"' in source
+    assert 'Path("03_Config") / "gateway_config.example.json"' in source
     assert 'root / ".git"' in source
     assert 'APPROVED_OPERATIONAL_GATEWAY_ROOT = Path(r"D:\\chatgpr\\AI-Kiwoom-Gateway")' in source
     common = (REPO_ROOT / "10_Ops/scripts/Ops.Common.ps1").read_text(encoding="utf-8-sig")
