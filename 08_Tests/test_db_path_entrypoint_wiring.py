@@ -11,14 +11,25 @@ def test_writer_defaults_to_and_resolves_the_canonical_shared_db_path():
     assert "db_path.parent.mkdir(parents=True, exist_ok=True)" in source
 
 
-def test_consumer_resolves_cli_db_with_the_shared_canonical_resolver():
+def test_consumer_uses_explicit_operational_root_instead_of_source_worktree_root():
     source = (REPO_ROOT / "09_Validation/tools/run_consumer_api.py").read_text(encoding="utf-8")
-    assert "from ai_kiwoom_gateway.storage.db_path import resolve_repo_relative_db_path" in source
-    assert "resolve_repo_relative_db_path(repo_root, args.market_capture_db)" in source
+    assert "from ai_kiwoom_gateway.storage.db_path import resolve_operational_db_path" in source
+    assert 'parser.add_argument("--market-capture-db-root"' in source
+    assert "resolve_operational_db_path(" in source
+    assert "args.market_capture_db_root" in source
+    assert "args.market_capture_db," in source
+    assert "Path(__file__).resolve().parents[2]" not in source
     assert "database_path=market_capture_db_path" in source
 
 
-def test_ops_checks_resolved_file_but_passes_canonical_relative_path_to_consumer():
-    source = (REPO_ROOT / "10_Ops/scripts/start_gateway.ps1").read_text(encoding="utf-8")
-    assert "$captureDatabase = Resolve-RepoRelativeDbPath $repo $databaseRelativePath" in source
-    assert '"--market-capture-db", $databaseRelativePath' in source
+def test_operational_root_validation_requires_gateway_checkout_markers():
+    source = (REPO_ROOT / "04_Core/src/ai_kiwoom_gateway/storage/db_path.py").read_text(encoding="utf-8")
+    assert '"10_Ops" / "config" / "ops_config_v0.1.json"' in source
+    assert '"03_Config" / "gateway_config.example.json"' in source
+    assert 'root / ".git"' in source
+
+
+def test_market_capture_consumer_reader_remains_sqlite_read_only():
+    source = (REPO_ROOT / "04_Core/src/ai_kiwoom_gateway/consumer/market_rest_bridge.py").read_text(encoding="utf-8")
+    assert 'self.database_path.as_uri() + "?mode=ro"' in source
+    assert source.count('conn.execute("PRAGMA query_only = ON")') >= 2
