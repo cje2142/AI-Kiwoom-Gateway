@@ -135,7 +135,18 @@ function Resolve-RepoRelativePath {
 
 
 function Resolve-RepoRelativeDbPath {
-    param([Parameter(Mandatory=$true)][string]$RepoRoot, [Parameter(Mandatory=$true)][string]$RelativePath)
+    param(
+        [Parameter(Mandatory=$true)][string]$RepoRoot,
+        [Parameter(Mandatory=$true)][AllowEmptyString()][string]$RelativePath
+    )
+    $rootText = [string]$RepoRoot
+    $rootIsFullyQualified = (
+        $rootText -match '^[A-Za-z]:\\' -or
+        $rootText -match '^\\\\[^\\]+\\[^\\]+(?:\\|$)'
+    )
+    if (-not $rootIsFullyQualified) {
+        throw "Repository root must be a fully-qualified absolute path"
+    }
     if ([string]::IsNullOrWhiteSpace($RelativePath)) {
         throw "Database path must be a non-empty repository-relative path"
     }
