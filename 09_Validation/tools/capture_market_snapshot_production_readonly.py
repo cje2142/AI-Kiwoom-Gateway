@@ -32,7 +32,7 @@ from ai_kiwoom_gateway.collectors.rest.endpoint_registry import get_endpoint
 from ai_kiwoom_gateway.collectors.rest.ka10051 import build_ka10051_request
 from ai_kiwoom_gateway.collectors.rest.ka20001 import build_ka20001_request
 from ai_kiwoom_gateway.collectors.rest.ka90005 import build_ka90005_request
-from ai_kiwoom_gateway.config.secrets import EnvironmentSecretProvider
+from ai_kiwoom_gateway.config.secrets import (\n    EnvironmentSecretProvider,\n    WindowsCredentialManagerSecretProvider,\n)
 from ai_kiwoom_gateway.errors import EndpointNotAllowedError
 from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
 from ai_kiwoom_gateway.storage.db_path import (
