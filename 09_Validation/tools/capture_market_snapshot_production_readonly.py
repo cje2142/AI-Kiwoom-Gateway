@@ -32,7 +32,10 @@ from ai_kiwoom_gateway.collectors.rest.endpoint_registry import get_endpoint
 from ai_kiwoom_gateway.collectors.rest.ka10051 import build_ka10051_request
 from ai_kiwoom_gateway.collectors.rest.ka20001 import build_ka20001_request
 from ai_kiwoom_gateway.collectors.rest.ka90005 import build_ka90005_request
-from ai_kiwoom_gateway.config.secrets import (\n    EnvironmentSecretProvider,\n    WindowsCredentialManagerSecretProvider,\n)
+from ai_kiwoom_gateway.config.secrets import (
+    EnvironmentSecretProvider,
+    WindowsCredentialManagerSecretProvider,
+)
 from ai_kiwoom_gateway.errors import EndpointNotAllowedError
 from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
 from ai_kiwoom_gateway.storage.db_path import (
@@ -77,6 +80,12 @@ def parse_args() -> argparse.Namespace:
         help="Explicit approved absolute Gateway checkout root for the shared Raw DB.",
     )
     p.add_argument("--manifest")
+    p.add_argument(
+        "--credential-provider",
+        choices=("environment", "windows-credential-manager"),
+        default="environment",
+        help="Explicit local credential source; no automatic fallback is performed.",
+    )
     p.add_argument("--ack-read-only-production", action="store_true")
     return p.parse_args()
 def _summary(endpoint: str, market: str, payload: dict) -> dict:
@@ -127,6 +136,19 @@ async def run(args: argparse.Namespace) -> int:
     if not args.db_root:
         raise SystemExit("production capture requires explicit --db-root")
 
+    if args.credential_provider == "windows-credential-manager":
+        secrets = WindowsCredentialManagerSecretProvider()
+    else:
+        secrets = EnvironmentSecretProvider(
+            app_key_env="KIWOOM_APP_KEY",
+            app_secret_env="KIWOOM_APP_SECRET",
+        )
+
+    # Validate credential presence before creating run directories or touching SQLite.
+    # Values are never printed or written to the manifest.
+    secrets.get_app_key()
+    secrets.get_app_secret()
+
     run_dir = Path("runtime_data") / "validation" / f"market_snapshot_production_{stamp}"
     run_dir.mkdir(parents=True, exist_ok=True)
     db_path = resolve_operational_db_path(args.db_root, args.db)
@@ -147,10 +169,6 @@ async def run(args: argparse.Namespace) -> int:
             gateway_commit=None,
             config_hash="market-snapshot-production-validation-v0.1",
             host_instance_id=platform.node() or "unknown-host",
-        )
-        secrets = EnvironmentSecretProvider(
-            app_key_env="KIWOOM_APP_KEY",
-            app_secret_env="KIWOOM_APP_SECRET",
         )
         issuer = KiwoomTokenIssuer(
             base_url=PRODUCTION_BASE_URL,
