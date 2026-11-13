@@ -9,7 +9,9 @@ from ai_kiwoom_gateway.storage.db_path import (
 )
 
 
-ROOT = "/synthetic/repository"
+# Use an absolute synthetic root on the host OS without creating it. The resolver
+# is lexical for this helper and intentionally does not require filesystem access.
+ROOT = str(Path.cwd() / "synthetic-repository")
 CANONICAL = "runtime_data/market_capture/market_raw.sqlite3"
 
 
