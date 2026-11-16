@@ -9,7 +9,7 @@ Safety:
 - read-only endpoints only
 - execution_enabled=False
 - explicit --ack-read-only-production required
-- APP KEY / APP SECRET read only from environment
+- credentials read only from the explicitly selected provider (environment by default; Windows Credential Manager by explicit CLI selection)
 - Raw payloads stay under runtime_data/ by default
 """
 
