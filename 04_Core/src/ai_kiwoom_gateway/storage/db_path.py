@@ -9,7 +9,7 @@ from typing import Any
 
 
 CANONICAL_DB_RELATIVE_PATH = "runtime_data/market_capture/market_raw.sqlite3"
-CANONICAL_OPERATIONAL_DATA_ROOT = Path(r"D:\\chatgpr\\AI-Kiwoom-Gateway")
+CANONICAL_OPERATIONAL_DATA_ROOT = Path(r"D:\chatgpr\AI-Kiwoom-Gateway")
 _EXPECTED_ORIGIN_FRAGMENTS = (
     "github.com/cje2142/ai-kiwoom-gateway.git",
     "github.com:cje2142/ai-kiwoom-gateway.git",
@@ -44,22 +44,22 @@ def resolve_repo_relative_db_path(repo_root: str | Path, relative_path: str) -> 
 
 def _origin_url(git_config: str) -> str:
     section = re.search(
-        r'(?ms)^\\[remote "origin"\\]\\s*\\n(.*?)(?=^\\[|\\Z)',
+        r'(?ms)^\[remote "origin"\]\s*\n(.*?)(?=^\[|\Z)',
         git_config,
     )
     if section is None:
         raise ValueError("operational data root has no origin remote")
-    url = re.search(r"(?m)^\\s*url\\s*=\\s*(\\S+)\\s*$", section.group(1))
+    url = re.search(r"(?m)^\s*url\s*=\s*(\S+)\s*$", section.group(1))
     if url is None:
         raise ValueError("operational data root origin URL is missing")
     return url.group(1).lower()
 
 
 def resolve_operational_data_root(operational_data_root: str | Path) -> Path:
-    """Validate the one explicitly approved canonical Gateway checkout root.
+    """Validate the explicitly approved canonical Gateway checkout root.
 
-    The code checkout and data root may differ (e.g. a candidate worktree),
-    but the data root must be the project's fixed canonical local workspace.
+    Candidate code may live in an isolated worktree, but the database root must
+    remain the fixed canonical local workspace selected by project policy.
     """
     if not isinstance(operational_data_root, (str, Path)):
         raise ValueError("operational data root must be an explicit absolute path")
