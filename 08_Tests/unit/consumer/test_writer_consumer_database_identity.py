@@ -123,12 +123,11 @@ def test_writer_consumer_runtime_handshake_accepts_same_physical_database(
         writer.close()
 
 @pytest.mark.asyncio
-async def test_writer_consumer_identity_handshake_delivers_market_snapshot(
+async def test_writer_consumer_identity_handshake_fails_closed_on_missing_source_time(
     tmp_path: Path,
 ) -> None:
-    # Reuse the canonical synthetic fixture and SQLite row builder from the
-    # existing market-bridge test module; no operational DB or provider calls.
     import importlib.util
+
     fixture_path = (
         REPO_ROOT
         / "08_Tests"
@@ -146,7 +145,7 @@ async def test_writer_consumer_identity_handshake_delivers_market_snapshot(
 
     record = fixture_module._record("ka20001", "KOSPI")
     record["received_at"] = datetime.now(timezone.utc).isoformat()
-    database_path = tmp_path / "writer-consumer-delivery.sqlite3"
+    database_path = tmp_path / "writer-consumer-source-time-block.sqlite3"
     fixture_module._write_capture_db(database_path, record)
 
     writer = _initialize_writer_database(database_path)
@@ -165,18 +164,16 @@ async def test_writer_consumer_identity_handshake_delivers_market_snapshot(
         diagnostics_before = poller.diagnostics()
         assert diagnostics_before["database_identity_handshake_status"] == "MATCH"
 
-        # The test fixture DB schema is intentionally minimal and the writer
-        # store is opened on the same physical file. Poller remains read-only.
-        assert await poller.poll_once() == 1
-
-        snapshot = runtime.market_snapshot("KOSPI")
-        assert snapshot is not None
-        assert snapshot["data_quality"]["market_snapshot_completeness"] == "PARTIAL"
+        # Same-file identity passes, but a recent received_at cannot replace
+        # the missing provider Source-Time.
+        assert await poller.poll_once() == 0
+        assert runtime.market_snapshot("KOSPI") is None
 
         diagnostics_after = poller.diagnostics()
         assert diagnostics_after["database_identity_handshake_status"] == "MATCH"
         assert diagnostics_after["database_identity_observations"] >= 2
         assert diagnostics_after["rows_seen"] == 1
+        assert diagnostics_after["rows_rejected_unverified_source_time"] == 1
         assert diagnostics_after["cursor"] == record["store_sequence"]
     finally:
         writer.close()
