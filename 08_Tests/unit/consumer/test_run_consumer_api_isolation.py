@@ -268,7 +268,7 @@ def test_actual_writer_manifest_is_accepted_by_consumer_identity_loader(
         lambda *_args, **_kwargs: object(),
     )
     monkeypatch.setattr(
-        writer_module, "EnvironmentSecretProvider", lambda **_kwargs: object()
+        writer_module, "create_secret_provider", lambda _provider_name: object()
     )
     monkeypatch.setattr(writer_module, "KiwoomTokenIssuer", lambda **_kwargs: object())
     monkeypatch.setattr(writer_module, "TokenManager", lambda *_args, **_kwargs: object())
@@ -290,6 +290,7 @@ def test_actual_writer_manifest_is_accepted_by_consumer_identity_loader(
 
     args = SimpleNamespace(
         ack_read_only_production=True,
+        secret_provider="environment",
         db=str(writer_path),
         manifest=str(manifest_path),
     )
