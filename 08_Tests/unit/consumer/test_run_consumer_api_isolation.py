@@ -131,4 +131,3 @@ def test_market_capture_identity_manifest_rejects_inconsistent_file_identity(
         assert "fields are inconsistent" in str(exc)
     else:
         raise AssertionError("inconsistent physical identity must be rejected")
-
