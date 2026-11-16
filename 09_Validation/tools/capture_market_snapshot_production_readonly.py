@@ -136,11 +136,8 @@ async def run(args: argparse.Namespace) -> int:
             "production validation requires --ack-read-only-production"
         )
 
-    code_root = Path(__file__).resolve().parents[2]
     try:
-        db_path = resolve_operational_db_path(
-            code_root, args.db, args.operational_data_root
-        )
+        db_path = resolve_operational_db_path(args.db, args.operational_data_root)
         operational_root = db_path.parents[2]
     except (OSError, ValueError) as exc:
         raise SystemExit(f"invalid operational DB root/path: {exc}") from exc
