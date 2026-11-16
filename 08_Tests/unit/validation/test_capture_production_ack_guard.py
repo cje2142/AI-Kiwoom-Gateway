@@ -9,7 +9,7 @@ import pytest
 
 
 def _load_capture_module():
-    repo_root = Path(__file__).resolve().parents[4]
+    repo_root = Path(__file__).resolve().parents[3]
     script = (
         repo_root
         / "09_Validation"
