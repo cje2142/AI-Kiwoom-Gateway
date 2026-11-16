@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 from pathlib import Path
 
 import uvicorn
@@ -64,7 +65,11 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def _load_expected_database_identity(manifest_path: str | Path) -> dict[str, str]:
+def _load_expected_database_identity(
+    manifest_path: str | Path,
+    *,
+    expected_database_path: str | Path | None = None,
+) -> dict[str, str]:
     """Load the Writer physical identity from the bounded capture manifest."""
     try:
         manifest = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
@@ -100,6 +105,17 @@ def _load_expected_database_identity(manifest_path: str | Path) -> dict[str, str
         f"{identity['volume_serial']}:{identity['file_index']}"
     ):
         raise SystemExit("Writer database identity fields are inconsistent")
+    if expected_database_path is not None:
+        manifest_db_path = os.path.normcase(
+            os.fspath(Path(identity["database_path"]).expanduser().resolve(strict=False))
+        )
+        consumer_db_path = os.path.normcase(
+            os.fspath(Path(expected_database_path).expanduser().resolve(strict=False))
+        )
+        if manifest_db_path != consumer_db_path:
+            raise SystemExit(
+                "Writer manifest database path does not match canonical Consumer database path"
+            )
     return {key: identity[key] for key in required}
 
 
@@ -143,7 +159,8 @@ def main() -> int:
             repo_root, args.market_capture_db
         )
         expected_database_identity = _load_expected_database_identity(
-            args.market_capture_manifest
+            args.market_capture_manifest,
+            expected_database_path=market_capture_db_path,
         )
     else:
         expected_database_identity = None
