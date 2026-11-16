@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
@@ -65,3 +66,69 @@ def test_bridge_opt_out_does_not_disable_market_capture_poller() -> None:
     assert "stock_bridge.run()" in bridge_source
     assert "market_poller.run()" not in bridge_source
     assert "market_poller.run()" in poller_source
+
+def test_market_capture_identity_manifest_requires_successful_read_only_capture(
+    tmp_path: Path,
+) -> None:
+    runner = _load_runner()
+    identity = {
+        "database_name": "main",
+        "database_path": str(tmp_path / "raw.sqlite3"),
+        "identity_method": "WINDOWS_VOLUME_SERIAL_FILE_INDEX",
+        "volume_serial": "00000001",
+        "file_index": "0000000000000002",
+        "identity_key": "00000001:0000000000000002",
+    }
+    manifest_path = tmp_path / "manifest.json"
+    manifest = {
+        "status": "MARKET_SNAPSHOT_RAW_PERSISTENCE_PASS",
+        "environment": "PRODUCTION",
+        "read_only": True,
+        "execution_enabled": False,
+        "payload_content_readback": False,
+        "database_identity": identity,
+    }
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    assert runner._load_expected_database_identity(manifest_path) == identity
+
+    manifest["status"] = "MARKET_SNAPSHOT_RAW_PERSISTENCE_INCOMPLETE"
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    try:
+        runner._load_expected_database_identity(manifest_path)
+    except SystemExit as exc:
+        assert "read-only capture invariants" in str(exc)
+    else:
+        raise AssertionError("incomplete capture manifest must be rejected")
+
+
+def test_market_capture_identity_manifest_rejects_inconsistent_file_identity(
+    tmp_path: Path,
+) -> None:
+    runner = _load_runner()
+    manifest_path = tmp_path / "manifest.json"
+    manifest_path.write_text(
+        json.dumps({
+            "status": "MARKET_SNAPSHOT_RAW_PERSISTENCE_PASS",
+            "environment": "PRODUCTION",
+            "read_only": True,
+            "execution_enabled": False,
+            "payload_content_readback": False,
+            "database_identity": {
+                "database_name": "main",
+                "database_path": str(tmp_path / "raw.sqlite3"),
+                "identity_method": "WINDOWS_VOLUME_SERIAL_FILE_INDEX",
+                "volume_serial": "00000001",
+                "file_index": "0000000000000002",
+                "identity_key": "00000001:0000000000000003",
+            },
+        }),
+        encoding="utf-8",
+    )
+    try:
+        runner._load_expected_database_identity(manifest_path)
+    except SystemExit as exc:
+        assert "fields are inconsistent" in str(exc)
+    else:
+        raise AssertionError("inconsistent physical identity must be rejected")
+
