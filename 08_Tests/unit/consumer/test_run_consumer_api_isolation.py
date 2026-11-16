@@ -204,6 +204,7 @@ def test_actual_writer_manifest_is_accepted_by_consumer_identity_loader(
 
     class _FakeStore:
         identity_calls = 0
+        connection = object()  # StoreSequenceAllocator receives this; allocator is mocked below.
 
         def main_database_identity(self):
             self.identity_calls += 1
