@@ -93,6 +93,56 @@ def parse_args() -> argparse.Namespace:
     return p.parse_args()
 
 
+
+
+
+_REQUIRED_CAPTURE_SESSION_COLUMNS = {
+    "session_id", "started_at", "gateway_version", "gateway_commit",
+    "config_hash", "host_instance_id", "status", "ended_at", "notes",
+}
+_REQUIRED_RAW_CAPTURE_COLUMNS = {
+    "capture_id", "store_sequence", "session_id", "collector_id",
+    "collector_sequence", "source", "source_channel", "source_endpoint",
+    "transport", "capture_type", "asset_class", "market", "symbol",
+    "request_id", "subscription_id", "source_time_raw", "source_time",
+    "source_time_quality", "received_at", "capture_completed_at",
+    "capture_fidelity", "request_context_json", "payload_encoding",
+    "payload_raw", "payload_sha256", "payload_size_bytes", "transport_status",
+    "validation_json", "metadata_json", "created_at",
+}
+
+
+def _require_existing_raw_schema(store: SQLiteStore) -> None:
+    """Check required v0.1 tables/columns without running DDL or schema creation."""
+    expected = {
+        "capture_session": _REQUIRED_CAPTURE_SESSION_COLUMNS,
+        "raw_capture": _REQUIRED_RAW_CAPTURE_COLUMNS,
+    }
+    available = {
+        str(row["name"])
+        for row in store.connection.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+        ).fetchall()
+    }
+    missing_tables = set(expected) - available
+    if missing_tables:
+        raise RuntimeError(
+            "existing Raw DB schema is incomplete; missing tables: "
+            + ", ".join(sorted(missing_tables))
+        )
+    for table, required_columns in expected.items():
+        actual_columns = {
+            str(row["name"])
+            for row in store.connection.execute(f"PRAGMA table_info({table})").fetchall()
+        }
+        missing_columns = required_columns - actual_columns
+        if missing_columns:
+            raise RuntimeError(
+                f"existing Raw DB table {table} is incomplete; missing columns: "
+                + ", ".join(sorted(missing_columns))
+            )
+
+
 def _summary(endpoint: str, market: str, payload: dict) -> dict:
     out = {
         "endpoint": endpoint,
@@ -174,13 +224,13 @@ async def run(args: argparse.Namespace) -> int:
     # Create only the new per-run evidence folder; never create an absent operational DB.
     run_dir.mkdir(parents=True, exist_ok=False)
     transport = HttpxRestTransport()
-    store = SQLiteStore.open(db_path)
+    store = SQLiteStore.open(db_path, require_existing=True)
     database_identity: dict[str, str] | None = None
     writer: StorageWriter | None = None
     captures: list[dict] = []
     try:
         database_identity = store.main_database_identity()
-        store.initialize_schema("04_Core/storage/schema_v0.1.sql")
+        _require_existing_raw_schema(store)
         session_id = f"market-snapshot-production-{uuid4()}"
         store.create_session(
             session_id=session_id,
