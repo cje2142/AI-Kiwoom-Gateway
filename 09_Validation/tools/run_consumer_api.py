@@ -18,7 +18,7 @@ from ai_kiwoom_gateway.consumer.market_rest_bridge import (
 from ai_kiwoom_gateway.consumer.openapi_futures_bridge import OpenApiFuturesConsumerBridge
 from ai_kiwoom_gateway.consumer.openapi_stock_bridge import OpenApiStockConsumerBridge
 from ai_kiwoom_gateway.consumer.runtime import ConsumerRuntime
-from ai_kiwoom_gateway.storage.db_path import resolve_repo_relative_db_path
+from ai_kiwoom_gateway.storage.db_path import resolve_operational_db_path
 
 
 def parse_args() -> argparse.Namespace:
@@ -35,6 +35,11 @@ def parse_args() -> argparse.Namespace:
         "--market-capture-db",
         default=None,
         help="Optional existing Raw capture SQLite DB to read in read-only mode.",
+    )
+    parser.add_argument(
+        "--market-capture-operational-data-root",
+        default=None,
+        help="Explicit canonical Gateway checkout root containing the shared Raw DB.",
     )
     parser.add_argument(
         "--market-capture-manifest",
@@ -128,6 +133,10 @@ def main() -> int:
     if not 1024 <= args.port <= 65535:
         raise SystemExit("port must be between 1024 and 65535")
     if args.market_capture_db:
+        if not args.market_capture_operational_data_root:
+            raise SystemExit(
+                "--market-capture-operational-data-root is required with --market-capture-db"
+            )
         if not args.market_capture_manifest:
             raise SystemExit(
                 "--market-capture-manifest is required with --market-capture-db"
@@ -146,17 +155,18 @@ def main() -> int:
         args.market_capture_max_age_sec is not None
         or args.market_capture_start_after_sequence is not None
         or args.market_capture_manifest is not None
+        or args.market_capture_operational_data_root is not None
     ):
         raise SystemExit(
-            "--market-capture-max-age-sec and --market-capture-start-after-sequence "
-            "require --market-capture-db"
+            "--market-capture-operational-data-root, --market-capture-max-age-sec, "
+            "--market-capture-start-after-sequence and --market-capture-manifest require --market-capture-db"
         )
 
     market_capture_db_path = None
     if args.market_capture_db:
-        repo_root = Path(__file__).resolve().parents[2]
-        market_capture_db_path = resolve_repo_relative_db_path(
-            repo_root, args.market_capture_db
+        market_capture_db_path = resolve_operational_db_path(
+            args.market_capture_db,
+            args.market_capture_operational_data_root,
         )
         expected_database_identity = _load_expected_database_identity(
             args.market_capture_manifest,
