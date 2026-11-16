@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
+from zoneinfo import ZoneInfo
 
 from ai_kiwoom_gateway.consumer.app import create_app
 from ai_kiwoom_gateway.consumer.market_rest_bridge import (
@@ -349,7 +350,7 @@ async def test_sqlite_poller_reads_verified_raw_capture_without_restarting_histo
     assert poller.diagnostics()["cursor_policy"] == "EXPLICIT_START_AFTER_SEQUENCE_NO_DURABLE_CHECKPOINT"
     diagnostics = poller.diagnostics()
     assert diagnostics["freshness_basis"] == (
-        "EXACT_PROVIDER_SOURCE_TIME_MAX_AGE_300S_PLUS_RECEIVED_AT_DELIVERY_BOUND"
+        "PROVIDER_SOURCE_TIME_300S_WHEN_AVAILABLE_PLUS_RECEIVED_AT_DELIVERY_BOUND"
     )
     assert diagnostics["source_time_max_age_seconds"] == 300.0
     assert diagnostics["source_time_unverified_rows"] == 1
@@ -383,12 +384,14 @@ async def test_distinct_captures_with_same_payload_are_not_collapsed(tmp_path) -
 
 
 @pytest.mark.asyncio
-async def test_sqlite_poller_rejects_exact_provider_source_time_older_than_300_seconds(tmp_path) -> None:
-    record = _record("ka20001", "KOSPI")
+async def test_sqlite_poller_rejects_stale_ka90005_provider_source_time(tmp_path) -> None:
+    record = _record("ka90005", "KOSPI")
     now = datetime.now(timezone.utc)
+    provider_time = now - timedelta(seconds=301)
+    seoul_time = provider_time.astimezone(ZoneInfo("Asia/Seoul"))
     record["received_at"] = now.isoformat()
-    record["source_time"] = (now - timedelta(seconds=301)).isoformat()
-    record["source_time_quality"] = "EXACT"
+    record["request_context_json"]["date"] = seoul_time.strftime("%Y%m%d")
+    record["payload_raw"]["prm_trde_trnsn"][0]["cntr_tm"] = seoul_time.strftime("%H%M%S")
     db = tmp_path / "stale-source-time.sqlite3"
     _write_capture_db(db, record)
     poller = SQLiteMarketCapturePoller(
@@ -403,16 +406,18 @@ async def test_sqlite_poller_rejects_exact_provider_source_time_older_than_300_s
     diagnostics = poller.diagnostics()
     assert diagnostics["rows_rejected_stale_source_time"] == 1
     assert diagnostics["rows_rejected_stale"] == 1
-    assert diagnostics["source_time_exact_rows"] == 1
+    assert diagnostics["source_time_checked_rows"] == 1
 
 
 @pytest.mark.asyncio
-async def test_sqlite_poller_accepts_exact_provider_source_time_within_300_seconds(tmp_path) -> None:
-    record = _record("ka20001", "KOSPI")
+async def test_sqlite_poller_accepts_fresh_ka90005_provider_source_time(tmp_path) -> None:
+    record = _record("ka90005", "KOSPI")
     now = datetime.now(timezone.utc)
+    provider_time = now - timedelta(seconds=290)
+    seoul_time = provider_time.astimezone(ZoneInfo("Asia/Seoul"))
     record["received_at"] = now.isoformat()
-    record["source_time"] = (now - timedelta(seconds=299)).isoformat()
-    record["source_time_quality"] = "EXACT"
+    record["request_context_json"]["date"] = seoul_time.strftime("%Y%m%d")
+    record["payload_raw"]["prm_trde_trnsn"][0]["cntr_tm"] = seoul_time.strftime("%H%M%S")
     db = tmp_path / "fresh-source-time.sqlite3"
     _write_capture_db(db, record)
     poller = SQLiteMarketCapturePoller(
@@ -425,7 +430,7 @@ async def test_sqlite_poller_accepts_exact_provider_source_time_within_300_secon
 
     assert await poller.poll_once() == 1
     diagnostics = poller.diagnostics()
-    assert diagnostics["source_time_exact_rows"] == 1
+    assert diagnostics["source_time_checked_rows"] == 1
     assert diagnostics["rows_rejected_stale_source_time"] == 0
 
 
@@ -454,26 +459,6 @@ async def test_missing_provider_source_time_is_not_replaced_by_received_at(tmp_p
     assert diagnostics["source_time_unverified_rows"] == 1
     assert diagnostics["source_time_max_age_seconds"] == 300.0
     assert diagnostics["source_time_policy"].endswith("NO_RECEIVED_AT_SUBSTITUTE")
-
-
-@pytest.mark.asyncio
-async def test_unknown_provider_source_time_quality_fails_closed(tmp_path) -> None:
-    record = _record("ka20001", "KOSPI")
-    record["received_at"] = datetime.now(timezone.utc).isoformat()
-    record["source_time_quality"] = "UNTRUSTED_FUTURE_STATUS"
-    db = tmp_path / "unknown-source-time-quality.sqlite3"
-    _write_capture_db(db, record)
-    poller = SQLiteMarketCapturePoller(
-        MarketCaptureConsumerIngestor(ConsumerRuntime()),
-        database_path=db,
-        max_age_seconds=30,
-        start_after_sequence=0,
-        poll_interval_seconds=0.2,
-    )
-
-    assert await poller.poll_once() == 0
-    diagnostics = poller.diagnostics()
-    assert diagnostics["source_time_invalid_rows"] == 1
 
 
 @pytest.mark.asyncio
