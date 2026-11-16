@@ -281,6 +281,7 @@ class SQLiteMarketCapturePoller:
         self.database_identity_observations = 0
         self.source_time_checked_rows = 0
         self.source_time_unverified_rows = 0
+        self.rows_rejected_unverified_source_time = 0
         self.rows_rejected_stale_source_time = 0
         self.source_time_invalid_rows = 0
         self._verify_readable_schema()
@@ -339,15 +340,15 @@ class SQLiteMarketCapturePoller:
         record: Mapping[str, Any],
         events: list[dict[str, Any]],
     ) -> bool:
-        # Provider Source-Time comes from the normalized provider payload.
-        # ka90005 derives its timestamp from the provider cntr_tm plus the
-        # request date; ka20001/ka10051 expose no provider timestamp and stay
-        # explicitly MISSING. Never substitute received_at for either case.
+        # Only an authoritative exact Provider Source-Time may pass this gate.
+        # DERIVED_DATE is not accepted: ka90005 request-date / cntr_tm row
+        # binding and event-vs-aggregate semantics remain unverified.
+        # MISSING/RECEIVE_TIME_FALLBACK never pass by using received_at.
         source_time_qualities = {
             str(event.get("source_time_quality") or "MISSING").upper()
             for event in events
         }
-        if source_time_qualities and source_time_qualities.issubset({"EXACT", "DERIVED_DATE"}):
+        if source_time_qualities and source_time_qualities.issubset({"EXACT"}):
             source_times: list[datetime] = []
             try:
                 for event in events:
@@ -366,11 +367,13 @@ class SQLiteMarketCapturePoller:
                 self.rows_rejected_stale_source_time += 1
                 return False
         elif source_time_qualities and source_time_qualities.issubset(
-            {"MISSING", "RECEIVE_TIME_FALLBACK"}
+            {"MISSING", "RECEIVE_TIME_FALLBACK", "DERIVED_DATE"}
         ):
-            # Keep the existing PARTIAL DQ semantics for endpoints without a
-            # provider timestamp. This is not a Source-Time freshness PASS.
+            # No approved receive-time substitute exists for this Source-Time
+            # gate. Preserve partial Raw evidence but do not deliver it.
             self.source_time_unverified_rows += 1
+            self.rows_rejected_unverified_source_time += 1
+            return False
         else:
             self.source_time_invalid_rows += 1
             return False
@@ -398,11 +401,12 @@ class SQLiteMarketCapturePoller:
             "read_errors": self.read_errors,
             "last_error": self.last_error,
             "max_age_seconds": self.max_age_seconds,
-            "freshness_basis": "PROVIDER_SOURCE_TIME_300S_WHEN_AVAILABLE_PLUS_RECEIVED_AT_DELIVERY_BOUND",
+            "freshness_basis": "PROVIDER_SOURCE_TIME_EXACT_ONLY_300S_PLUS_SEPARATE_RECEIVED_AT_DELIVERY_BOUND",
             "source_time_max_age_seconds": SOURCE_TIME_MAX_AGE_SECONDS,
-            "source_time_policy": "EXACT_OR_PROVIDER_DERIVED_MAX_AGE_300S; MISSING_OR_RECEIVE_TIME_FALLBACK_UNVERIFIED; NO_RECEIVED_AT_SUBSTITUTE",
+            "source_time_policy": "EXACT_ONLY_MAX_AGE_300S; DERIVED_DATE_MISSING_AND_RECEIVE_TIME_FALLBACK_FAIL_CLOSED; NO_RECEIVED_AT_SUBSTITUTE",
             "source_time_checked_rows": self.source_time_checked_rows,
             "source_time_unverified_rows": self.source_time_unverified_rows,
+            "rows_rejected_unverified_source_time": self.rows_rejected_unverified_source_time,
             "rows_rejected_stale_source_time": self.rows_rejected_stale_source_time,
             "source_time_invalid_rows": self.source_time_invalid_rows,
             "database_identity": self.database_identity,
