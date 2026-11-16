@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -437,6 +437,62 @@ async def test_missing_provider_source_time_is_not_replaced_by_received_at(tmp_p
     assert diagnostics["rows_rejected_unverified_source_time"] == 1
     assert diagnostics["source_time_max_age_seconds"] == 300.0
     assert diagnostics["source_time_policy"].endswith("NO_RECEIVED_AT_SUBSTITUTE")
+
+
+def test_exact_source_time_gate_uses_fixed_300_second_threshold(tmp_path) -> None:
+    record = _record("ka20001", "KOSPI")
+    now = datetime.now(timezone.utc)
+    record["received_at"] = now.isoformat()
+    db = tmp_path / "exact-source-time.sqlite3"
+    _write_capture_db(db, record)
+    poller = SQLiteMarketCapturePoller(
+        MarketCaptureConsumerIngestor(ConsumerRuntime()),
+        database_path=db,
+        max_age_seconds=30,
+        start_after_sequence=0,
+        poll_interval_seconds=0.2,
+    )
+
+    # Synthetic gate-level EXACT input only; no target endpoint is thereby
+    # approved to emit Source-Time.
+    fresh_event = {
+        "source_time": (now - timedelta(seconds=290)).isoformat(),
+        "source_time_quality": "EXACT",
+    }
+    stale_event = {
+        "source_time": (now - timedelta(seconds=301)).isoformat(),
+        "source_time_quality": "EXACT",
+    }
+
+    assert poller._freshness_gate(record, [fresh_event]) is True
+    assert poller._freshness_gate(record, [stale_event]) is False
+    diagnostics = poller.diagnostics()
+    assert diagnostics["source_time_checked_rows"] == 2
+    assert diagnostics["rows_rejected_stale_source_time"] == 1
+
+
+def test_received_at_delivery_bound_is_independent_of_source_time(tmp_path) -> None:
+    record = _record("ka20001", "KOSPI")
+    now = datetime.now(timezone.utc)
+    record["received_at"] = (now - timedelta(seconds=31)).isoformat()
+    db = tmp_path / "independent-received-age.sqlite3"
+    _write_capture_db(db, record)
+    poller = SQLiteMarketCapturePoller(
+        MarketCaptureConsumerIngestor(ConsumerRuntime()),
+        database_path=db,
+        max_age_seconds=30,
+        start_after_sequence=0,
+        poll_interval_seconds=0.2,
+    )
+
+    exact_event = {
+        "source_time": (now - timedelta(seconds=50)).isoformat(),
+        "source_time_quality": "EXACT",
+    }
+    assert poller._freshness_gate(record, [exact_event]) is False
+    diagnostics = poller.diagnostics()
+    assert diagnostics["source_time_checked_rows"] == 1
+    assert diagnostics["rows_rejected_stale_source_time"] == 0
 
 
 @pytest.mark.asyncio
