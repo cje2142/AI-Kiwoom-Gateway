@@ -9,8 +9,8 @@ Safety:
 - read-only endpoints only
 - execution_enabled=False
 - explicit --ack-read-only-production required
-- APP KEY / APP SECRET read only from environment
-- Raw payloads stay under runtime_data/ by default
+- explicit local credential provider; no fallback
+- Writer and Consumer bind to the same validated canonical operational root
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import platform
 from dataclasses import replace
 from datetime import datetime, timezone
@@ -32,8 +33,16 @@ from ai_kiwoom_gateway.collectors.rest.endpoint_registry import get_endpoint
 from ai_kiwoom_gateway.collectors.rest.ka10051 import build_ka10051_request
 from ai_kiwoom_gateway.collectors.rest.ka20001 import build_ka20001_request
 from ai_kiwoom_gateway.collectors.rest.ka90005 import build_ka90005_request
-from ai_kiwoom_gateway.config.secrets import EnvironmentSecretProvider
+from ai_kiwoom_gateway.config.secrets import (
+    EnvironmentSecretProvider,
+    WindowsCredentialManagerSecretProvider,
+)
 from ai_kiwoom_gateway.errors import EndpointNotAllowedError
+from ai_kiwoom_gateway.storage.db_path import (
+    CANONICAL_DB_RELATIVE_PATH,
+    resolve_operational_data_root,
+    resolve_repo_relative_db_path,
+)
 from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
 from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
 from ai_kiwoom_gateway.storage.writer import StorageWriter
@@ -62,8 +71,26 @@ def validation_resolver(source_endpoint: str, execution_enabled: bool):
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser()
-    p.add_argument("--db")
-    p.add_argument("--manifest")
+    p.add_argument(
+        "--operational-data-root",
+        required=True,
+        help="Explicit canonical Gateway checkout root containing the shared Raw DB.",
+    )
+    p.add_argument(
+        "--db",
+        default=CANONICAL_DB_RELATIVE_PATH,
+        help="The one approved repository-relative Raw DB path.",
+    )
+    p.add_argument(
+        "--manifest",
+        help="Optional manifest filename inside the new RunRoot (not an arbitrary path).",
+    )
+    p.add_argument(
+        "--credential-provider",
+        required=True,
+        choices=("environment", "windows-credential-manager"),
+        help="Explicit local credential source; no automatic fallback is performed.",
+    )
     p.add_argument("--ack-read-only-production", action="store_true")
     return p.parse_args()
 def _summary(endpoint: str, market: str, payload: dict) -> dict:
@@ -109,14 +136,44 @@ async def run(args: argparse.Namespace) -> int:
             "production validation requires --ack-read-only-production"
         )
 
+    code_root = Path(__file__).resolve().parents[2]
+    try:
+        operational_root = resolve_operational_data_root(args.operational_data_root)
+        db_path = resolve_repo_relative_db_path(operational_root, args.db)
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"invalid operational DB root/path: {exc}") from exc
+    if not db_path.is_file():
+        raise SystemExit(
+            "approved operational Raw DB must already exist; refusing implicit DB creation"
+        )
+
+    if args.credential_provider == "windows-credential-manager":
+        secrets = WindowsCredentialManagerSecretProvider()
+    else:
+        secrets = EnvironmentSecretProvider(
+            app_key_env="KIWOOM_APP_KEY",
+            app_secret_env="KIWOOM_APP_SECRET",
+        )
+    # Credential availability is checked before filesystem and SQLite side effects.
+    secrets.get_app_key()
+    secrets.get_app_secret()
+
     now = datetime.now(timezone.utc)
     stamp = now.strftime("%Y%m%dT%H%M%SZ")
-    run_dir = Path("runtime_data") / "validation" / f"market_snapshot_production_{stamp}"
-    run_dir.mkdir(parents=True, exist_ok=True)
-    db_path = Path(args.db) if args.db else run_dir / "raw.sqlite3"
-    manifest_path = Path(args.manifest) if args.manifest else run_dir / "manifest.json"
+    run_dir = operational_root / "runtime_data" / "validation" / f"market_snapshot_production_{stamp}"
+    if run_dir.exists():
+        raise SystemExit("unique production RunRoot already exists; refusing reuse")
+    if args.manifest:
+        manifest_name = Path(args.manifest)
+        if manifest_name.is_absolute() or len(manifest_name.parts) != 1 or manifest_name.name in {".", ".."}:
+            raise SystemExit("--manifest must be a filename inside the unique RunRoot")
+        manifest_path = run_dir / manifest_name.name
+    else:
+        manifest_path = run_dir / "manifest.json"
     date_kst = datetime.now(_SEOUL).strftime("%Y%m%d")
 
+    # Create only the new per-run evidence folder; never create an absent operational DB.
+    run_dir.mkdir(parents=True, exist_ok=False)
     transport = HttpxRestTransport()
     store = SQLiteStore.open(db_path)
     database_identity: dict[str, str] | None = None
@@ -132,10 +189,6 @@ async def run(args: argparse.Namespace) -> int:
             gateway_commit=None,
             config_hash="market-snapshot-production-validation-v0.1",
             host_instance_id=platform.node() or "unknown-host",
-        )
-        secrets = EnvironmentSecretProvider(
-            app_key_env="KIWOOM_APP_KEY",
-            app_secret_env="KIWOOM_APP_SECRET",
         )
         issuer = KiwoomTokenIssuer(
             base_url=PRODUCTION_BASE_URL,
@@ -217,7 +270,8 @@ async def run(args: argparse.Namespace) -> int:
             "read_only": True,
             "execution_enabled": False,
             "session_id": session_id,
-            "db_path": str(db_path),
+            "operational_data_root": str(operational_root),
+            "db_path": str(db_path.resolve(strict=True)),
             "database_identity": database_identity,
             "capture_date_kst": date_kst,
             "captures": captures,
