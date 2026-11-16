@@ -69,7 +69,7 @@ def test_generic_credential_blob_decodes_utf8_bytes() -> None:
     assert secrets_module._decode_generic_credential_blob("키-값-secret".encode("utf-8")) == "키-값-secret"
 
 
-@pytest.mark.parametrize("blob", [b"", b"   ", b"\\xff\\xfe"])
+@pytest.mark.parametrize("blob", [b"", b"   ", bytes((0xFF, 0xFE))])
 def test_generic_credential_blob_rejects_empty_or_invalid_bytes(blob: bytes) -> None:
     with pytest.raises(ConfigError):
         secrets_module._decode_generic_credential_blob(blob)
