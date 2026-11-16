@@ -124,13 +124,10 @@ def test_writer_consumer_runtime_handshake_accepts_same_physical_database(
 @pytest.mark.asyncio
 async def test_writer_consumer_identity_handshake_delivers_market_snapshot(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # Reuse the canonical synthetic fixture and SQLite row builder from the
     # existing market-bridge test module; no operational DB or provider calls.
     import importlib.util
-    from datetime import datetime, timezone
-
     fixture_path = (
         REPO_ROOT
         / "08_Tests"
