@@ -77,7 +77,7 @@ def test_market_capture_cli_accepts_explicit_operational_root(monkeypatch) -> No
             "--market-capture-db",
             "runtime_data/market_capture/market_raw.sqlite3",
             "--market-capture-operational-data-root",
-            r"D:\\chatgpr\\AI-Kiwoom-Gateway",
+            r"D:\chatgpr\AI-Kiwoom-Gateway",
             "--market-capture-max-age-sec",
             "300",
             "--market-capture-start-after-sequence",
@@ -85,4 +85,47 @@ def test_market_capture_cli_accepts_explicit_operational_root(monkeypatch) -> No
         ],
     )
     args = runner.parse_args()
-    assert args.market_capture_operational_data_root == r"D:\\chatgpr\\AI-Kiwoom-Gateway"
+    assert args.market_capture_operational_data_root == r"D:\chatgpr\AI-Kiwoom-Gateway"
+
+
+
+def test_market_capture_refuses_missing_operational_root_before_startup(monkeypatch) -> None:
+    runner = _load_runner()
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            str(RUNNER),
+            "--market-capture-db",
+            "runtime_data/market_capture/market_raw.sqlite3",
+            "--market-capture-max-age-sec",
+            "300",
+            "--market-capture-start-after-sequence",
+            "0",
+        ],
+    )
+    try:
+        runner.main()
+    except SystemExit as exc:
+        assert "--market-capture-operational-data-root is required" in str(exc)
+    else:
+        raise AssertionError("Consumer must fail closed without an explicit operational root")
+
+
+def test_operational_root_argument_is_rejected_without_database(monkeypatch) -> None:
+    runner = _load_runner()
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            str(RUNNER),
+            "--market-capture-operational-data-root",
+            r"D:\chatgpr\AI-Kiwoom-Gateway",
+        ],
+    )
+    try:
+        runner.main()
+    except SystemExit as exc:
+        assert "require --market-capture-db" in str(exc)
+    else:
+        raise AssertionError("Consumer must reject a detached operational root")
