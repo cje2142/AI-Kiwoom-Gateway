@@ -36,8 +36,16 @@ class SQLiteStore:
         db_path: str | Path,
         *,
         metrics: RuntimeMetricsRecorder | None = None,
+        require_existing: bool = False,
     ) -> "SQLiteStore":
-        connection = sqlite3.connect(str(db_path))
+        if require_existing:
+            existing_path = Path(db_path).expanduser().resolve(strict=True)
+            connection = sqlite3.connect(
+                existing_path.as_uri() + "?mode=rw",
+                uri=True,
+            )
+        else:
+            connection = sqlite3.connect(str(db_path))
         connection.row_factory = sqlite3.Row
         return cls(connection, metrics=metrics)
 
