@@ -1,4 +1,10 @@
+import importlib.util
+import sqlite3
 from pathlib import Path
+
+import pytest
+
+from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -37,3 +43,22 @@ def test_writer_requires_existing_raw_schema_without_initializing_it():
     assert "SQLiteStore.open( db_path, require_existing=True )" in normalized
     assert "_require_existing_raw_schema( store )" in normalized
     assert "store.initialize_schema" not in source
+
+
+def test_writer_schema_preflight_rejects_empty_existing_database(tmp_path):
+    runner_path = REPO_ROOT / "09_Validation/tools/capture_market_snapshot_production_readonly.py"
+    spec = importlib.util.spec_from_file_location("gateway_production_capture", runner_path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    database = tmp_path / "existing-but-uninitialized.sqlite3"
+    connection = sqlite3.connect(database)
+    connection.close()
+
+    store = SQLiteStore.open(database, require_existing=True)
+    try:
+        with pytest.raises(RuntimeError, match="existing Raw DB schema is incomplete"):
+            module._require_existing_raw_schema(store)
+    finally:
+        store.close()
