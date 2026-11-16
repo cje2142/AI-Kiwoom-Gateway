@@ -124,7 +124,7 @@ class WindowsCredentialManagerSecretProvider:
       AI-Kiwoom-Gateway/KIWOOM_APP_KEY
       AI-Kiwoom-Gateway/KIWOOM_APP_SECRET
 
-    Credential blobs must contain UTF-16LE text. No environment fallback occurs.
+    Credential blobs must contain UTF-8 text. No environment fallback occurs.
     """
 
     app_key_target: str = "AI-Kiwoom-Gateway/KIWOOM_APP_KEY"
