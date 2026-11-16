@@ -236,6 +236,7 @@ class SQLiteMarketCapturePoller:
         max_age_seconds: float,
         start_after_sequence: int | None = None,
         poll_interval_seconds: float = 1.0,
+        expected_database_identity: Mapping[str, str] | None = None,
         batch_size: int = 100,
     ) -> None:
         if not math.isfinite(max_age_seconds) or max_age_seconds <= 0:
@@ -266,6 +267,16 @@ class SQLiteMarketCapturePoller:
         self.read_errors = 0
         self.last_error: str | None = None
         self._database_uri = self.database_path.as_uri() + "?mode=ro"
+        self.expected_database_identity = (
+            dict(expected_database_identity)
+            if expected_database_identity is not None
+            else None
+        )
+        if self.expected_database_identity is not None and not self.expected_database_identity.get("identity_key"):
+            raise ValueError("expected Writer database identity is missing identity_key")
+        self.database_identity_handshake_status = (
+            "PENDING" if self.expected_database_identity is not None else "NOT_CONFIGURED"
+        )
         self.database_identity: dict[str, str] | None = None
         self.database_identity_observations = 0
         self.source_time_checked_rows = 0
@@ -278,10 +289,18 @@ class SQLiteMarketCapturePoller:
 
     def _observe_database_identity(self, connection: sqlite3.Connection) -> None:
         identity = sqlite_main_file_identity(connection)
+        if self.expected_database_identity is not None:
+            if not same_sqlite_file_identity(self.expected_database_identity, identity):
+                self.database_identity_handshake_status = "MISMATCH"
+                raise ValueError(
+                    "Consumer SQLite main database does not match expected Writer physical identity"
+                )
+            self.database_identity_handshake_status = "MATCH"
         if (
             self.database_identity is not None
             and not same_sqlite_file_identity(self.database_identity, identity)
         ):
+            self.database_identity_handshake_status = "MISMATCH"
             raise ValueError("SQLite main database physical identity changed between poll connections")
         self.database_identity = identity
         self.database_identity_observations += 1
@@ -388,6 +407,12 @@ class SQLiteMarketCapturePoller:
             "source_time_invalid_rows": self.source_time_invalid_rows,
             "database_identity": self.database_identity,
             "database_identity_observations": self.database_identity_observations,
+            "database_identity_handshake_status": self.database_identity_handshake_status,
+            "expected_writer_database_identity_key": (
+                self.expected_database_identity.get("identity_key")
+                if self.expected_database_identity is not None
+                else None
+            ),
             "read_only_database": True,
             "production_requests_enabled": False,
             "read_only": True,
