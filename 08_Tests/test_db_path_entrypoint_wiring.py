@@ -41,7 +41,7 @@ def test_writer_requires_existing_raw_schema_without_initializing_it():
     source = (REPO_ROOT / "09_Validation/tools/capture_market_snapshot_production_readonly.py").read_text(encoding="utf-8")
     normalized = " ".join(source.split())
     assert "SQLiteStore.open(db_path, require_existing=True)" in normalized
-    assert "_require_existing_raw_schema( store )" in normalized
+    assert " _require_existing_raw_schema(store)" in normalized
     assert "store.initialize_schema" not in source
 
 
