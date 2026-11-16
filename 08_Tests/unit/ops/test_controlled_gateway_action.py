@@ -30,6 +30,9 @@ def test_controlled_wrapper_preserves_manual_and_fail_closed_boundaries() -> Non
         "run_consumer_api.py",
         "adapter_preserved = $true",
         "login_performed = $false",
+        "market_capture.operational_data_root",
+        "--market-capture-operational-data-root",
+        "market_capture.database_relative_path must use the approved canonical relative path",
     ):
         assert token in reconnect
 
