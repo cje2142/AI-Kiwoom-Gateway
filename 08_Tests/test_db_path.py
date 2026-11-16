@@ -77,3 +77,22 @@ def test_rejects_operational_root_with_wrong_origin(tmp_path, monkeypatch):
     monkeypatch.setattr(db_path, "CANONICAL_OPERATIONAL_DATA_ROOT", tmp_path)
     with pytest.raises(ValueError, match="origin is not"):
         db_path.resolve_operational_data_root(tmp_path)
+
+
+
+def test_rejects_operational_db_path_that_resolves_through_alias(tmp_path, monkeypatch):
+    import ai_kiwoom_gateway.storage.db_path as db_path
+
+    root = tmp_path / "gateway"
+    _create_gateway_root(root)
+    target = tmp_path / "outside.sqlite3"
+    target.write_bytes(b"not a database")
+    (root / "runtime_data" / "market_capture").mkdir(parents=True)
+    alias = root / "runtime_data" / "market_capture" / "market_raw.sqlite3"
+    try:
+        alias.symlink_to(target)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlink creation is not available in this environment")
+    monkeypatch.setattr(db_path, "CANONICAL_OPERATIONAL_DATA_ROOT", root)
+    with pytest.raises(ValueError, match="symlink or junction"):
+        db_path.resolve_operational_db_path(CANONICAL, root)
