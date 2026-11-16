@@ -171,8 +171,7 @@ def test_market_capture_identity_manifest_rejects_database_path_mismatch(
 
 
 
-@pytest.mark.asyncio
-async def test_actual_writer_manifest_is_accepted_by_consumer_identity_loader(
+def test_actual_writer_manifest_is_accepted_by_consumer_identity_loader(
     tmp_path: Path, monkeypatch
 ) -> None:
     """Connect the real Writer manifest-building path to the Consumer parser."""
