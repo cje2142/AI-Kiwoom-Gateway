@@ -69,26 +69,27 @@ if ($marketCapture.enabled -eq $true) {
         throw "canonical operational data root origin is not AI-Kiwoom-Gateway"
     }
 
-    # Apply the exact same Python Path.resolve / repo-marker validation before process control.
-    $previousPythonPath = $env:PYTHONPATH
-    try {
-        $env:PYTHONPATH = Join-Path $repo "04_Core\src"
-        $rootCheck = & $python -c "import sys; from ai_kiwoom_gateway.storage.db_path import resolve_operational_data_root; print(resolve_operational_data_root(sys.argv[1]))" $resolvedRoot
-        $rootCheckExit = $LASTEXITCODE
-    }
-    finally {
-        $env:PYTHONPATH = $previousPythonPath
-    }
-    $rootCheckPath = [string]($rootCheck | Select-Object -Last 1)
-    if ($rootCheckExit -ne 0 -or
-        -not [string]::Equals($rootCheckPath.Trim(), $expectedRoot, [StringComparison]::OrdinalIgnoreCase)) {
-        throw "Python operational-root validation failed; refusing Consumer transition"
-    }
-
     $expectedDb = "runtime_data/market_capture/market_raw.sqlite3"
     $dbPath = Join-Path $resolvedRoot "runtime_data\market_capture\market_raw.sqlite3"
     if ([string]$marketCapture.database_relative_path -ne $expectedDb) {
         throw "market_capture.database_relative_path must use the approved canonical relative path"
+    }
+
+    # Apply the exact same Python resolver used by Writer and Consumer before process control.
+    $previousPythonPath = $env:PYTHONPATH
+    try {
+        $env:PYTHONPATH = Join-Path $repo "04_Core\src"
+        $resolvedDb = & $python -c "import sys; from ai_kiwoom_gateway.storage.db_path import resolve_operational_db_path; print(resolve_operational_db_path(sys.argv[1], sys.argv[2]))" $expectedDb $resolvedRoot
+        $resolvedDbExit = $LASTEXITCODE
+    }
+    finally {
+        $env:PYTHONPATH = $previousPythonPath
+    }
+    $resolvedDbPath = [string]($resolvedDb | Select-Object -Last 1)
+    $expectedDbPath = [IO.Path]::GetFullPath($dbPath)
+    if ($resolvedDbExit -ne 0 -or
+        -not [string]::Equals($resolvedDbPath.Trim(), $expectedDbPath, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "Python operational DB path validation failed; refusing Consumer transition"
     }
     if (-not (Test-Path -LiteralPath $dbPath -PathType Leaf)) {
         throw "approved operational Raw DB does not exist; refusing Consumer transition"
