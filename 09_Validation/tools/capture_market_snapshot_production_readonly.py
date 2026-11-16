@@ -32,8 +32,15 @@ from ai_kiwoom_gateway.collectors.rest.endpoint_registry import get_endpoint
 from ai_kiwoom_gateway.collectors.rest.ka10051 import build_ka10051_request
 from ai_kiwoom_gateway.collectors.rest.ka20001 import build_ka20001_request
 from ai_kiwoom_gateway.collectors.rest.ka90005 import build_ka90005_request
-from ai_kiwoom_gateway.config.secrets import EnvironmentSecretProvider
+from ai_kiwoom_gateway.config.secrets import (
+    EnvironmentSecretProvider,
+    WindowsCredentialManagerSecretProvider,
+)
 from ai_kiwoom_gateway.errors import EndpointNotAllowedError
+from ai_kiwoom_gateway.storage.db_path import (
+    CANONICAL_DB_RELATIVE_PATH,
+    resolve_operational_db_path,
+)
 from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
 from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
 from ai_kiwoom_gateway.storage.writer import StorageWriter
@@ -62,50 +69,120 @@ def validation_resolver(source_endpoint: str, execution_enabled: bool):
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser()
-    p.add_argument("--db")
-    p.add_argument("--manifest")
+    p.add_argument("--operational-data-root", required=True,
+                   help="Explicit canonical Gateway checkout root containing the shared Raw DB.")
+    p.add_argument("--db", default=CANONICAL_DB_RELATIVE_PATH,
+                   help="The one approved repository-relative Raw DB path.")
+    p.add_argument("--manifest",
+                   help="Optional manifest filename inside the new RunRoot (not an arbitrary path).")
+    p.add_argument("--credential-provider", required=True,
+                   choices=("environment", "windows-credential-manager"),
+                   help="Explicit local credential source; no automatic fallback is performed.")
     p.add_argument("--ack-read-only-production", action="store_true")
     return p.parse_args()
+
+
+_REQUIRED_CAPTURE_SESSION_COLUMNS = {
+    "session_id", "started_at", "gateway_version", "gateway_commit",
+    "config_hash", "host_instance_id", "status", "ended_at", "notes",
+}
+_REQUIRED_RAW_CAPTURE_COLUMNS = {
+    "capture_id", "store_sequence", "session_id", "collector_id",
+    "collector_sequence", "source", "source_channel", "source_endpoint",
+    "transport", "capture_type", "asset_class", "market", "symbol",
+    "request_id", "subscription_id", "source_time_raw", "source_time",
+    "source_time_quality", "received_at", "capture_completed_at",
+    "capture_fidelity", "request_context_json", "payload_encoding",
+    "payload_raw", "payload_sha256", "payload_size_bytes", "transport_status",
+    "validation_json", "metadata_json", "created_at",
+}
+
+
+def _require_existing_raw_schema(store: SQLiteStore) -> None:
+    """Check required v0.1 tables/columns without running DDL or schema creation."""
+    expected = {
+        "schema_meta": {"key", "value"},
+        "sequence_allocator": {"name", "next_value"},
+        "capture_session": _REQUIRED_CAPTURE_SESSION_COLUMNS,
+        "raw_capture": _REQUIRED_RAW_CAPTURE_COLUMNS,
+    }
+    available = {
+        str(row["name"])
+        for row in store.connection.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+        ).fetchall()
+    }
+    missing_tables = set(expected) - available
+    if missing_tables:
+        raise RuntimeError(
+            "existing Raw DB schema is incomplete; missing tables: "
+            + ", ".join(sorted(missing_tables))
+        )
+    for table, required_columns in expected.items():
+        actual_columns = {
+            str(row["name"])
+            for row in store.connection.execute(f"PRAGMA table_info({table})").fetchall()
+        }
+        missing_columns = required_columns - actual_columns
+        if missing_columns:
+            raise RuntimeError(
+                f"existing Raw DB table {table} is incomplete; missing columns: "
+                + ", ".join(sorted(missing_columns))
+            )
 async def run(args: argparse.Namespace) -> int:
     if not args.ack_read_only_production:
-        raise SystemExit(
-            "production validation requires --ack-read-only-production"
+        raise SystemExit("production validation requires --ack-read-only-production")
+    try:
+        db_path = resolve_operational_db_path(args.db, args.operational_data_root)
+        operational_root = db_path.parents[2]
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"invalid operational DB root/path: {exc}") from exc
+    if not db_path.is_file():
+        raise SystemExit("approved operational Raw DB must already exist; refusing implicit DB creation")
+    if args.credential_provider == "windows-credential-manager":
+        secrets = WindowsCredentialManagerSecretProvider()
+    elif args.credential_provider == "environment":
+        secrets = EnvironmentSecretProvider(
+            app_key_env="KIWOOM_APP_KEY", app_secret_env="KIWOOM_APP_SECRET"
         )
+    else:
+        raise SystemExit("unsupported credential provider")
+    # Explicit credentials are validated before SQLite or RunRoot side effects.
+    secrets.get_app_key()
+    secrets.get_app_secret()
 
     now = datetime.now(timezone.utc)
     stamp = now.strftime("%Y%m%dT%H%M%SZ")
-    run_dir = Path("runtime_data") / "validation" / f"market_snapshot_production_{stamp}"
-    run_dir.mkdir(parents=True, exist_ok=True)
-    db_path = Path(args.db) if args.db else run_dir / "raw.sqlite3"
-    manifest_path = Path(args.manifest) if args.manifest else run_dir / "manifest.json"
+    run_dir = operational_root / "runtime_data" / "validation" / f"market_snapshot_production_{stamp}"
+    if run_dir.exists():
+        raise SystemExit("unique production RunRoot already exists; refusing reuse")
+    if args.manifest:
+        manifest_name = Path(args.manifest)
+        if manifest_name.is_absolute() or len(manifest_name.parts) != 1 or manifest_name.name in {".", ".."}:
+            raise SystemExit("--manifest must be a filename inside the unique RunRoot")
+        manifest_path = run_dir / manifest_name.name
+    else:
+        manifest_path = run_dir / "manifest.json"
     date_kst = datetime.now(_SEOUL).strftime("%Y%m%d")
-
-    transport = HttpxRestTransport()
-    store = SQLiteStore.open(db_path)
+    store = SQLiteStore.open(db_path, require_existing=True)
+    transport: HttpxRestTransport | None = None
     database_identity: dict[str, str] | None = None
     writer: StorageWriter | None = None
     captures: list[dict] = []
     try:
         database_identity = store.main_database_identity()
-        store.initialize_schema("04_Core/storage/schema_v0.1.sql")
+        _require_existing_raw_schema(store)
+        run_dir.mkdir(parents=True, exist_ok=False)
+        transport = HttpxRestTransport()
         session_id = f"market-snapshot-production-{uuid4()}"
         store.create_session(
-            session_id=session_id,
-            gateway_version="0.1.0",
-            gateway_commit=None,
+            session_id=session_id, gateway_version="0.1.0", gateway_commit=None,
             config_hash="market-snapshot-production-validation-v0.1",
             host_instance_id=platform.node() or "unknown-host",
         )
-        secrets = EnvironmentSecretProvider(
-            app_key_env="KIWOOM_APP_KEY",
-            app_secret_env="KIWOOM_APP_SECRET",
-        )
         issuer = KiwoomTokenIssuer(
-            base_url=PRODUCTION_BASE_URL,
-            token_path=TOKEN_PATH,
-            transport=transport,
-            secrets=secrets,
-            timeout_sec=10,
+            base_url=PRODUCTION_BASE_URL, token_path=TOKEN_PATH,
+            transport=transport, secrets=secrets, timeout_sec=10,
         )
         token_manager = TokenManager(issuer, refresh_safety_margin_sec=300)
         allocator = StoreSequenceAllocator(store.connection, range_size=100)
@@ -114,13 +191,9 @@ async def run(args: argparse.Namespace) -> int:
         collector = BaseRestCollector(
             base_url=PRODUCTION_BASE_URL,
             collector_id="market-snapshot-production-readonly-validation",
-            session_id=session_id,
-            timeout_sec=10,
-            token_manager=token_manager,
-            transport=transport,
-            storage_writer=writer,
-            endpoint_resolver=validation_resolver,
-            execution_enabled=False,
+            session_id=session_id, timeout_sec=10, token_manager=token_manager,
+            transport=transport, storage_writer=writer,
+            endpoint_resolver=validation_resolver, execution_enabled=False,
         )
 
         requests = []
@@ -174,7 +247,8 @@ async def run(args: argparse.Namespace) -> int:
             "read_only": True,
             "execution_enabled": False,
             "session_id": session_id,
-            "db_path": str(db_path),
+            "operational_data_root": str(operational_root),
+            "db_path": str(db_path.resolve(strict=True)),
             "database_identity": database_identity,
             "capture_date_kst": date_kst,
             "captures": captures,
@@ -214,7 +288,8 @@ async def run(args: argparse.Namespace) -> int:
         if writer is not None:
             await writer.stop()
         store.close()
-        await transport.aclose()
+        if transport is not None:
+            await transport.aclose()
 
 
 def main() -> int:
