@@ -64,6 +64,22 @@ def test_windows_credential_manager_provider_uses_explicit_targets(monkeypatch: 
     assert requested == ["custom/key", "custom/secret"]
 
 
+
+def test_generic_credential_blob_decodes_utf8_bytes() -> None:
+    assert secrets_module._decode_generic_credential_blob("키-값-secret".encode("utf-8")) == "키-값-secret"
+
+
+@pytest.mark.parametrize("blob", [b"", b"   ", b"\\xff\\xfe"])
+def test_generic_credential_blob_rejects_empty_or_invalid_bytes(blob: bytes) -> None:
+    with pytest.raises(ConfigError):
+        secrets_module._decode_generic_credential_blob(blob)
+
+
+def test_generic_credential_blob_does_not_assume_utf16le() -> None:
+    raw = b"plain-ascii-secret"
+    assert secrets_module._decode_generic_credential_blob(raw) == "plain-ascii-secret"
+
+
 def test_windows_credential_manager_is_not_supported_off_windows(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(secrets_module.os, "name", "posix")
     with pytest.raises(ConfigError, match="available only on Windows"):
