@@ -113,4 +113,10 @@ def resolve_operational_db_path(
 ) -> Path:
     """Resolve the approved Raw DB under the separately validated canonical root."""
     root = resolve_operational_data_root(operational_data_root)
-    return resolve_repo_relative_db_path(root, relative_path)
+    candidate = resolve_repo_relative_db_path(root, relative_path)
+    resolved = candidate.resolve(strict=False)
+    expected_text = os.path.normcase(os.path.normpath(os.fspath(candidate)))
+    resolved_text = os.path.normcase(os.path.normpath(os.fspath(resolved)))
+    if resolved_text != expected_text:
+        raise ValueError("operational DB path resolves through a symlink or junction")
+    return candidate
