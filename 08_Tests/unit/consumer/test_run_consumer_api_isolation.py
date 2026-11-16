@@ -167,3 +167,141 @@ def test_market_capture_identity_manifest_rejects_database_path_mismatch(
         assert "does not match canonical Consumer database path" in str(exc)
     else:
         raise AssertionError("manifest and Consumer DB path mismatch must fail closed")
+
+
+def test_actual_writer_manifest_is_accepted_by_consumer_identity_loader(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """Connect the real Writer manifest-building path to the Consumer parser."""
+    import asyncio
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+
+    from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
+
+    writer_path = tmp_path / "writer-reader-contract.sqlite3"
+    manifest_path = tmp_path / "manifest.json"
+    schema_path = ROOT / "04_Core" / "storage" / "schema_v0.1.sql"
+    writer_store = SQLiteStore.open(writer_path)
+    try:
+        writer_store.initialize_schema(schema_path)
+        expected_identity = writer_store.main_database_identity()
+    finally:
+        writer_store.close()
+
+    writer_file = (
+        ROOT / "09_Validation" / "tools"
+        / "capture_market_snapshot_production_readonly.py"
+    )
+    writer_spec = importlib.util.spec_from_file_location(
+        "gateway_writer_manifest_contract_test", writer_file
+    )
+    assert writer_spec is not None and writer_spec.loader is not None
+    writer_module = importlib.util.module_from_spec(writer_spec)
+    writer_spec.loader.exec_module(writer_module)
+
+    class _FakeStore:
+        identity_calls = 0
+
+        def main_database_identity(self):
+            self.identity_calls += 1
+            return expected_identity
+
+        def initialize_schema(self, _schema_path):
+            return None
+
+        def create_session(self, **_kwargs):
+            return None
+
+        def finish_session(self, **_kwargs):
+            return None
+
+        def close(self):
+            return None
+
+    fake_store = _FakeStore()
+
+    class _FakeTransport:
+        async def aclose(self):
+            return None
+
+    class _FakeWriter:
+        async def start(self):
+            return None
+
+        async def stop(self):
+            return None
+
+    class _FakeCollector:
+        def __init__(self, **_kwargs):
+            self.calls = 0
+
+        async def collect(self, request):
+            self.calls += 1
+            return SimpleNamespace(
+                status="PERSISTED",
+                capture_id=f"synthetic-capture-{self.calls}",
+                store_sequence=self.calls,
+            )
+
+    class _FakeRequest:
+        def __init__(self, endpoint):
+            self.source_endpoint = endpoint
+
+    def _request(endpoint):
+        return _FakeRequest(endpoint)
+
+    monkeypatch.setattr(
+        writer_module,
+        "SQLiteStore",
+        SimpleNamespace(open=lambda _path: fake_store),
+    )
+    monkeypatch.setattr(writer_module, "HttpxRestTransport", _FakeTransport)
+    monkeypatch.setattr(writer_module, "StorageWriter", lambda *_args: _FakeWriter())
+    monkeypatch.setattr(writer_module, "BaseRestCollector", _FakeCollector)
+    monkeypatch.setattr(
+        writer_module,
+        "StoreSequenceAllocator",
+        lambda *_args, **_kwargs: object(),
+    )
+    monkeypatch.setattr(
+        writer_module, "EnvironmentSecretProvider", lambda **_kwargs: object()
+    )
+    monkeypatch.setattr(writer_module, "KiwoomTokenIssuer", lambda **_kwargs: object())
+    monkeypatch.setattr(writer_module, "TokenManager", lambda *_args, **_kwargs: object())
+    monkeypatch.setattr(writer_module, "validation_resolver", lambda *_args: object())
+    monkeypatch.setattr(
+        writer_module, "build_ka90005_request", lambda **_kwargs: _request("ka90005")
+    )
+    monkeypatch.setattr(
+        writer_module, "build_ka20001_request", lambda **_kwargs: _request("ka20001")
+    )
+    monkeypatch.setattr(
+        writer_module, "build_ka10051_request", lambda **_kwargs: _request("ka10051")
+    )
+    monkeypatch.setattr(
+        writer_module,
+        "datetime",
+        SimpleNamespace(now=lambda *_args, **_kwargs: datetime.now(timezone.utc)),
+    )
+
+    args = SimpleNamespace(
+        ack_read_only_production=True,
+        db=str(writer_path),
+        manifest=str(manifest_path),
+    )
+    assert asyncio.run(writer_module.run(args)) == 0
+    assert fake_store.identity_calls == 1
+
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert manifest["status"] == "MARKET_SNAPSHOT_RAW_PERSISTENCE_PASS"
+    assert manifest["payload_content_readback"] is False
+    assert manifest["database_identity"] == expected_identity
+    assert len(manifest["captures"]) == 6
+
+    runner = _load_runner()
+    loaded_identity = runner._load_expected_database_identity(
+        manifest_path,
+        expected_database_path=writer_path,
+    )
+    assert loaded_identity == expected_identity
