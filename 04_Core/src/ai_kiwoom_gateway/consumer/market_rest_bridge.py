@@ -289,8 +289,8 @@ class SQLiteMarketCapturePoller:
     def _verify_readable_schema(self) -> None:
         required = {
             "capture_id", "store_sequence", "collector_id", "collector_sequence",
-            "request_id", "source_endpoint", "received_at",
-            "request_context_json", "payload_raw", "payload_sha256",
+            "request_id", "source_endpoint", "source_time", "source_time_quality",
+            "received_at", "request_context_json", "payload_raw", "payload_sha256",
             "payload_size_bytes", "session_id", "payload_encoding",
             "capture_fidelity", "transport_status",
         }
