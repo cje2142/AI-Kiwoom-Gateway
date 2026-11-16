@@ -32,7 +32,10 @@ from ai_kiwoom_gateway.collectors.rest.endpoint_registry import get_endpoint
 from ai_kiwoom_gateway.collectors.rest.ka10051 import build_ka10051_request
 from ai_kiwoom_gateway.collectors.rest.ka20001 import build_ka20001_request
 from ai_kiwoom_gateway.collectors.rest.ka90005 import build_ka90005_request
-from ai_kiwoom_gateway.config.secrets import EnvironmentSecretProvider
+from ai_kiwoom_gateway.validation.secret_provider_selection import (
+    add_secret_provider_argument,
+    create_secret_provider,
+)
 from ai_kiwoom_gateway.errors import EndpointNotAllowedError
 from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
 from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
@@ -65,12 +68,17 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--db")
     p.add_argument("--manifest")
     p.add_argument("--ack-read-only-production", action="store_true")
+    add_secret_provider_argument(p)
     return p.parse_args()
 async def run(args: argparse.Namespace) -> int:
     if not args.ack_read_only_production:
         raise SystemExit(
             "production validation requires --ack-read-only-production"
         )
+
+    # Provider construction does not read credentials; values are fetched only
+    # when the token issuer requests them after the explicit production ack.
+    secrets = create_secret_provider(args.secret_provider)
 
     now = datetime.now(timezone.utc)
     stamp = now.strftime("%Y%m%dT%H%M%SZ")
@@ -95,10 +103,6 @@ async def run(args: argparse.Namespace) -> int:
             gateway_commit=None,
             config_hash="market-snapshot-production-validation-v0.1",
             host_instance_id=platform.node() or "unknown-host",
-        )
-        secrets = EnvironmentSecretProvider(
-            app_key_env="KIWOOM_APP_KEY",
-            app_secret_env="KIWOOM_APP_SECRET",
         )
         issuer = KiwoomTokenIssuer(
             base_url=PRODUCTION_BASE_URL,
