@@ -12,10 +12,9 @@ import json
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any, Mapping
-from zoneinfo import ZoneInfo
 
 
-NORMALIZER_VERSION = "ka90005-0.2.2"
+NORMALIZER_VERSION = "ka90005-0.2.3"
 FIELD_MAP_VERSION = "0.1"
 COLLECTOR_CONTRACT_VERSION = "0.1"
 
@@ -130,31 +129,6 @@ def _parse_optional_decimal(field: str, value: Any) -> str | None:
     return _parse_decimal(field, text)
 
 
-def _derive_source_time(
-    *,
-    request_date: str,
-    raw_time: Any,
-) -> str:
-    date_text = str(request_date)
-    time_text = str(raw_time).strip()
-    if len(date_text) != 8 or not date_text.isdigit():
-        raise NormalizationError("request date must be YYYYMMDD")
-    if len(time_text) != 6 or not time_text.isdigit():
-        raise NormalizationError("cntr_tm must be HHMMSS")
-
-    try:
-        naive = datetime.strptime(
-            date_text + time_text,
-            "%Y%m%d%H%M%S",
-        )
-    except ValueError as exc:
-        raise NormalizationError("invalid request date/cntr_tm combination") from exc
-
-    return naive.replace(
-        tzinfo=ZoneInfo("Asia/Seoul")
-    ).isoformat()
-
-
 def _load_request_context(record: Mapping[str, Any]) -> dict[str, Any]:
     raw = record.get("request_context_json")
     if isinstance(raw, str):
@@ -209,7 +183,6 @@ def normalize_ka90005_capture(
     if not isinstance(rows, list):
         raise NormalizationError("prm_trde_trnsn must be a list")
 
-    request_date = str(request_context.get("date", ""))
     mrkt_tp = str(request_context.get("mrkt_tp", ""))
     market = _MARKET_FROM_REQUEST.get(mrkt_tp)
     if market is None:
@@ -247,10 +220,9 @@ def normalize_ka90005_capture(
 
         basis = _parse_optional_decimal("basis", raw_row["basis"])
         basis_missing = basis is None
-        source_time = _derive_source_time(
-            request_date=request_date,
-            raw_time=raw_row["cntr_tm"],
-        )
+        # cntr_tm remains in immutable Raw payload only. Request date is not
+        # bound to each returned row by an authoritative temporal contract.
+        source_time = None
 
         canonical_payload = {
             "arbitrage": {
@@ -318,7 +290,7 @@ def normalize_ka90005_capture(
             "symbol": None,
             "market": market,
             "source_time": source_time,
-            "source_time_quality": "DERIVED_DATE",
+            "source_time_quality": "MISSING",
             "received_at": received_at,
             "normalized_at": normalized_iso,
             "lineage": {
@@ -344,7 +316,7 @@ def normalize_ka90005_capture(
                     "Canonical conversion applied: million KRW -> KRW and 1000 shares -> SHARE.",
                     "KOSPI200 scale verified by independent ka20001 cross-API comparison: native / 100 = INDEX_POINT.",
                     "Production runtime 2026-09-28 verified that basis can be empty before the regular session; empty basis is preserved canonically as null/MISSING and is never synthesized.",
-                    "Demo source_time is structurally derived but not wall-clock freshness evidence.",
+                    "cntr_tm remains in immutable Raw payload; request date is not combined with row time because row-date binding and event/aggregate semantics are unverified.",
                 ],
             },
             "payload": canonical_payload,
