@@ -42,3 +42,11 @@ def test_raw_start_stop_scripts_remain_separate_from_controlled_wrapper() -> Non
     stop = (SCRIPTS / "stop_gateway.ps1").read_text(encoding="utf-8-sig")
     assert "controlled_gateway_action.ps1" not in start
     assert "controlled_gateway_action.ps1" not in stop
+
+
+
+def test_consumer_root_preflight_precedes_any_stop():
+    reconnect = (SCRIPTS / "restart_consumer.ps1").read_text(encoding="utf-8-sig")
+    assert reconnect.index("$marketCaptureArgs = @()") < reconnect.index("Stop-Process")
+    assert reconnect.index("approved operational Raw DB does not exist") < reconnect.index("Stop-Process")
+    assert "--market-capture-operational-data-root" in reconnect
