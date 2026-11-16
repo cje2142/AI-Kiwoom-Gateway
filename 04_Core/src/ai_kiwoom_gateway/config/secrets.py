@@ -33,8 +33,27 @@ class EnvironmentSecretProvider:
         return self._read(self.app_secret_env)
 
 
+def _decode_generic_credential_blob(blob: bytes) -> str:
+    """Decode the application's documented UTF-8 Generic Credential format."""
+    if not blob:
+        raise ConfigError("Windows Generic Credential is empty")
+    try:
+        value = blob.decode("utf-8").strip()
+    except UnicodeDecodeError as exc:
+        raise ConfigError(
+            "Windows Generic Credential has an invalid UTF-8 encoding"
+        ) from exc
+    if not value:
+        raise ConfigError("Windows Generic Credential is empty")
+    return value
+
+
 def _read_windows_generic_credential(target: str) -> str:
-    """Read one Windows Generic Credential without exposing its value in errors."""
+    """Read one UTF-8-encoded Windows Generic Credential.
+
+    Generic Credential blobs are application-defined byte sequences. This
+    application contract stores UTF-8 text, not UTF-16LE.
+    """
     if os.name != "nt":
         raise ConfigError("Windows Credential Manager is available only on Windows")
 
@@ -77,6 +96,9 @@ def _read_windows_generic_credential(target: str) -> str:
             f"(Windows error {error_code})"
         )
 
+    if not credential:
+        raise ConfigError("Windows Credential Manager returned a null credential")
+
     try:
         size = int(credential.contents.CredentialBlobSize)
         blob = credential.contents.CredentialBlob
@@ -84,17 +106,12 @@ def _read_windows_generic_credential(target: str) -> str:
             raise ConfigError(
                 f"Windows Generic Credential is empty for target {target!r}"
             )
-        try:
-            value = ctypes.string_at(blob, size).decode("utf-16-le").rstrip("\x00").strip()
-        except UnicodeDecodeError as exc:
+        if size > 5 * 512:
             raise ConfigError(
-                f"Windows Generic Credential has an invalid text encoding for target {target!r}"
-            ) from exc
-        if not value:
-            raise ConfigError(
-                f"Windows Generic Credential is empty for target {target!r}"
+                f"Windows Generic Credential exceeds the supported blob size for target {target!r}"
             )
-        return value
+        raw = ctypes.string_at(blob, size)
+        return _decode_generic_credential_blob(raw)
     finally:
         cred_free(ctypes.cast(credential, ctypes.c_void_p))
 
