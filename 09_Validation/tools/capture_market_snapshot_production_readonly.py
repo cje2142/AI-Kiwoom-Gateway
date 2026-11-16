@@ -18,7 +18,6 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
-import os
 import platform
 from dataclasses import replace
 from datetime import datetime, timezone
@@ -40,8 +39,7 @@ from ai_kiwoom_gateway.config.secrets import (
 from ai_kiwoom_gateway.errors import EndpointNotAllowedError
 from ai_kiwoom_gateway.storage.db_path import (
     CANONICAL_DB_RELATIVE_PATH,
-    resolve_operational_data_root,
-    resolve_repo_relative_db_path,
+    resolve_operational_db_path,
 )
 from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
 from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
@@ -93,6 +91,8 @@ def parse_args() -> argparse.Namespace:
     )
     p.add_argument("--ack-read-only-production", action="store_true")
     return p.parse_args()
+
+
 def _summary(endpoint: str, market: str, payload: dict) -> dict:
     out = {
         "endpoint": endpoint,
@@ -138,8 +138,10 @@ async def run(args: argparse.Namespace) -> int:
 
     code_root = Path(__file__).resolve().parents[2]
     try:
-        operational_root = resolve_operational_data_root(args.operational_data_root)
-        db_path = resolve_repo_relative_db_path(operational_root, args.db)
+        db_path = resolve_operational_db_path(
+            code_root, args.db, args.operational_data_root
+        )
+        operational_root = db_path.parents[2]
     except (OSError, ValueError) as exc:
         raise SystemExit(f"invalid operational DB root/path: {exc}") from exc
     if not db_path.is_file():
