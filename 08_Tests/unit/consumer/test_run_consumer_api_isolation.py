@@ -200,6 +200,7 @@ def test_actual_writer_manifest_is_accepted_by_consumer_identity_loader(
 
     class _FakeStore:
         identity_calls = 0
+        connection = object()  # allocator is replaced below; only constructor wiring is under test
         def main_database_identity(self):
             self.identity_calls += 1
             return expected_identity
