@@ -119,6 +119,7 @@ async def run(args: argparse.Namespace) -> int:
 
     transport = HttpxRestTransport()
     store = SQLiteStore.open(db_path)
+    database_identity = store.main_database_identity()
     writer: StorageWriter | None = None
     captures: list[dict] = []
     try:
@@ -216,6 +217,7 @@ async def run(args: argparse.Namespace) -> int:
             "execution_enabled": False,
             "session_id": session_id,
             "db_path": str(db_path),
+            "database_identity": database_identity,
             "capture_date_kst": date_kst,
             "captures": captures,
             "direct_runtime_auto_promotion": False,
