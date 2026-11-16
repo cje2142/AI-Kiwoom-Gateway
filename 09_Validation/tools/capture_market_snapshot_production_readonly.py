@@ -115,6 +115,8 @@ _REQUIRED_RAW_CAPTURE_COLUMNS = {
 def _require_existing_raw_schema(store: SQLiteStore) -> None:
     """Check required v0.1 tables/columns without running DDL or schema creation."""
     expected = {
+        "schema_meta": {"key", "value"},
+        "sequence_allocator": {"name", "next_value"},
         "capture_session": _REQUIRED_CAPTURE_SESSION_COLUMNS,
         "raw_capture": _REQUIRED_RAW_CAPTURE_COLUMNS,
     }
@@ -221,16 +223,17 @@ async def run(args: argparse.Namespace) -> int:
         manifest_path = run_dir / "manifest.json"
     date_kst = datetime.now(_SEOUL).strftime("%Y%m%d")
 
-    # Create only the new per-run evidence folder; never create an absent operational DB.
-    run_dir.mkdir(parents=True, exist_ok=False)
-    transport = HttpxRestTransport()
+    # Open only an existing DB; validate it before creating a new RunRoot.
     store = SQLiteStore.open(db_path, require_existing=True)
+    transport: HttpxRestTransport | None = None
     database_identity: dict[str, str] | None = None
     writer: StorageWriter | None = None
     captures: list[dict] = []
     try:
         database_identity = store.main_database_identity()
         _require_existing_raw_schema(store)
+        run_dir.mkdir(parents=True, exist_ok=False)
+        transport = HttpxRestTransport()
         session_id = f"market-snapshot-production-{uuid4()}"
         store.create_session(
             session_id=session_id,
@@ -360,7 +363,8 @@ async def run(args: argparse.Namespace) -> int:
         if writer is not None:
             await writer.stop()
         store.close()
-        await transport.aclose()
+        if transport is not None:
+            await transport.aclose()
 
 
 def main() -> int:
