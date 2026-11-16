@@ -50,11 +50,7 @@ def test_resolves_shared_db_under_explicit_canonical_operational_root(tmp_path, 
 
     _create_gateway_root(tmp_path)
     monkeypatch.setattr(db_path, "CANONICAL_OPERATIONAL_DATA_ROOT", tmp_path)
-    resolved = db_path.resolve_operational_db_path(
-        "/synthetic/candidate-worktree",
-        CANONICAL,
-        str(tmp_path),
-    )
+    resolved = db_path.resolve_operational_db_path(CANONICAL, str(tmp_path))
     assert resolved == tmp_path / "runtime_data" / "market_capture" / "market_raw.sqlite3"
 
 
@@ -67,7 +63,7 @@ def test_rejects_operational_root_that_is_not_the_approved_canonical_path(tmp_pa
     _create_gateway_root(alternate)
     monkeypatch.setattr(db_path, "CANONICAL_OPERATIONAL_DATA_ROOT", approved)
     with pytest.raises(ValueError, match="does not match the canonical"):
-        db_path.resolve_operational_db_path("/synthetic/candidate", CANONICAL, alternate)
+        db_path.resolve_operational_db_path(CANONICAL, alternate)
 
 
 def test_rejects_operational_root_with_wrong_origin(tmp_path, monkeypatch):
