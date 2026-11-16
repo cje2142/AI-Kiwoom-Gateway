@@ -5,7 +5,8 @@ import pytest
 from ai_kiwoom_gateway.storage.db_path import resolve_repo_relative_db_path
 
 
-ROOT = "/synthetic/repository"
+# Use a host-native absolute path so this lexical-only test runs on Windows and POSIX.
+ROOT = str(Path.cwd() / "synthetic" / "repository")
 CANONICAL = "runtime_data/market_capture/market_raw.sqlite3"
 
 
