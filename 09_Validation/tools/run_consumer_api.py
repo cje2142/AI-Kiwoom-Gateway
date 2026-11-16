@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 from pathlib import Path
 
 import uvicorn
@@ -35,6 +36,11 @@ def parse_args() -> argparse.Namespace:
         help="Optional existing Raw capture SQLite DB to read in read-only mode.",
     )
     parser.add_argument(
+        "--market-capture-manifest",
+        default=None,
+        help="Required Writer capture manifest supplying the expected physical SQLite identity.",
+    )
+    parser.add_argument(
         "--market-capture-max-age-sec",
         type=float,
         default=None,
@@ -58,6 +64,40 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def _load_expected_database_identity(manifest_path: str | Path) -> dict[str, str]:
+    """Load the Writer physical identity from the bounded capture manifest."""
+    try:
+        manifest = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise SystemExit("market capture identity manifest is unreadable or invalid JSON") from exc
+    if not isinstance(manifest, dict):
+        raise SystemExit("market capture identity manifest must be a JSON object")
+    if (
+        manifest.get("environment") != "PRODUCTION"
+        or manifest.get("read_only") is not True
+        or manifest.get("execution_enabled") is not False
+        or manifest.get("payload_content_readback") is not False
+    ):
+        raise SystemExit("market capture identity manifest does not satisfy read-only capture invariants")
+    identity = manifest.get("database_identity")
+    required = (
+        "database_name", "database_path", "identity_method",
+        "volume_serial", "file_index", "identity_key",
+    )
+    if not isinstance(identity, dict) or any(
+        not isinstance(identity.get(key), str) or not identity.get(key).strip()
+        for key in required
+    ):
+        raise SystemExit("market capture identity manifest has no complete Writer database identity")
+    if identity.get("database_name") != "main":
+        raise SystemExit("Writer database identity must identify SQLite main")
+    if identity.get("identity_method") not in {
+        "WINDOWS_VOLUME_SERIAL_FILE_INDEX", "POSIX_DEVICE_INODE"
+    }:
+        raise SystemExit("Writer database identity method is unsupported")
+    return {key: identity[key] for key in required}
+
+
 def main() -> int:
     args = parse_args()
     if args.bind not in {"127.0.0.1", "localhost"}:
@@ -67,6 +107,10 @@ def main() -> int:
     if not 1024 <= args.port <= 65535:
         raise SystemExit("port must be between 1024 and 65535")
     if args.market_capture_db:
+        if not args.market_capture_manifest:
+            raise SystemExit(
+                "--market-capture-manifest is required with --market-capture-db"
+            )
         if args.market_capture_max_age_sec is None or args.market_capture_max_age_sec <= 0:
             raise SystemExit(
                 "--market-capture-max-age-sec must be positive with --market-capture-db"
@@ -80,6 +124,7 @@ def main() -> int:
     elif (
         args.market_capture_max_age_sec is not None
         or args.market_capture_start_after_sequence is not None
+        or args.market_capture_manifest is not None
     ):
         raise SystemExit(
             "--market-capture-max-age-sec and --market-capture-start-after-sequence "
@@ -92,6 +137,11 @@ def main() -> int:
         market_capture_db_path = resolve_repo_relative_db_path(
             repo_root, args.market_capture_db
         )
+        expected_database_identity = _load_expected_database_identity(
+            args.market_capture_manifest
+        )
+    else:
+        expected_database_identity = None
 
     runtime = ConsumerRuntime()
     app = create_app(runtime)
@@ -112,6 +162,7 @@ def main() -> int:
             max_age_seconds=args.market_capture_max_age_sec,
             start_after_sequence=args.market_capture_start_after_sequence,
             poll_interval_seconds=args.market_capture_poll_sec,
+            expected_database_identity=expected_database_identity,
         )
         app.state.market_capture_ingestor = market_ingestor
         app.state.market_capture_poller = market_poller
