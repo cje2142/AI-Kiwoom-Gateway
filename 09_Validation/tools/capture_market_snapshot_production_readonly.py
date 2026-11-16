@@ -119,10 +119,11 @@ async def run(args: argparse.Namespace) -> int:
 
     transport = HttpxRestTransport()
     store = SQLiteStore.open(db_path)
-    database_identity = store.main_database_identity()
+    database_identity: dict[str, str] | None = None
     writer: StorageWriter | None = None
     captures: list[dict] = []
     try:
+        database_identity = store.main_database_identity()
         store.initialize_schema("04_Core/storage/schema_v0.1.sql")
         session_id = f"market-snapshot-production-{uuid4()}"
         store.create_session(
