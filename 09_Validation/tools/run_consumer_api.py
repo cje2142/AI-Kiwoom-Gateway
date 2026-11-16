@@ -73,7 +73,8 @@ def _load_expected_database_identity(manifest_path: str | Path) -> dict[str, str
     if not isinstance(manifest, dict):
         raise SystemExit("market capture identity manifest must be a JSON object")
     if (
-        manifest.get("environment") != "PRODUCTION"
+        manifest.get("status") != "MARKET_SNAPSHOT_RAW_PERSISTENCE_PASS"
+        or manifest.get("environment") != "PRODUCTION"
         or manifest.get("read_only") is not True
         or manifest.get("execution_enabled") is not False
         or manifest.get("payload_content_readback") is not False
@@ -95,6 +96,10 @@ def _load_expected_database_identity(manifest_path: str | Path) -> dict[str, str
         "WINDOWS_VOLUME_SERIAL_FILE_INDEX", "POSIX_DEVICE_INODE"
     }:
         raise SystemExit("Writer database identity method is unsupported")
+    if identity["identity_key"] != (
+        f"{identity['volume_serial']}:{identity['file_index']}"
+    ):
+        raise SystemExit("Writer database identity fields are inconsistent")
     return {key: identity[key] for key in required}
 
 
