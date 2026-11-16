@@ -108,11 +108,9 @@ def resolve_operational_data_root(operational_data_root: str | Path) -> Path:
 
 
 def resolve_operational_db_path(
-    code_repo_root: str | Path,
     relative_path: str,
     operational_data_root: str | Path,
 ) -> Path:
-    """Resolve the approved Raw DB under a separately validated canonical root."""
-    del code_repo_root  # the code worktree is deliberately not the data-root authority
+    """Resolve the approved Raw DB under the separately validated canonical root."""
     root = resolve_operational_data_root(operational_data_root)
     return resolve_repo_relative_db_path(root, relative_path)
