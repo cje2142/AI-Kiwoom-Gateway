@@ -4,6 +4,7 @@ import sqlite3
 
 import pytest
 
+from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
 from ai_kiwoom_gateway.storage.sqlite_identity import (
     same_sqlite_file_identity,
     sqlite_main_file_identity,
@@ -48,3 +49,29 @@ def test_memory_database_has_no_file_identity() -> None:
             sqlite_main_file_identity(connection)
     finally:
         connection.close()
+
+
+
+def test_sqlite_store_require_existing_never_creates_missing_database(tmp_path) -> None:
+    missing = tmp_path / "must-exist.sqlite3"
+    with pytest.raises(FileNotFoundError):
+        SQLiteStore.open(missing, require_existing=True)
+    assert not missing.exists()
+
+
+def test_sqlite_store_require_existing_opens_existing_database(tmp_path) -> None:
+    database = tmp_path / "existing.sqlite3"
+    connection = sqlite3.connect(database)
+    connection.execute("CREATE TABLE marker (value INTEGER)")
+    connection.commit()
+    connection.close()
+
+    store = SQLiteStore.open(database, require_existing=True)
+    try:
+        row = store.connection.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'marker'"
+        ).fetchone()
+        assert row is not None
+        assert store.main_database_identity()["identity_key"]
+    finally:
+        store.close()
