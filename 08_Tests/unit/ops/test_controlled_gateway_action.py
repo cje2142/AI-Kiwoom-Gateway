@@ -32,6 +32,8 @@ def test_controlled_wrapper_preserves_manual_and_fail_closed_boundaries() -> Non
         "login_performed = $false",
         "market_capture.operational_data_root",
         "--market-capture-operational-data-root",
+        "resolve_operational_db_path",
+        "Python operational DB path validation failed; refusing Consumer transition",
         "market_capture.database_relative_path must use the approved canonical relative path",
     ):
         assert token in reconnect
@@ -50,3 +52,4 @@ def test_consumer_root_preflight_precedes_any_stop():
     assert reconnect.index("$marketCaptureArgs = @()") < reconnect.index("Stop-Process")
     assert reconnect.index("approved operational Raw DB does not exist") < reconnect.index("Stop-Process")
     assert "--market-capture-operational-data-root" in reconnect
+    assert reconnect.index("resolve_operational_db_path") < reconnect.index("Stop-Process")
