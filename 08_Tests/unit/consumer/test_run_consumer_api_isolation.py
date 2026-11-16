@@ -90,7 +90,10 @@ def test_market_capture_identity_manifest_requires_successful_read_only_capture(
     }
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
 
-    assert runner._load_expected_database_identity(manifest_path) == identity
+    assert runner._load_expected_database_identity(
+        manifest_path,
+        expected_database_path=identity["database_path"],
+    ) == identity
 
     manifest["status"] = "MARKET_SNAPSHOT_RAW_PERSISTENCE_INCOMPLETE"
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
@@ -131,3 +134,37 @@ def test_market_capture_identity_manifest_rejects_inconsistent_file_identity(
         assert "fields are inconsistent" in str(exc)
     else:
         raise AssertionError("inconsistent physical identity must be rejected")
+
+def test_market_capture_identity_manifest_rejects_database_path_mismatch(
+    tmp_path: Path,
+) -> None:
+    runner = _load_runner()
+    writer_path = tmp_path / "writer.sqlite3"
+    manifest_path = tmp_path / "manifest.json"
+    manifest = {
+        "status": "MARKET_SNAPSHOT_RAW_PERSISTENCE_PASS",
+        "environment": "PRODUCTION",
+        "read_only": True,
+        "execution_enabled": False,
+        "payload_content_readback": False,
+        "database_identity": {
+            "database_name": "main",
+            "database_path": str(writer_path),
+            "identity_method": "WINDOWS_VOLUME_SERIAL_FILE_INDEX",
+            "volume_serial": "00000001",
+            "file_index": "0000000000000002",
+            "identity_key": "00000001:0000000000000002",
+        },
+    }
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    try:
+        runner._load_expected_database_identity(
+            manifest_path,
+            expected_database_path=tmp_path / "consumer.sqlite3",
+        )
+    except SystemExit as exc:
+        assert "does not match canonical Consumer database path" in str(exc)
+    else:
+        raise AssertionError("manifest and Consumer DB path mismatch must fail closed")
+
