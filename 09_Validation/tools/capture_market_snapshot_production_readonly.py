@@ -66,43 +66,6 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--manifest")
     p.add_argument("--ack-read-only-production", action="store_true")
     return p.parse_args()
-def _summary(endpoint: str, market: str, payload: dict) -> dict:
-    out = {
-        "endpoint": endpoint,
-        "market": market,
-        "return_code": payload.get("return_code"),
-        "return_msg": payload.get("return_msg"),
-    }
-    if endpoint == "ka90005":
-        rows = payload.get("prm_trde_trnsn")
-        out["row_count"] = len(rows) if isinstance(rows, list) else None
-    elif endpoint == "ka20001":
-        for key in (
-            "cur_prc", "pred_pre_sig", "pred_pre", "flu_rt",
-            "trde_frmatn_stk_num", "upl", "rising", "stdns", "fall", "lst",
-        ):
-            out[key] = payload.get(key)
-    elif endpoint == "ka10051":
-        rows = payload.get("inds_netprps")
-        out["row_count"] = len(rows) if isinstance(rows, list) else None
-        if isinstance(rows, list):
-            aggregate_code = "001" if market == "KOSPI" else "101"
-            aggregate = [
-                row for row in rows
-                if isinstance(row, dict) and str(row.get("inds_cd")) == aggregate_code
-            ]
-            if len(aggregate) == 1:
-                row = aggregate[0]
-                out["aggregate_code"] = row.get("inds_cd")
-                out["aggregate_name"] = row.get("inds_nm")
-                out["aggregate_flow_native"] = {
-                    "foreign": row.get("frgnr_netprps"),
-                    "institution": row.get("orgn_netprps"),
-                    "individual": row.get("ind_netprps"),
-                }
-    return out
-
-
 async def run(args: argparse.Namespace) -> int:
     if not args.ack_read_only_production:
         raise SystemExit(
@@ -191,28 +154,22 @@ async def run(args: argparse.Namespace) -> int:
                 item["error_code"] = ack.error_code
                 captures.append(item)
                 continue
-            row = store.fetch_raw_capture(ack.capture_id)
-            if row is None:
-                raise RuntimeError("persisted capture could not be read back")
-            payload = json.loads(bytes(row["payload_raw"]).decode("utf-8"))
-            item.update({
-                "received_at": row["received_at"],
-                "payload_sha256": row["payload_sha256"],
-                "payload_size_bytes": row["payload_size_bytes"],
-                "request_context": json.loads(row["request_context_json"]),
-                "summary": _summary(request.source_endpoint, market, payload),
-            })
+            # Deliberately do not read Raw rows or payload content back.
+            # StorageWriter's acknowledgement is the bounded persistence evidence.
             captures.append(item)
         ok = len(captures) == 6 and all(
             item["status"] == "PERSISTED"
-            and item.get("summary", {}).get("return_code") == 0
+            and item.get("capture_id")
+            and item.get("store_sequence") is not None
             for item in captures
         )
         result = {
             "status": (
-                "MARKET_SNAPSHOT_PRODUCTION_CAPTURE_PASS"
-                if ok else "MARKET_SNAPSHOT_PRODUCTION_CAPTURE_INCOMPLETE"
+                "MARKET_SNAPSHOT_RAW_PERSISTENCE_PASS"
+                if ok else "MARKET_SNAPSHOT_RAW_PERSISTENCE_INCOMPLETE"
             ),
+            "payload_content_readback": False,
+            "provider_return_code_verified": False,
             "environment": "PRODUCTION",
             "read_only": True,
             "execution_enabled": False,
