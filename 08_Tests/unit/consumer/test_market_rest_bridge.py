@@ -25,6 +25,8 @@ def _record(endpoint: str, market: str = "KOSPI") -> dict:
         "collector_sequence": 1,
         "store_sequence": 10,
         "request_id": "request-1",
+        "source_time": None,
+        "source_time_quality": "MISSING",
         "received_at": "2026-10-19T10:00:00+09:00",
         "request_context_json": {},
         "payload_raw": {},
@@ -182,7 +184,8 @@ def _write_capture_db(path, records: dict | list[dict]) -> None:
                     item["collector_id"], item["collector_sequence"],
                     "KIWOOM", "REST", item["source_endpoint"], "HTTPS",
                     "RAW_REST_RESPONSE", "KOREAN_MARKET", item.get("market"),
-                    None, item.get("request_id"), None, None, None, "MISSING",
+                    None, item.get("request_id"), None, None,
+                    item.get("source_time"), item.get("source_time_quality", "MISSING"),
                     item["received_at"], None, "WIRE_EXACT",
                     json.dumps(item["request_context_json"], sort_keys=True),
                     "JSON", payload_bytes, hashlib.sha256(payload_bytes).hexdigest(),
@@ -344,7 +347,14 @@ async def test_sqlite_poller_reads_verified_raw_capture_without_restarting_histo
     assert await poller.poll_once() == 1
     assert runtime.market_snapshot("KOSPI") is not None
     assert poller.diagnostics()["cursor_policy"] == "EXPLICIT_START_AFTER_SEQUENCE_NO_DURABLE_CHECKPOINT"
-    assert poller.diagnostics()["freshness_basis"] == "RECEIVED_AT_AGE_ONLY"
+    diagnostics = poller.diagnostics()
+    assert diagnostics["freshness_basis"] == (
+        "EXACT_PROVIDER_SOURCE_TIME_MAX_AGE_300S_PLUS_RECEIVED_AT_DELIVERY_BOUND"
+    )
+    assert diagnostics["source_time_max_age_seconds"] == 300.0
+    assert diagnostics["source_time_unverified_rows"] == 1
+    assert diagnostics["database_identity"]["identity_key"]
+    assert diagnostics["database_identity_observations"] >= 2
 
 
 @pytest.mark.asyncio
@@ -370,6 +380,100 @@ async def test_distinct_captures_with_same_payload_are_not_collapsed(tmp_path) -
     assert await poller.poll_once() == 2
     assert poller.diagnostics()["rows_seen"] == 2
     assert poller.diagnostics()["duplicate_captures"] == 0
+
+
+@pytest.mark.asyncio
+async def test_sqlite_poller_rejects_exact_provider_source_time_older_than_300_seconds(tmp_path) -> None:
+    record = _record("ka20001", "KOSPI")
+    now = datetime.now(timezone.utc)
+    record["received_at"] = now.isoformat()
+    record["source_time"] = (now - timedelta(seconds=301)).isoformat()
+    record["source_time_quality"] = "EXACT"
+    db = tmp_path / "stale-source-time.sqlite3"
+    _write_capture_db(db, record)
+    poller = SQLiteMarketCapturePoller(
+        MarketCaptureConsumerIngestor(ConsumerRuntime()),
+        database_path=db,
+        max_age_seconds=30,
+        start_after_sequence=0,
+        poll_interval_seconds=0.2,
+    )
+
+    assert await poller.poll_once() == 0
+    diagnostics = poller.diagnostics()
+    assert diagnostics["rows_rejected_stale_source_time"] == 1
+    assert diagnostics["rows_rejected_stale"] == 1
+    assert diagnostics["source_time_exact_rows"] == 1
+
+
+@pytest.mark.asyncio
+async def test_sqlite_poller_accepts_exact_provider_source_time_within_300_seconds(tmp_path) -> None:
+    record = _record("ka20001", "KOSPI")
+    now = datetime.now(timezone.utc)
+    record["received_at"] = now.isoformat()
+    record["source_time"] = (now - timedelta(seconds=299)).isoformat()
+    record["source_time_quality"] = "EXACT"
+    db = tmp_path / "fresh-source-time.sqlite3"
+    _write_capture_db(db, record)
+    poller = SQLiteMarketCapturePoller(
+        MarketCaptureConsumerIngestor(ConsumerRuntime()),
+        database_path=db,
+        max_age_seconds=30,
+        start_after_sequence=0,
+        poll_interval_seconds=0.2,
+    )
+
+    assert await poller.poll_once() == 1
+    diagnostics = poller.diagnostics()
+    assert diagnostics["source_time_exact_rows"] == 1
+    assert diagnostics["rows_rejected_stale_source_time"] == 0
+
+
+@pytest.mark.asyncio
+async def test_missing_provider_source_time_is_not_replaced_by_received_at(tmp_path) -> None:
+    record = _record("ka20001", "KOSPI")
+    record["received_at"] = datetime.now(timezone.utc).isoformat()
+    record["source_time"] = None
+    record["source_time_quality"] = "MISSING"
+    db = tmp_path / "missing-source-time.sqlite3"
+    _write_capture_db(db, record)
+    runtime = ConsumerRuntime()
+    poller = SQLiteMarketCapturePoller(
+        MarketCaptureConsumerIngestor(runtime),
+        database_path=db,
+        max_age_seconds=30,
+        start_after_sequence=0,
+        poll_interval_seconds=0.2,
+    )
+
+    assert await poller.poll_once() == 1
+    snapshot = runtime.market_snapshot("KOSPI")
+    assert snapshot is not None
+    assert snapshot["data_quality"]["market_snapshot_completeness"] == "PARTIAL"
+    diagnostics = poller.diagnostics()
+    assert diagnostics["source_time_unverified_rows"] == 1
+    assert diagnostics["source_time_max_age_seconds"] == 300.0
+    assert diagnostics["source_time_policy"].endswith("NO_RECEIVED_AT_SUBSTITUTE")
+
+
+@pytest.mark.asyncio
+async def test_unknown_provider_source_time_quality_fails_closed(tmp_path) -> None:
+    record = _record("ka20001", "KOSPI")
+    record["received_at"] = datetime.now(timezone.utc).isoformat()
+    record["source_time_quality"] = "UNTRUSTED_FUTURE_STATUS"
+    db = tmp_path / "unknown-source-time-quality.sqlite3"
+    _write_capture_db(db, record)
+    poller = SQLiteMarketCapturePoller(
+        MarketCaptureConsumerIngestor(ConsumerRuntime()),
+        database_path=db,
+        max_age_seconds=30,
+        start_after_sequence=0,
+        poll_interval_seconds=0.2,
+    )
+
+    assert await poller.poll_once() == 0
+    diagnostics = poller.diagnostics()
+    assert diagnostics["source_time_invalid_rows"] == 1
 
 
 @pytest.mark.asyncio
