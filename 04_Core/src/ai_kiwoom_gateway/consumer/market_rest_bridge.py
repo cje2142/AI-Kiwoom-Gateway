@@ -24,6 +24,12 @@ from ai_kiwoom_gateway.quality.market_rest import (
     evaluate_ka20001_candidate,
 )
 from ai_kiwoom_gateway.replay.raw_integrity import verify_raw_payload
+from ai_kiwoom_gateway.storage.sqlite_identity import (
+    same_sqlite_file_identity,
+    sqlite_main_file_identity,
+)
+
+SOURCE_TIME_MAX_AGE_SECONDS = 300.0
 
 _NORMALIZERS = {
     "ka90005": normalize_ka90005_capture,
@@ -178,7 +184,7 @@ class MarketCaptureConsumerIngestor:
             "captures_failed": self.captures_failed,
             "last_error": self.last_error,
             "freshness_gate_configured": self.freshness_gate is not None,
-            "freshness_basis": "RECEIVED_AT_AGE_ONLY",
+            "freshness_basis": "CALLER_CONFIGURED_GATE",
             "source_verification": "PENDING_DIRECT_RUNTIME",
             "read_only": True,
             "execution_enabled": False,
@@ -260,9 +266,25 @@ class SQLiteMarketCapturePoller:
         self.read_errors = 0
         self.last_error: str | None = None
         self._database_uri = self.database_path.as_uri() + "?mode=ro"
+        self.database_identity: dict[str, str] | None = None
+        self.database_identity_observations = 0
+        self.source_time_exact_rows = 0
+        self.source_time_unverified_rows = 0
+        self.rows_rejected_stale_source_time = 0
+        self.source_time_invalid_rows = 0
         self._verify_readable_schema()
         if self.ingestor.freshness_gate is None:
             self.ingestor.freshness_gate = self._freshness_gate
+
+    def _observe_database_identity(self, connection: sqlite3.Connection) -> None:
+        identity = sqlite_main_file_identity(connection)
+        if (
+            self.database_identity is not None
+            and not same_sqlite_file_identity(self.database_identity, identity)
+        ):
+            raise ValueError("SQLite main database physical identity changed between poll connections")
+        self.database_identity = identity
+        self.database_identity_observations += 1
 
     def _verify_readable_schema(self) -> None:
         required = {
@@ -275,6 +297,7 @@ class SQLiteMarketCapturePoller:
         conn = sqlite3.connect(self._database_uri, uri=True, timeout=1.0)
         try:
             conn.execute("PRAGMA query_only = ON")
+            self._observe_database_identity(conn)
             columns = {
                 str(row[1])
                 for row in conn.execute("PRAGMA table_info(raw_capture)").fetchall()
@@ -298,14 +321,39 @@ class SQLiteMarketCapturePoller:
         events: list[dict[str, Any]],
     ) -> bool:
         del events
+
+        # Provider Source-Time is a separate gate. Only EXACT is eligible for
+        # the frozen 300-second comparison. MISSING/DERIVED_DATE/FALLBACK stay
+        # explicitly unverified; received_at must never substitute for it.
+        source_time_quality = str(record.get("source_time_quality") or "MISSING").upper()
+        if source_time_quality == "EXACT":
+            self.source_time_exact_rows += 1
+            try:
+                source_time = _require_aware_timestamp(
+                    str(record.get("source_time")), field="source_time"
+                ).astimezone(timezone.utc)
+            except MarketCaptureIngestionError:
+                self.rows_rejected_stale_source_time += 1
+                return False
+            source_age = (datetime.now(timezone.utc) - source_time).total_seconds()
+            if not 0 <= source_age <= SOURCE_TIME_MAX_AGE_SECONDS:
+                self.rows_rejected_stale_source_time += 1
+                return False
+        elif source_time_quality in {"MISSING", "DERIVED_DATE", "RECEIVE_TIME_FALLBACK"}:
+            self.source_time_unverified_rows += 1
+        else:
+            self.source_time_invalid_rows += 1
+            return False
+
+        # Delivery recency remains independent from Provider Source-Time.
         try:
             received = _require_aware_timestamp(
                 str(record.get("received_at")), field="received_at"
             ).astimezone(timezone.utc)
         except MarketCaptureIngestionError:
             return False
-        age = (datetime.now(timezone.utc) - received).total_seconds()
-        return 0 <= age <= self.max_age_seconds
+        received_age = (datetime.now(timezone.utc) - received).total_seconds()
+        return 0 <= received_age <= self.max_age_seconds
 
     def diagnostics(self) -> dict[str, Any]:
         return {
@@ -320,7 +368,15 @@ class SQLiteMarketCapturePoller:
             "read_errors": self.read_errors,
             "last_error": self.last_error,
             "max_age_seconds": self.max_age_seconds,
-            "freshness_basis": "RECEIVED_AT_AGE_ONLY",
+            "freshness_basis": "EXACT_PROVIDER_SOURCE_TIME_MAX_AGE_300S_PLUS_RECEIVED_AT_DELIVERY_BOUND",
+            "source_time_max_age_seconds": SOURCE_TIME_MAX_AGE_SECONDS,
+            "source_time_policy": "EXACT_ONLY; MISSING_OR_DERIVED_REMAINS_UNVERIFIED; NO_RECEIVED_AT_SUBSTITUTE",
+            "source_time_exact_rows": self.source_time_exact_rows,
+            "source_time_unverified_rows": self.source_time_unverified_rows,
+            "rows_rejected_stale_source_time": self.rows_rejected_stale_source_time,
+            "source_time_invalid_rows": self.source_time_invalid_rows,
+            "database_identity": self.database_identity,
+            "database_identity_observations": self.database_identity_observations,
             "read_only_database": True,
             "production_requests_enabled": False,
             "read_only": True,
@@ -332,11 +388,13 @@ class SQLiteMarketCapturePoller:
         conn.row_factory = sqlite3.Row
         try:
             conn.execute("PRAGMA query_only = ON")
+            self._observe_database_identity(conn)
             rows = conn.execute(
                 """
                 SELECT capture_id, store_sequence, collector_id,
                        collector_sequence, request_id, source_endpoint,
-                       received_at, request_context_json, payload_raw,
+                       source_time, source_time_quality, received_at,
+                       request_context_json, payload_raw,
                        payload_sha256, payload_size_bytes, session_id,
                        payload_encoding, capture_fidelity, transport_status
                 FROM raw_capture
