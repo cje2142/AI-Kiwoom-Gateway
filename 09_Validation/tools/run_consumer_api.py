@@ -98,9 +98,7 @@ def main() -> int:
             raise SystemExit(
                 "--market-capture-operational-data-root is required with --market-capture-db"
             )
-        repo_root = Path(__file__).resolve().parents[2]
         market_capture_db_path = resolve_operational_db_path(
-            repo_root,
             args.market_capture_db,
             args.market_capture_operational_data_root,
         )
