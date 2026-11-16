@@ -167,4 +167,3 @@ def test_market_capture_identity_manifest_rejects_database_path_mismatch(
         assert "does not match canonical Consumer database path" in str(exc)
     else:
         raise AssertionError("manifest and Consumer DB path mismatch must fail closed")
-
