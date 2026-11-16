@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from ai_kiwoom_gateway.consumer.market_rest_bridge import (
     MarketCaptureConsumerIngestor,
     SQLiteMarketCapturePoller,
@@ -25,13 +27,18 @@ def _initialize_writer_database(path: Path) -> SQLiteStore:
     return store
 
 
-def _open_consumer_poller(path: Path) -> SQLiteMarketCapturePoller:
+def _open_consumer_poller(
+    path: Path,
+    *,
+    expected_database_identity: dict[str, str] | None = None,
+) -> SQLiteMarketCapturePoller:
     return SQLiteMarketCapturePoller(
         MarketCaptureConsumerIngestor(ConsumerRuntime()),
         database_path=path,
         max_age_seconds=30,
         start_after_sequence=0,
         poll_interval_seconds=0.2,
+        expected_database_identity=expected_database_identity,
     )
 
 
@@ -40,8 +47,13 @@ def test_writer_and_consumer_poller_report_same_physical_database(tmp_path: Path
     writer = _initialize_writer_database(database_path)
     try:
         writer_identity = writer.main_database_identity()
-        poller = _open_consumer_poller(database_path)
-        consumer_identity = poller.diagnostics()["database_identity"]
+        poller = _open_consumer_poller(
+            database_path,
+            expected_database_identity=writer_identity,
+        )
+        diagnostics = poller.diagnostics()
+        consumer_identity = diagnostics["database_identity"]
+        assert diagnostics["database_identity_handshake_status"] == "MATCH"
 
         assert writer_identity["identity_key"]
         assert consumer_identity["identity_key"]
@@ -69,3 +81,43 @@ def test_writer_and_consumer_poller_detect_distinct_physical_databases(
     finally:
         consumer_seed.close()
         writer.close()
+
+def test_writer_consumer_runtime_handshake_fails_closed_on_different_database(
+    tmp_path: Path,
+) -> None:
+    writer_path = tmp_path / "writer-expected.sqlite3"
+    consumer_path = tmp_path / "consumer-actual.sqlite3"
+    writer = _initialize_writer_database(writer_path)
+    consumer_seed = _initialize_writer_database(consumer_path)
+    try:
+        expected_writer_identity = writer.main_database_identity()
+        with pytest.raises(ValueError, match="does not match expected Writer physical identity"):
+            _open_consumer_poller(
+                consumer_path,
+                expected_database_identity=expected_writer_identity,
+            )
+    finally:
+        consumer_seed.close()
+        writer.close()
+
+
+def test_writer_consumer_runtime_handshake_accepts_same_physical_database(
+    tmp_path: Path,
+) -> None:
+    database_path = tmp_path / "writer-consumer-shared.sqlite3"
+    writer = _initialize_writer_database(database_path)
+    try:
+        expected_writer_identity = writer.main_database_identity()
+        poller = _open_consumer_poller(
+            database_path,
+            expected_database_identity=expected_writer_identity,
+        )
+        diagnostics = poller.diagnostics()
+        assert diagnostics["database_identity_handshake_status"] == "MATCH"
+        assert (
+            diagnostics["expected_writer_database_identity_key"]
+            == expected_writer_identity["identity_key"]
+        )
+    finally:
+        writer.close()
+
