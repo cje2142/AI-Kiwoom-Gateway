@@ -435,6 +435,33 @@ async def test_sqlite_poller_accepts_fresh_ka90005_provider_source_time(tmp_path
 
 
 @pytest.mark.asyncio
+async def test_sqlite_poller_keeps_received_at_delivery_bound_independent(tmp_path) -> None:
+    record = _record("ka90005", "KOSPI")
+    now = datetime.now(timezone.utc)
+    provider_time = now - timedelta(seconds=50)
+    seoul_time = provider_time.astimezone(ZoneInfo("Asia/Seoul"))
+    record["received_at"] = (now - timedelta(seconds=31)).isoformat()
+    record["request_context_json"]["date"] = seoul_time.strftime("%Y%m%d")
+    record["payload_raw"]["prm_trde_trnsn"][0]["cntr_tm"] = seoul_time.strftime("%H%M%S")
+    db = tmp_path / "stale-received-at.sqlite3"
+    _write_capture_db(db, record)
+    poller = SQLiteMarketCapturePoller(
+        MarketCaptureConsumerIngestor(ConsumerRuntime()),
+        database_path=db,
+        max_age_seconds=30,
+        start_after_sequence=0,
+        poll_interval_seconds=0.2,
+    )
+
+    assert await poller.poll_once() == 0
+    diagnostics = poller.diagnostics()
+    assert diagnostics["source_time_checked_rows"] == 1
+    assert diagnostics["rows_rejected_stale_source_time"] == 0
+    assert diagnostics["rows_rejected_stale"] == 1
+
+
+
+@pytest.mark.asyncio
 async def test_missing_provider_source_time_is_not_replaced_by_received_at(tmp_path) -> None:
     record = _record("ka20001", "KOSPI")
     record["received_at"] = datetime.now(timezone.utc).isoformat()
