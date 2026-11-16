@@ -268,7 +268,7 @@ class SQLiteMarketCapturePoller:
         self._database_uri = self.database_path.as_uri() + "?mode=ro"
         self.database_identity: dict[str, str] | None = None
         self.database_identity_observations = 0
-        self.source_time_exact_rows = 0
+        self.source_time_checked_rows = 0
         self.source_time_unverified_rows = 0
         self.rows_rejected_stale_source_time = 0
         self.source_time_invalid_rows = 0
@@ -320,26 +320,37 @@ class SQLiteMarketCapturePoller:
         record: Mapping[str, Any],
         events: list[dict[str, Any]],
     ) -> bool:
-        del events
-
-        # Provider Source-Time is a separate gate. Only EXACT is eligible for
-        # the frozen 300-second comparison. MISSING/DERIVED_DATE/FALLBACK stay
-        # explicitly unverified; received_at must never substitute for it.
-        source_time_quality = str(record.get("source_time_quality") or "MISSING").upper()
-        if source_time_quality == "EXACT":
-            self.source_time_exact_rows += 1
+        # Provider Source-Time comes from the normalized provider payload.
+        # ka90005 derives its timestamp from the provider cntr_tm plus the
+        # request date; ka20001/ka10051 expose no provider timestamp and stay
+        # explicitly MISSING. Never substitute received_at for either case.
+        source_time_qualities = {
+            str(event.get("source_time_quality") or "MISSING").upper()
+            for event in events
+        }
+        if source_time_qualities and source_time_qualities.issubset({"EXACT", "DERIVED_DATE"}):
+            source_times: list[datetime] = []
             try:
-                source_time = _require_aware_timestamp(
-                    str(record.get("source_time")), field="source_time"
-                ).astimezone(timezone.utc)
+                for event in events:
+                    source_times.append(
+                        _require_aware_timestamp(
+                            str(event.get("source_time")), field="source_time"
+                        ).astimezone(timezone.utc)
+                    )
             except MarketCaptureIngestionError:
                 self.rows_rejected_stale_source_time += 1
                 return False
-            source_age = (datetime.now(timezone.utc) - source_time).total_seconds()
+            self.source_time_checked_rows += 1
+            latest_source_time = max(source_times)
+            source_age = (datetime.now(timezone.utc) - latest_source_time).total_seconds()
             if not 0 <= source_age <= SOURCE_TIME_MAX_AGE_SECONDS:
                 self.rows_rejected_stale_source_time += 1
                 return False
-        elif source_time_quality in {"MISSING", "DERIVED_DATE", "RECEIVE_TIME_FALLBACK"}:
+        elif source_time_qualities and source_time_qualities.issubset(
+            {"MISSING", "RECEIVE_TIME_FALLBACK"}
+        ):
+            # Keep the existing PARTIAL DQ semantics for endpoints without a
+            # provider timestamp. This is not a Source-Time freshness PASS.
             self.source_time_unverified_rows += 1
         else:
             self.source_time_invalid_rows += 1
@@ -368,10 +379,10 @@ class SQLiteMarketCapturePoller:
             "read_errors": self.read_errors,
             "last_error": self.last_error,
             "max_age_seconds": self.max_age_seconds,
-            "freshness_basis": "EXACT_PROVIDER_SOURCE_TIME_MAX_AGE_300S_PLUS_RECEIVED_AT_DELIVERY_BOUND",
+            "freshness_basis": "PROVIDER_SOURCE_TIME_300S_WHEN_AVAILABLE_PLUS_RECEIVED_AT_DELIVERY_BOUND",
             "source_time_max_age_seconds": SOURCE_TIME_MAX_AGE_SECONDS,
-            "source_time_policy": "EXACT_ONLY; MISSING_OR_DERIVED_REMAINS_UNVERIFIED; NO_RECEIVED_AT_SUBSTITUTE",
-            "source_time_exact_rows": self.source_time_exact_rows,
+            "source_time_policy": "EXACT_OR_PROVIDER_DERIVED_MAX_AGE_300S; MISSING_OR_RECEIVE_TIME_FALLBACK_UNVERIFIED; NO_RECEIVED_AT_SUBSTITUTE",
+            "source_time_checked_rows": self.source_time_checked_rows,
             "source_time_unverified_rows": self.source_time_unverified_rows,
             "rows_rejected_stale_source_time": self.rows_rejected_stale_source_time,
             "source_time_invalid_rows": self.source_time_invalid_rows,
