@@ -180,4 +180,3 @@ async def test_writer_consumer_identity_handshake_delivers_market_snapshot(
         assert diagnostics_after["cursor"] == record["store_sequence"]
     finally:
         writer.close()
-
