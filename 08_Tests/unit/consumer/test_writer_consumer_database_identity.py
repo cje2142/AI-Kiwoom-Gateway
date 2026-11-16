@@ -120,4 +120,3 @@ def test_writer_consumer_runtime_handshake_accepts_same_physical_database(
         )
     finally:
         writer.close()
-
