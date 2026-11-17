@@ -2,7 +2,10 @@
 
 Status: PARTIAL — official example confirms row field cntr_tm ("체결시간"); absolute timestamp semantics remain unproven
 
-## Official source located
+## Official sources
+
+Kiwoom official API guide catalogue:
+https://openapi.kiwoom.com/m/guide/apiguide
 
 Kiwoom-Securities official public repository:
 https://github.com/Kiwoom-Securities/Kiwoom-REST-API
@@ -18,33 +21,35 @@ Retrieved from the official repository's main branch on 2026-11-17. The file met
 - row field cntr_tm labelled 체결시간
 - request body includes date (YYYYMMDD), amt_qty_tp, mrkt_tp, min_tic_tp, stex_tp
 
-The documented example uses the supplied date request parameter and returns cntr_tm per row. It does not document:
-- an explicit timestamp timezone for cntr_tm;
-- whether cntr_tm is exchange event time, aggregation bucket start, or response-generation time;
-- a date embedded in cntr_tm;
+The official API guide catalogue independently lists ka90005 as "프로그램매매추이요청 시간대별".
+
+## Timestamp semantics not established by the published example
+
+The example returns cntr_tm for each row and accepts date as request context. It does not document:
+- an explicit timezone for cntr_tm;
+- the exact date association of each row where the requested date is involved;
+- whether cntr_tm is a point execution timestamp, an interval/bucket label, or a timestamp for response generation;
 - a full RFC3339/epoch timestamp in response headers or body.
 
-Consequently, cntr_tm is a time-of-day field in the official example, but the available file alone does not prove an exact absolute Provider timestamp contract for N2-E.
+The example's label "체결시간" is positive evidence that the field relates to execution time, but it does not supply the missing timezone and point-event/bucket contract. Do not silently promote date + cntr_tm to N2-E EXACT.
 
 ## Relevance to existing captured samples
 
-Previously inspected Raw payloads for sequences 201 and 204 contain cntr_tm values such as 110900. These are consistent with HHMMSS time-of-day formatting. Do not silently assume this plus request.date is equivalent to an exact response timestamp or use it as a wall-clock freshness timestamp without authoritative semantics.
+Previously inspected Raw payloads for sequences 201 and 204 contain cntr_tm values such as 110900, consistent with HHMMSS time-of-day formatting. They do not independently establish full timestamp semantics.
 
 ## N2-E decision
 
-- REST RawCaptureBuilder currently stores source_time_raw=None, source_time=None, source_time_quality=MISSING.
-- Current Writer/Consumer contract requires Provider Source-Time quality EXACT, with the freshness limit unchanged.
-- Do not synthesize a source date from request context and promote it to EXACT without formal semantics.
+- REST RawCaptureBuilder stores source_time_raw=None, source_time=None, source_time_quality=MISSING.
+- Current Writer/Consumer contract requires Provider Source-Time quality EXACT, with freshness limit unchanged.
+- The API response contains multiple rows with row-specific cntr_tm values; the existing raw record's single source_time field cannot represent all row timestamps without a separately defined response-level aggregation rule.
+- Do not synthesize a source date from request context and promote it to EXACT without documented semantics.
 - Do not relax the exact-only gate or use received_at/capture_completed_at as substitutes.
 
-## Minimum remaining evidence
+## Public-source-only next step
 
-Request written confirmation from Kiwoom or obtain an official API field specification explicitly stating:
-1. cntr_tm's timezone and date association;
-2. whether it denotes the provider event/transaction time or interval bucket;
-3. whether it can serve as the exact source event time for this response.
+Continue inspection only within official Kiwoom API guide pages, Kiwoom-Securities official GitHub sources and published versioned assets. If no published official source resolves timezone, date association, and point-event vs bucket semantics, preserve the fail-closed blocker and record that public documentation does not specify the required contract.
 
-If it is only an interval label, keep it as a distinct row-level interval_time field rather than N2-E Source-Time.
+Do not contact Kiwoom by phone, email, support ticket, or inquiry board. Do not issue another Production Writer request for timestamp discovery.
 
 ## Safety
 
