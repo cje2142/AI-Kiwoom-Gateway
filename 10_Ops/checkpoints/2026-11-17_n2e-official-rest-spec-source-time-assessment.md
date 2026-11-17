@@ -1,58 +1,82 @@
 # N2-E Official REST Spec Source-Time Assessment — 2026-11-17
 
-Status: PARTIAL BLOCKER — official public material reviewed; no complete EXACT timestamp contract established across all N2-E REST endpoints
+Status: BLOCKED — official schemas directly inspected; no valid capture-level EXACT Provider Source-Time for the three REST endpoints in scope
 
 ## Scope
-Read-only inspection of Kiwoom official API guide and Kiwoom-Securities official public GitHub materials, plus candidate source. No user/customer inquiry, credentials, OAuth, production requests, database writes, process lifecycle operations, runtime configuration changes, or GitHub Actions.
+Read-only inspection of Kiwoom official REST API guide and the complete official GitHub `kiwoom_api_spec.json` asset, plus candidate implementation. No external contact/inquiry, credentials, OAuth, production requests, database writes, process lifecycle operations, runtime configuration changes, or GitHub Actions.
 
-## Official source findings
+## Official JSON asset
 
-### Official API guide — API ID catalogue
-URL: https://openapi.kiwoom.com/m/guide/apiguide
-- The official guide catalogue lists ka90005 as "프로그램매매추이요청 시간대별".
-- The guide catalogue separately lists ka90006, ka90007, ka90008, ka90010, and ka90013 as other program-trading APIs.
-- Catalogue labels establish endpoint identity only; they do not define timestamp-field semantics.
+- Repository: https://github.com/Kiwoom-Securities/Kiwoom-REST-API
+- File: `kiwoom/_data/kiwoom_api_spec.json`
+- Blob SHA: `15ee3a916d266a0e4c0a4f77e286e4ec9017ca84`
+- The 3.85MB JSON was parsed inside the tool execution; selected objects were extracted by `meta["API ID"]`.
 
-### ka10051 — official Kiwoom individual guide
-URL: https://openapi.kiwoom.com/m/guide/apiguide/04/ka10051
-- The response header enumerates cont-yn, next-key, api-id.
-- The response body enumerates inds_netprps and its industry/price/volume/investor net-buy fields.
-- No response-generation timestamp field appears in the documented header or body.
+## Endpoint-by-endpoint findings
 
-### ka20001 — official Kiwoom distribution example
-URL: https://github.com/Kiwoom-Securities/Kiwoom-REST-API/blob/main/examples/%EA%B5%AD%EB%82%B4%EC%A3%BC%EC%8B%9D/%EC%97%85%EC%A2%85/get_domestic_sector_price.py
-- Example identifies the response list as inds_cur_prc_tm.
-- Row field tm_n is labelled as a time index (시간n).
-- The example does not establish that tm_n is a full event timestamp, response-generation timestamp, or value with date/timezone semantics.
-- Do not map tm_n to EXACT Provider Source-Time.
+### ka90005 — 프로그램매매추이요청 시간대별
 
-### ka90005 — official Kiwoom public GitHub example
-URL: https://github.com/Kiwoom-Securities/Kiwoom-REST-API/blob/main/examples/%EA%B5%AD%EB%82%B4%EC%A3%BC%EC%8B%9D/%EC%8B%9C%EC%84%B8/get_domestic_program_trade_intraday_trend.py
-- File metadata identifies api_id ka90005 and api_name "프로그램매매추이요청 시간대별".
-- Response root is prm_trde_trnsn.
-- Each row contains cntr_tm, labelled "체결시간".
-- Request includes date (YYYYMMDD), amt_qty_tp, mrkt_tp, min_tic_tp, and stex_tp.
-- The example does not define cntr_tm timezone, explicit date association at event level, or whether cntr_tm is a point execution time vs interval/bucket label vs response-generation time.
-- It therefore does not establish a complete N2-E EXACT timestamp contract by itself.
+Official schema:
+- Required request `date`: `YYYYMMDD`.
+- Request `min_tic_tp`: `0:틱, 1:분`.
+- Response root: `prm_trde_trnsn` (LIST).
+- Row field `cntr_tm`: label `체결시간`, String, optional, description exactly `HHmmss`.
+- Response headers: only `api-id`, `cont-yn`, `next-key`; no response-generation timestamp.
+- Official response example contains multiple rows with `cntr_tm` values `170500`, `170400`.
+
+Interpretation boundary:
+- The field is row-level time-only (HHmmss), not a full absolute timestamp.
+- Date is a separate request parameter; JSON does not specify a timezone or an exact row date-association contract for the timestamp.
+- A response contains multiple rows and therefore multiple row times; the API does not expose one response-level Source-Time.
+
+### ka90010 — comparison only, not interchangeable
+
+- API name: `프로그램매매추이요청 일자별`.
+- Its row field `cntr_tm` is described as `YYYYMMDDHHmmss`.
+- Its examples are daily records at `00:00:00` (e.g. `20241125000000`).
+- It is a daily-series endpoint and does not represent the same intraday time series or a fresh response timestamp. Do not substitute it for ka90005 N2-E freshness.
+
+### ka20001 — 업종현재가요청
+
+Official JSON:
+- `inds_cur_prc_tm` is a list of hourly/time-series sector data.
+- Row `tm_n` is labelled `시간n`, described as `HHmmss`.
+- No date/timezone or response-generation timestamp semantics are defined for `tm_n`.
+- Other top-level date fields are 52-week high/low dates, not current response timestamps.
+
+Therefore `tm_n` is a time index, not an EXACT capture-level Source-Time.
+
+### ka10051 — 업종별투자자순매수요청
+
+Official JSON response:
+- Header: `api-id`, `cont-yn`, `next-key`.
+- Body: `inds_netprps` list with industry, price, volume, and investor net-buy values.
+- No response/event timestamp field is defined.
 
 ## Candidate implementation facts
-- BaseRestCollector passes the HTTP response to RawCaptureBuilder.
-- RawCaptureBuilder preserves the full response body but writes source_time_raw=None, source_time=None, source_time_quality=MISSING.
-- received_at and capture_completed_at remain transport timestamps and must not be substituted.
-- Existing Shadow freshness gate remains exact-only, maximum 300 seconds.
 
-## Decision
-No source-time code change is justified. N2-E remains BLOCKED because the endpoints in scope do not collectively establish an authoritative exact Provider timestamp:
-- ka10051: no timestamp field appears in the accessible official response schema.
-- ka20001: tm_n is a time index; absolute timestamp semantics are not established.
-- ka90005: cntr_tm is labelled execution time and date is a request parameter, but the official example does not document timezone/date association or point-event vs interval semantics.
+- `BaseRestCollector` passes each HTTP response to `RawCaptureBuilder`.
+- `RawCaptureBuilder` preserves the full wire response but intentionally writes:
+  - `source_time_raw=None`
+  - `source_time=None`
+  - `source_time_quality=MISSING`
+- `received_at` and `capture_completed_at` are transport times and are not Provider Source-Time.
+- Existing Shadow freshness gate remains EXACT-only, maximum 300 seconds.
 
-A row-level time bucket or time-of-day without documented date/timezone and event semantics is not promoted to EXACT. Also, the raw HTTP response contains multiple rows; a row timestamp cannot automatically be treated as a single response-level Source-Time without a defined aggregation rule.
+## N2-E decision
 
-## Next minimum action — public-source-only rule
-Continue checking only Kiwoom official API guide pages, the official Kiwoom-Securities GitHub repository (including its published examples/spec assets), and versioned public official materials. If those sources do not define the missing semantics, keep N2-E fail-closed and record the public-documentation limitation. Do not contact Kiwoom by phone, email, support ticket, or inquiry board.
+No code-level promotion is supported:
+- ka90005: multiple row-level HHmmss values, no response-level timestamp.
+- ka20001: time-of-day row index, not absolute.
+- ka10051: no timestamp field.
 
-Do not issue another Production Writer request for timestamp discovery.
+Combining request date with a row time or choosing one row from a multi-row response would create a derived capture timestamp, not an official response-level EXACT timestamp. The current fail-closed Raw capture behavior and freshness gate are correct.
+
+N2-E remains BLOCKED. Any row-level timestamps should be preserved/normalized as row-level event or interval fields under a separately defined contract, not misrepresented as the REST Raw response's Source-Time.
+
+## Next minimum action
+
+No additional work on this timestamp field is justified without an approved change to the N2-E capture timestamp contract or new official public Kiwoom schema evidence. Continue with other N2-E gates only if independently possible without treating these REST captures as Source-Time verified.
 
 ## Safety
-Main untouched. Candidate branch only. PR #99 stays Draft/Open/Unmerged. No runtime, DB, credential, OAuth, production API, Actions, restart, or cleanup operation.
+Main unchanged. PR #99 remains Draft/Open/Unmerged. No runtime, DB, credential, OAuth, production API, Actions, restart, merge, retarget, or cleanup operation.
