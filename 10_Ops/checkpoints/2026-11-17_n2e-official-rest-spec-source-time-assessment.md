@@ -63,6 +63,19 @@ Official JSON response:
 - `received_at` and `capture_completed_at` are transport times and are not Provider Source-Time.
 - Existing Shadow freshness gate remains EXACT-only, maximum 300 seconds.
 
+## Global timezone scan of the complete official JSON
+
+The entire 337-API `apis` collection was recursively scanned for explicit timezone references:
+- `KST`
+- `UTC`
+- `Asia/Seoul`
+- Korean terms for Korea/Seoul time, standard time, and timezone
+- `timezone` / `time zone`
+
+Result: zero matches in any API `meta`, `request`, or `response` object.
+
+This confirms that the inspected official JSON asset provides no global timezone convention that can be attached to ka90005 `cntr_tm` by reference. It does not prove a timezone can never be defined elsewhere in Kiwoom material, but this versioned public schema asset does not supply one.
+
 ## N2-E decision
 
 No code-level promotion is supported:
