@@ -86,3 +86,30 @@ Conclusion: the manually entered Production key pair is valid against the Produc
 
 ## Status
 PARTIAL. Production OAuth using manually entered credentials is proven. Credential Manager correction/provider OAuth, production Writer persistence, PR #99 Shadow Consumer identity handshake, and live Writer–Consumer same-physical-DB operational proof remain incomplete.
+
+
+## Credential Manager correction and provider OAuth — PASS (2026-11-17)
+- User entered the already-verified Production App Key and App Secret locally using secure PowerShell prompts.
+- Existing Windows Generic Credential targets were updated:
+  - `AI-Kiwoom-Gateway/KIWOOM_APP_KEY`
+  - `AI-Kiwoom-Gateway/KIWOOM_APP_SECRET`
+- Win32 `CredReadW` read-back compared each stored UTF-8 blob against the corresponding secure prompt input in memory.
+- Observed output: `CREDENTIAL_PAIR_MATCH=PASS`.
+- No credential values or hashes were printed.
+- PR #99 candidate `WindowsCredentialManagerSecretProvider` was then used explicitly for one isolated Production OAuth request (no DB, Writer, or Gateway process interaction).
+- Observed output:
+  - `HTTP_STATUS=200`
+  - `OAUTH_RESULT=PASS`
+  - `TOKEN_PRESENT=True`
+  - `TOKEN_TYPE_PRESENT=True`
+  - `EXPIRES_DT_PRESENT=True`
+  - `PYTHON_EXIT=0`
+- This proves the candidate's explicit Windows Credential Manager provider now authenticates against Production OAuth.
+- No token was persisted; no DB, running Gateway process, PR status, or Main branch was changed.
+
+## Updated immediate next step
+- Credential source and candidate provider OAuth are now PASS.
+- Next perform read-only DB/runtime preflight only: inspect DB file identity/path, current table counts/session state, and exact Writer CLI arguments/manifest destination without opening DB read-write or starting Writer.
+- Do not run Writer until a separate explicit bounded approval is obtained, because Writer creates a session and initializes/opens the DB before capture success.
+- Once approved, use a unique manifest directory and verify raw persistence plus manifest safety flags. Then run the already-approved candidate Shadow Consumer on 127.0.0.1:18767 with `--disable-openapi-bridges`, without restarting the current Gateway/Consumer.
+- Same-physical-DB handshake remains unproven until that Shadow Consumer reports a matching physical identity.
