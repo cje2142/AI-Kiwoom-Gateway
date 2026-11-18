@@ -67,4 +67,3 @@ def test_consumer_reconnect_scopes_pythonpath_to_canonical_core_source() -> None
     assert try_start < process_start < finally_start
     assert finally_start < remove_path < restore_path < post_spawn
     assert '$coreSrc + [IO.Path]::PathSeparator + $previousPythonPath' in restart
-
