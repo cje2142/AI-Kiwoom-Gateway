@@ -52,7 +52,22 @@ $stamp = Get-Date -Format "yyyyMMdd_HHmmss"
 $stdout = Join-Path $paths.Logs ("consumer_" + $stamp + "_stdout.log")
 $stderr = Join-Path $paths.Logs ("consumer_" + $stamp + "_stderr.log")
 $args = @($runner, "--bind", [string]$config.consumer.bind_host, "--port", [string]$config.consumer.port)
-$consumer = Start-Process -FilePath $python -ArgumentList $args -WorkingDirectory $repo -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+$coreSrc = Join-Path $repo "04_Core\\src"
+$previousPythonPath = $env:PYTHONPATH
+$env:PYTHONPATH = if ([string]::IsNullOrWhiteSpace($previousPythonPath)) {
+    $coreSrc
+} else {
+    $coreSrc + [IO.Path]::PathSeparator + $previousPythonPath
+}
+try {
+    $consumer = Start-Process -FilePath $python -ArgumentList $args -WorkingDirectory $repo -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+} finally {
+    if ($null -eq $previousPythonPath) {
+        Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue
+    } else {
+        $env:PYTHONPATH = $previousPythonPath
+    }
+}
 Start-Sleep -Milliseconds 1000
 if ($consumer.HasExited) { throw "Consumer exited during reconnect with code $($consumer.ExitCode)" }
 Save-ManagedProcess $paths "consumer" $consumer "run_consumer_api.py"
