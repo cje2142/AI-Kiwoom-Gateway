@@ -52,7 +52,7 @@ $stamp = Get-Date -Format "yyyyMMdd_HHmmss"
 $stdout = Join-Path $paths.Logs ("consumer_" + $stamp + "_stdout.log")
 $stderr = Join-Path $paths.Logs ("consumer_" + $stamp + "_stderr.log")
 $args = @($runner, "--bind", [string]$config.consumer.bind_host, "--port", [string]$config.consumer.port)
-$coreSrc = Join-Path $repo "04_Core\\src"
+$coreSrc = Join-Path $repo "04_Core\src"
 $previousPythonPath = $env:PYTHONPATH
 $env:PYTHONPATH = if ([string]::IsNullOrWhiteSpace($previousPythonPath)) {
     $coreSrc
