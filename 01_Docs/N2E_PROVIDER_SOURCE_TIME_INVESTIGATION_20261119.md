@@ -104,3 +104,12 @@ Interpretation boundary: the official example supports `cntr_tm` as a trade/row 
 Source: https://github.com/Kiwoom-Securities/Kiwoom-REST-API/blob/main/examples/%EA%B5%AD%EB%82%B4%EC%A3%BC%EC%8B%9D/%EC%8B%9C%EC%84%B8/get_domestic_program_trade_intraday_trend.py
 
 No API call or runtime/database change was made.
+
+
+## Cross-endpoint semantic corroboration (2026-11-19)
+
+A second official Kiwoom-Securities example, `get_domestic_program_trade_daily_trend.py` (API `ka90010`, `프로그램매매추이요청 일자별), also maps `cntr_tm` to `체결시간` in the `prm_trde_trnsn` table. This corroborates the Korean label as trade-time/row-time terminology across the related program-trade endpoint examples; it still does not document a response-generation timestamp.
+
+The official packaged JSON specification file is visible in GitHub but is 3.67 MB and the web UI reports it cannot display the file. A targeted official-repository search did not return a field-level response schema for `ka90005`. Detailed type, date basis, and timezone remain unresolved. No schema claims are made from this failed retrieval.
+
+Source: https://github.com/Kiwoom-Securities/Kiwoom-REST-API/blob/main/examples/%EA%B5%AD%EB%82%B4%EC%A3%BC%EC%8B%9D/%EC%8B%9C%EC%84%B8/get_domestic_program_trade_daily_trend.py
