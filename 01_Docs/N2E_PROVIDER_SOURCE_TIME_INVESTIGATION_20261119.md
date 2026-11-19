@@ -74,3 +74,17 @@ Verify the exact candidate field semantics against authoritative Kiwoom API docu
 - No fallback from Provider Source-Time to Collector/transport timestamps.
 - No main-branch edits, PR merges, or execution/trading enablement.
 - Existing raw DB was queried in read-only mode; no DB writes performed.
+
+## Official documentation cross-check (2026-11-19)
+
+Read-only web review of Kiwoom's official REST API guide and Kiwoom-Securities official GitHub examples:
+- Official guide lists `ka90005` as `프로그램매매차익잔고추이요청`. The listing does not establish the detailed response-field semantics for `cntr_tm`; that field remains unverified from official detail documentation.
+- Official example for `ka20001` (`업종현재가요청`) maps response table `inds_cur_prc_tm` and columns including `tm_n: 시간n`, `cur_prc_n`, `pred_pre_sig_n`, `pred_pre_n`, `flu_rt_n`, and `trde_qty_n`. This supports that `tm_n` is a time field within time-series rows, not proof of whole-response generation time.
+- The meaning of a provider response generation timestamp, the date basis, and timezone semantics were not established.
+- No API requests were made; this was documentation/code-example review only.
+
+## Updated decision
+- `ka20001.inds_cur_prc_tm[].tm_n`: officially labeled `시간n`; accepted only as a time-series row time, **not** as response-level Provider Source-Time.
+- `ka90005.prm_trde_trnsn[].cntr_tm`: observed in captured payloads but official field semantics still unverified.
+- Source-Time normalization remains **NOT ACCEPTED**. No date/timezone synthesis and no received_at fallback.
+
