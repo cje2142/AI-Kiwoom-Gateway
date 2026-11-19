@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from ai_kiwoom_gateway.auth.runtime_factory import create_rest_auth_runtime
 from ai_kiwoom_gateway.auth.token_manager import AuthStatus
 from ai_kiwoom_gateway.config.models import RestAuthConfig
@@ -41,6 +43,7 @@ def test_auth_runtime_composition_is_lazy_and_offline() -> None:
     assert transport.requests == []
 
 
+@pytest.mark.asyncio
 async def test_auth_runtime_issues_token_on_demand_and_reuses_it() -> None:
     secrets = CountingSecrets()
     transport = FakeRestTransport()
