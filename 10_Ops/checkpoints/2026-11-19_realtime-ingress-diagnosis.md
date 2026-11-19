@@ -86,3 +86,43 @@ Compare:
 - queue event counts/sequences.
 
 Do not pass `--stock-symbols`, change configs, restart processes, or call any registration methods during this diagnostic. If callback count is zero and registration is false, the issue is upstream at registration/market callback stage. If callback count is positive but queues are empty, investigate realtime type classification and extractor output next. If queues populate, then validate Consumer bridge ingestion separately.
+
+
+## Runtime observation update (user-provided PowerShell output, 2026-11-19)
+The user queried the currently running Adapter's GET-only endpoints:
+- `/status`: State `READY`, OCX `true`, Connected `true`, ServerType `PRODUCTION`, FrontFutureCode `A016C000`, FrontFutureName `F 202612`, `RealtimeRegistered=true`, `SetRealRegReturnCode=0`, `RawRealtimeCallbackCount=3`, LastRawRealtimeType `장시작시간`, LastRawRealtimeKey `09`, LastRealtimeAt `null`, AdapterSequence `2`, LastError `null`.
+- `/futures/front`: symbol `A016C000`, name `F 202612`, verification `DIRECT_RUNTIME_DISCOVERED`.
+- `/stocks/realtime/status`: enabled=false, registered=false, return code=null, symbols=[], event_count=0.
+- Both realtime event queues remained empty: futures and stocks each event_count=0, oldest/latest sequence=null, overflow=false.
+
+### Refined diagnosis
+- Futures real-time registration is operationally confirmed: code A016C000 and registration return code 0.
+- Raw real-time callback activity is operationally confirmed: count=3.
+- No parsed/published futures events were present at the observation time; LastRealtimeAt was null.
+- Last callback type was `장시작시간`, key `09`. This type is not one of the futures extractor's supported event types.
+- Stock registration is operationally disabled/unconfigured, matching default `StockSymbols=[]`.
+
+## Source classifier/extractor findings (GitHub main)
+Files inspected:
+- `FuturesRealtimeSpec.cs`: supported real types are `선물시세` (trade) and `선물호가잔량` (orderbook); all other types classify as `UNSUPPORTED`.
+- `FuturesRealtimeExtractor.cs`: returns null immediately for `UNSUPPORTED`; supported types extract registered FIDs and create a `FuturesRealtimeEvent`.
+- `FuturesRealtimeEventStore.cs`: only stores published futures events; empty queue is consistent with callbacks being unsupported or no supported trade/orderbook callbacks having arrived.
+Therefore, the observed `장시작시간` callback is ignored by the current futures extractor. This does not prove that all three callbacks were that type, because the status endpoint exposes only the last callback type/key, not a callback type histogram or log.
+
+## Updated assessment
+| Item | Status |
+|---|---|
+| Adapter READY / OCX / connected | PASS (runtime observed) |
+| Futures code discovery | PASS (A016C000 / F 202612) |
+| Futures SetRealReg registration | PASS (true, return code 0) |
+| Raw callback arrival | PASS (count 3 at sample) |
+| Supported futures trade/orderbook callback observed | NOT PROVEN |
+| Last observed callback type `장시작시간` | Observed; unsupported by futures extractor |
+| Futures event publication | NOT PROVEN; queue empty |
+| Stock realtime registration | OFF (runtime status confirmed) |
+| Consumer live event ingestion | NOT PROVEN |
+| Overall normalization | PARTIAL
+
+
+## Next bounded task (read-only)
+Poll `/status` over a short interval (e.g. 15 seconds) and compare RawRealtimeCallbackCount, LastRawRealtimeType/Key, LastRawRealtimeAt, and AdapterSequence. Do not restart the Adapter, change `--stock-symbols`, alter config, or initiate registration. Because only the most recent callback type is exposed, this polling can show activity changes but cannot reconstruct a complete callback type history. If counters increase while last type remains unsupported and queues remain empty, next investigation is to identify whether `선물시세` or `선물호가잔량` ever arrives, without changing the adapter.
