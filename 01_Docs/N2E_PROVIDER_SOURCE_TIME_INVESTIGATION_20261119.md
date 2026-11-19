@@ -38,15 +38,39 @@ Inspected `normalizer/ka20001.py`:
 - `received_at` is copied separately.
 - Normalizer note states: "No response source timestamp exists in the summary; runtime freshness uses received_at."
 
-## Current conclusion
+## Read-only raw DB inspection (2026-11-19)
 
-The REST raw-capture builder does not extract Provider Source-Time. The exact response body is preserved, so the next investigation should inspect actual payload field names and determine whether any provider-supplied time value exists for the target endpoints. Do not treat `created_at`, `received_at`, or `capture_completed_at` as Provider Source-Time.
+Database:
+`runtime_data/market_capture/market_raw.sqlite3`
+
+Read-only SQLite inspection confirmed the `raw_capture` table includes:
+- `source_endpoint`
+- `source_time_raw`, `source_time`, `source_time_quality`
+- `received_at`, `capture_completed_at`
+- `payload_raw` (BLOB)
+- `payload_sha256`, `payload_size_bytes`
+- `request_context_json`, `metadata_json`, `validation_json`
+
+Observed endpoint record counts: `ka90005=6`, `ka20001=6`, `ka10051=6`. The inspection displayed up to five recent payload records per endpoint. All inspected rows had `source_time_raw=None`, `source_time=None`, and `source_time_quality=MISSING`.
+
+Actual payload field observations:
+- **ka90005:** JSON root keys include `prm_trde_trnsn`, `return_code`, `return_msg`. Within `prm_trde_trnsn[]`, `cntr_tm` was observed repeatedly (examples: `110900`, `110700`, `110500`). This is a time-field candidate, not yet formally confirmed as Provider Source-Time.
+- **ka20001:** JSON root includes `inds_cur_prc_tm`. Its array items include `tm_n` (examples: `111000`, `105300`, `112920`). Also present were `52wk_hgst_pric_dt` and `52wk_lwst_pric_dt`, which appear to be date fields for 52-week high/low context and are not accepted as Source-Time. `tm_n` remains a candidate pending authoritative field semantics.
+- **ka10051:** JSON root keys in the inspected records included `inds_netprps`, `return_code`, and `return_msg`. The inspected payloads did not expose timestamp-named fields in this scan. This is not proof that no provider time exists anywhere in the payload/schema.
+
+The pasted inspection output contains payload sizes and candidate field values, but not the full response payloads or official field definitions.
+
+## Current conclusion
+The REST raw-capture builder does not extract Provider Source-Time. The exact response body is preserved, so raw payload inspection confirms that at least two endpoints contain time-shaped fields. However, **Provider Source-Time is not yet validated or accepted** because official field definitions/semantics, date basis, and timezone interpretation remain unverified. Do not convert these candidates into a normalized timestamp by inventing a date or timezone.
+
+`ka90005.prm_trde_trnsn[].cntr_tm` and `ka20001.inds_cur_prc_tm[].tm_n` are evidence-backed candidates for further validation. `ka10051` remains unconfirmed.
 
 ## Next minimal investigation
-Trace `TransportResponse.body_bytes` for the target endpoint payloads and inspect the existing captured raw records read-only, if available. Identify an exact provider timestamp field and documented semantics before proposing extraction. Do not make API requests or modify runtime data as part of this step.
+Verify the exact candidate field semantics against authoritative Kiwoom API documentation/schema (without making API calls), including whether the field is a time-only value and what date/time basis applies. Then determine whether the existing capture model can safely represent time-only data without synthesizing date/time. Keep endpoint-specific findings separate. No runtime changes until semantics are confirmed.
 
 ## Guardrails
 - Read-only investigation only.
 - No synthetic date/time or timezone composition.
 - No fallback from Provider Source-Time to Collector/transport timestamps.
 - No main-branch edits, PR merges, or execution/trading enablement.
+- Existing raw DB was queried in read-only mode; no DB writes performed.
