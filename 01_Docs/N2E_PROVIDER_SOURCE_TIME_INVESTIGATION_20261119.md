@@ -88,3 +88,19 @@ Read-only web review of Kiwoom's official REST API guide and Kiwoom-Securities o
 - `ka90005.prm_trde_trnsn[].cntr_tm`: observed in captured payloads but official field semantics still unverified.
 - Source-Time normalization remains **NOT ACCEPTED**. No date/timezone synthesis and no received_at fallback.
 
+
+
+## Official example cross-check: ka90005 field label (2026-11-19)
+
+Fetched the Kiwoom-Securities official REST API example `get_domestic_program_trade_intraday_trend.py` for API `ka90005` from the official repository.
+
+- API ID/name: `ka90005` / `프로그램매매추이요청 시간대별`
+- Response table key: `prm_trde_trnsn` (display label: 프로그램매매추이)
+- Official example maps `cntr_tm` to Korean display label `체결시간`.
+- Other mapped fields include arbitrage/non-arbitrage buy/sell/net-buy values and aggregate totals.
+
+Interpretation boundary: the official example supports `cntr_tm` as a trade/row time label. It does **not** establish that it is a response-generation timestamp, nor establish date composition or timezone semantics. Therefore it remains **not accepted as Provider Source-Time**.
+
+Source: https://github.com/Kiwoom-Securities/Kiwoom-REST-API/blob/main/examples/%EA%B5%AD%EB%82%B4%EC%A3%BC%EC%8B%9D/%EC%8B%9C%EC%84%B8/get_domestic_program_trade_intraday_trend.py
+
+No API call or runtime/database change was made.
