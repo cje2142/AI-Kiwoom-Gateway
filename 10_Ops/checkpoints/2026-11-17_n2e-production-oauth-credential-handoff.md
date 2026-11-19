@@ -113,3 +113,43 @@ PARTIAL. Production OAuth using manually entered credentials is proven. Credenti
 - Do not run Writer until a separate explicit bounded approval is obtained, because Writer creates a session and initializes/opens the DB before capture success.
 - Once approved, use a unique manifest directory and verify raw persistence plus manifest safety flags. Then run the already-approved candidate Shadow Consumer on 127.0.0.1:18767 with `--disable-openapi-bridges`, without restarting the current Gateway/Consumer.
 - Same-physical-DB handshake remains unproven until that Shadow Consumer reports a matching physical identity.
+
+## Consumer Runner OAuth integration inspection — 2026-11-19
+
+### Exact GitHub state observed
+- PR #99 remains Draft / Open / Unmerged.
+- Current PR #99 head branch: `integration/n2e-credential-provider-source-time-20261116`
+- Current PR #99 HEAD observed via GitHub: `da68f2e752f1b4ca173c6b22e6b3aea07b3189f4`.
+- This supersedes the earlier HEAD reference `65dad5089f36cd52e291b473532c49f1c6e317a7` for current-state discussions. The previously reported 65-test validation applies only to that earlier exact HEAD; it is NOT evidence that current HEAD `da68f...` passed the same suite.
+- PR #99 currently reports 17 changed files. Do not assume the earlier seven-file inventory is current.
+
+### Existing authentication components inspected on the PR #99 branch
+- `config/secrets.py`: Environment and Windows Generic Credential Manager providers exist. Credential Manager targets remain `AI-Kiwoom-Gateway/KIWOOM_APP_KEY` and `AI-Kiwoom-Gateway/KIWOOM_APP_SECRET`; blob contract is UTF-8; no environment fallback.
+- `validation/secret_provider_selection.py`: explicit provider factory exists; default is environment; Windows Credential Manager must be selected explicitly. Factory construction does not read credential values.
+- `auth/kiwoom_issuer.py`: accepts base URL, token path, transport, secret provider and timeout; performs OAuth only when `issue_token()` is invoked.
+- `auth/token_manager.py`: concurrency-safe in-memory token lifecycle; obtains/refreshes token only when `get_valid_token()` or `refresh()` is invoked.
+- `transport/httpx_transport.py`: real HTTP request is issued only when `request()` is invoked.
+- Typed REST auth configuration includes token path and refresh safety margin.
+
+### Consumer Runner integration finding
+- `09_Validation/tools/run_consumer_api.py` imports Consumer app/runtime, OpenAPI bridges, market-capture read-only bridge, and DB path resolution only.
+- Its CLI currently has no REST auth configuration or secret-provider option.
+- Its startup path constructs `ConsumerRuntime` and the existing OpenAPI/market-capture bridges; no Credential Manager provider, KiwoomTokenIssuer, TokenManager or OAuth startup/lazy wiring is present in this Runner.
+- Therefore, existing auth modules are available for reuse but **automatic token acquisition is NOT integrated into Consumer Runner**.
+- The Consumer Runner's absence of auth wiring does not invalidate the separately recorded 2026-11-17 bounded Writer OAuth and Shadow Consumer physical-DB handshake evidence below; those are different execution paths.
+
+### Design boundary for next work
+- Prefer lazy token acquisition on first explicitly configured REST operation over unconditional OAuth at Consumer startup, unless a concrete startup-auth requirement is separately approved. Both alternatives cause a provider network request when invoked; neither was executed in this inspection.
+- Reuse existing SecretProvider, KiwoomTokenIssuer, TokenManager, RestConfig and HttpxRestTransport; do not create a parallel auth subsystem.
+- Keep REST collectors/endpoints disabled unless separately authorized. Do not let Consumer startup trigger provider requests merely by constructing providers/managers.
+- First implement/test only isolated Runner dependency wiring with fake SecretProvider/issuer/transport and assert zero network calls during default startup. Validate default behavior remains unchanged.
+- No source files were changed and no tests, OAuth calls, credential reads, process restarts, DB operations or GitHub Actions were run in this inspection.
+
+### Correctly separated operational evidence
+- The 2026-11-17 checkpoint above records a successful bounded candidate Writer persistence run and candidate Shadow Consumer `database_identity_handshake_status=MATCH` against the same physical SQLite file at that time.
+- This does not prove current 2026-11-19 live Consumer attachment or current end-to-end Provider Source-Time delivery.
+- 2026-11-19 Ops Foundation READY is a separate live service-health observation; current live Consumer-to-operational-DB attachment remains the specifically listed read-only check in the 2026-11-19 Ops handoff.
+- Provider Source-Time remains fail-closed / not proven for the previously examined REST endpoints. Do not substitute `received_at` or row-level HHmmss fields for authoritative Source-Time.
+
+### Immediate next action
+Perform read-only inspection of existing Consumer diagnostics and configured operational DB identity on the currently running Consumer only. If the current process does not expose sufficient identity evidence, stop and report the missing field. Do not restart Consumer, activate Poller/Market Capture, run Writer, or issue provider/API requests.
