@@ -1,7 +1,9 @@
 param(
     [Parameter(Mandatory=$true)][string]$RunId,
     [int]$DurationSeconds = 1800,
-    [int]$IntervalSec = 0
+    [int]$IntervalSec = 0,
+    [ValidateSet("environment", "windows-credential-manager")]
+    [string]$SecretProvider = "environment"
 )
 
 . (Join-Path $PSScriptRoot "Ops.Common.ps1")
@@ -11,10 +13,16 @@ $opsPaths = Initialize-OpsRuntime $repo $config
 Assert-OpsSafety $repo $config
 if ($config.rest_shadow.enabled -ne $true) { throw "REST Shadow is disabled" }
 
-$key = [Environment]::GetEnvironmentVariable([string]$config.rest.app_key_env)
-$secret = [Environment]::GetEnvironmentVariable([string]$config.rest.app_secret_env)
-if ([string]::IsNullOrWhiteSpace($key) -or [string]::IsNullOrWhiteSpace($secret)) {
-    throw "REST credentials are not present in this process environment"
+if ($SecretProvider -eq "environment") {
+    $keyPresent = -not [string]::IsNullOrWhiteSpace(
+        [Environment]::GetEnvironmentVariable([string]$config.rest.app_key_env)
+    )
+    $secretPresent = -not [string]::IsNullOrWhiteSpace(
+        [Environment]::GetEnvironmentVariable([string]$config.rest.app_secret_env)
+    )
+    if (-not $keyPresent -or -not $secretPresent) {
+        throw "REST credentials are not present in this process environment"
+    }
 }
 if ($DurationSeconds -lt 1) { throw "DurationSeconds must be >= 1" }
 if ($IntervalSec -le 0) { $IntervalSec = [int]$config.rest_shadow.probe_interval_sec }
@@ -53,7 +61,8 @@ try {
             $tool,
             "--db", $db,
             "--manifest", $manifest,
-            "--ack-read-only-production"
+            "--ack-read-only-production",
+            "--secret-provider", $SecretProvider
         )
         $process = Start-Process -FilePath $python -ArgumentList $args -WorkingDirectory $repo -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru -Wait
         $exitCode = [int]$process.ExitCode
