@@ -199,3 +199,23 @@ At the start of every future repository review:
 6. Report only the delta and any state transition; do not restate historical work.
 
 **Final principle:** one registry, exact SHAs, one state per work item, evidence-scoped PASS, preserved history, no implicit promotion.
+
+
+## 10. Basic Gateway normalization reconciliation — 2026-11-23
+
+### Current Main and candidate relationships
+- Main remains `a3e13ce97a88cf08fd91dba1431cf16d6ef0bbea` at the latest read in this pass.
+- PR #100 remains the only current-Main Consumer reconnect Python-path candidate in this basic normalization scope. Exact candidate head: `e33524271986c7da86c78a4ee33bc266e0f65aa8`. Its two-file change was reviewed and the existing exact-head offline evidence is linked in [PR #100 review checkpoint](https://github.com/cje2142/AI-Kiwoom-Gateway/pull/100#issuecomment-7082209396).
+- PR #76 and PR #77 are based on obsolete Main `8f06d39a14a193ab9265caaa127bddc88b7a1715`; do not present them as current-Main candidates without a fresh rebase/review. PR #76 overlaps PR #100 on `restart_consumer.ps1` and also forwards opt-in Market Capture arguments. Do not apply both or stack them automatically.
+- PR #75 is a historical plan/index based on obsolete Main `8f06d39...`; preserve it as historical context. Do not use it as current execution authority.
+- PR #101 is the current operational handoff record of bounded READY state; no restart is required to retain that evidence.
+
+### Minimal basic-normalization decision
+- Basic Ops Foundation remains `RUNTIME_VERIFIED` only within its 2026-11-19 observation scope.
+- PR #100 remains `VALIDATED_CANDIDATE`; its offline checks are not a live reconnect or active-process import-origin proof.
+- No additional source/config change is justified by the evidence reviewed in this pass.
+- Do not include REST capture, N2-E, DB delivery, Source-Time, Market Capture/Poller enablement, futures history, strategies, or dashboards in the basic-normalization scope.
+- Do not restart Adapter/Consumer, run operational scripts, call OAuth/REST, access DBs, execute Actions, merge, retarget, delete, or clean up.
+
+### Review stop condition
+For the basic Gateway foundation, stop source changes unless a new specific defect is evidenced. A future reconnect runtime test requires separate explicit operation authorization and a fresh read-only status/rollback checkpoint. The registry's exact-SHA and evidence-scope rules remain controlling.
