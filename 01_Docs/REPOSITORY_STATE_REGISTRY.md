@@ -1,0 +1,201 @@
+# Repository State Registry — AI-Kiwoom-Gateway
+
+> **Purpose:** One authoritative navigation and status index to prevent stale handoffs, stacked PRs, and historical notes from being mistaken for current completion.
+>
+> **Registry revision:** 2026-11-23  
+> **Repository:** `cje2142/AI-Kiwoom-Gateway`  
+> **Canonical Main baseline observed:** `a3e13ce97a88cf08fd91dba1431cf16d6ef0bbea`  
+> **Status semantics:** This file is a sanitized evidence index. It does not make unverified runtime, production, or acceptance claims.
+
+## 1. How to decide what is current
+
+Use this precedence order. Never infer completion from a branch or PR merely being open, recently updated, mergeable, or having passing unit tests.
+
+1. **Main source of truth:** current `main` HEAD and tracked source files.
+2. **Current operational state:** latest dated operator-provided status evidence, with timestamp and scope.
+3. **Accepted implementation:** changes actually present on Main, plus tests/evidence for that exact Main SHA.
+4. **Candidate implementation:** an open PR, identified by exact base SHA, head SHA, changed-file list, and test evidence tied to that exact head.
+5. **Historical record:** older handoffs, comments, closed/merged PRs, preserved worktrees, logs, and backups. Historical records explain how the project arrived here; they do not override newer evidence.
+
+When records disagree, report **CONFLICT / NEEDS RECONCILIATION**. Do not silently choose the most optimistic result.
+
+## 2. Required state vocabulary
+
+Use exactly one primary state for each work item:
+
+| State | Meaning |
+|---|---|
+| `NOT_STARTED` | No implementation/evidence started |
+| `IN_PROGRESS` | A bounded task is actively being worked |
+| `IMPLEMENTED_UNVERIFIED` | Candidate code exists, required validation is missing |
+| `VALIDATED_CANDIDATE` | Exact candidate SHA passed the stated offline/static tests; not integrated |
+| `READY_FOR_REVIEW` | Scope and evidence are complete for review; still not merged |
+| `ACCEPTED_ON_MAIN` | Implementation is on Main and acceptance evidence matches that Main SHA |
+| `RUNTIME_VERIFIED` | Exact current runtime was observed and evidence recorded |
+| `BLOCKED_EXTERNAL` | Needs external provider/vendor evidence or capability |
+| `BLOCKED_APPROVAL` | Needs explicit operator authorization |
+| `NOT_PROVEN` | Evidence is absent or insufficient; not a failure claim |
+| `SUPERSEDED` | Replaced by a newer candidate/decision; retained for history |
+| `CLOSED_NO_CHANGE` | Deliberately ended without implementation; retain rationale |
+
+**Important:** PR status (Open/Closed/Merged/Draft) is metadata, not a completion state.
+
+## 3. Current canonical snapshot
+
+### 3.1 Main baseline
+
+- Observed Main HEAD: `a3e13ce97a88cf08fd91dba1431cf16d6ef0bbea`
+- Main changes are outside this registry task's scope.
+- Main is the only accepted code baseline unless a later verified Main SHA is explicitly recorded.
+- Do not use a worktree's local HEAD, editable-install target, or PR head as the canonical baseline.
+
+### 3.2 Operational foundation
+
+**Primary state: `RUNTIME_VERIFIED` (bounded basic Ops Foundation only).**
+
+Operator evidence recorded 2026-11-19:
+- Ops Foundation: `overall=READY`, no reason codes.
+- Adapter: RUNNING, OpenAPI Connected, PRODUCTION, realtime registered.
+- Consumer: RUNNING, Health READY; five direct health checks returned READY.
+- Read-only true; execution disabled; order authorization false.
+- REST mode is on-demand read-only; credentials absent; retention apply disabled.
+
+Evidence boundary:
+- This proves the basic Adapter/Consumer service foundation at the observation time.
+- It does **not** prove REST capture, Writer persistence, same-physical-DB Consumer attachment, authoritative Source-Time, KOSPI/KOSDAQ snapshot delivery, or N2-E/N3/N4/N5 acceptance.
+- Preserve the observed READY runtime; no restart is implied.
+
+Reference: [PR #101 operational handoff](https://github.com/cje2142/AI-Kiwoom-Gateway/pull/101).
+
+### 3.3 Current work registry
+
+| Workstream | Primary state | Current candidate / evidence | What is actually proven | Remaining blocker |
+|---|---|---|---|---|
+| Basic Adapter + Consumer foundation | `RUNTIME_VERIFIED` | 2026-11-19 operator checkpoint, PR #101 | Bounded health/runtime readiness | No claim of market capture or end-to-end data acceptance |
+| Consumer reconnect Python path | `VALIDATED_CANDIDATE` | PR #100, head `e33524271986c7da86c78a4ee33bc266e0f65aa8` | Exact-head PowerShell AST, 3 focused tests, diff check, clean isolated worktree | Not on Main; active-process import origin not proven; no reconnect performed |
+| Windows Credential Manager provider | `VALIDATED_CANDIDATE` | PR #94, head last reported `eb54661c6153b18ed3459312e12ca4ad0d609266` | Mocked/offline tests only | Native credential retrieval and OAuth not verified |
+| Provider selector | `VALIDATED_CANDIDATE` | PR #103, head `861dc6fd6dc8be9436e26ad3ff62a0ed020ac0d5` | Selector + mocked/offline provider construction tests | Does not by itself prove operational runtime composition |
+| Runtime Provider wiring | `VALIDATED_CANDIDATE` (offline only) | Branch `feat/runtime-secret-provider-wiring-20261122`; checkpoint head `1f60374731176c5f9d1d9865f2efffddd1f97baa` | Reported 5 focused tests + 1 fake-transport issuer/token-manager contract test | Actual credential read, PowerShell runtime argument behavior, OAuth/REST, DB writes, and production capture not verified; do not execute prohibited runner |
+| REST market capture | `NOT_PROVEN` | Existing on-demand capture path | Historical bounded capture/persistence evidence exists | Current credentials, OAuth/REST, fresh capture, and delivery not established |
+| Source-Time for `ka90005`, `ka20001`, `ka10051` | `BLOCKED_EXTERNAL` | Issue #82 Step 19 + PR #98 fail-closed candidate | Current evidence does not establish capture-level authoritative EXACT Provider Source-Time | Need official Kiwoom field-level semantic contract/support answer |
+| N2-E Writer–Consumer same DB + delivery | `NOT_PROVEN` / Source-Time gate blocked | PR #98/#99 candidate stack and Issue #22 | Prior isolated physical-DB identity test was limited PASS; Source-Time absent caused ingestion 0 | Authoritative Source-Time and separately authorized operational acceptance |
+| Repository normalization / PR inventory | `IN_PROGRESS` | This registry task | Large stacked open-PR and historical-handoff problem confirmed | Needs continued branch/PR reconciliation before any closure/cleanup |
+
+## 4. PR register — do not equate Open with Active
+
+The following entries were observed in the recent open-PR list. The list is a navigation aid, not a claim that every branch has been independently revalidated in this registry pass.
+
+### 4.1 Current operational / service candidates
+
+| PR | Purpose | Base | Head | Registry disposition |
+|---|---|---|---|---|
+| #101 | Basic Ops READY handoff documentation | `main` | `docs/ops-normalization-handoff-20261119` | Keep as current bounded operational evidence |
+| #100 | Consumer reconnect canonical PYTHONPATH restoration | `main` | `fix/consumer-reconnect-pythonpath-20261118` | Validated candidate; separate from runtime READY |
+| #103 | Offline secret-provider selection | PR #94 branch | `feature/pr94-offline-provider-selection-20261122` | Selector candidate only |
+| #94 | Windows Credential Manager provider | `main` | `feature/n2e-windows-credential-provider-20261116` | Provider implementation candidate only |
+
+### 4.2 N2-E stacked candidate chain
+
+These are dependent candidates. Do not inspect or test one as if it were a self-contained Main patch. Confirm each base/head relationship before any later review.
+
+| PR | Purpose | Base branch |
+|---|---|---|
+| #99 | Explicit provider integration candidate | PR #98 branch |
+| #98 | Fail-closed Source-Time candidate correction | PR #97 branch |
+| #97 | Writer manifest test fixture correction | PR #93 branch |
+| #96 | Production capture acknowledgement guard | PR #95 branch |
+| #95 | Capture entrypoint provider selection | PR #94 branch |
+| #93 | Writer–Consumer SQLite identity handshake | PR #92 branch |
+| #92 | Physical DB identity test | PR #91 branch |
+| #91 | Avoid Raw payload readback in bounded capture | PR #90 branch |
+| #90 | N2-E identity / Source-Time candidate | PR #89 branch |
+| #89 | Consumer canonical DB path / bridge isolation | Main |
+| #88 | Canonical repository-relative Raw DB path | Main |
+
+**Disposition:** retain all branches and PRs. Do not merge, retarget, close, delete, or rebase any part of this chain as part of documentation normalization. PR #90's request-date + `HHmmss` inference conflicts with the later fail-closed Source-Time decision; PR #98/#99 are the corrective candidate line, not evidence of accepted operation.
+
+### 4.3 Historical Issue #22 / diagnostics sequence
+
+PR #52–#68, #71–#80, and earlier PRs contain a mix of implementation, tests, approval packets, and handoffs. Their old test results remain scoped to their exact SHAs and do not prove current runtime status. Use Issue #22's latest dated checkpoint and this registry for current status; do not rerun passed historical test bundles absent changed source or a specific failed gate.
+
+## 5. Canonical evidence links
+
+- Main: https://github.com/cje2142/AI-Kiwoom-Gateway/tree/main
+- Repository operations guide: https://github.com/cje2142/AI-Kiwoom-Gateway/blob/main/PROJECT_OPERATING_GUIDE.md
+- Consumer market snapshot / N2-E evidence: https://github.com/cje2142/AI-Kiwoom-Gateway/issues/22
+- Endpoint Source-Time contract review: https://github.com/cje2142/AI-Kiwoom-Gateway/issues/82
+- Basic Ops Foundation READY: https://github.com/cje2142/AI-Kiwoom-Gateway/pull/101
+- Consumer reconnect path correction: https://github.com/cje2142/AI-Kiwoom-Gateway/pull/100
+- Credential Manager provider: https://github.com/cje2142/AI-Kiwoom-Gateway/pull/94
+- Offline provider selector: https://github.com/cje2142/AI-Kiwoom-Gateway/pull/103
+- N2-E Source-Time correction: https://github.com/cje2142/AI-Kiwoom-Gateway/pull/98
+- N2-E credential/provider integration: https://github.com/cje2142/AI-Kiwoom-Gateway/pull/99
+
+## 6. Rules for all future work updates
+
+Every update to an existing PR or issue must use this small status block:
+
+```text
+WORK ITEM:
+PRIMARY STATE:
+BASE SHA:
+HEAD SHA:
+CHANGED PATHS:
+IMPLEMENTATION: NOT STARTED / PARTIAL / COMPLETE
+VALIDATION: NOT RUN / PASS / FAIL / PARTIAL
+VALIDATION SCOPE:
+RUNTIME: NOT RUN / OBSERVED / VERIFIED
+ACCEPTANCE: NOT PROVEN / BLOCKED / ACCEPTED
+EVIDENCE LINK:
+NEXT SINGLE ACTION:
+SUPERSEDES:
+```
+
+Rules:
+- Bind every test result to the exact commit SHA tested. If the PR head moves, the prior result is historical until the new head is revalidated.
+- Separate implementation, offline tests, runtime observation, and integrated acceptance.
+- Each work item has one primary state; do not write "complete" without naming the acceptance level.
+- A comment is evidence only when it includes exact SHA, command/scope, result, and limitations.
+- Do not create another dated handoff document unless the canonical registry cannot represent a genuine new decision or evidence item.
+- Add a concise delta to the registry instead of copying the entire project history into new notes.
+- Historical handoffs are immutable context; do not rewrite them to appear current.
+
+## 7. Repository normalization plan
+
+### Stage A — completed in this candidate
+- Establish a single registry and fixed state vocabulary.
+- Separate Main, runtime, candidate PR, and historical evidence.
+- Record current known PR dependency chain and evidence limitations.
+
+### Stage B — read-only reconciliation
+- Independently enumerate all open PRs and branches.
+- Record exact base/head SHAs and changed paths for each.
+- Identify duplicate documentation-only candidates and superseded work.
+- Mark uncertainty explicitly when the connector cannot fetch source metadata.
+
+### Stage C — archival proposal only
+- Propose which old handoff PRs can be closed as superseded, without deleting branches or files.
+- Propose a dependency-aware PR consolidation order.
+- No closure, merge, retarget, branch deletion, file movement, or Main change without separate explicit authorization.
+
+## 8. Protected boundaries
+
+- No GitHub Actions.
+- No Main modifications or PR merges/retargets under current project governance.
+- No deployment, live Gateway process lifecycle, OAuth/REST/provider request, actual credential read, production capture, DB access/write, Poller/Market Capture activation, or trading/order action.
+- Do not delete branches, PRs, worktrees, logs, backups, evidence, databases, WAL/SHM files, or historical handoffs.
+- Do not change the 300-second Source-Time policy or substitute receive time.
+- Do not present old test results as current validation.
+- Do not create a broad central governance framework or unnecessary new test infrastructure.
+
+## 9. Update protocol
+
+At the start of every future repository review:
+1. Read this registry first.
+2. Fetch current Main HEAD and relevant PR metadata.
+3. Compare fetched refs against the exact SHAs in this file.
+4. Inspect only changed/new evidence since the recorded checkpoint.
+5. Update this registry on its dedicated branch/PR, not Main.
+6. Report only the delta and any state transition; do not restate historical work.
+
+**Final principle:** one registry, exact SHAs, one state per work item, evidence-scoped PASS, preserved history, no implicit promotion.
