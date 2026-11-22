@@ -9,7 +9,10 @@ Safety:
 - read-only endpoints only
 - execution_enabled=False
 - explicit --ack-read-only-production required
-- APP KEY / APP SECRET read only from environment
+- Secret provider defaults to Environment; Windows Credential Manager is opt-in via
+  --secret-provider windows-credential-manager
+- No automatic fallback between secret providers
+- Credentials are accessed only when OAuth token issuance begins
 - Raw payloads stay under runtime_data/ by default
 """
 
