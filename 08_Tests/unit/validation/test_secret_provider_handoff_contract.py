@@ -1,31 +1,36 @@
 from __future__ import annotations
 
-import os
-
 import pytest
 
 import ai_kiwoom_gateway.config.secrets as secrets_module
 from ai_kiwoom_gateway.config.secrets import (
-    ConfigError,
     EnvironmentSecretProvider,
     WindowsCredentialManagerSecretProvider,
 )
+from ai_kiwoom_gateway.errors import ConfigError
 
 
 def test_environment_provider_reads_only_when_consumer_requests_secret(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("TEST_KIWOOM_KEY", "test-key")
-    monkeypatch.setenv("TEST_KIWOOM_SECRET", "test-secret")
+    values = {"TEST_KIWOOM_KEY": "test-key", "TEST_KIWOOM_SECRET": "test-secret"}
+    reads: list[str] = []
+
+    def fake_getenv(name: str, default: str = "") -> str:
+        reads.append(name)
+        return values.get(name, default)
+
+    monkeypatch.setattr(secrets_module.os, "getenv", fake_getenv)
     provider = EnvironmentSecretProvider(
         app_key_env="TEST_KIWOOM_KEY",
         app_secret_env="TEST_KIWOOM_SECRET",
     )
 
-    # Provider construction is inert; values are returned only on request.
-    assert isinstance(provider, EnvironmentSecretProvider)
+    assert reads == []
     assert provider.get_app_key() == "test-key"
+    assert reads == ["TEST_KIWOOM_KEY"]
     assert provider.get_app_secret() == "test-secret"
+    assert reads == ["TEST_KIWOOM_KEY", "TEST_KIWOOM_SECRET"]
 
 
 def test_windows_provider_reads_targets_only_when_requested(
