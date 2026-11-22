@@ -99,7 +99,7 @@ def test_windows_provider_missing_entry_never_falls_back_to_environment(
 
 
 def test_ops_runner_passes_provider_choice_without_reading_secret_values() -> None:
-    repo_root = Path(__file__).resolve().parents[4]
+    repo_root = Path(__file__).resolve().parents[3]
     runner = repo_root / "10_Ops" / "scripts" / "run_rest_shadow_series.ps1"
     source = runner.read_text(encoding="utf-8")
 
