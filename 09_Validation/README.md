@@ -14,5 +14,7 @@ Safety constraints:
 - endpoint must be marked read-only and SPEC_VERIFIED
 - execution remains permanently disabled
 - explicit `--ack-read-only-production` flag is required
-- credentials are read only from `KIWOOM_APP_KEY` / `KIWOOM_APP_SECRET`
+- credential source defaults to `EnvironmentSecretProvider` (`KIWOOM_APP_KEY` / `KIWOOM_APP_SECRET`)
+- `WindowsCredentialManagerSecretProvider` is available only with explicit `--secret-provider windows-credential-manager` selection; there is no fallback between providers
+- provider construction does not read credential values; actual key/secret reads occur when the OAuth token issuer requests them after the explicit Production acknowledgment
 - credentials/tokens are never printed or persisted in request context
