@@ -292,3 +292,22 @@ This would:
 This recovery has **not** been executed or authorized by this checkpoint. Before execution, use the existing operational controls only after confirming they target the observed live Consumer PID and the active Adapter endpoint. No code/configuration change is justified for this immediate incident until the Consumer-only recovery is validated. If Adapter process restarts are expected during a Consumer lifetime, a separate later engineering task should add explicit sequence-reset/reconnect handling and tests; do not implement it as part of this minimal runtime recovery.
 
 No changes to `main`, frozen contracts, feature policy/weights, Gateway environment, or execution permissions.
+
+
+## Managed PID record inspection — adapter record does not match active process
+
+Operator read-only inspection of the original repository's `runtime_data/ops/pids`:
+
+- Adapter managed record: PID 396, marker `AI.Kiwoom.OpenApi.WindowsAdapter.exe`, recorded start `2026-11-23T00:30:31.4886620+00:00` (09:30:31 KST).
+- Consumer managed record: PID 19684, marker `run_consumer_api.py`, recorded start `2026-11-23T00:30:32.8022232+00:00` (09:30:32 KST).
+- Previously observed actual Consumer: PID 19684, created 09:30:32 KST, matching its managed record.
+- Previously observed actual Adapter: PID 13360, created 11:16:09 KST, executable located in the isolated Runtime Provider worktree, not the original repository.
+
+Operational implication:
+- Consumer process identity record appears consistent.
+- Adapter managed record is stale or otherwise mismatched relative to the active Adapter PID 13360.
+- Existing `restart_consumer.ps1` first invokes `status_gateway.ps1`, which uses managed PID records and requires Adapter process state RUNNING, connected, PRODUCTION, realtime registered, and execution disabled. It may refuse to proceed because of the Adapter record mismatch.
+- Do not invoke `restart_consumer.ps1` until PID 396 is checked for existence and process identity, and the behavior of the status guard against the active Adapter is understood.
+- Do not edit/delete PID records manually or restart the Adapter as a workaround.
+
+Next step: read-only inspect PID 396 (if it exists) and compare its process identity with the currently active Adapter PID 13360. Consumer-only recovery remains pending.
