@@ -99,3 +99,20 @@ def test_missing_production_ack_fails_before_provider_or_runtime_initialization(
 
     assert calls == []
     assert list(tmp_path.iterdir()) == []
+
+
+def test_rest_shadow_series_defaults_to_environment_and_passes_selector() -> None:
+    repo_root = Path(__file__).resolve().parents[3]
+    script = (repo_root / "10_Ops" / "scripts" / "run_rest_shadow_series.ps1").read_text(encoding="utf-8")
+    assert '[string]$SecretProvider = "environment"' in script
+    assert '"--secret-provider", $SecretProvider' in script
+    assert 'if ($SecretProvider -eq "environment")' in script
+
+
+def test_combined_shadow_passes_explicit_provider_and_skips_env_prompt_for_credential_manager() -> None:
+    repo_root = Path(__file__).resolve().parents[3]
+    script = (repo_root / "10_Ops" / "scripts" / "run_combined_production_shadow.ps1").read_text(encoding="utf-8")
+    assert '[string]$SecretProvider = "environment"' in script
+    assert '"-SecretProvider", $SecretProvider' in script
+    assert '$credentialSource = "WINDOWS_CREDENTIAL_MANAGER"' in script
+    assert '$env:KIWOOM_APP_KEY = $plainKey' in script
