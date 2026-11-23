@@ -327,3 +327,24 @@ Operational decision:
 - The existing original-repository `restart_consumer.ps1` is guarded by `status_gateway.ps1`, which evaluates the adapter using the stale managed PID record. It will not see PID 13360 as its managed Adapter and therefore should not be invoked as-is.
 - Do not rewrite the Adapter PID record to 13360 or remove the stale record as a shortcut: the active Adapter belongs to a different isolated worktree and its ownership/session boundary should remain untouched.
 - Consumer-only recovery remains possible in principle, but first validate local source hashes and live endpoint safety state. A separately controlled Consumer-only stop/start may be required if all preconditions pass; it must not touch PID 13360 or trigger Adapter login.
+
+
+## Source hash comparison outcome and worktree source review
+
+Operator attempted SHA256 comparison across four files in the original repository and Runtime Provider worktree. All four file pairs produced distinct displayed SHA256 prefixes:
+
+- `09_Validation/tools/run_consumer_api.py`: different.
+- `04_Core/src/ai_kiwoom_gateway/consumer/openapi_futures_bridge.py`: different.
+- `04_Core/src/ai_kiwoom_gateway/consumer/runtime.py`: different.
+- `04_Core/src/ai_kiwoom_gateway/consumer/app.py`: different.
+
+Full hash values were truncated by PowerShell table formatting, therefore only mismatch (not exact hash values) is recorded.
+
+The corresponding Runtime Provider worktree source versions were fetched from GitHub branch `docs/runtime-provider-realtime-validation-20261123` for comparison. The runner and futures bridge code shown in that branch match the implementation previously inspected on `main` at source-text level for the key startup and cursor logic:
+- runner constructs `OpenApiFuturesConsumerBridge` and schedules `bridge.run()` in startup;
+- bridge initializes cursor from Adapter `latest_sequence` and polls from that cursor;
+- no visible adapter process restart / cursor rollback recovery exists in the inspected bridge implementation.
+
+But the live process command line points to the original repository, not the Runtime Provider worktree. Therefore the exact live Python module source depends on the original repository's code and its `PYTHONPATH`; it is not proven by worktree files or by repository `main` alone.
+
+Next local read-only task: compare the relevant function bodies in the actual original repository and worktree, and inspect the live consumer's Python module import paths using the original repo's source and process context. Do not assume the worktree changes are active. No changes or restart authorized yet.
