@@ -396,3 +396,27 @@ The displayed `run()` structure initializes the cursor before entering the recur
 3. Inspect the exact original bridge `run()` body and startup request behavior; do not execute a restart or change any source/configuration.
 
 No Consumer restart, Adapter restart/relogin, PID-file edit, Gateway environment change, source/configuration edit, main change, PR merge, GitHub Actions run, TR/history/REST request, capture writer, scheduler/recovery action, or order path was performed or authorized by this source comparison.
+
+
+## Adapter query parameter handling — `after=0` is not a failure cause
+
+Operator-provided read-only source inspection of Runtime Provider worktree file
+`05_Adapters/kiwoom_openapi_windows/LocalStatusServer.cs` shows:
+
+- `QueryRealtimeEvents()` initializes local `after = 0` and `limit = 500`.
+- It reads only `request.QueryString["after_sequence"]`; it does not read the `after` query key.
+- If `after_sequence` is absent, the local default `after = 0` remains in effect.
+- It parses `limit` and calls `_realtime.QueryAfter(after, limit)`.
+
+The original Consumer bridge's initial request is `/futures/realtime/events?after=0&limit=1`. Although the Adapter ignores the unrecognized `after` key, its default `after=0` is preserved and `limit=1` is honored. Therefore, based on the inspected handler, this request can still return the first retained event and the response's `latest_sequence`; the parameter-name mismatch alone is not a sufficient explanation for the Consumer freeze.
+
+The original Consumer bridge subsequently polls using `after_sequence=<cursor>`, matching the Adapter handler's supported query parameter.
+
+### Updated assessment
+
+- The initial-query spelling mismatch (`after` vs `after_sequence`) is confirmed.
+- It is not established as a failure: Adapter defaults `after` to zero when `after_sequence` is absent.
+- The stale-cursor-after-Adapter-sequence-reset mechanism remains consistent with the paired freshness and cursor endpoint evidence.
+- Exact imported Python module path for live Consumer PID 19684 remains unverified. The runner source has no visible `sys.path` manipulation in its first 80 lines; the actual package resolution may depend on the process environment / working directory / installed package.
+
+No endpoint was invoked by this source inspection and no process, source, configuration, PID record, or Gateway environment was changed.
