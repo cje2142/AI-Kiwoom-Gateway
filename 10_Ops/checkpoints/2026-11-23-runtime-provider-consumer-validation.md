@@ -978,3 +978,51 @@ This immediate path is **a design recommendation, not an executed or already-imp
 - Long-term Credential Manager provider code change: **NOT authorized / NOT performed**.
 - No REST API call, market data request, TR/history query, storage write, environment change, config/source change, or process restart was performed.
 - Keep `ExecutionEnabled=false`, Consumer `read_only=true`, and feature usage `RESEARCH`.
+
+
+## Minimal Credential Manager integration design — 2026-11-23
+
+### Objective
+Connect the two already-existing Windows Credential Manager entries to the current REST OAuth SecretProvider seam while preserving the existing Gateway architecture and OpenAPI+ Adapter session.
+
+### Confirmed current-branch source
+- `04_Core/src/ai_kiwoom_gateway/config/secrets.py` defines `SecretProvider` and `EnvironmentSecretProvider`. The latter reads only `KIWOOM_APP_KEY` and `KIWOOM_APP_SECRET` from the process environment.
+- `04_Core/src/ai_kiwoom_gateway/auth/kiwoom_issuer.py` already consumes the injected `SecretProvider`; it does not need to know where credentials are stored.
+- `04_Core/src/ai_kiwoom_gateway/auth/token_manager.py` owns in-memory token lifecycle and does not need credential-storage changes.
+- Existing REST capture script directly constructs `EnvironmentSecretProvider` and also creates the SQLite store/StorageWriter. It is not suitable as an authentication-only diagnostic path.
+
+### Minimal target design
+1. Add or reuse one `WindowsCredentialManagerSecretProvider` implementing the existing `SecretProvider` protocol.
+2. Read only the two exact current-user Generic Credential targets already recorded by the operator:
+   - `AI-Kiwoom-Gateway/KIWOOM_APP_KEY`
+   - `AI-Kiwoom-Gateway/KIWOOM_APP_SECRET`
+3. Add one explicit provider-construction/selection seam for REST auth. Preserve `EnvironmentSecretProvider` as the current default; do not silently change the default provider.
+4. Leave `KiwoomTokenIssuer`, `TokenManager`, OpenAPI+ Adapter, Consumer, REST collectors, storage/writer, Ops contract and runtime configuration unchanged.
+5. Add focused tests for target selection, missing/empty values, non-Windows behavior, blob decoding, and secret-redacted errors. Never assert or print real credential values.
+
+### Blocking implementation detail
+Historical implementation branches contain Credential Manager readers with conflicting Credential Blob assumptions:
+- Some decode the Generic Credential blob as UTF-16LE.
+- Another explicitly defines the application blob contract as UTF-8.
+The current-branch source does not specify the encoding used when the existing Windows entries were written. This must be verified from the original credential-writing method or an operator-provided non-secret metadata check. Do not try both encodings heuristically and do not rewrite the stored entries.
+
+### Essential work sequence
+- Step 1: verify the existing entries are Generic Credentials and confirm the write-time encoding without reading or displaying secret values.
+- Step 2: implement the single provider using that confirmed encoding; add the smallest explicit selection seam while retaining the environment provider default.
+- Step 3: run isolated unit tests only; do not invoke Credential Manager against actual values during test.
+- Step 4: separately authorize a one-shot authentication-only OAuth probe if the user wishes to verify real credentials. That probe must not create collectors, market-data requests, SQLite stores, capture manifests, or writers.
+
+### Acceptance and safety
+- No credential values/tokens in command line, logs, files, GitHub, or output.
+- No persistent User/Machine/Process environment changes.
+- No Credential Manager writes/deletes/updates.
+- No OAuth or REST request without separate explicit authorization.
+- Do not touch current Adapter PID 13360 or Consumer PID 12168.
+- Keep execution disabled, Consumer read-only, and feature usage RESEARCH.
+- No main changes, PR merge, GitHub Actions, or scope expansion.
+
+### Current status
+- Design: COMPLETE.
+- Reusable historical provider code found: YES, but not safe to copy until blob encoding is confirmed.
+- Current-branch implementation: NOT STARTED; blocked on encoding confirmation and verifying the provider-selection location.
+- OAuth authentication: NOT ATTEMPTED.
