@@ -213,3 +213,23 @@ This source review establishes what the repository `main` runner is designed to 
 ## Next minimal local inspection
 
 Read-only only: verify the live Consumer process command line, the runner path resolved from the active worktree's Ops config, and the local runner's bridge wiring. Inspect recent Consumer stdout/stderr lines for startup or bridge errors. Do not stop/restart the process or edit any file.
+
+
+## Live process provenance and Adapter restart / sequence-reset hypothesis
+
+Operator read-only process inspection on 2026-11-23 reported:
+
+- Consumer PID 19684, created 09:30:32 KST, runs Python 3.12 with script path under the original repository: `D:\\chatgpr\\AI-Kiwoom-Gateway\\09_Validation\\tools\\run_consumer_api.py`.
+- Active Adapter PID 13360, created 11:16:09 KST, runs the executable from the isolated worktree `D:\\chatgpr\\AI-Kiwoom-Gateway-Runtime-Provider-20261122` with `--bind 127.0.0.1 --port 18765 --login`.
+- Consumer parent PID 24940 was no longer present in the CIM process snapshot.
+- Original repository's current Consumer log `consumer_20261123_093032_stderr.log` shows Uvicorn startup complete and listening on 127.0.0.1:18766; the searched tail has no visible ERROR/Traceback/bridge lines. This does not prove the futures bridge task remains alive because bridge polling errors are not logged in the inspected code.
+- The attempted PowerShell source-hash comparison did not execute: Windows PowerShell parser rejected piping directly after the `foreach` statement. No hashes were obtained.
+
+Source correlation:
+- `normalize_adapter_event()` assigns Consumer event `lineage.store_sequence` from the raw Adapter event's `AdapterSequence`.
+- Previously observed Consumer quality rows had store sequences 55920 and 55924.
+- The current Adapter process (started later, 11:16:09 KST) returned sequences around 10080–10190 at 11:28 KST.
+- `OpenApiFuturesConsumerBridge.initialize_cursor()` captures the Adapter `latest_sequence` at startup. The inspected bridge does not visibly handle a later Adapter sequence rollback / process restart by resetting its cursor.
+- This makes an Adapter restart with a reset in-memory event sequence, leaving the still-running Consumer bridge cursor above the new Adapter's latest sequence, a strong candidate explanation for the stale Consumer data.
+
+This is a root-cause hypothesis, not yet proven. Next verify the Adapter event endpoint behavior for `after_sequence=55924` versus a cursor near the current Adapter tail, then inspect runtime bridge cursor/reconnect behavior without changing or restarting anything.
