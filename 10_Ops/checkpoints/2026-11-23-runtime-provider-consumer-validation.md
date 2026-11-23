@@ -149,3 +149,42 @@ Perform read-only sampling only, within the same PowerShell session and immediat
 Do not infer direct adapter-to-consumer linkage from capabilities or a READY bundle. Compare timestamps and repeat once after a short interval to see whether the Consumer snapshot advances with the Adapter. If it does not, inspect the existing read-only runtime status/diagnostics and source wiring before considering any change.
 
 No history/TR probe, REST OAuth request, writer/capture operation, restart/relogin, scheduler/watchdog/recovery action, Gateway environment change, contract change, feature policy/weight change, PR merge, GitHub Actions run, or order path is authorized by this checkpoint. Do not modify `main`.
+
+
+## Paired freshness sampling — confirmed Consumer staleness (operator output)
+
+Two sequential read-only sample rounds were taken at approximately 11:28:12 and 11:28:18 KST on 2026-11-23.
+
+| Signal | Sample 1 | Sample 2 |
+|---|---:|---:|
+| Adapter trade sequence | 10081 | 10185 |
+| Adapter orderbook sequence | 10080 | 10190 |
+| Adapter trade received time | 11:28:11.838 KST | 11:28:17.547 KST |
+| Adapter orderbook received time | 11:28:11.838 KST | 11:28:18.840 KST |
+| Consumer snapshot time | 10:16:25.347 KST | 10:16:25.347 KST |
+| Consumer trade store sequence | 55920 | 55920 |
+| Consumer orderbook store sequence | 55924 | 55924 |
+| Consumer trade source time | 10:16:24 KST | 10:16:24 KST |
+| Consumer orderbook source time | 10:16:25 KST | 10:16:25 KST |
+
+Calculated Adapter event time minus Consumer snapshot time:
+- Sample 1: about 4,306.5 seconds (71m46.5s).
+- Sample 2: about 4,312.2 seconds (71m52.2s).
+
+### Updated assessment
+
+- Adapter realtime ingress remains PASS: Adapter trade and orderbook sequences both advanced during the paired sample.
+- Consumer has a populated futures context/bundle and prior accepted quality events, but these are stale.
+- Consumer refresh / propagation from the currently active Adapter is FAIL for this observation window: snapshot_time and both quality store sequences remained unchanged across two samples, while Adapter sequences advanced.
+- Adapter-to-Consumer live propagation is NOT PASS. This does not yet identify the root cause or prove exactly which component is disconnected.
+- Existing Consumer `ACCEPT` gates and `CONTIGUOUS` status apply to the old stored events; they do not establish freshness relative to current Adapter ingress.
+- The time difference is an observed cross-endpoint gap, not an independently synchronized broker latency measurement.
+
+### Next minimal investigation
+
+Read-only source and runtime inspection only:
+1. Trace the already-existing Adapter-to-Consumer event handoff / bridge and the Consumer runtime event-ingest path for futures trade and orderbook events.
+2. Identify whether the current Consumer process has that bridge/poller enabled, attached to this Adapter instance, and successfully ingesting new events.
+3. Inspect existing diagnostics/status endpoints or logs for source identity, last-ingested event time/sequence, rejected-event counts, and lifecycle state, if already exposed.
+
+Do not alter code/configuration, restart/relogin, activate capture writers, run TR/history/REST requests, enable new pollers, or invoke recovery. No changes to `main`, contracts, feature policy, weights, or execution permissions.
