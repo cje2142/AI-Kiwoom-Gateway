@@ -822,3 +822,69 @@ Adapter /status last realtime timestamp in this sample was `2026-11-23T04:12:52.
 Until a separate controlled review is authorized, do not select Y in this BAT and do not use it as an Adapter recovery tool. Avoid invoking it when the Adapter is disconnected or absent, because those branches can stop/start processes or start the full Gateway stack. The present Adapter session (PID 13360) and Consumer (PID 12168) are to remain untouched. Keep `ExecutionEnabled=false`, `read_only=true`, and `feature_usage_class=RESEARCH`.
 
 No changes to `main`, frozen contracts, feature policy/weights, credentials, Gateway environment, source/configuration, or execution permissions were made. No PR merge or GitHub Actions run occurred.
+
+
+## REST API connectivity and OAuth authentication review — 2026-11-23
+
+### Source/configuration review (GitHub branch snapshot)
+
+Inspected:
+- `10_Ops/config/ops_config_v0.1.json`
+- `10_Ops/scripts/status_gateway.ps1`
+- `10_Ops/scripts/start_gateway.ps1`
+- `09_Validation/tools/capture_market_snapshot_production_readonly.py`
+
+Observed configuration:
+- Ops mode is `READ_ONLY`; auto_start is false.
+- REST mode is `ON_DEMAND_READ_ONLY`.
+- Credential environment-variable names are `KIWOOM_APP_KEY` and `KIWOOM_APP_SECRET`.
+- REST shadow is enabled in configuration, with 600-second probe interval and six expected read-only market requests per probe.
+- Credential input policy is `SECURE_INTERACTIVE_PROCESS_ONLY`; `persist_credentials=false`.
+- This describes configuration only; it does not prove a probe was executed.
+
+Status script behavior:
+- `status_gateway.ps1` checks whether both configured environment variables are nonblank.
+- It reports only `credential_env_present` / PRESENT or NOT PRESENT and explicitly does not expose credential values.
+- It does not request an OAuth token, validate a token, or issue a REST market-data request.
+- Therefore a status result with `credential_env_present=true` would prove presence only, not credential validity or successful authentication.
+
+REST source path:
+- The production base URL in the inspected capture script is `https://api.kiwoom.com`.
+- The token endpoint is `/oauth2/token`.
+- The script constructs `EnvironmentSecretProvider`, `KiwoomTokenIssuer`, and `TokenManager`, then a `BaseRestCollector`.
+- The validation resolver allows only `ka90005`, `ka20001`, and `ka10051`, and requires `execution_enabled=false`, read-only endpoint metadata, and `SPEC_VERIFIED`.
+- The script explicitly requires `--ack-read-only-production`; it starts a storage writer and collects market snapshots. This review did not execute it.
+
+### Credential/runtime evidence currently available
+
+- Earlier local operator inspection (2026-11-22 context) reported the REST credential environment variables were not present.
+- The previous Windows Credential Manager inspection reported stored entries named for `AI-Kiwoom-Gateway/KIWOOM_APP_KEY` and `AI-Kiwoom-Gateway/KIWOOM_APP_SECRET`, but the REST runtime still reported `credential_env_present=false`.
+- Those Credential Manager entries do not establish that the application environment provider can read them. Do not infer environment-variable injection from Credential Manager presence.
+- Current PC re-check was not possible during this review because the connected Desktop Commander device was offline. The old `false` result is therefore historical evidence, not a fresh 2026-11-23 runtime measurement.
+- No OAuth token issuance success, token refresh success, REST HTTP success, or market response evidence was present in the reviewed checkpoint.
+
+### Assessment
+
+| Gate | Assessment | Basis / limitation |
+|---|---|---|
+| OpenAPI+ Adapter login/session | PASS (previously observed) | Adapter /status Connected=true; distinct from REST OAuth |
+| REST mode configuration | PASS (configured) | ON_DEMAND_READ_ONLY |
+| Credential variable names/wiring | PASS (source/config) | Config and capture script agree on env names |
+| Credential environment presence | FAIL (last historical local check) / CURRENT NOT RECHECKED | Previous credential_env_present=false; PC offline now |
+| OAuth token issuance | NOT VERIFIED | No successful token response evidence |
+| OAuth refresh handling | IMPLEMENTED, NOT VERIFIED | TokenManager is wired in source; no refresh test evidence |
+| Production REST market-data request | NOT VERIFIED | No successful response evidence |
+| REST data correctness/source reconciliation | NOT VERIFIED | No independent comparison |
+| Execution disabled / read-only intent | PASS (configured/source) | Ops mode READ_ONLY; collectors pass execution_enabled=false |
+
+### Operating boundary / next minimal check
+
+- Do not print, copy, log, or commit credentials or access tokens.
+- Do not inspect Credential Manager secret values.
+- Do not add keys to machine/user environment or change Windows Credential Manager.
+- Do not issue OAuth or REST requests until the user explicitly authorizes a separately scoped, read-only authentication probe.
+- The next local check should report only Boolean presence for the two configured environment variables and the configured REST mode; no values.
+- If both variables are present and an explicit authentication-only probe is later authorized, it must keep any token in process memory, redact Authorization/token fields from all output, avoid market-data collection/storage, and report only token endpoint HTTP/result classification and expiry metadata.
+- Keep REST market collection, shadow scheduler/probes, TR/history probes, capture writers, and orders out of scope until individually authorized.
+
+No local runtime setting, credential, source/configuration, contract, main branch, PR, or Actions workflow was changed or executed by this review.
