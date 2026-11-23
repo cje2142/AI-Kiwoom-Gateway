@@ -188,3 +188,28 @@ Read-only source and runtime inspection only:
 3. Inspect existing diagnostics/status endpoints or logs for source identity, last-ingested event time/sequence, rejected-event counts, and lifecycle state, if already exposed.
 
 Do not alter code/configuration, restart/relogin, activate capture writers, run TR/history/REST requests, enable new pollers, or invoke recovery. No changes to `main`, contracts, feature policy, weights, or execution permissions.
+
+
+## Read-only source trace (repository `main`)
+
+The following source-level path exists in the repository `main` snapshot inspected during this review:
+
+1. `09_Validation/tools/run_consumer_api.py` creates one `ConsumerRuntime`.
+2. It creates `OpenApiFuturesConsumerBridge(runtime, adapter_base_url=args.adapter_base_url)`.
+3. Its FastAPI startup hook schedules `asyncio.create_task(bridge.run())`.
+4. `OpenApiFuturesConsumerBridge.run()` initializes its cursor from the Adapter event endpoint's `latest_sequence`, then polls `/futures/realtime/events?after_sequence=<cursor>&limit=1000` every 0.20 seconds by default.
+5. Each Adapter raw event is normalized by `normalize_adapter_event()` into a final Consumer event and sent to `ConsumerRuntime.ingest_event()`.
+6. `ConsumerRuntime.ingest_event()` accepts futures event types `FUTURES_TRADE_PRINT` and `FUTURES_ORDERBOOK_SNAPSHOT`, builds the context and publishes the bundle.
+
+Important source observability limitation:
+
+- `OpenApiFuturesConsumerBridge` has in-memory `cursor`, `running`, `ingested`, `rejected`, and `errors` counters.
+- Its run loop catches poll/normalization/ingestion exceptions and increments `errors`, but this inspected implementation does not expose a diagnostics method or log the exception details.
+- `app.py` exposes `/v1/diagnostics/market-ingest` only for the optional SQLite market-capture poller. That is a different ingestion path and does not report the OpenAPI futures bridge.
+- `start_gateway.ps1` reads `consumer.runner_relative_path` from Ops config. The inspected `main` Ops config points to `09_Validation/tools/run_consumer_api.py`. Its optional SQLite market-capture poller is configured disabled; this does not disable the separate OpenAPI futures bridge in the inspected runner.
+
+This source review establishes what the repository `main` runner is designed to do, not that the currently running Consumer process was launched from this exact source or that its bridge task is healthy. The local worktree, actual process command line, runner file, and current log files must be checked before assigning a root cause.
+
+## Next minimal local inspection
+
+Read-only only: verify the live Consumer process command line, the runner path resolved from the active worktree's Ops config, and the local runner's bridge wiring. Inspect recent Consumer stdout/stderr lines for startup or bridge errors. Do not stop/restart the process or edit any file.
