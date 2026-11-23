@@ -888,3 +888,35 @@ REST source path:
 - Keep REST market collection, shadow scheduler/probes, TR/history probes, capture writers, and orders out of scope until individually authorized.
 
 No local runtime setting, credential, source/configuration, contract, main branch, PR, or Actions workflow was changed or executed by this review.
+
+
+## REST credential environment recheck — operator output (2026-11-23)
+
+The operator re-ran a value-redacted environment-presence check in PowerShell from:
+`D:\\chatgpr\\AI-Kiwoom-Gateway-Runtime-Provider-20261122`
+
+Observed result:
+
+| Variable | User scope | Machine scope | Process scope |
+|---|---:|---:|---:|
+| `KIWOOM_APP_KEY` | false | false | false |
+| `KIWOOM_APP_SECRET` | false | false | false |
+
+Ops configuration output reconfirmed:
+- `mode=READ_ONLY`
+- `rest.mode=ON_DEMAND_READ_ONLY`
+- `rest.app_key_env=KIWOOM_APP_KEY`
+- `rest.app_secret_env=KIWOOM_APP_SECRET`
+
+### Updated REST readiness assessment
+
+- Credential environment presence: **FAIL / NOT PRESENT in all three inspected scopes**.
+- OAuth token issuance: **BLOCKED / NOT ATTEMPTED**; no usable values were present through the configured environment-variable path.
+- OAuth refresh: **NOT VERIFIED**.
+- REST market-data request: **NOT ATTEMPTED**.
+- OpenAPI+ Adapter login remains a separate path and does not establish REST OAuth authentication.
+- This check did not inspect or expose credential values, read Credential Manager secret contents, write environment variables, or change Gateway settings.
+
+### Next permissible boundary
+
+No credential injection or authentication request is authorized by this observation. Do not set User/Machine/Process variables, change Credential Manager, alter the Gateway environment, or start REST probes without separate explicit authorization. Keep all values and tokens out of output and GitHub. The current REST status is **credentials absent through configured environment scopes; OAuth and REST connectivity unverified and blocked pending an authorized credential-provisioning method**.
