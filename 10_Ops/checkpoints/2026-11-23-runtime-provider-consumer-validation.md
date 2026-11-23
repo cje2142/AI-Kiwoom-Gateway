@@ -757,3 +757,68 @@ Advancement checks explicitly returned:
 - Trading readiness or trading permission: NOT established; bundle readiness remains data-readiness-only, feature usage RESEARCH, execution disabled.
 
 No additional runtime change was made during these two read-only samples.
+
+
+## Operator BAT launcher review — 2026-11-23
+
+Operator supplied a read-only inspection of:
+`D:\\chatgpr\\AI-Kiwoom-Gateway\\Start_Kiwoom_Gateway_Login_Final_StatusCheck.bat`
+
+The BAT was inspected but **not executed**. No process, login session, configuration, source file, environment variable, or managed PID record was changed by this inspection.
+
+### File metadata observed
+
+- Path exists.
+- Length: 6,621 bytes.
+- Last write time: 2026-10-16 13:52:12 local time.
+- SHA-256: NOT VERIFIED — the supplied console transcript did not include a visible hash value.
+- Creation time: output was truncated/wrapped and is NOT VERIFIED.
+
+### BAT control-flow review
+
+1. It checks for the original-repository Adapter executable and `10_Ops\\scripts\\start_gateway.ps1`.
+2. It tests the process name `AI.Kiwoom.OpenApi.WindowsAdapter.exe` and calls `http://127.0.0.1:18765/status`.
+3. If the endpoint reports `Connected=true`, it goes directly to `SHOW_STATUS`; it does not restart the Adapter.
+4. If the Adapter process exists but the endpoint reports disconnected, it prompts for Y/N. N goes to status display.
+5. On Y, it selects Adapter processes by executable name only and invokes `Stop-Process` for every match. It does not restrict termination to the intended PID, repository path, or worktree. It then directly starts the Adapter executable under the original repository with:
+   `--bind 127.0.0.1 --port 18765 --login --research-history-probe`.
+6. If no Adapter process is detected, it invokes the full `start_gateway.ps1` script, not a status-only command.
+7. It polls /status for up to 30 seconds, then displays Adapter status and Consumer /health. It explicitly notes that callback count alone is not proof of current market-data freshness and that execution must remain disabled.
+
+### Live runtime sample from the same operator inspection
+
+| Check | Observed result | Assessment |
+|---|---|---|
+| Adapter process | PID 13360, executable from `AI-Kiwoom-Gateway-Runtime-Provider-20261122`, command line ends `--login` | PASS — process present |
+| Adapter /status | READY; Connected=true; OcxCreated=true; ServerType=PRODUCTION | PASS — status endpoint |
+| Futures realtime | RealtimeRegistered=true; SetRealRegReturnCode=0; callback count 102812 | PASS — registration/callback evidence at sample time |
+| Execution guard | ExecutionEnabled=false | PASS |
+| Consumer process | PID 12168, original repository Consumer runner | PASS — process present |
+| Consumer /health | READY; read_only=true; execution_enabled=false; feature_usage_class=RESEARCH | PASS |
+| Listener 18766 | PID 12168 | PASS — Consumer listener attribution |
+| Listener 18765 | PID 4 reported by Get-NetTCPConnection while Adapter process and HTTP endpoint were present | NOT DIRECTLY ATTRIBUTED — do not infer Adapter absence from this PID-4 row alone |
+| BAT execution | Not executed | PASS — inspection only |
+
+Adapter /status last realtime timestamp in this sample was `2026-11-23T04:12:52.7561147+00:00` (13:12:52.756 KST). This is a point-in-time callback/status observation, not a paired Consumer freshness measurement.
+
+### Key safety and provenance findings
+
+- **Current connected path:** based on the BAT logic, if it were invoked while the observed `Connected=true` state remained, it would branch to status display and would not restart the Adapter. This is a control-flow inference from the supplied BAT contents; the BAT was not run to test it.
+- **Worktree mismatch:** the currently running Adapter executable is from the Runtime Provider worktree, whereas the BAT's `ADAPTER_EXE` points to the original repository. The BAT's health test does not compare the live process executable path with its configured executable path.
+- **Recovery branch risk:** choosing Y can terminate all matching Adapter processes, including the currently active Runtime Provider process, and then launch a different binary from the original repository. The stop operation is process termination, not a verified graceful Adapter shutdown.
+- **Research probe flag:** the BAT unconditionally passes `--research-history-probe` in its direct restart branch. Its exact runtime effects were not established by this BAT review; treat the flag as out of bounds under the current no-TR/history-probe restriction.
+- **Full-start branch:** when no Adapter process is found, the BAT calls `start_gateway.ps1`, which is a startup/orchestration script rather than a read-only status check. The corresponding repository-branch script initializes runtime paths/logging, evaluates managed PID records and Ops configuration, and may start Adapter and Consumer processes. The local script's file hash/content was not compared against that branch copy in this inspection.
+
+### BAT review verdict
+
+- File presence and content inspection: PASS.
+- Current Adapter/Consumer read-only status: PASS at the supplied sample time.
+- BAT is a status-only utility in every branch: **FAIL** — recovery/start branches perform process control and startup.
+- Safe to use its Y recovery branch under the current operating constraints: **NO**.
+- Local BAT SHA-256 and exact local dependency parity: NOT VERIFIED.
+
+### Operating instruction
+
+Until a separate controlled review is authorized, do not select Y in this BAT and do not use it as an Adapter recovery tool. Avoid invoking it when the Adapter is disconnected or absent, because those branches can stop/start processes or start the full Gateway stack. The present Adapter session (PID 13360) and Consumer (PID 12168) are to remain untouched. Keep `ExecutionEnabled=false`, `read_only=true`, and `feature_usage_class=RESEARCH`.
+
+No changes to `main`, frozen contracts, feature policy/weights, credentials, Gateway environment, source/configuration, or execution permissions were made. No PR merge or GitHub Actions run occurred.
