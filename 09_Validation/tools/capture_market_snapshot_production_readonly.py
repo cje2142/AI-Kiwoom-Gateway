@@ -9,7 +9,7 @@ Safety:
 - read-only endpoints only
 - execution_enabled=False
 - explicit --ack-read-only-production required
-- APP KEY / APP SECRET read only from environment
+- Environment credentials remain the default; Windows Credential Manager is explicit opt-in with no fallback
 - Raw payloads stay under runtime_data/ by default
 """
 
@@ -32,12 +32,15 @@ from ai_kiwoom_gateway.collectors.rest.endpoint_registry import get_endpoint
 from ai_kiwoom_gateway.collectors.rest.ka10051 import build_ka10051_request
 from ai_kiwoom_gateway.collectors.rest.ka20001 import build_ka20001_request
 from ai_kiwoom_gateway.collectors.rest.ka90005 import build_ka90005_request
-from ai_kiwoom_gateway.config.secrets import EnvironmentSecretProvider
 from ai_kiwoom_gateway.errors import EndpointNotAllowedError
 from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
 from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
 from ai_kiwoom_gateway.storage.writer import StorageWriter
 from ai_kiwoom_gateway.transport.httpx_transport import HttpxRestTransport
+from ai_kiwoom_gateway.validation.secret_provider_selection import (
+    add_secret_provider_argument,
+    create_secret_provider,
+)
 
 PRODUCTION_BASE_URL = "https://api.kiwoom.com"
 TOKEN_PATH = "/oauth2/token"
@@ -65,7 +68,10 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--db")
     p.add_argument("--manifest")
     p.add_argument("--ack-read-only-production", action="store_true")
+    add_secret_provider_argument(p)
     return p.parse_args()
+
+
 def _summary(endpoint: str, market: str, payload: dict) -> dict:
     out = {
         "endpoint": endpoint,
@@ -109,6 +115,10 @@ async def run(args: argparse.Namespace) -> int:
             "production validation requires --ack-read-only-production"
         )
 
+    # Constructing the provider does not retrieve credentials. Actual credential
+    # reads occur only when the issuer requests app key/secret after explicit ack.
+    secrets = create_secret_provider(args.secret_provider)
+
     now = datetime.now(timezone.utc)
     stamp = now.strftime("%Y%m%dT%H%M%SZ")
     run_dir = Path("runtime_data") / "validation" / f"market_snapshot_production_{stamp}"
@@ -130,10 +140,6 @@ async def run(args: argparse.Namespace) -> int:
             gateway_commit=None,
             config_hash="market-snapshot-production-validation-v0.1",
             host_instance_id=platform.node() or "unknown-host",
-        )
-        secrets = EnvironmentSecretProvider(
-            app_key_env="KIWOOM_APP_KEY",
-            app_secret_env="KIWOOM_APP_SECRET",
         )
         issuer = KiwoomTokenIssuer(
             base_url=PRODUCTION_BASE_URL,
@@ -237,8 +243,6 @@ async def run(args: argparse.Namespace) -> int:
         print(json.dumps({"manifest": str(manifest_path), **result}, ensure_ascii=False, indent=2))
         return 0 if ok else 2
     except BaseException as exc:
-        # Mark sessions as failed when initialization progressed far enough to
-        # create one; preserve the original exception if finalization also fails.
         if "session_id" in locals():
             try:
                 store.finish_session(
@@ -247,7 +251,6 @@ async def run(args: argparse.Namespace) -> int:
                     notes=f"{type(exc).__name__}: capture failed before successful completion",
                 )
             except Exception:
-                # Do not mask the original capture/finalization exception.
                 pass
         raise
     finally:
