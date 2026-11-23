@@ -1026,3 +1026,23 @@ The current-branch source does not specify the encoding used when the existing W
 - Reusable historical provider code found: YES, but not safe to copy until blob encoding is confirmed.
 - Current-branch implementation: NOT STARTED; blocked on encoding confirmation and verifying the provider-selection location.
 - OAuth authentication: NOT ATTEMPTED.
+
+
+## Credential Manager target existence check — operator output (2026-11-23)
+
+The operator ran a value-redacted `cmdkey /list` presence check for the two exact target names.
+
+| Target | Exists |
+|---|---:|
+| `AI-Kiwoom-Gateway/KIWOOM_APP_KEY` | true |
+| `AI-Kiwoom-Gateway/KIWOOM_APP_SECRET` | true |
+
+Assessment:
+- Both named Credential Manager targets are discoverable by `cmdkey /list`: PASS.
+- This output does not establish credential type (Generic vs. another type), blob encoding (UTF-8 vs. UTF-16LE), secret readability through the Windows CredRead API, or credential validity.
+- No credential values were read or displayed; no credential was created, changed, or deleted.
+- No OAuth token request or REST request was performed.
+
+Next minimal step:
+- Confirm the original write-time storage method or non-secret metadata proving credential type and blob encoding. Do not probe values by decoding guesses and do not rewrite entries.
+- Once encoding/type is confirmed, implement only the existing `SecretProvider` extension and explicit construction seam; preserve the EnvironmentSecretProvider default. Keep KiwoomTokenIssuer, TokenManager, Adapter, Consumer, REST collectors, storage, and Ops runtime config unchanged.
