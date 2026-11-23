@@ -623,3 +623,51 @@ Listening port sample:
 - Do not update `adapter.json` to PID 13360 or otherwise alter the Adapter PID record as part of this recovery.
 
 No processes were stopped or started, and no PID record, environment variable, source, or configuration was modified during this preflight.
+
+
+## Consumer-only runtime recovery — executed successfully (operator output)
+
+On 2026-11-23 at approximately 13:00 KST, the operator ran the controlled Consumer-only recovery block.
+
+### Pre-stop gates
+
+- Original Python executable, original runner and original `04_Core\\src` paths existed.
+- Adapter PID 13360 executable identity matched the Runtime Provider worktree.
+- Adapter `/status`: READY, Connected=true, ServerType=PRODUCTION, RealtimeRegistered=true, ExecutionEnabled=false.
+- Consumer PID 19684 command line matched the original repository runner.
+- Consumer listener 127.0.0.1:18766 belonged to PID 19684.
+- Python import probe with explicitly prepended original source resolved:
+  `D:\\chatgpr\\AI-Kiwoom-Gateway\\04_Core\\src\\ai_kiwoom_gateway\\__init__.py`.
+
+### Recovery actions and results
+
+- Stopped only old Consumer PID 19684.
+- Confirmed old PID exited and port 18766 was released.
+- Started original Consumer runner with Python 3.12 and explicit original repo source path first in `PYTHONPATH`.
+- New Consumer PID: 12168.
+- Consumer health: READY.
+- Consumer `read_only=true`.
+- Consumer `execution_enabled=false`.
+- New Consumer command line matched expected original runner.
+- Updated only original repository Consumer PID record to PID 12168 via `Save-ManagedProcess`.
+- Rechecked Adapter PID 13360 and executable path; Adapter remained present.
+- Adapter Connected=true; Adapter ExecutionEnabled=false.
+- Parent PowerShell `PYTHONPATH` restored after launch.
+
+New log files:
+- `runtime_data/ops/logs/consumer_recovery_20261123_130016_stdout.log`
+- `runtime_data/ops/logs/consumer_recovery_20261123_130016_stderr.log`
+
+Final operator result: `CONSUMER_RESTARTED_HEALTHY`.
+
+### Scope / safety
+
+Only Consumer PID 19684 was stopped; Consumer PID 12168 started and was registered. Adapter PID 13360 and its logged-in session were preserved. No Adapter restart/relogin, REST request, TR/history request, capture writer, order path, execution permission, source/config edit, `.pth` edit, main change, PR merge, or GitHub Actions operation occurred during the recovery.
+
+### Remaining validation (not yet passed)
+
+Consumer process health is not the same as live data freshness. Next read-only check must query:
+- `GET /v1/futures/A016C000/context`
+- `GET /v1/quality/futures/A016C000`
+- `GET /v1/bundle/futures/A016C000`
+and compare snapshot time / store_sequence / source_time against a contemporaneous Adapter `/futures/realtime/latest` observation. Require values to advance on a second sample. Do not claim end-to-end recovery until this passes.
