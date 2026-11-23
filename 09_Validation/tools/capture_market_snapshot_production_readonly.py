@@ -32,7 +32,11 @@ from ai_kiwoom_gateway.collectors.rest.endpoint_registry import get_endpoint
 from ai_kiwoom_gateway.collectors.rest.ka10051 import build_ka10051_request
 from ai_kiwoom_gateway.collectors.rest.ka20001 import build_ka20001_request
 from ai_kiwoom_gateway.collectors.rest.ka90005 import build_ka90005_request
-from ai_kiwoom_gateway.config.secrets import EnvironmentSecretProvider
+from ai_kiwoom_gateway.config.secrets import (
+    EnvironmentSecretProvider,
+    SecretProvider,
+    WindowsCredentialManagerSecretProvider,
+)
 from ai_kiwoom_gateway.errors import EndpointNotAllowedError
 from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
 from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
@@ -65,6 +69,12 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--db")
     p.add_argument("--manifest")
     p.add_argument("--ack-read-only-production", action="store_true")
+    p.add_argument(
+        "--secret-provider",
+        choices=("environment", "windows-credential-manager"),
+        default="environment",
+        help="Credential source; default is environment.",
+    )
     return p.parse_args()
 def _summary(endpoint: str, market: str, payload: dict) -> dict:
     out = {
@@ -131,10 +141,14 @@ async def run(args: argparse.Namespace) -> int:
             config_hash="market-snapshot-production-validation-v0.1",
             host_instance_id=platform.node() or "unknown-host",
         )
-        secrets = EnvironmentSecretProvider(
-            app_key_env="KIWOOM_APP_KEY",
-            app_secret_env="KIWOOM_APP_SECRET",
-        )
+        secrets: SecretProvider
+        if args.secret_provider == "windows-credential-manager":
+            secrets = WindowsCredentialManagerSecretProvider()
+        else:
+            secrets = EnvironmentSecretProvider(
+                app_key_env="KIWOOM_APP_KEY",
+                app_secret_env="KIWOOM_APP_SECRET",
+            )
         issuer = KiwoomTokenIssuer(
             base_url=PRODUCTION_BASE_URL,
             token_path=TOKEN_PATH,
