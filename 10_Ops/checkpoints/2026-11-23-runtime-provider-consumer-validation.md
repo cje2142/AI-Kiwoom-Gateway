@@ -593,3 +593,33 @@ The bridge initialization reads response `latest_sequence`, so its initial curso
 - Preserve active Adapter PID 13360 and its logged-in session. Do not use the original `restart_consumer.ps1` as-is because it omits the explicit original-source `PYTHONPATH` launch setup and its Adapter readiness guard depends on the stale managed Adapter PID 396.
 
 No restart, relogin, PID-file update, environment or source/configuration modification, or trading action occurred during this query validation.
+
+
+## Consumer-only recovery preflight — process control helpers and port listeners
+
+Operator-provided read-only inspection of original `10_Ops/scripts/Ops.Common.ps1` confirmed:
+
+- `Save-ManagedProcess` writes a process record (role, PID, marker, UTC start timestamp) to the selected role PID file.
+- `Get-ManagedProcessState` reads the PID record, checks process existence, then verifies the command-line or image path contains the recorded marker.
+- `Get-PythonExecutable` resolves `python` from the current PowerShell command lookup.
+- `Resolve-RepoRelativePath` resolves configured runner paths beneath the supplied repository root.
+
+Current CIM process identities at the time of the operator sample:
+- Consumer PID 19684, Python 3.12, command line references the original repository runner, created 09:30:32 KST.
+- Adapter PID 13360, executable under Runtime Provider worktree, command line `--bind 127.0.0.1 --port 18765 --login`, created 11:16:09 KST.
+
+Listening port sample:
+- 127.0.0.1:18766 owned by PID 19684.
+- 127.0.0.1:18765 reported as owned by PID 4 (System) by `Get-NetTCPConnection`, despite the Adapter executable PID 13360 being active and previously verified through its HTTP endpoints. Do not interpret PID 4 output alone as proof the Adapter process is absent; .NET HttpListener may use HTTP.sys kernel-mode listener ownership. Adapter process identity and health must be checked separately.
+
+### Recovery preflight result
+
+- Consumer PID 19684 and port 18766 ownership match: PASS.
+- Adapter process PID 13360 and executable identity match expected worktree: PASS.
+- Adapter port listener attribution through `Get-NetTCPConnection`: NOT DIRECTLY ATTRIBUTED to PID 13360; prior HTTP endpoint health and process checks remain separate evidence.
+- `Save-ManagedProcess` can register a newly launched Consumer under the original Consumer PID record; this is a runtime metadata write and must occur only after successful start and identity verification.
+- Do not run `restart_consumer.ps1` as-is; its Adapter managed-state guard depends on stale PID 396 and its launch block omits the original `PYTHONPATH` prepend.
+- Any controlled recovery must stop only verified Consumer PID 19684, preserve Adapter PID 13360 and its login session, launch the original repo runner with explicit original repo `04_Core\\src` first in `PYTHONPATH`, and verify fresh Consumer snapshot/store sequences advance after new Adapter events.
+- Do not update `adapter.json` to PID 13360 or otherwise alter the Adapter PID record as part of this recovery.
+
+No processes were stopped or started, and no PID record, environment variable, source, or configuration was modified during this preflight.
