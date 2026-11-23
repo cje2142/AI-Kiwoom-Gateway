@@ -1098,3 +1098,22 @@ Implemented only on branch docs/runtime-provider-realtime-validation-20261123:
 - Source patch applied on feature branch only.
 - Offline validation still required before code change is considered complete.
 - Live credential retrieval and isolated OAuth-only test remain unattempted and require separate explicit authorization.
+
+
+## Operator offline test result — 2026-11-23
+
+Operator executed from `D:\\chatgpr\\AI-Kiwoom-Gateway-Runtime-Provider-20261122` with `PYTHONPATH` set to that worktree's `04_Core\\src`:
+
+- Command: `python -m pytest 08_Tests/unit/config/test_secrets.py -q`
+- Result: **2 passed in 3.24s**, exit code 0.
+- Pytest emitted a `pytest-asyncio` deprecation warning because `asyncio_default_fixture_loop_scope` is unset; this warning did not fail the tests.
+
+Interpretation:
+- This run validates the two EnvironmentSecretProvider tests present in that local worktree's test file at execution time.
+- It does **not** validate Windows Credential Manager retrieval, UTF-8 blob decoding, or explicit provider selection: the observed count of two passing tests corresponds to the older two-test version, not the expanded provider test suite committed on this GitHub feature branch.
+- It does not establish that the Runtime Provider local worktree contains or imports the latest GitHub feature-branch code.
+- No actual Credential Manager values were read, no OAuth/REST request was made, and no Gateway process or runtime setting was changed by this test.
+
+Next validation required before claiming the new provider code is tested:
+- Fetch/check out the exact feature-branch commit in an isolated worktree (do not modify the live Runtime Provider worktree or current Gateway processes), then run the expanded `08_Tests/unit/config/test_secrets.py` offline suite there.
+- Keep OAuth-only verification separate and require explicit authorization.
