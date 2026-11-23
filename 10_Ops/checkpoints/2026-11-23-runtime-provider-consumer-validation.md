@@ -420,3 +420,38 @@ The original Consumer bridge subsequently polls using `after_sequence=<cursor>`,
 - Exact imported Python module path for live Consumer PID 19684 remains unverified. The runner source has no visible `sys.path` manipulation in its first 80 lines; the actual package resolution may depend on the process environment / working directory / installed package.
 
 No endpoint was invoked by this source inspection and no process, source, configuration, PID record, or Gateway environment was changed.
+
+
+## Python package resolution probe — editable install points to PR77 validation worktree
+
+Operator-provided read-only PowerShell output from a new Python 3.12 process showed:
+
+- Current shell working directory: `D:\\chatgpr\\AI-Kiwoom-Gateway-Runtime-Provider-20261122`.
+- Current shell `PYTHONPATH`: not set.
+- `importlib.util.find_spec('ai_kiwoom_gateway').origin` resolved to:
+  `D:\\chatgpr\\AI-Kiwoom-Gateway-pr77-validation\\04_Core\\src\\ai_kiwoom_gateway\\__init__.py`.
+- Python 3.12 site-packages contains `__editable__.ai_kiwoom_gateway-0.1.0.pth`, whose content points to:
+  `D:\\chatgpr\\AI-Kiwoom-Gateway-pr77-validation\\04_Core\\src`.
+
+This proves the new Python probe in the current PowerShell context resolves the package from the PR77 validation worktree via an editable-install `.pth` file. It does not, by itself, prove the already-running Consumer PID 19684 imported from that path: its environment and import resolution were established at process startup and may differ from the current shell.
+
+Launch-script distinction seen in the operator's search output:
+
+- Original repository `10_Ops/scripts/start_gateway.ps1` explicitly prepends the original repo's `04_Core\\src` to `PYTHONPATH` before launching Consumer, uses `-WorkingDirectory $repo`, and restores the parent shell's prior `PYTHONPATH` after process creation.
+- Original repository `10_Ops/scripts/restart_consumer.ps1` launches with `-WorkingDirectory $repo`, but the displayed matching launch lines show no corresponding `PYTHONPATH` setup. This needs a complete targeted source inspection before drawing a definitive conclusion about all script behavior.
+
+### Updated assessment
+
+- Confirmed: current standalone Python probe resolves the package from PR77 validation worktree due to editable-install `.pth`.
+- Confirmed: `start_gateway.ps1` and `restart_consumer.ps1` have different visible PYTHONPATH launch behavior.
+- Not verified: exact `ai_kiwoom_gateway` module path imported by the live Consumer PID 19684.
+- Not verified: which exact launch path created PID 19684 and whether its inherited `PYTHONPATH` pointed to original repo source.
+- Do not infer the live Consumer module path from the standalone probe.
+
+### Next minimal read-only checks
+
+1. Inspect complete relevant sections of `start_gateway.ps1` and `restart_consumer.ps1`, including config/runner resolution and environment setup.
+2. Inspect Ops logs and Consumer stdout/stderr timestamps around PID 19684 creation to identify which launcher started it.
+3. Record the current Consumer PID / process creation time again only as identity confirmation; do not stop it.
+
+No process was restarted, no environment variable was changed, no editable install or `.pth` file was modified, and no source/config/PID file was changed. No main/PR/Actions/order path was touched.
