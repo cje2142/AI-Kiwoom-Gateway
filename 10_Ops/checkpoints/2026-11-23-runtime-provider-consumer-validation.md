@@ -233,3 +233,62 @@ Source correlation:
 - This makes an Adapter restart with a reset in-memory event sequence, leaving the still-running Consumer bridge cursor above the new Adapter's latest sequence, a strong candidate explanation for the stale Consumer data.
 
 This is a root-cause hypothesis, not yet proven. Next verify the Adapter event endpoint behavior for `after_sequence=55924` versus a cursor near the current Adapter tail, then inspect runtime bridge cursor/reconnect behavior without changing or restarting anything.
+
+
+## Adapter cursor comparison — restart / sequence-reset mechanism confirmed
+
+Operator read-only query against Adapter realtime event endpoint:
+
+### Request A — old Consumer sequence cursor
+
+Request:
+`GET /futures/realtime/events?after_sequence=55924&limit=5`
+
+Response:
+- `after_sequence=55924`
+- `oldest_sequence=13617`
+- `latest_sequence=19044`
+- `event_count=0`
+- `overflow_detected=false`
+
+### Request B — cursor within the current Adapter sequence range
+
+Request:
+`GET /futures/realtime/events?after_sequence=10190&limit=5`
+
+Response:
+- `after_sequence=10190`
+- `oldest_sequence=13622`
+- `latest_sequence=19048`
+- `event_count=5`
+- `overflow_detected=true`
+- Returned records began at sequence 13622 and included current `FUTURES_TRADE_RAW` / `FUTURES_ORDERBOOK_RAW` events for `A016C000`.
+
+### Root cause conclusion
+
+The sequence comparison confirms the cursor mismatch mechanism:
+
+- The running Consumer's last accepted event lineage was around sequence 55924.
+- The current Adapter process has restarted its in-memory sequence and is currently around sequence 19048.
+- The bridge source initializes its cursor from the Adapter's `latest_sequence` once at bridge startup.
+- The inspected bridge has no explicit detection/recovery for Adapter process restart or sequence rollback.
+- With Consumer cursor 55924 and Adapter latest 19044, the Adapter endpoint correctly returns zero events and `overflow_detected=false`; the bridge's polling loop therefore has no indication to lower/reset its cursor.
+- A cursor within the active range returns retained events, but because it is older than `oldest_sequence`, the endpoint flags `overflow_detected=true`. This is distinct from the ahead-of-tail cursor case.
+
+**Assessment: CONFIRMED ROOT CAUSE for the observed stale Consumer window — Consumer's still-running Futures Bridge retained an old Adapter sequence cursor after the Adapter process restarted and reset its event sequence.** This explains why Adapter event sequences advanced while Consumer snapshot time and store sequences remained frozen.
+
+The earlier Consumer quality `ACCEPT` / `CONTIGUOUS` values describe the last accepted event pair, not the currently active Adapter feed. They must not be interpreted as current freshness.
+
+## Minimal recovery boundary (not executed)
+
+The narrowest runtime recovery candidate is to restart the Consumer process only while leaving the currently logged-in Adapter process untouched. On startup, the bridge should initialize its cursor from the current Adapter latest sequence and then consume subsequent events.
+
+This would:
+- reset the Consumer's in-memory context, quality and bundle state;
+- not restart the Adapter or initiate another Kiwoom login;
+- leave execution/orders disabled;
+- cause Consumer snapshots to rebuild only after fresh trade and orderbook events arrive.
+
+This recovery has **not** been executed or authorized by this checkpoint. Before execution, use the existing operational controls only after confirming they target the observed live Consumer PID and the active Adapter endpoint. No code/configuration change is justified for this immediate incident until the Consumer-only recovery is validated. If Adapter process restarts are expected during a Consumer lifetime, a separate later engineering task should add explicit sequence-reset/reconnect handling and tests; do not implement it as part of this minimal runtime recovery.
+
+No changes to `main`, frozen contracts, feature policy/weights, Gateway environment, or execution permissions.
