@@ -348,3 +348,51 @@ The corresponding Runtime Provider worktree source versions were fetched from Gi
 But the live process command line points to the original repository, not the Runtime Provider worktree. Therefore the exact live Python module source depends on the original repository's code and its `PYTHONPATH`; it is not proven by worktree files or by repository `main` alone.
 
 Next local read-only task: compare the relevant function bodies in the actual original repository and worktree, and inspect the live consumer's Python module import paths using the original repo's source and process context. Do not assume the worktree changes are active. No changes or restart authorized yet.
+
+
+## Local source comparison — original live repository vs Runtime Provider worktree
+
+Operator-provided read-only PowerShell output compared the exact local files at:
+
+- Original/live repository: `D:\\chatgpr\\AI-Kiwoom-Gateway`
+- Runtime Provider worktree: `D:\\chatgpr\\AI-Kiwoom-Gateway-Runtime-Provider-20261122`
+
+### Runner wiring
+
+Original repository `09_Validation/tools/run_consumer_api.py`:
+
+- Imports `OpenApiFuturesConsumerBridge` and `OpenApiStockConsumerBridge`.
+- Constructs both bridges.
+- FastAPI startup schedules `asyncio.create_task(bridge.run())` and the stock bridge task.
+
+Runtime Provider worktree runner has additional market-capture ingestor/poller imports and startup wiring, while it still schedules the Futures and Stock bridges.
+
+This confirms that the live Consumer command-line runner path points to the original repository's runner, not the Runtime Provider worktree runner. It does not yet prove which on-disk `ai_kiwoom_gateway` package path the live Python process imported.
+
+### Futures bridge source difference
+
+The original repository's local `openapi_futures_bridge.py` and the Runtime Provider worktree's file are not identical in the cursor initialization URL:
+
+- Original/live repository: `/futures/realtime/events?after=0&limit=1`
+- Runtime Provider worktree: `/futures/realtime/events?after_sequence=0&limit=1`
+
+Both displayed implementations then poll with `after_sequence=<cursor>`, set the cursor to `max(self.cursor, sequence)` for returned events, and do not show an explicit cursor reset when the Adapter process restarts and its in-memory sequence rolls back.
+
+The displayed `run()` structure initializes the cursor before entering the recurring poll loop. Poll/ingest exceptions inside that loop increment an internal error counter; there is no visible exception-detail logging in the displayed excerpt. If the initial cursor request itself fails, the shown structure does not retry that initialization from inside the recurring poll loop.
+
+### Assessment / unresolved checks
+
+- Confirmed: original and worktree runner/bridge source differs.
+- Confirmed: the original runner wires the Futures bridge at Consumer startup.
+- Confirmed: original bridge's initial cursor query uses `after=0`, whereas its recurring poll uses `after_sequence`.
+- Still unverified: whether the live Adapter endpoint accepts the `after` alias and returns the expected `latest_sequence` for that initial request.
+- Still unverified: the exact module file path imported by the live Python PID 19684. The process command line proves the runner script path only; Python package resolution may depend on that runner's `sys.path`, environment and working directory.
+- The sequence-reset/cursor mismatch remains consistent with the frozen Consumer observations, but do not assume all live source details are proven until the imported module path and initial query behavior are checked.
+
+### Next minimal read-only checks
+
+1. Inspect the original runner's top section to identify any `sys.path` manipulation and the package import setup.
+2. Inspect the Adapter route/query parsing for `/futures/realtime/events` to determine whether `after` is an accepted alias or whether only `after_sequence` is supported.
+3. Inspect the exact original bridge `run()` body and startup request behavior; do not execute a restart or change any source/configuration.
+
+No Consumer restart, Adapter restart/relogin, PID-file edit, Gateway environment change, source/configuration edit, main change, PR merge, GitHub Actions run, TR/history/REST request, capture writer, scheduler/recovery action, or order path was performed or authorized by this source comparison.
