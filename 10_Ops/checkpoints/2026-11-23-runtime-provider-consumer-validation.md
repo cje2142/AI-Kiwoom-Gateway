@@ -311,3 +311,19 @@ Operational implication:
 - Do not edit/delete PID records manually or restart the Adapter as a workaround.
 
 Next step: read-only inspect PID 396 (if it exists) and compare its process identity with the currently active Adapter PID 13360. Consumer-only recovery remains pending.
+
+
+## PID 396 verification — stale managed Adapter record confirmed
+
+Operator queried CIM for all three relevant PIDs:
+
+- PID 396: no process returned; the managed Adapter PID record points to a process that no longer exists.
+- PID 13360: active `AI.Kiwoom.OpenApi.WindowsAdapter.exe`, created 11:16:09 KST, executable under the isolated Runtime Provider worktree, command line includes `--bind 127.0.0.1 --port 18765 --login`.
+- PID 19684: active Python 3.12 Consumer process, created 09:30:32 KST, command line points to the original repository's `09_Validation/tools/run_consumer_api.py`.
+
+Operational decision:
+- Original repository's `runtime_data/ops/pids/adapter.json` is stale (PID 396).
+- `consumer.json` still correctly identifies PID 19684.
+- The existing original-repository `restart_consumer.ps1` is guarded by `status_gateway.ps1`, which evaluates the adapter using the stale managed PID record. It will not see PID 13360 as its managed Adapter and therefore should not be invoked as-is.
+- Do not rewrite the Adapter PID record to 13360 or remove the stale record as a shortcut: the active Adapter belongs to a different isolated worktree and its ownership/session boundary should remain untouched.
+- Consumer-only recovery remains possible in principle, but first validate local source hashes and live endpoint safety state. A separately controlled Consumer-only stop/start may be required if all preconditions pass; it must not touch PID 13360 or trigger Adapter login.
