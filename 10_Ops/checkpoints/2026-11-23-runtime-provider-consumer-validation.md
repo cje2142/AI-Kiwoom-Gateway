@@ -1046,3 +1046,32 @@ Assessment:
 Next minimal step:
 - Confirm the original write-time storage method or non-secret metadata proving credential type and blob encoding. Do not probe values by decoding guesses and do not rewrite entries.
 - Once encoding/type is confirmed, implement only the existing `SecretProvider` extension and explicit construction seam; preserve the EnvironmentSecretProvider default. Keep KiwoomTokenIssuer, TokenManager, Adapter, Consumer, REST collectors, storage, and Ops runtime config unchanged.
+
+
+## Credential Manager original write-path investigation — 2026-11-23
+
+### Repository evidence reviewed
+- PR #99 (integration/n2e-credential-provider-source-time-20261116) defines Windows Generic Credential blob encoding as UTF-8 application bytes, explicitly rejects invalid UTF-8, and records that Windows leaves Generic Credential blob format application-defined.
+- PR #99 WindowsCredentialManagerSecretProvider reads the exact current-user Generic Credential targets AI-Kiwoom-Gateway/KIWOOM_APP_KEY and AI-Kiwoom-Gateway/KIWOOM_APP_SECRET.
+- PR #99 provider-selection factory keeps environment as default and allows windows-credential-manager only by explicit selection; unknown selections fail closed.
+- Existing tests use synthetic values and verify UTF-8 decode, invalid byte rejection, named target use, non-Windows failure, and explicit provider selection.
+- PR #99 defines UTF-8 as the application contract, but that body alone is not proof of how local credential values were originally written.
+
+### Operator-provided operational evidence recorded in the existing 2026-11-17 handoff
+- The two existing targets were updated from secure PowerShell prompts.
+- Win32 CredReadW read-back compared each stored UTF-8 blob with the corresponding secure prompt input in memory.
+- Operator result recorded: CREDENTIAL_PAIR_MATCH=PASS.
+- No values or hashes were printed.
+- The same checkpoint records a subsequent explicit Credential Manager provider OAuth-only check with HTTP 200 / PASS.
+- This demonstrates that the populated current Credential Manager entries were read back and matched the prompted input under the project's UTF-8 blob contract on 2026-11-17. It does not disclose or establish the earlier historical method used before that correction.
+
+### Finding / confidence boundary
+- Confirmed for the 2026-11-17 correction: the entries are Windows Generic Credentials, their blobs were treated as UTF-8 bytes, and a CredReadW read-back equality check passed.
+- The exact original command/script used to first create the entries before that correction is not present in the inspected repository record.
+- Strongest supported conclusion: the existing entries were corrected/validated using secure PowerShell prompt input plus Win32 CredReadW comparison with UTF-8 Generic Credential blobs; the earlier initial-write method is not documented in GitHub.
+- Do not describe this as proven initial history; do not assume a PowerShell cmdkey or CredentialManager module write path.
+
+### Impact on minimum implementation
+- The current branch may target the established UTF-8 Generic Credential contract for the corrected entries.
+- Reuse the existing UTF-8 provider implementation and explicit factory from PR #99 as a reference; do not copy the UTF-16LE historical variant.
+- This investigation performed no Credential Manager read or write, OAuth request, REST call, runtime/config change, process restart, PR merge, Actions run, or Main edit.
