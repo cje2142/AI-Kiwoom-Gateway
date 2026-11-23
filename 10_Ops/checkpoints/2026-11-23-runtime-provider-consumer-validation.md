@@ -920,3 +920,61 @@ Ops configuration output reconfirmed:
 ### Next permissible boundary
 
 No credential injection or authentication request is authorized by this observation. Do not set User/Machine/Process variables, change Credential Manager, alter the Gateway environment, or start REST probes without separate explicit authorization. Keep all values and tokens out of output and GitHub. The current REST status is **credentials absent through configured environment scopes; OAuth and REST connectivity unverified and blocked pending an authorized credential-provisioning method**.
+
+
+## Credential Manager integration options review — 2026-11-23
+
+### Source facts
+
+Inspected on the validation branch:
+- `04_Core/src/ai_kiwoom_gateway/config/secrets.py`
+- `04_Core/src/ai_kiwoom_gateway/auth/kiwoom_issuer.py`
+- `04_Core/src/ai_kiwoom_gateway/auth/token_manager.py`
+- `09_Validation/tools/capture_market_snapshot_production_readonly.py`
+
+Confirmed implementation:
+- The current `EnvironmentSecretProvider` reads only `os.getenv(...)`; it does not query Windows Credential Manager.
+- The OAuth issuer obtains both values from the injected `SecretProvider` immediately before creating the client-credentials token request body.
+- TokenManager holds the access token in process memory and applies a refresh safety margin. No token persistence is shown in the inspected TokenManager.
+- The existing production read-only capture script wires EnvironmentSecretProvider to the two configured environment names, then creates a SQLite store and starts a StorageWriter before making the collector available. It is a market-data capture workflow, not an authentication-only diagnostic.
+- The capture script requires explicit `--ack-read-only-production`, makes six configured market requests across KOSPI/KOSDAQ, and persists captures locally. It must not be used as a credential-discovery or authentication-only test.
+
+### Options considered
+
+| Option | Gateway config / persistent environment | Secret exposure | Assessment |
+|---|---|---|---|
+| Temporary child process with inherited Process-scope variables | No persistent User/Machine variable change; child only | Secret exists in child environment and process memory | Best immediate fit for existing EnvironmentSecretProvider if separately authorized; cleanup and process lifetime must be controlled |
+| Credential Manager-backed SecretProvider | No environment variable needed; requires code change and review | Secret retrieved into process memory | Best long-term architecture; out of scope for current frozen/source-unchanged constraints |
+| PowerShell SecureString / PSCredential -> child stdin or named pipe -> custom provider | No persistent env change; requires custom helper/provider | Avoids command-line arguments; secret still in memory/pipe | More complex; do not add ad-hoc shell glue without a bounded implementation/review |
+| Write secrets to .env, JSON, BAT, config, or temporary plaintext file | Changes secret storage / leaves recoverable artifact risk | High | Rejected |
+| Set User/Machine environment variables | Persistent OS environment change | Broad process inheritance | Rejected under Gateway environment preservation constraint |
+| Print/export Credential Manager secret values | Unnecessary disclosure | High | Rejected |
+
+### Recommended direction
+
+**Immediate, minimum-change path:** keep Gateway and its long-running Adapter/Consumer processes untouched. If separately authorized, launch a dedicated short-lived child PowerShell/Python process whose only task is an authentication-only OAuth token issuance check. The child should receive credentials only for its own process lifetime, keep them out of command-line arguments/stdout/stderr/files, use the existing issuer/token transport components without constructing BaseRestCollector/SQLiteStore/StorageWriter, and return only a redacted result classification plus token expiry metadata. The parent shell should not set or retain the variables. The implementation and error handling must be reviewed before execution.
+
+This immediate path is **a design recommendation, not an executed or already-implemented operation**. A parent-to-child injection path still has in-memory exposure risks and must not be treated as equivalent to a hardware-backed secret vault.
+
+**Long-term path:** introduce a separately reviewed Windows Credential Manager SecretProvider that implements the existing SecretProvider protocol and retrieves the two named credentials at runtime; make provider selection explicit and preserve EnvironmentSecretProvider as the existing default. This requires code, dependency, test, and security review and is not authorized or performed in this task.
+
+### Authentication-only test acceptance criteria (proposed, not run)
+
+- Retrieve only the two exact Credential Manager entries already confirmed by the operator; never enumerate or dump all credential values.
+- Do not place credentials in command-line arguments, script source, logs, GitHub, files, User/Machine environment variables, or the long-running Gateway process environment.
+- Request only `POST https://api.kiwoom.com/oauth2/token` using client_credentials.
+- Do not issue any market-data, TR/history, account, order, or execution request.
+- Do not create a storage session, SQLite database, capture manifest, or StorageWriter.
+- Keep token in memory only; never print or persist the token, Authorization header, response body, app key, or secret.
+- Output only: `credential_retrieval=PASS/FAIL`, `token_http_status`, provider return code category (redacted), `token_issued=TRUE/FALSE`, and expiry timestamp/remaining seconds.
+- Always clear local variables and terminate the short-lived child process; PowerShell/.NET immutable strings cannot be guaranteed securely zeroed, so the residual process-memory exposure must be acknowledged.
+- Do not change Adapter PID 13360, Consumer PID 12168, Gateway settings, environment, or execution guard.
+
+### Current decision / boundary
+
+- Immediate no-change integration route: **RECOMMENDED IN PRINCIPLE, NOT IMPLEMENTED**.
+- OAuth authentication-only probe: **NOT RUN / requires separate explicit authorization**.
+- Credential Manager secret value retrieval: **NOT performed in this review**.
+- Long-term Credential Manager provider code change: **NOT authorized / NOT performed**.
+- No REST API call, market data request, TR/history query, storage write, environment change, config/source change, or process restart was performed.
+- Keep `ExecutionEnabled=false`, Consumer `read_only=true`, and feature usage `RESEARCH`.
