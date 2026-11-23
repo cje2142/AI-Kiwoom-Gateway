@@ -671,3 +671,39 @@ Consumer process health is not the same as live data freshness. Next read-only c
 - `GET /v1/quality/futures/A016C000`
 - `GET /v1/bundle/futures/A016C000`
 and compare snapshot time / store_sequence / source_time against a contemporaneous Adapter `/futures/realtime/latest` observation. Require values to advance on a second sample. Do not claim end-to-end recovery until this passes.
+
+
+## Post-recovery live ingestion validation — first sample PASS
+
+Operator-provided read-only API responses after Consumer-only recovery (Consumer PID 12168, Adapter PID 13360):
+
+### Adapter latest — symbol A016C000
+- Trade event `FUTURES_TRADE_RAW`: AdapterSequence 96069; ReceivedAt `2026-11-23T04:05:03.0719808+00:00`.
+- Orderbook event `FUTURES_ORDERBOOK_RAW`: AdapterSequence 96074; ReceivedAt `2026-11-23T04:05:04.0674492+00:00`.
+- Both SourceVerification `VERIFIED_DIRECT_FID_REGISTRY`; execution disabled.
+
+### Consumer context
+- snapshot_time `2026-11-23T04:05:04.067449+00:00` (13:05:04.067 KST).
+- Quote last 726.45, best_bid 726.25, best_ask 726.40.
+- Context data_quality: trade VERIFIED, orderbook VERIFIED, continuity CONTIGUOUS, feature_usage_class RESEARCH.
+- Participant flow remains null / HOLD; this does not block the observed trade/orderbook ingestion.
+
+### Consumer quality response
+- `FUTURES_TRADE_PRINT`: VERIFIED / ACCEPT; source_time 13:05:03 KST; received_at `2026-11-23T04:05:03.071980+00:00`; store_sequence 96069; continuity CONTIGUOUS.
+- `FUTURES_ORDERBOOK_SNAPSHOT`: VERIFIED / ACCEPT; source_time 13:05:04 KST; received_at `2026-11-23T04:05:04.067449+00:00`; store_sequence 96074; continuity CONTIGUOUS.
+
+The Consumer quality response exposes `store_sequence` directly on each event; there is no nested `lineage.store_sequence` property in this response shape. The prior freshness script failed only because it referenced that nonexistent nested property. It did not indicate an API or ingestion failure.
+
+### Bundle
+- readiness state READY; meaning `DATA_READINESS_ONLY_NOT_TRADING_ACTION`.
+- latest trade and orderbook gates ACCEPT; continuity CONTIGUOUS.
+- constraints read_only=true, execution_enabled=false, broker_native_fields_exposed=false, raw_market_stream_exposed=false, feature_usage_class RESEARCH.
+
+### Assessment
+- First post-recovery Adapter-to-Consumer sample: PASS. Adapter sequences match Consumer quality store_sequence values exactly for both trade and orderbook.
+- Consumer snapshot_time matches the orderbook received_at to displayed precision.
+- This demonstrates that the new Consumer consumed current Adapter events after its restart.
+- Sustained propagation: pending second sample; require sequences and snapshot_time to advance again.
+- No trading/execution action is enabled or authorized.
+
+Next check: repeat the same four read-only GET requests after a short interval. In PowerShell use `$Q.events[0].store_sequence` and `$Q.events[1].store_sequence` or filter each event and read its top-level `store_sequence`; do not dereference `lineage`.
