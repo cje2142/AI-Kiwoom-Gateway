@@ -500,3 +500,20 @@ Do not manually alter `.pth`, `PYTHONPATH`, PID records, or live processes. No r
 ### Next minimal read-only verification
 
 Inspect original repository operational logs around 09:30:31–09:30:33 KST for the `START requested`, Adapter-started, and Consumer-started entries and verify the runner path / PID. Then, if necessary, perform a narrowly scoped read-only check of the startup environment recorded in any existing launch logs. Do not restart either process or change configuration.
+
+
+## Ops log location identified — launcher evidence pending
+
+Operator-provided read-only PowerShell output confirmed the original repository's Ops log directory:
+`D:\\chatgpr\\AI-Kiwoom-Gateway\\runtime_data\\ops\\logs`.
+
+Relevant files present:
+- `ops_20261123.log` (1,959 bytes)
+- `consumer_20261123_093032_stdout.log` (863 bytes)
+- `consumer_20261123_093032_stderr.log` (868 bytes)
+
+The Ops common source constructs the logs directory from `Config.runtime.ops_root` + `logs`, and `Write-OpsLog` writes timestamped entries to `ops_YYYYMMDD.log`.
+
+File existence, size, and last-write metadata were observed; log contents have not yet been read. Therefore the exact launcher of Consumer PID 19684 and the process startup environment remain unverified.
+
+Next read-only step: inspect `ops_20261123.log` and the stdout/stderr files for the 09:30:31–09:30:33 entries. No restart, relogin, environment/configuration change, PID-file change, or source edit.
