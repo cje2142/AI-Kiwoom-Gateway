@@ -1,7 +1,9 @@
 param(
     [int]$DurationSeconds = 1800,
     [int]$RestIntervalSec = 0,
-    [string]$RunId = ""
+    [string]$RunId = "",
+    [ValidateSet("environment", "windows-credential-manager")]
+    [string]$SecretProvider = "environment"
 )
 
 . (Join-Path $PSScriptRoot "Shadow.Common.ps1")
@@ -39,26 +41,30 @@ function Convert-SecureToPlain {
 
 $secureKey = $null
 $secureSecret = $null
-$plainKey = [Environment]::GetEnvironmentVariable([string]$config.rest.app_key_env)
-$plainSecret = [Environment]::GetEnvironmentVariable([string]$config.rest.app_secret_env)
-$credentialSource = "INHERITED_PROCESS_ENVIRONMENT"
-if ([string]::IsNullOrWhiteSpace($plainKey) -or [string]::IsNullOrWhiteSpace($plainSecret)) {
-    Write-Host "REST Production read-only credential input"
-    Write-Host "Values are kept only in this launcher/child process environment and are not written to Git or Ops logs."
-    $secureKey = Read-Host "KIWOOM APP KEY" -AsSecureString
-    $secureSecret = Read-Host "KIWOOM APP SECRET" -AsSecureString
-    $plainKey = Convert-SecureToPlain $secureKey
-    $plainSecret = Convert-SecureToPlain $secureSecret
-    $credentialSource = "SECURE_INTERACTIVE_PROCESS_ONLY"
-}
-if ([string]::IsNullOrWhiteSpace($plainKey) -or [string]::IsNullOrWhiteSpace($plainSecret)) {
-    throw "REST credential input cannot be empty"
+$plainKey = $null
+$plainSecret = $null
+$credentialSource = "WINDOWS_CREDENTIAL_MANAGER"
+if ($SecretProvider -eq "environment") {
+    $plainKey = [Environment]::GetEnvironmentVariable([string]$config.rest.app_key_env)
+    $plainSecret = [Environment]::GetEnvironmentVariable([string]$config.rest.app_secret_env)
+    $credentialSource = "INHERITED_PROCESS_ENVIRONMENT"
+    if ([string]::IsNullOrWhiteSpace($plainKey) -or [string]::IsNullOrWhiteSpace($plainSecret)) {
+        Write-Host "REST Production read-only credential input"
+        Write-Host "Values are kept only in this launcher/child process environment and are not written to Git or Ops logs."
+        $secureKey = Read-Host "KIWOOM APP KEY" -AsSecureString
+        $secureSecret = Read-Host "KIWOOM APP SECRET" -AsSecureString
+        $plainKey = Convert-SecureToPlain $secureKey
+        $plainSecret = Convert-SecureToPlain $secureSecret
+        $credentialSource = "SECURE_INTERACTIVE_PROCESS_ONLY"
+    }
+    if ([string]::IsNullOrWhiteSpace($plainKey) -or [string]::IsNullOrWhiteSpace($plainSecret)) {
+        throw "REST credential input cannot be empty"
+    }
+    $env:KIWOOM_APP_KEY = $plainKey
+    $env:KIWOOM_APP_SECRET = $plainSecret
 }
 
-$env:KIWOOM_APP_KEY = $plainKey
-$env:KIWOOM_APP_SECRET = $plainSecret
 $metricsDir = Initialize-CoreRuntimeMetrics $opsPaths
-
 $combinedRoot = Join-Path $opsPaths.Root "combined_runs"
 if (-not (Test-Path $combinedRoot)) { New-Item -ItemType Directory -Path $combinedRoot -Force | Out-Null }
 $combinedDir = Join-Path $combinedRoot $RunId
@@ -82,7 +88,8 @@ try {
         "-File", $restScript,
         "-RunId", $RunId,
         "-DurationSeconds", [string]$DurationSeconds,
-        "-IntervalSec", [string]$RestIntervalSec
+        "-IntervalSec", [string]$RestIntervalSec,
+        "-SecretProvider", $SecretProvider
     )
     $restProcess = Start-Process -FilePath "powershell.exe" -ArgumentList $restArgs -WindowStyle Hidden -RedirectStandardOutput $restStdout -RedirectStandardError $restStderr -PassThru
 
