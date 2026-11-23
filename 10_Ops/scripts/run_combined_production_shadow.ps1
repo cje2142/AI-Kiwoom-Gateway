@@ -143,8 +143,10 @@ try {
     if ($null -ne $restProcess -and -not $restProcess.HasExited) {
         Stop-Process -Id $restProcess.Id -Force -ErrorAction SilentlyContinue
     }
-    $env:KIWOOM_APP_KEY = $null
-    $env:KIWOOM_APP_SECRET = $null
+    if ($SecretProvider -eq "environment") {
+        $env:KIWOOM_APP_KEY = $null
+        $env:KIWOOM_APP_SECRET = $null
+    }
     $plainKey = $null
     $plainSecret = $null
     $secureKey = $null
