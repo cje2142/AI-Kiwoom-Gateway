@@ -455,3 +455,48 @@ Launch-script distinction seen in the operator's search output:
 3. Record the current Consumer PID / process creation time again only as identity confirmation; do not stop it.
 
 No process was restarted, no environment variable was changed, no editable install or `.pth` file was modified, and no source/config/PID file was changed. No main/PR/Actions/order path was touched.
+
+
+## Launch script comparison and Consumer package-source inference
+
+Operator-provided read-only PowerShell source output for original repository launch scripts:
+
+### `start_gateway.ps1`
+
+- Resolves runner from Ops config.
+- Builds `$coreSrc = Join-Path $repo "04_Core\\src"`.
+- Prepends that path to `$env:PYTHONPATH` before `Start-Process`.
+- Launches Consumer with `-WorkingDirectory $repo`.
+- Restores the parent PowerShell's prior `PYTHONPATH` in a `finally` block after `Start-Process` returns.
+- The child process inherits the environment at its launch, so later restoration in the parent does not undo the child's startup environment.
+
+### `restart_consumer.ps1`
+
+- Launches the configured original runner with `-WorkingDirectory $repo`.
+- The displayed complete launch section (lines 44–58) does not prepend original repo `04_Core\\src` to `PYTHONPATH`.
+- It then saves the new Consumer PID record.
+- It first invokes `status_gateway.ps1`, whose Adapter readiness gate depends on managed Adapter process state.
+
+### Live PID evidence
+
+The latest operator snapshot again identifies Consumer PID 19684:
+- Created 2026-11-23 09:30:32 KST.
+- Command line points to original repository runner `D:\\chatgpr\\AI-Kiwoom-Gateway\\09_Validation\\tools\\run_consumer_api.py`.
+- Consumer managed PID record was previously observed with the matching PID and start time.
+- Original Adapter managed PID record was previously observed with PID 396, start time 09:30:31 KST; PID 396 no longer exists. The active Adapter is PID 13360 from the Runtime Provider worktree, started 11:16:09 KST.
+
+### Evidence-based inference
+
+The Consumer process start time and the original repository `start_gateway.ps1` launch behavior are consistent with PID 19684 having been launched by `start_gateway.ps1` at about 09:30:32 and inheriting original repository `04_Core\\src` as the leading `PYTHONPATH` entry. If so, the original source package was selected at process startup despite the current Python environment's editable-install pointer to PR77 validation.
+
+This remains a strong inference rather than direct proof of PID 19684's historical imported module path: the current process environment cannot be read from the CIM fields shown, and the actual launcher log record has not yet been examined in this output.
+
+### Operational decision
+
+Do NOT run original repository `restart_consumer.ps1` as-is. Its launch section does not set `PYTHONPATH`; in the current environment, a new Python process may resolve `ai_kiwoom_gateway` through the editable install pointing at `AI-Kiwoom-Gateway-pr77-validation\\04_Core\\src`, not the original repository. Separately, its readiness guard still relies on the stale managed Adapter PID record 396 and may reject the active worktree Adapter PID 13360.
+
+Do not manually alter `.pth`, `PYTHONPATH`, PID records, or live processes. No restart has been performed.
+
+### Next minimal read-only verification
+
+Inspect original repository operational logs around 09:30:31–09:30:33 KST for the `START requested`, Adapter-started, and Consumer-started entries and verify the runner path / PID. Then, if necessary, perform a narrowly scoped read-only check of the startup environment recorded in any existing launch logs. Do not restart either process or change configuration.
