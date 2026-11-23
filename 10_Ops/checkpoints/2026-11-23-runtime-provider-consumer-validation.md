@@ -561,3 +561,35 @@ The lack of a bridge-specific error in stderr does not establish that the bridge
 - Adapter current process: remains PID 13360 from Runtime Provider worktree; do not overwrite PID records or restart/relogin it.
 
 No runtime process, source, configuration, environment variable, or PID file was modified. No Consumer restart has been performed.
+
+
+## Adapter initial cursor request validation — both query forms return equivalent response
+
+Operator-provided read-only live queries against Adapter localhost port 18765:
+
+Request A: `GET /futures/realtime/events?after=0&limit=1`
+- latest_sequence: 88281
+- event_count: 1
+- first returned event AdapterSequence: 82694
+
+Request B: `GET /futures/realtime/events?after_sequence=0&limit=1`
+- latest_sequence: 88281
+- event_count: 1
+- first returned event AdapterSequence: 82694
+
+Both request forms returned the same latest sequence, event count, and first event sequence. This live endpoint result confirms that the original Consumer's initial query spelling `after=0` works against the currently active Adapter: the handler defaults its internal `after` cursor to zero when `after_sequence` is absent, and honors `limit=1`.
+
+The bridge initialization reads response `latest_sequence`, so its initial cursor would be 88281 from either request. The fact that the one returned record has sequence 82694 reflects the oldest retained event returned for `after=0` with `limit=1`; it does not change the response's `latest_sequence` used to initialize the cursor.
+
+### Updated recovery gate
+
+- Adapter event endpoint reachable: PASS.
+- Legacy initial request `after=0`: PASS.
+- Explicit initial request `after_sequence=0`: PASS.
+- Initial cursor source `latest_sequence`: verified as 88281 in both responses.
+- Query parameter spelling mismatch as root cause: ruled out for the current Adapter endpoint behavior.
+- Consumer remains stale based on paired freshness samples.
+- Consumer-only restart is the narrow recovery candidate; not yet executed.
+- Preserve active Adapter PID 13360 and its logged-in session. Do not use the original `restart_consumer.ps1` as-is because it omits the explicit original-source `PYTHONPATH` launch setup and its Adapter readiness guard depends on the stale managed Adapter PID 396.
+
+No restart, relogin, PID-file update, environment or source/configuration modification, or trading action occurred during this query validation.
