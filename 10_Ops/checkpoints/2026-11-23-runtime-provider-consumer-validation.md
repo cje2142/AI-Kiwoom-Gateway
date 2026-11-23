@@ -707,3 +707,53 @@ The Consumer quality response exposes `store_sequence` directly on each event; t
 - No trading/execution action is enabled or authorized.
 
 Next check: repeat the same four read-only GET requests after a short interval. In PowerShell use `$Q.events[0].store_sequence` and `$Q.events[1].store_sequence` or filter each event and read its top-level `store_sequence`; do not dereference `lineage`.
+
+
+## Sustained post-recovery realtime propagation — PASS (two paired samples)
+
+Operator-provided read-only freshness samples for symbol `A016C000`, Consumer PID 12168:
+
+| Metric | Sample 1 (13:06:37.583 KST) | Sample 2 (13:06:42.660 KST) |
+|---|---:|---:|
+| Adapter trade sequence | 97326 | 97403 |
+| Consumer trade store sequence | 97326 | 97403 |
+| Adapter trade received_at | 13:06:36.2680345 KST | 13:06:42.056161 KST |
+| Consumer trade received_at | 13:06:36.268034 KST | 13:06:42.056161 KST |
+| Adapter orderbook sequence | 97331 | 97406 |
+| Consumer orderbook store sequence | 97331 | 97405 |
+| Adapter orderbook received_at | 13:06:37.4562778 KST | 13:06:42.5597807 KST |
+| Consumer orderbook received_at | 13:06:37.456277 KST | 13:06:42.256269 KST |
+| Consumer snapshot_time | 13:06:37.456277 KST | 13:06:42.256269 KST |
+| Trade / orderbook gate | ACCEPT / ACCEPT | ACCEPT / ACCEPT |
+| Continuity | CONTIGUOUS | CONTIGUOUS |
+| Bundle readiness | READY | READY |
+| Execution enabled | false | false |
+
+Advancement checks explicitly returned:
+- TradeSequenceAdvanced: true
+- OrderbookSequenceAdvanced: true
+- SnapshotTimeAdvanced: true
+- ExecutionRemainsDisabled: true
+
+### Interpretation and precision
+
+- Consumer trade sequence matches Adapter exactly in both samples.
+- In sample 1, Consumer orderbook store sequence matches Adapter exactly.
+- In sample 2, Consumer orderbook sequence 97405 is one behind the sampled Adapter latest sequence 97406, while Consumer received_at is 13:06:42.256 KST and Adapter latest orderbook received_at is 13:06:42.559 KST (about 0.303 sec difference). This is consistent with sampling at slightly different moments while the live stream continues; the Consumer orderbook sequence and snapshot both advanced from sample 1.
+- Both quality gates remained ACCEPT and continuity CONTIGUOUS.
+- Bundle readiness remained READY and execution remained disabled.
+- These two samples support sustained live propagation after the Consumer-only restart. They do not prove zero latency or independent broker-value reconciliation.
+
+### Recovery assessment
+
+- Consumer-only restart: PASS.
+- Correct original source import: PASS.
+- Consumer API health / read-only guard: PASS.
+- Adapter process/session preservation: PASS.
+- Adapter-to-Consumer live Futures propagation: PASS (two advancing samples).
+- Latestness / sequence advancement: PASS (two samples).
+- Broker-source independent reconciliation: NOT PERFORMED.
+- Participant flow verification: HOLD / null values as previously recorded.
+- Trading readiness or trading permission: NOT established; bundle readiness remains data-readiness-only, feature usage RESEARCH, execution disabled.
+
+No additional runtime change was made during these two read-only samples.
