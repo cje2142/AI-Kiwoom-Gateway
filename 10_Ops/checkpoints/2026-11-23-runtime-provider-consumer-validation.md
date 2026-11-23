@@ -517,3 +517,47 @@ The Ops common source constructs the logs directory from `Config.runtime.ops_roo
 File existence, size, and last-write metadata were observed; log contents have not yet been read. Therefore the exact launcher of Consumer PID 19684 and the process startup environment remain unverified.
 
 Next read-only step: inspect `ops_20261123.log` and the stdout/stderr files for the 09:30:31–09:30:33 entries. No restart, relogin, environment/configuration change, PID-file change, or source edit.
+
+
+## 09:30 startup log correlation — Consumer PID 19684 launch provenance
+
+Operator-provided read-only log output from original repository `runtime_data/ops/logs`:
+
+From `ops_20261123.log`:
+- `2026-11-23T09:30:30.290+09:00 START requested; read_only=true execution_enabled=false`
+- `09:30:30.303+09:00 core runtime metrics dir=...\\runtime_data\\ops\\runtime_metrics`
+- `09:30:30.695+09:00 adapter launch flags login=True research_history_probe=True`
+- `09:30:31.698+09:00 adapter started pid=396 login_request=True research_history_probe=True`
+- `09:30:32.805+09:00 consumer started pid=19684`
+- `09:30:32.809+09:00 REST mode=ON_DEMAND_READ_ONLY credential_env_present=False`
+- `09:30:34.548+09:00 STATUS overall=WAITING_FOR_OPENAPI_LOGIN adapter=RUNNING consumer=RUNNING execution_safe=True`
+
+The Consumer stdout file `consumer_20261123_093032_stdout.log` contains successful HTTP 200 responses for health, capabilities, futures context, quality, and bundle queries.
+
+The Consumer stderr file `consumer_20261123_093032_stderr.log` contains:
+- FastAPI `on_event` deprecation warnings for startup/shutdown decorators.
+- Uvicorn process 19684 started.
+- Application startup complete.
+- Uvicorn listening on `127.0.0.1:18766`.
+- No visible ERROR or Traceback in the full displayed file.
+
+### Provenance assessment
+
+The Ops log's START / Adapter PID 396 / Consumer PID 19684 sequence matches the observed Consumer PID and exact creation time (09:30:32 KST). The original `start_gateway.ps1` source prepends original repository `04_Core\\src` to `PYTHONPATH` before starting Consumer, then restores the parent shell environment. The PID/time correlation strongly supports that PID 19684 inherited the original repository source path at startup, rather than using the currently observed PR77 editable-install path from a later standalone PowerShell probe.
+
+This is strong launch-provenance evidence, but not a direct historical dump of PID 19684's `sys.path` / `sys.modules`.
+
+The lack of a bridge-specific error in stderr does not establish that the bridge task remained healthy: the inspected original futures bridge increments an internal error count while suppressing polling-loop exception details, and an exception during initial cursor initialization can terminate that task without being represented by the HTTP server's successful health responses.
+
+### Updated status
+
+- Consumer launch event / PID correlation: PASS (strongly supported by Ops log + CIM timestamp).
+- Original runner source path: PASS (command line).
+- Original package source selected at launch: strongly inferred from the matching `start_gateway.ps1` launch and its PYTHONPATH setup; historical import path not directly captured.
+- Consumer HTTP startup: PASS.
+- Visible startup exception in Consumer stderr: NOT OBSERVED.
+- Futures bridge task health: NOT VERIFIED.
+- Consumer current data freshness: FAIL from paired sample evidence above.
+- Adapter current process: remains PID 13360 from Runtime Provider worktree; do not overwrite PID records or restart/relogin it.
+
+No runtime process, source, configuration, environment variable, or PID file was modified. No Consumer restart has been performed.
