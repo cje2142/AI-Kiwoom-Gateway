@@ -1075,3 +1075,26 @@ Next minimal step:
 - The current branch may target the established UTF-8 Generic Credential contract for the corrected entries.
 - Reuse the existing UTF-8 provider implementation and explicit factory from PR #99 as a reference; do not copy the UTF-16LE historical variant.
 - This investigation performed no Credential Manager read or write, OAuth request, REST call, runtime/config change, process restart, PR merge, Actions run, or Main edit.
+
+
+## Minimal UTF-8 Credential Manager SecretProvider implementation — 2026-11-23
+
+### Scope
+Implemented only on branch docs/runtime-provider-realtime-validation-20261123:
+- Added a Windows Generic Credential reader and WindowsCredentialManagerSecretProvider to config/secrets.py.
+- It reads only the two fixed current-user Generic Credential targets, uses the established UTF-8 byte contract, calls CredFree in a finally block, rejects empty/invalid/oversized data, and has no environment fallback.
+- Added an explicit --secret-provider selector to the existing bounded Production read-only capture entrypoint. Choices: environment (default) or windows-credential-manager.
+- Left SecretProvider protocol, EnvironmentSecretProvider behavior/default, KiwoomTokenIssuer, TokenManager, Adapter, Consumer, REST endpoint definitions, storage schema, Ops config, and Main unchanged.
+- Added focused unit tests using synthetic mocked values only.
+
+### Safety boundary
+- No real Credential Manager secret value was read during this code change.
+- No OAuth, REST market-data, TR/history, account, order or execution request was issued.
+- No environment variable or Credential Manager entry was changed.
+- No Adapter/Consumer process, DB, WAL/SHM, Writer, scheduler or runtime setting was touched.
+- No PR merge, GitHub Actions run, or Main edit.
+
+### Validation status
+- Source patch applied on feature branch only.
+- Offline validation still required before code change is considered complete.
+- Live credential retrieval and isolated OAuth-only test remain unattempted and require separate explicit authorization.
