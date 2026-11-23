@@ -84,3 +84,68 @@ Endpoint: `GET /v1/capabilities`
 Read-only query only: inspect the actual Consumer futures-context product and its quality/freshness metadata for `A016C000`, using the documented Consumer API route already present in the running service. Do not assume a route; confirm the exact route from the repository's current Consumer API source before invoking it.
 
 Do not run history/TR probes, REST OAuth requests, capture writers, scheduler/watchdog/recovery actions, or any order path. Keep execution disabled. Do not change Gateway environment, frozen contracts, feature weights/policies, or main.
+
+
+## Follow-up — Consumer futures payload and bundle validation (operator output)
+
+Queries against Consumer localhost port 18766 for symbol `A016C000`:
+
+- `GET /v1/futures/A016C000/context` returned a populated context.
+- `GET /v1/quality/futures/A016C000` returned two quality events.
+- `GET /v1/bundle/futures/A016C000` returned a populated bundle.
+
+### Consumer futures context observed
+
+- `snapshot_time=2026-11-23T01:16:25.347323+00:00` (10:16:25.347 KST).
+- Quote: last 721.0, best bid 721.05, best ask 721.2.
+- Cumulative volume 53,150; cumulative turnover 9,676,998.0.
+- Open interest 172,471; open interest change 0.
+- Basis context returned: KOSPI200 722.85, market basis -1.85, theoretical basis 1.12, theoretical price 723.97, divergence -0.41.
+- Participant flow values are null; verification status is HOLD.
+- Microstructure feature version `microstructure-0.1.0`; usage class remains RESEARCH.
+- Trade and orderbook data quality both VERIFIED; continuity CONTIGUOUS.
+
+### Consumer quality events observed
+
+- `FUTURES_TRADE_PRINT`: `VERIFIED / ACCEPT`, source time 10:16:24 KST, received at 10:16:24.543884 KST, store sequence 55920.
+- `FUTURES_ORDERBOOK_SNAPSHOT`: `VERIFIED / ACCEPT`, source time 10:16:25 KST, received at 10:16:25.347323 KST, store sequence 55924.
+- Both quality events report `CONTIGUOUS`.
+
+### Consumer bundle observed
+
+- Bundle schema `0.1`, generation and snapshot_generation `41575`.
+- Readiness state `READY`; meaning explicitly states `DATA_READINESS_ONLY_NOT_TRADING_ACTION`.
+- Required trade and orderbook events both have latest gate `ACCEPT`.
+- Continuity is `CONTIGUOUS`.
+- Constraints explicitly retain `read_only=true`, `execution_enabled=false`, broker-native fields hidden, raw market stream hidden, and feature usage class `RESEARCH`.
+
+## Updated evidence-based assessment
+
+| Gate | Assessment | Basis / limitation |
+|---|---|---|
+| Adapter/OpenAPI+ connected and futures realtime registered | PASS (observed) | Prior /status and /health evidence |
+| Adapter raw futures trade/orderbook callbacks | PASS (observed) | Adapter latest/events output; populated FID fields |
+| Consumer futures-context payload exists | PASS (observed) | Actual context response for A016C000 |
+| Consumer trade/orderbook quality gates | PASS (observed) | Both events VERIFIED / ACCEPT |
+| Consumer event continuity | PASS (observed) | Both quality events and bundle report CONTIGUOUS |
+| Consumer futures bundle readiness | PASS (observed) | Bundle readiness READY, data-readiness-only |
+| Read-only / execution-disabled restrictions | PASS (observed) | Consumer health, capabilities and bundle constraints |
+| Participant flow verification | HOLD | Foreign and institution net-buy values null; verification_status HOLD |
+| Feature promotion | NOT AUTHORIZED / RESEARCH | Feature usage remains RESEARCH; auto-promotion false |
+| Consumer freshness relative to latest Adapter observation | STALE / NOT PASS | Consumer snapshot 10:16:25 KST vs prior Adapter latest event 11:20:44 KST; about 64m19s behind |
+| Live Adapter-to-Consumer propagation | NOT VERIFIED | Consumer has data, but observed payload is materially older than Adapter latest output; matching event lineage/sequence has not been proven |
+| Independent broker-value reconciliation | NOT VERIFIED | No independent source comparison performed |
+
+The timestamps above are from separately sampled endpoints. The 64m19s gap is a cross-sample observation, not a measured continuous lag. Re-sample both endpoints within one short window before concluding the actual current lag or diagnosing the cause.
+
+## Next minimal validation — paired freshness sample
+
+Perform read-only sampling only, within the same PowerShell session and immediately one after the other:
+
+1. Adapter `GET /futures/realtime/latest` on port 18765: record each trade/orderbook `ReceivedAt` and `AdapterSequence`.
+2. Consumer `GET /v1/futures/A016C000/context` on port 18766: record `snapshot_time`.
+3. Consumer `GET /v1/quality/futures/A016C000`: record each `source_time`, `received_at`, `store_sequence`, and `continuity_status`.
+
+Do not infer direct adapter-to-consumer linkage from capabilities or a READY bundle. Compare timestamps and repeat once after a short interval to see whether the Consumer snapshot advances with the Adapter. If it does not, inspect the existing read-only runtime status/diagnostics and source wiring before considering any change.
+
+No history/TR probe, REST OAuth request, writer/capture operation, restart/relogin, scheduler/watchdog/recovery action, Gateway environment change, contract change, feature policy/weight change, PR merge, GitHub Actions run, or order path is authorized by this checkpoint. Do not modify `main`.
