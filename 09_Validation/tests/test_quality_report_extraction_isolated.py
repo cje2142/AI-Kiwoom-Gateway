@@ -30,8 +30,6 @@ from ai_kiwoom_gateway.quality.realtime_0d import evaluate_0d_candidate
 
 UTC = timezone.utc
 RECEIVED = datetime(2026, 11, 24, 3, 0, 0, tzinfo=UTC)
-# FID HHMMSS=11:59:59 is interpreted in Asia/Seoul (UTC+9) for this fixture.
-SOURCE_115959_UTC = datetime(2026, 11, 24, 2, 59, 59, tzinfo=UTC)
 
 
 def _record(endpoint: str, values: dict[str, str], sequence: int) -> dict[str, Any]:
@@ -119,7 +117,7 @@ def test_0b_report_contains_detail_and_pending_cap_is_deterministic():
     assert report["invalid_fields"] == []
     assert report["anomalies"] == []
     assert report["stale_fields"] == []
-    assert report["delivery_latency_ms"] == 1000.0
+    assert report["delivery_latency_ms"] == 0.0
     assert evaluation.data_quality == "PARTIAL"
     assert report["gate_action"] == "DEGRADED"
 
@@ -153,22 +151,16 @@ def test_0d_full_depth_with_pending_source_is_partial_not_missing():
 
 def test_0d_incomplete_deep_level_is_normalization_partial():
     values = _valid_0d_values()
-    # The FID ranges overlap between ask/bid and adjacent levels in this
-    # normalizer's current mapping. Create a truly omitted deep level by
-    # blanking the four required FIDs for level 10, while preserving all
-    # earlier-level source values not shared with that level.
-    # Level 10 uses ask 50/70 and bid 60/80, which collide with L1/L10 fields.
-    # Instead, remove L10 by creating a sparse candidate with levels 1-9
-    # represented and L10 absent in the normalized structure via a synthetic
-    # record adapter; the production normalizer itself consumes raw FIDs.
-    #
-    # Given the overlapping numeric map, a raw-FID blanking test is not a
-    # valid way to model just one absent level. Assert its documented pairing
-    # invariant instead: one-sided price/quantity blanks are rejected.
-    values["50"] = ""
-    candidate_record = _record("0D", values, 11)
-    with pytest.raises(Exception, match="level 10"):
-        normalize_0d_record(candidate_record, normalized_at=RECEIVED)
+    # Level 10 is ask price/qty FIDs 50/70 and bid price/qty FIDs 60/80.
+    # Remove both complete sides so the normalizer omits this depth level.
+    for fid in ("50", "70", "60", "80"):
+        values.pop(fid)
+    candidate, evaluation = _evaluate_0d(values)
+
+    assert candidate["normalization"]["status"] == "PARTIAL"
+    assert set(candidate["normalization"]["missing_fields"]) >= {"50", "70", "60", "80"}
+    assert evaluation.data_quality == "PARTIAL"
+    assert evaluation.quality_report["gate_action"] == "DEGRADED"
 
 
 def test_0d_stale_threshold_adds_anomaly_and_stale_field():
