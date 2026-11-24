@@ -70,7 +70,8 @@ def test_normalizes_validated_double_sign_fields_only() -> None:
     candidate = candidates[0]
     assert candidate["event_type"] == "PROGRAM_FLOW"
     assert candidate["market"] == "KOSPI"
-    assert candidate["source_time"] == "2026-09-24T20:05:00+09:00"
+    assert candidate["source_time"] is None
+    assert candidate["source_time_quality"] == "MISSING"
     assert candidate["payload"]["non_arbitrage"]["net_buy_amount"] == -753473000000
     assert candidate["payload"]["non_arbitrage"]["net_buy_quantity"] == -14071000
     assert candidate["payload"]["total"]["net_buy_amount"] == -673427000000
@@ -84,6 +85,18 @@ def test_normalizes_validated_double_sign_fields_only() -> None:
     assert candidate["payload"]["native_unit_semantics"]["canonical_units"]["quantity"] == "SHARE"
     assert candidate["payload"]["native_unit_semantics"]["kospi200_scale"] == "VERIFIED_DIVIDE_100_INDEX_POINT"
 
+def test_request_date_is_not_bound_to_cntr_tm_for_source_time() -> None:
+    record = _record(_row())
+    context = json.loads(record["request_context_json"])
+    context["date"] = "20261022"
+    record["request_context_json"] = json.dumps(context)
+
+    candidate = normalize_ka90005_capture(record)[0]
+
+    assert candidate["source_time"] is None
+    assert candidate["source_time_quality"] == "MISSING"
+    assert candidate["normalization"]["status"] == "OK"
+
 
 def test_preopen_empty_basis_is_preserved_as_missing_not_synthesized() -> None:
     row = _row()
@@ -93,7 +106,7 @@ def test_preopen_empty_basis_is_preserved_as_missing_not_synthesized() -> None:
 
     candidate = normalize_ka90005_capture(_record(row))[0]
 
-    assert candidate["normalizer_version"] == "ka90005-0.2.2"
+    assert candidate["normalizer_version"] == "ka90005-0.2.3"
     assert candidate["payload"]["context"]["basis"] is None
     assert candidate["payload"]["context"]["kospi200_index_point"] == "0.00"
     assert candidate["normalization"]["status"] == "OK"
