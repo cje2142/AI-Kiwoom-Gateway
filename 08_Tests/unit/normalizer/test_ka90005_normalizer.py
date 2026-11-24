@@ -85,6 +85,7 @@ def test_normalizes_validated_double_sign_fields_only() -> None:
     assert candidate["payload"]["native_unit_semantics"]["canonical_units"]["quantity"] == "SHARE"
     assert candidate["payload"]["native_unit_semantics"]["kospi200_scale"] == "VERIFIED_DIVIDE_100_INDEX_POINT"
 
+
 def test_request_date_is_not_bound_to_cntr_tm_for_source_time() -> None:
     record = _record(_row())
     context = json.loads(record["request_context_json"])
