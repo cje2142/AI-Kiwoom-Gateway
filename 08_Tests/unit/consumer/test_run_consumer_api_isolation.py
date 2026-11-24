@@ -1,23 +1,83 @@
 from __future__ import annotations
 
-import ast
+import json
 from pathlib import Path
+import pytest
 
-ROOT = Path(__file__).resolve().parents[3]
-RUNNER = ROOT / "09_Validation" / "tools" / "run_consumer_api.py"
-
-
-def test_capture_database_arguments_require_manifest_and_explicit_cursor():
-    tree = ast.parse(RUNNER.read_text(encoding="utf-8"))
-    calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "add_argument"]
-    names = {c.args[0].value for c in calls if c.args and isinstance(c.args[0], ast.Constant)}
-    assert "--market-capture-db" in names
-    assert "--market-capture-manifest" in names
-    assert "--market-capture-start-after-sequence" in names
+from ai_kiwoom_gateway.storage.db_path import CANONICAL_DB_RELATIVE_PATH, resolve_repo_relative_db_path
 
 
-def test_consumer_manifest_and_database_are_opt_in():
-    source = RUNNER.read_text(encoding="utf-8")
-    assert 'if args.market_capture_db:' in source
-    assert 'if not args.market_capture_manifest:' in source
-    assert 'expected_database_identity=expected_database_identity' in source
+def _runner():
+    from importlib.util import spec_from_file_location, module_from_spec
+    root = Path(__file__).resolve().parents[3]
+    file = root / "09_Validation" / "tools" / "run_consumer_api.py"
+    spec = spec_from_file_location("gateway_n2e_runner_test", file)
+    module = module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+    return module
+
+
+def _manifest(tmp_path: Path, **overrides):
+    data = {
+        "status": "MARKET_SNAPSHOT_RAW_PERSISTENCE_PASS",
+        "environment": "PRODUCTION",
+        "read_only": True,
+        "execution_enabled": False,
+        "payload_content_readback": False,
+        "database_identity": {
+            "database_name": "main",
+            "database_path": str(tmp_path / "raw.sqlite3"),
+            "identity_method": "WINDOWS_VOLUME_SERIAL_FILE_INDEX",
+            "volume_serial": "00000001",
+            "file_index": "0000000000000002",
+            "identity_key": "00000001:0000000000000002",
+        },
+    }
+    data.update(overrides)
+    path = tmp_path / "manifest.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return path, data
+
+
+def test_manifest_loader_accepts_consistent_read_only_identity(tmp_path: Path):
+    runner = _runner()
+    path, data = _manifest(tmp_path)
+    assert runner._load_expected_database_identity(
+        path, expected_database_path=data["database_identity"]["database_path"]
+    ) == data["database_identity"]
+
+
+@pytest.mark.parametrize("field,value", [
+    ("environment", "DEMO"), ("read_only", False),
+    ("execution_enabled", True), ("payload_content_readback", True),
+    ("status", "MARKET_SNAPSHOT_RAW_PERSISTENCE_INCOMPLETE"),
+])
+def test_manifest_loader_rejects_unsafe_invariants(tmp_path: Path, field, value):
+    runner = _runner()
+    path, _ = _manifest(tmp_path, **{field: value})
+    with pytest.raises(SystemExit):
+        runner._load_expected_database_identity(path)
+
+
+def test_manifest_loader_rejects_wrong_database_path(tmp_path: Path):
+    runner = _runner()
+    path, _ = _manifest(tmp_path)
+    with pytest.raises(SystemExit, match="canonical Consumer database path"):
+        runner._load_expected_database_identity(path, expected_database_path=tmp_path / "other.sqlite3")
+
+
+def test_manifest_loader_rejects_identity_key_inconsistency(tmp_path: Path):
+    runner = _runner()
+    path, data = _manifest(tmp_path)
+    data["database_identity"]["identity_key"] = "00000001:0000000000000003"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(SystemExit, match="inconsistent"):
+        runner._load_expected_database_identity(path)
+
+
+def test_db_path_resolver_only_accepts_approved_canonical_path():
+    root = "/synthetic/repository"
+    assert resolve_repo_relative_db_path(root, CANONICAL_DB_RELATIVE_PATH) == (
+        Path(root) / CANONICAL_DB_RELATIVE_PATH
+    )

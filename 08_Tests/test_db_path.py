@@ -1,7 +1,5 @@
 from pathlib import Path
-
 import pytest
-
 from ai_kiwoom_gateway.storage.db_path import resolve_repo_relative_db_path
 
 ROOT = "/synthetic/repository"
@@ -9,9 +7,7 @@ CANONICAL = "runtime_data/market_capture/market_raw.sqlite3"
 
 
 def test_resolves_canonical_path_without_filesystem_access():
-    assert resolve_repo_relative_db_path(ROOT, CANONICAL) == (
-        Path(ROOT) / "runtime_data" / "market_capture" / "market_raw.sqlite3"
-    )
+    assert resolve_repo_relative_db_path(ROOT, CANONICAL) == Path(ROOT) / CANONICAL
 
 
 @pytest.mark.parametrize("value", [
@@ -19,7 +15,7 @@ def test_resolves_canonical_path_without_filesystem_access():
     "../outside.sqlite3", "runtime_data/../outside.sqlite3",
     "./runtime_data/raw.sqlite3", "runtime_data//raw.sqlite3", "other/db.sqlite3",
 ])
-def test_rejects_empty_rooted_traversal_and_noncanonical_paths(value):
+def test_rejects_rooted_traversal_and_noncanonical_paths(value):
     with pytest.raises(ValueError):
         resolve_repo_relative_db_path(ROOT, value)
 
