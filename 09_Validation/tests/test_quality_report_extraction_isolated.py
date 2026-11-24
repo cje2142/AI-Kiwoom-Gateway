@@ -30,6 +30,8 @@ from ai_kiwoom_gateway.quality.realtime_0d import evaluate_0d_candidate
 
 UTC = timezone.utc
 RECEIVED = datetime(2026, 11, 24, 3, 0, 0, tzinfo=UTC)
+# FID HHMMSS=11:59:59 is interpreted in Asia/Seoul (UTC+9) for this fixture.
+SOURCE_115959_UTC = datetime(2026, 11, 24, 2, 59, 59, tzinfo=UTC)
 
 
 def _record(endpoint: str, values: dict[str, str], sequence: int) -> dict[str, Any]:
@@ -117,7 +119,7 @@ def test_0b_report_contains_detail_and_pending_cap_is_deterministic():
     assert report["invalid_fields"] == []
     assert report["anomalies"] == []
     assert report["stale_fields"] == []
-    assert report["delivery_latency_ms"] == 0.0
+    assert report["delivery_latency_ms"] == 1000.0
     assert evaluation.data_quality == "PARTIAL"
     assert report["gate_action"] == "DEGRADED"
 
@@ -144,14 +146,17 @@ def test_0d_full_depth_with_pending_source_is_partial_not_missing():
     assert report["missing_fields"] == []
     assert report["invalid_fields"] == []
     assert report["anomalies"] == []
-    assert report["delivery_latency_ms"] == 0.0
+    assert report["delivery_latency_ms"] == 1000.0
     assert evaluation.data_quality == "PARTIAL"
     assert report["gate_action"] == "DEGRADED"
 
 
 def test_0d_incomplete_deep_level_is_normalization_partial():
     values = _valid_0d_values()
-    for fid in ("50", "70"):
+    # Remove the complete ask+bid price/quantity pair for level 10.
+    # FIDs 50 and 70 overlap numerically with bid-price / bid-quantity
+    # fields for other levels, so deleting these alone does not remove L10.
+    for fid in ("50", "60", "70", "80"):
         values.pop(fid)
     candidate, evaluation = _evaluate_0d(values)
 
