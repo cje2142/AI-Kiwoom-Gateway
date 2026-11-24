@@ -27,11 +27,6 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--port", type=int, default=18766)
     parser.add_argument("--adapter-base-url", default="http://127.0.0.1:18765")
     parser.add_argument(
-        "--disable-openapi-bridges",
-        action="store_true",
-        help="Skip stock/futures bridges; does not disable the market Poller when separately configured.",
-    )
-    parser.add_argument(
         "--market-capture-db",
         default=None,
         help="Optional existing Raw capture SQLite DB to read in read-only mode.",
@@ -169,11 +164,8 @@ def main() -> int:
 
     @app.on_event("startup")
     async def _start_bridge() -> None:
-        if not args.disable_openapi_bridges:
-            app.state.openapi_futures_bridge_task = asyncio.create_task(bridge.run())
-            app.state.openapi_stock_bridge_task = asyncio.create_task(stock_bridge.run())
-        else:
-            print("OPENAPI_BRIDGES=DISABLED_BY_FLAG", flush=True)
+        app.state.openapi_futures_bridge_task = asyncio.create_task(bridge.run())
+        app.state.openapi_stock_bridge_task = asyncio.create_task(stock_bridge.run())
         if market_poller is not None:
             app.state.market_capture_poller_task = asyncio.create_task(market_poller.run())
 
