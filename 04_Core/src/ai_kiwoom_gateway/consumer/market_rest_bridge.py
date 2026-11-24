@@ -24,6 +24,10 @@ from ai_kiwoom_gateway.quality.market_rest import (
     evaluate_ka20001_candidate,
 )
 from ai_kiwoom_gateway.replay.raw_integrity import verify_raw_payload
+from ai_kiwoom_gateway.storage.sqlite_identity import (
+    same_sqlite_file_identity,
+    sqlite_main_file_identity,
+)
 
 _NORMALIZERS = {
     "ka90005": normalize_ka90005_capture,
@@ -231,6 +235,7 @@ class SQLiteMarketCapturePoller:
         max_age_seconds: float,
         start_after_sequence: int | None = None,
         poll_interval_seconds: float = 1.0,
+        expected_database_identity: Mapping[str, str] | None = None,
         batch_size: int = 100,
     ) -> None:
         if not math.isfinite(max_age_seconds) or max_age_seconds <= 0:
@@ -266,9 +271,28 @@ class SQLiteMarketCapturePoller:
         self.read_errors = 0
         self.last_error: str | None = None
         self._database_uri = self.database_path.as_uri() + "?mode=ro"
+        self.expected_database_identity = dict(expected_database_identity) if expected_database_identity else None
+        if self.expected_database_identity is not None and not self.expected_database_identity.get("identity_key"):
+            raise ValueError("expected Writer database identity is missing identity_key")
+        self.database_identity_handshake_status = "PENDING" if self.expected_database_identity else "NOT_CONFIGURED"
+        self.database_identity: dict[str, str] | None = None
+        self.database_identity_observations = 0
         self._verify_readable_schema()
         if self.ingestor.freshness_gate is None:
             self.ingestor.freshness_gate = self._freshness_gate
+
+    def _observe_database_identity(self, connection: sqlite3.Connection) -> None:
+        identity = sqlite_main_file_identity(connection)
+        if self.expected_database_identity is not None:
+            if not same_sqlite_file_identity(self.expected_database_identity, identity):
+                self.database_identity_handshake_status = "MISMATCH"
+                raise ValueError("Consumer SQLite main database does not match expected Writer physical identity")
+            self.database_identity_handshake_status = "MATCH"
+        if self.database_identity is not None and not same_sqlite_file_identity(self.database_identity, identity):
+            self.database_identity_handshake_status = "MISMATCH"
+            raise ValueError("SQLite main database physical identity changed between poll connections")
+        self.database_identity = identity
+        self.database_identity_observations += 1
 
     def _verify_readable_schema(self) -> None:
         required = {
@@ -281,6 +305,7 @@ class SQLiteMarketCapturePoller:
         conn = sqlite3.connect(self._database_uri, uri=True, timeout=1.0)
         try:
             conn.execute("PRAGMA query_only = ON")
+            self._observe_database_identity(conn)
             columns = {
                 str(row[1])
                 for row in conn.execute("PRAGMA table_info(raw_capture)").fetchall()
@@ -372,6 +397,12 @@ class SQLiteMarketCapturePoller:
             "rows_rejected_unverified_source_time": self.rows_rejected_unverified_source_time,
             "rows_rejected_stale_source_time": self.rows_rejected_stale_source_time,
             "source_time_invalid_rows": self.source_time_invalid_rows,
+            "database_identity": self.database_identity,
+            "database_identity_observations": self.database_identity_observations,
+            "database_identity_handshake_status": self.database_identity_handshake_status,
+            "expected_writer_database_identity_key": (
+                self.expected_database_identity.get("identity_key") if self.expected_database_identity else None
+            ),
             "read_only_database": True,
             "production_requests_enabled": False,
             "read_only": True,
@@ -383,6 +414,7 @@ class SQLiteMarketCapturePoller:
         conn.row_factory = sqlite3.Row
         try:
             conn.execute("PRAGMA query_only = ON")
+            self._observe_database_identity(conn)
             rows = conn.execute(
                 """
                 SELECT capture_id, store_sequence, collector_id,

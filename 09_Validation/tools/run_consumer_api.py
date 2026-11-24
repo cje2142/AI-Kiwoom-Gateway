@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
+import os
+from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI
@@ -15,6 +18,7 @@ from ai_kiwoom_gateway.consumer.market_rest_bridge import (
 from ai_kiwoom_gateway.consumer.openapi_futures_bridge import OpenApiFuturesConsumerBridge
 from ai_kiwoom_gateway.consumer.openapi_stock_bridge import OpenApiStockConsumerBridge
 from ai_kiwoom_gateway.consumer.runtime import ConsumerRuntime
+from ai_kiwoom_gateway.storage.db_path import resolve_repo_relative_db_path
 
 
 def parse_args() -> argparse.Namespace:
@@ -23,9 +27,19 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--port", type=int, default=18766)
     parser.add_argument("--adapter-base-url", default="http://127.0.0.1:18765")
     parser.add_argument(
+        "--disable-openapi-bridges",
+        action="store_true",
+        help="Skip stock/futures bridges; does not disable the market Poller when separately configured.",
+    )
+    parser.add_argument(
         "--market-capture-db",
         default=None,
         help="Optional existing Raw capture SQLite DB to read in read-only mode.",
+    )
+    parser.add_argument(
+        "--market-capture-manifest",
+        default=None,
+        help="Required Writer manifest containing expected SQLite physical identity.",
     )
     parser.add_argument(
         "--market-capture-max-age-sec",
@@ -51,6 +65,39 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def _load_expected_database_identity(
+    manifest_path: str | Path,
+    *,
+    expected_database_path: str | Path | None = None,
+) -> dict[str, str]:
+    try:
+        manifest = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise SystemExit("market capture identity manifest is unreadable or invalid JSON") from exc
+    if not isinstance(manifest, dict) or (
+        manifest.get("status") != "MARKET_SNAPSHOT_RAW_PERSISTENCE_PASS"
+        or manifest.get("environment") != "PRODUCTION"
+        or manifest.get("read_only") is not True
+        or manifest.get("execution_enabled") is not False
+        or manifest.get("payload_content_readback") is not False
+    ):
+        raise SystemExit("market capture identity manifest does not satisfy read-only capture invariants")
+    identity = manifest.get("database_identity")
+    fields = ("database_name", "database_path", "identity_method", "volume_serial", "file_index", "identity_key")
+    if not isinstance(identity, dict) or any(not isinstance(identity.get(k), str) or not identity[k].strip() for k in fields):
+        raise SystemExit("market capture identity manifest has no complete Writer database identity")
+    if identity["database_name"] != "main" or identity["identity_method"] not in {"WINDOWS_VOLUME_SERIAL_FILE_INDEX", "POSIX_DEVICE_INODE"}:
+        raise SystemExit("Writer database identity method or database name is unsupported")
+    if identity["identity_key"] != f'{identity["volume_serial"]}:{identity["file_index"]}':
+        raise SystemExit("Writer database identity fields are inconsistent")
+    if expected_database_path is not None:
+        writer_path = os.path.normcase(os.fspath(Path(identity["database_path"]).expanduser().resolve(strict=False)))
+        consumer_path = os.path.normcase(os.fspath(Path(expected_database_path).expanduser().resolve(strict=False)))
+        if writer_path != consumer_path:
+            raise SystemExit("Writer manifest database path does not match canonical Consumer database path")
+    return {key: identity[key] for key in fields}
+
+
 def main() -> int:
     args = parse_args()
     if args.bind not in {"127.0.0.1", "localhost"}:
@@ -73,11 +120,25 @@ def main() -> int:
     elif (
         args.market_capture_max_age_sec is not None
         or args.market_capture_start_after_sequence is not None
+        or args.market_capture_manifest is not None
     ):
         raise SystemExit(
             "--market-capture-max-age-sec and --market-capture-start-after-sequence "
             "require --market-capture-db"
         )
+
+    market_capture_db_path = None
+    if args.market_capture_db:
+        repo_root = Path(__file__).resolve().parents[2]
+        market_capture_db_path = resolve_repo_relative_db_path(repo_root, args.market_capture_db)
+        if not args.market_capture_manifest:
+            raise SystemExit("--market-capture-manifest is required with --market-capture-db")
+        expected_database_identity = _load_expected_database_identity(
+            args.market_capture_manifest,
+            expected_database_path=market_capture_db_path,
+        )
+    else:
+        expected_database_identity = None
 
     runtime = ConsumerRuntime()
     app = create_app(runtime)
@@ -94,10 +155,11 @@ def main() -> int:
         market_ingestor = MarketCaptureConsumerIngestor(runtime)
         market_poller = SQLiteMarketCapturePoller(
             market_ingestor,
-            database_path=args.market_capture_db,
+            database_path=market_capture_db_path,
             max_age_seconds=args.market_capture_max_age_sec,
             start_after_sequence=args.market_capture_start_after_sequence,
             poll_interval_seconds=args.market_capture_poll_sec,
+            expected_database_identity=expected_database_identity,
         )
         app.state.market_capture_ingestor = market_ingestor
         app.state.market_capture_poller = market_poller
@@ -107,8 +169,11 @@ def main() -> int:
 
     @app.on_event("startup")
     async def _start_bridge() -> None:
-        app.state.openapi_futures_bridge_task = asyncio.create_task(bridge.run())
-        app.state.openapi_stock_bridge_task = asyncio.create_task(stock_bridge.run())
+        if not args.disable_openapi_bridges:
+            app.state.openapi_futures_bridge_task = asyncio.create_task(bridge.run())
+            app.state.openapi_stock_bridge_task = asyncio.create_task(stock_bridge.run())
+        else:
+            print("OPENAPI_BRIDGES=DISABLED_BY_FLAG", flush=True)
         if market_poller is not None:
             app.state.market_capture_poller_task = asyncio.create_task(market_poller.run())
 
