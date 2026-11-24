@@ -77,7 +77,7 @@ def test_manifest_loader_rejects_identity_key_inconsistency(tmp_path: Path):
 
 
 def test_db_path_resolver_only_accepts_approved_canonical_path():
-    root = "/synthetic/repository"
+    root = Path.cwd() / "synthetic" / "repository"
     assert resolve_repo_relative_db_path(root, CANONICAL_DB_RELATIVE_PATH) == (
         Path(root) / CANONICAL_DB_RELATIVE_PATH
     )
