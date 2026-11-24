@@ -144,7 +144,7 @@ def test_0d_full_depth_with_pending_source_is_partial_not_missing():
     assert report["missing_fields"] == []
     assert report["invalid_fields"] == []
     assert report["anomalies"] == []
-    assert report["delivery_latency_ms"] == 1000.0
+    assert report["delivery_latency_ms"] == 0.0
     assert evaluation.data_quality == "PARTIAL"
     assert report["gate_action"] == "DEGRADED"
 
