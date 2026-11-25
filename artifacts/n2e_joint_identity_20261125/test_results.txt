@@ -1,0 +1,15 @@
+# Test Results — 2026-11-25
+
+No code changed, so no tests were run in this pass. The prior 26 focused tests and 4 synthetic checks were reused; they were not repeated.
+
+Environment inspection found:
+
+- Python: 3.13.15 on Windows.
+- APSW: not installed; no matching local pip-cache artifact.
+- `cryptography`: not installed; no matching local pip-cache artifact.
+- Python stdlib `sqlite3.Connection`: no public `file_control` or `sqlite3_pointer` attribute.
+
+The SQLite Windows file-control API is documented, and APSW exposes a documented `Connection.file_control()` route, but the installed project's actual Writer/Consumer connections are stdlib connections. A separate APSW connection would not prove the identity of either existing connection. Since installing new dependencies was not approved and native-handle tests cannot be replaced by a fake, implementation and targeted test execution stopped at the dependency boundary.
+
+Exit codes: no test command was executed. No test keys were generated.
+

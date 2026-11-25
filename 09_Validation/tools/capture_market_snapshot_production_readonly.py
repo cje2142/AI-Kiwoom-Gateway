@@ -129,6 +129,7 @@ async def run(args: argparse.Namespace) -> int:
 
     transport = HttpxRestTransport()
     store = SQLiteStore.open(db_path)
+    database_identity = store.main_database_identity()
     writer: StorageWriter | None = None
     captures: list[dict] = []
     try:
@@ -195,33 +196,28 @@ async def run(args: argparse.Namespace) -> int:
                 item["error_code"] = ack.error_code
                 captures.append(item)
                 continue
-            row = store.fetch_raw_capture(ack.capture_id)
-            if row is None:
-                raise RuntimeError("persisted capture could not be read back")
-            payload = json.loads(bytes(row["payload_raw"]).decode("utf-8"))
-            item.update({
-                "received_at": row["received_at"],
-                "payload_sha256": row["payload_sha256"],
-                "payload_size_bytes": row["payload_size_bytes"],
-                "request_context": json.loads(row["request_context_json"]),
-                "summary": _summary(request.source_endpoint, market, payload),
-            })
+            # Do not read Raw payload content back; the capture acknowledgement
+            # and Writer physical identity are recorded in the manifest.
+            item["payload_content_readback"] = False
             captures.append(item)
         ok = len(captures) == 6 and all(
             item["status"] == "PERSISTED"
-            and item.get("summary", {}).get("return_code") == 0
+            and item.get("capture_id")
+            and item.get("store_sequence") is not None
             for item in captures
         )
         result = {
             "status": (
-                "MARKET_SNAPSHOT_PRODUCTION_CAPTURE_PASS"
-                if ok else "MARKET_SNAPSHOT_PRODUCTION_CAPTURE_INCOMPLETE"
+                "MARKET_SNAPSHOT_RAW_PERSISTENCE_PASS"
+                if ok else "MARKET_SNAPSHOT_RAW_PERSISTENCE_INCOMPLETE"
             ),
             "environment": "PRODUCTION",
             "read_only": True,
             "execution_enabled": False,
             "session_id": session_id,
             "db_path": str(db_path),
+            "database_identity": database_identity,
+            "payload_content_readback": False,
             "capture_date_kst": date_kst,
             "captures": captures,
             "direct_runtime_auto_promotion": False,
