@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import apsw
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -23,7 +24,7 @@ def _iso(value: datetime | None) -> str | None:
 class SQLiteStore:
     def __init__(
         self,
-        connection: sqlite3.Connection,
+        connection: apsw.Connection,
         *,
         metrics: RuntimeMetricsRecorder | None = None,
     ) -> None:
@@ -37,12 +38,12 @@ class SQLiteStore:
         *,
         metrics: RuntimeMetricsRecorder | None = None,
     ) -> "SQLiteStore":
-        connection = sqlite3.connect(str(db_path))
-        connection.row_factory = sqlite3.Row
+        connection = apsw.Connection(str(db_path))
+        connection.set_row_trace(_mapping_row)
         return cls(connection, metrics=metrics)
 
     def main_database_identity(self) -> dict[str, str]:
-        """Return the OS physical identity sampled for this open store's main DB."""
+        """Return physical identity from this store's actual open SQLite handle."""
         return sqlite_main_file_identity(self.connection)
 
     @property
@@ -50,12 +51,15 @@ class SQLiteStore:
         return self._metrics.snapshot()
 
     def _commit_write(self) -> None:
-        self.connection.commit()
+        # APSW leaves transactions in SQLite autocommit mode unless an explicit
+        # BEGIN is issued. Each store mutation is a single committed statement.
         self._metrics.record_sqlite_write_success()
 
     def _rollback_write_failure(self, exc: Exception) -> None:
-        self.connection.rollback()
-        self._metrics.record_sqlite_write_failure(type(exc).__name__)
+        if not self.connection.get_autocommit():
+            self.connection.execute("ROLLBACK")
+        error_code = "IntegrityError" if isinstance(exc, apsw.ConstraintError) else type(exc).__name__
+        self._metrics.record_sqlite_write_failure(error_code)
 
     def initialize_schema(self, schema_path: str | Path) -> None:
         try:
@@ -64,9 +68,16 @@ class SQLiteStore:
             raise StorageError("failed to read SQLite schema") from exc
 
         try:
-            self.connection.executescript(script)
+            statement = ""
+            for line in script.splitlines(keepends=True):
+                statement += line
+                if sqlite3.complete_statement(statement):
+                    self.connection.execute(statement)
+                    statement = ""
+            if statement.strip():
+                raise StorageError("SQLite schema contains an incomplete statement")
             self._commit_write()
-        except sqlite3.Error as exc:
+        except apsw.Error as exc:
             self._rollback_write_failure(exc)
             raise StorageError("failed to initialize SQLite schema") from exc
 
@@ -97,7 +108,7 @@ class SQLiteStore:
                 ),
             )
             self._commit_write()
-        except sqlite3.Error as exc:
+        except apsw.Error as exc:
             self._rollback_write_failure(exc)
             raise StorageError("failed to create capture session") from exc
 
@@ -153,7 +164,7 @@ class SQLiteStore:
                         sort_keys=True,
                     ),
                     capture.payload_encoding,
-                    sqlite3.Binary(capture.payload_raw),
+                    bytes(capture.payload_raw),
                     capture.payload_sha256,
                     capture.payload_size_bytes,
                     capture.transport_status,
@@ -171,11 +182,11 @@ class SQLiteStore:
                 ),
             )
             self._commit_write()
-        except sqlite3.Error as exc:
+        except apsw.Error as exc:
             self._rollback_write_failure(exc)
             raise StorageError("failed to persist raw capture") from exc
 
-    def fetch_raw_capture(self, capture_id: str) -> sqlite3.Row | None:
+    def fetch_raw_capture(self, capture_id: str) -> dict[str, object] | None:
         return self.connection.execute(
             "SELECT * FROM raw_capture WHERE capture_id = ?",
             (capture_id,),
@@ -221,7 +232,7 @@ class SQLiteStore:
                 ),
             )
             self._commit_write()
-        except sqlite3.Error as exc:
+        except apsw.Error as exc:
             self._rollback_write_failure(exc)
             raise StorageError("failed to create raw segment catalog row") from exc
 
@@ -251,7 +262,7 @@ class SQLiteStore:
                 ),
             )
             self._commit_write()
-        except sqlite3.Error as exc:
+        except apsw.Error as exc:
             self._rollback_write_failure(exc)
             raise StorageError("failed to update raw segment catalog") from exc
 
@@ -291,17 +302,17 @@ class SQLiteStore:
                 ),
             )
             self._commit_write()
-        except sqlite3.Error as exc:
+        except apsw.Error as exc:
             self._rollback_write_failure(exc)
             raise StorageError("failed to close raw segment catalog") from exc
 
-    def fetch_raw_segment(self, segment_id: str) -> sqlite3.Row | None:
+    def fetch_raw_segment(self, segment_id: str) -> dict[str, object] | None:
         return self.connection.execute(
             "SELECT * FROM raw_segment WHERE segment_id = ?",
             (segment_id,),
         ).fetchone()
 
-    def list_raw_segments(self, session_id: str) -> list[sqlite3.Row]:
+    def list_raw_segments(self, session_id: str) -> list[dict[str, object]]:
         return list(
             self.connection.execute(
                 """SELECT * FROM raw_segment
@@ -329,12 +340,19 @@ class SQLiteStore:
                 WHERE session_id = ? AND status = 'RUNNING'""",
                 (ended.isoformat(), status, notes, session_id),
             )
-            if cursor.rowcount != 1:
+            if self.connection.changes() != 1:
                 raise StorageError("capture session is missing or already finalized")
             self._commit_write()
-        except sqlite3.Error as exc:
+        except apsw.Error as exc:
             self._rollback_write_failure(exc)
             raise StorageError("failed to finalize capture session") from exc
 
     def close(self) -> None:
         self.connection.close()
+
+
+def _mapping_row(cursor: apsw.Cursor, row: tuple[object, ...]) -> dict[str, object]:
+    description = cursor.get_description()
+    if description is None:
+        raise ValueError("SQLite row has no column description")
+    return {str(column[0]): value for column, value in zip(description, row)}

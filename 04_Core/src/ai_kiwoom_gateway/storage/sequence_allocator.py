@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-import sqlite3
+import apsw
 from dataclasses import dataclass
 
 from ai_kiwoom_gateway.errors import StorageError
@@ -22,7 +22,7 @@ class SequenceRange:
 class StoreSequenceAllocator:
     def __init__(
         self,
-        connection: sqlite3.Connection,
+        connection: apsw.Connection,
         *,
         range_size: int = 10_000,
         name: str = "store_sequence",
@@ -65,19 +65,20 @@ class StoreSequenceAllocator:
                     (self._name, start + self._range_size),
                 )
             else:
-                start = int(row[0])
+                start = int(row["next_value"])
                 cursor.execute(
                     "UPDATE sequence_allocator SET next_value = ? WHERE name = ?",
                     (start + self._range_size, self._name),
                 )
 
-            self._connection.commit()
+            self._connection.execute("COMMIT")
             self._metrics.record_sqlite_write_success()
             return SequenceRange(
                 start=start,
                 end=start + self._range_size - 1,
             )
-        except sqlite3.Error as exc:
-            self._connection.rollback()
+        except apsw.Error as exc:
+            if not self._connection.get_autocommit():
+                self._connection.execute("ROLLBACK")
             self._metrics.record_sqlite_write_failure(type(exc).__name__)
             raise StorageError("failed to reserve store_sequence range") from exc

@@ -8,6 +8,8 @@ version = "0.1.0"
 description = "Read-only Kiwoom data gateway for AI Market Master and AI Trading Master"
 requires-python = ">=3.11"
 dependencies = [
+  "apsw==3.54.1.0",
+  "cryptography==50.0.2",
   "httpx",
   "fastapi>=0.115",
   "uvicorn>=0.30",

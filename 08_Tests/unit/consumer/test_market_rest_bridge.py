@@ -16,6 +16,7 @@ from ai_kiwoom_gateway.consumer.market_rest_bridge import (
     normalize_market_capture,
 )
 from ai_kiwoom_gateway.consumer.runtime import ConsumerRuntime
+from n2e_manifest_test_support import verified_identity_for
 
 
 def _record(endpoint: str, market: str = "KOSPI") -> dict:
@@ -328,6 +329,7 @@ def test_poller_requires_explicit_start_sequence(tmp_path) -> None:
             MarketCaptureConsumerIngestor(ConsumerRuntime()),
             database_path=db,
             max_age_seconds=30,
+            expected_database_identity=verified_identity_for(db),
         )
 
 
@@ -344,6 +346,7 @@ async def test_sqlite_poller_fails_closed_on_missing_source_time_without_restart
         max_age_seconds=30,
         start_after_sequence=0,
         poll_interval_seconds=0.2,
+        expected_database_identity=verified_identity_for(db),
     )
     assert await poller.poll_once() == 0
     assert runtime.market_snapshot("KOSPI") is None
@@ -375,6 +378,7 @@ async def test_distinct_captures_with_same_payload_are_not_collapsed(tmp_path) -
         max_age_seconds=30,
         start_after_sequence=0,
         poll_interval_seconds=0.2,
+        expected_database_identity=verified_identity_for(db),
     )
     # Both distinct captures are ingested; poll_once returns accepted event count.
     assert await poller.poll_once() == 0
@@ -404,6 +408,7 @@ async def test_sqlite_poller_rejects_payload_integrity_mismatch(tmp_path) -> Non
         max_age_seconds=30,
         start_after_sequence=0,
         poll_interval_seconds=0.2,
+        expected_database_identity=verified_identity_for(db),
     )
     assert await poller.poll_once() == 0
     assert poller.diagnostics()["integrity_failures"] == 1
@@ -422,6 +427,7 @@ async def test_sqlite_poller_rejects_ka90005_request_date_cntr_tm_inference(tmp_
         max_age_seconds=30,
         start_after_sequence=0,
         poll_interval_seconds=0.2,
+        expected_database_identity=verified_identity_for(db),
     )
     assert await poller.poll_once() == 0
     assert runtime.market_snapshot("KOSPI") is None
@@ -444,6 +450,7 @@ def test_exact_source_time_gate_uses_fixed_300_second_threshold(tmp_path) -> Non
         max_age_seconds=30,
         start_after_sequence=0,
         poll_interval_seconds=0.2,
+        expected_database_identity=verified_identity_for(db),
     )
     fresh_event = {
         "source_time": (now - timedelta(seconds=290)).isoformat(),
@@ -472,6 +479,7 @@ def test_received_at_delivery_bound_is_independent_of_source_time(tmp_path) -> N
         max_age_seconds=30,
         start_after_sequence=0,
         poll_interval_seconds=0.2,
+        expected_database_identity=verified_identity_for(db),
     )
     exact_event = {
         "source_time": (now - timedelta(seconds=50)).isoformat(),

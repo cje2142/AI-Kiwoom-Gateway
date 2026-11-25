@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import json
 import os
+from collections.abc import Mapping
 from pathlib import Path
 
 import uvicorn
@@ -18,6 +18,12 @@ from ai_kiwoom_gateway.consumer.market_rest_bridge import (
 from ai_kiwoom_gateway.consumer.openapi_futures_bridge import OpenApiFuturesConsumerBridge
 from ai_kiwoom_gateway.consumer.openapi_stock_bridge import OpenApiStockConsumerBridge
 from ai_kiwoom_gateway.consumer.runtime import ConsumerRuntime
+from ai_kiwoom_gateway.capture.manifest_signing import (
+    ManifestVerificationError,
+    load_manifest_json,
+    verify_writer_manifest,
+)
+from ai_kiwoom_gateway.storage.sqlite_identity import VerifiedDatabaseIdentity
 from ai_kiwoom_gateway.storage.db_path import resolve_repo_relative_db_path
 
 
@@ -34,7 +40,21 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--market-capture-manifest",
         default=None,
-        help="Required Writer manifest containing expected SQLite physical identity.",
+        help="Required signed Writer manifest containing expected SQLite physical identity.",
+    )
+    parser.add_argument(
+        "--market-capture-manifest-trusted-key",
+        action="append",
+        default=[],
+        metavar="KEY_ID=PATH",
+        help="Pinned raw 32-byte Ed25519 public-key file; repeat for key rotation overlap.",
+    )
+    parser.add_argument(
+        "--market-capture-manifest-revoked-key",
+        action="append",
+        default=[],
+        metavar="KEY_ID",
+        help="Reject manifests signed by a revoked Writer key id.",
     )
     parser.add_argument(
         "--market-capture-max-age-sec",
@@ -63,34 +83,41 @@ def parse_args() -> argparse.Namespace:
 def _load_expected_database_identity(
     manifest_path: str | Path,
     *,
+    pinned_public_keys: Mapping[str, bytes],
+    revoked_key_ids: frozenset[str] = frozenset(),
     expected_database_path: str | Path | None = None,
-) -> dict[str, str]:
+) -> VerifiedDatabaseIdentity:
     try:
-        manifest = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise SystemExit("market capture identity manifest is unreadable or invalid JSON") from exc
-    if not isinstance(manifest, dict) or (
-        manifest.get("status") != "MARKET_SNAPSHOT_RAW_PERSISTENCE_PASS"
-        or manifest.get("environment") != "PRODUCTION"
-        or manifest.get("read_only") is not True
-        or manifest.get("execution_enabled") is not False
-        or manifest.get("payload_content_readback") is not False
-    ):
-        raise SystemExit("market capture identity manifest does not satisfy read-only capture invariants")
-    identity = manifest.get("database_identity")
-    fields = ("database_name", "database_path", "identity_method", "volume_serial", "file_index", "identity_key")
-    if not isinstance(identity, dict) or any(not isinstance(identity.get(k), str) or not identity[k].strip() for k in fields):
-        raise SystemExit("market capture identity manifest has no complete Writer database identity")
-    if identity["database_name"] != "main" or identity["identity_method"] not in {"WINDOWS_VOLUME_SERIAL_FILE_INDEX", "POSIX_DEVICE_INODE"}:
-        raise SystemExit("Writer database identity method or database name is unsupported")
-    if identity["identity_key"] != f'{identity["volume_serial"]}:{identity["file_index"]}':
-        raise SystemExit("Writer database identity fields are inconsistent")
+        manifest = load_manifest_json(Path(manifest_path).read_text(encoding="utf-8"))
+        identity = verify_writer_manifest(
+            manifest,
+            pinned_public_keys=pinned_public_keys,
+            revoked_key_ids=revoked_key_ids,
+        )
+    except (OSError, ManifestVerificationError) as exc:
+        raise SystemExit("market capture Writer manifest failed signature or schema verification") from exc
     if expected_database_path is not None:
         writer_path = os.path.normcase(os.fspath(Path(identity["database_path"]).expanduser().resolve(strict=False)))
         consumer_path = os.path.normcase(os.fspath(Path(expected_database_path).expanduser().resolve(strict=False)))
         if writer_path != consumer_path:
             raise SystemExit("Writer manifest database path does not match canonical Consumer database path")
-    return {key: identity[key] for key in fields}
+    return identity
+
+
+def _load_pinned_manifest_public_keys(specifications: list[str]) -> dict[str, bytes]:
+    keys: dict[str, bytes] = {}
+    for item in specifications:
+        key_id, separator, path = item.partition("=")
+        if not separator or not key_id.strip() or not path.strip() or key_id in keys:
+            raise SystemExit("manifest trusted-key entries must be unique KEY_ID=PATH values")
+        try:
+            key = Path(path).read_bytes()
+        except OSError as exc:
+            raise SystemExit("manifest trusted public key is unreadable") from exc
+        if len(key) != 32:
+            raise SystemExit("manifest Ed25519 public key must be exactly 32 raw bytes")
+        keys[key_id] = key
+    return keys
 
 
 def main() -> int:
@@ -116,6 +143,8 @@ def main() -> int:
         args.market_capture_max_age_sec is not None
         or args.market_capture_start_after_sequence is not None
         or args.market_capture_manifest is not None
+        or args.market_capture_manifest_trusted_key
+        or args.market_capture_manifest_revoked_key
     ):
         raise SystemExit(
             "--market-capture-max-age-sec and --market-capture-start-after-sequence "
@@ -128,8 +157,13 @@ def main() -> int:
         market_capture_db_path = resolve_repo_relative_db_path(repo_root, args.market_capture_db)
         if not args.market_capture_manifest:
             raise SystemExit("--market-capture-manifest is required with --market-capture-db")
+        if not args.market_capture_manifest_trusted_key:
+            raise SystemExit("at least one pinned Writer manifest public key is required")
+        pinned_keys = _load_pinned_manifest_public_keys(args.market_capture_manifest_trusted_key)
         expected_database_identity = _load_expected_database_identity(
             args.market_capture_manifest,
+            pinned_public_keys=pinned_keys,
+            revoked_key_ids=frozenset(args.market_capture_manifest_revoked_key),
             expected_database_path=market_capture_db_path,
         )
     else:

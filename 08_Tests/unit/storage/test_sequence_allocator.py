@@ -1,12 +1,18 @@
-import sqlite3
+import apsw
 
 import pytest
 
 from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
 
 
-def _connection() -> sqlite3.Connection:
-    connection = sqlite3.connect(":memory:")
+def _connection() -> apsw.Connection:
+    connection = apsw.Connection(":memory:")
+    connection.set_row_trace(
+        lambda cursor, row: {
+            str(column[0]): value
+            for column, value in zip(cursor.get_description() or (), row)
+        }
+    )
     connection.execute(
         "CREATE TABLE sequence_allocator ("
         "name TEXT PRIMARY KEY, "
@@ -17,7 +23,6 @@ def _connection() -> sqlite3.Connection:
         "INSERT INTO sequence_allocator(name, next_value) VALUES (?, ?)",
         ("store_sequence", 1),
     )
-    connection.commit()
     return connection
 
 
@@ -34,7 +39,7 @@ async def test_allocator_consumes_reserved_range() -> None:
     next_value = connection.execute(
         "SELECT next_value FROM sequence_allocator "
         "WHERE name = 'store_sequence'"
-    ).fetchone()[0]
+    ).fetchone()["next_value"]
     assert next_value == 7
 
 

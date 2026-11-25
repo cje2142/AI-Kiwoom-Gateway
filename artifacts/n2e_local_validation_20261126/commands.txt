@@ -1,0 +1,27 @@
+# Sanitized command record. Environment-specific absolute paths and identities omitted.
+
+# Python environment (previously confirmed against the approved disposable venv)
+CPython 3.13.15 / AMD64 / 64-bit
+APSW 3.54.1.0; SQLite 3.54.1; cryptography 50.0.2; cffi 2.1.1; pycparser 3.12
+
+# Compile changed implementation, tests, and validation entry points
+python -m py_compile <changed .py files>
+
+# Run only changed identity/signature/poller tests and directly affected SQLiteStore integrations
+python -m pytest -q \
+  08_Tests/unit/storage/test_sqlite_identity.py \
+  08_Tests/unit/storage/test_sequence_allocator.py \
+  08_Tests/unit/consumer/test_writer_consumer_database_identity.py \
+  08_Tests/unit/consumer/test_manifest_signing.py \
+  08_Tests/unit/consumer/test_market_rest_bridge.py \
+  08_Tests/integration/test_capture_session_finalization.py \
+  08_Tests/integration/test_realtime_segment_catalog.py \
+  08_Tests/integration/test_openapi_futures_segment_storage.py \
+  08_Tests/integration/test_raw_first_pipeline.py \
+  08_Tests/integration/test_storage_failure.py
+
+# Whitespace/conflict-marker check
+git diff --check
+
+# No Gateway/API/consumer server, production capture, poller service, REST/TR, credential, runtime-data,
+# operational SQLite/WAL/SHM, or GitHub Actions command was run.
