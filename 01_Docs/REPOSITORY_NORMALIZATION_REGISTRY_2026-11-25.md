@@ -1,9 +1,9 @@
 # AI-Kiwoom-Gateway — Repository Normalization Registry
 
 > **Revision:** 2026-11-25 KST
-> **Canonical Main SHA observed:** `5d70fc8b9261b3a05bdfa68b66a04a2381320a3a`
+> **Canonical Main SHA observed:** `7f6cb2ac5581e6332a95d6cc2e7029e488d86a3a`
 > **Purpose:** A compact, current-Main-based index of accepted implementation, candidate work, historical evidence, and safe cleanup decisions.
-> **Status:** Review candidate only. It does not change Main or grant operational approval.
+> **Status:** Canonical Main registry. It is a navigation/evidence index, not operational approval.
 
 ## 1. Evidence precedence
 
@@ -17,7 +17,7 @@ Never infer completion from a PR title, test count, branch age, or READY health 
 
 ## 2. Main baseline and recently accepted work
 
-Main HEAD at this review: `5d70fc8b9261b3a05bdfa68b66a04a2381320a3a`.
+Main HEAD at this review: `7f6cb2ac5581e6332a95d6cc2e7029e488d86a3a`.
 
 | Work | Main evidence | State | Boundary |
 |---|---|---|---|
@@ -43,7 +43,8 @@ These completed implementation tracks must not be reimplemented or treated as pe
 | #80 | Component timestamp schema contract | OPEN/DRAFT; separate from #78 and runtime freshness logic. Historical exact-head validation reported 40 focused tests PASS; not current-Main acceptance. |
 | #101 | 2026-11-19 Ops Foundation READY observation | OPEN/DRAFT; unique dated operator evidence, not current runtime status. |
 | #67/#68 | BWU-17 capture and BWU-18 bounded Source-Time/cursor evidence | Keep as dated, bounded historical evidence. Do not rerun expired capture or infer current freshness. |
-| #104 | Older Registry candidate | OPEN/DRAFT on stale base `a3e13ce97a88cf08fd91dba1431cf16d6ef0bbea`; preserve as history. This new current-Main registry is the successor candidate; do not retarget or merge #104. |
+| #116 | Read-only Consumer Bridge diagnostic | OPEN/DRAFT on current Main `7f6cb2ac5581e6332a95d6cc2e7029e488d86a3a`; exact candidate HEAD `b38a7a674718d1cc2e8ff6c4f5a23ebb863132cd`. Prior PASS belongs to predecessor HEAD `870559ff...`; this current HEAD still needs py_compile + synthetic revalidation. |
+| #104 | Older Registry candidate | CLOSED / NOT MERGED as superseded by merged #114. Original branch and five-commit history preserved; no branch or commit deleted. |
 
 ## 4. Issue status
 
@@ -73,6 +74,9 @@ Already CLOSED / NOT MERGED:
 - #98 — fail-closed Source-Time correction superseded by Main #110.
 - #99 — provider/wiring track superseded by Main #107/#108; unique historical checkpoint docs remain.
 - #109 — dated current-status snapshot overlaps Registry; unique date-specific facts remain historical.
+- #104 — prior Registry candidate closed after #114 merged the current-Main registry; its branch and five-commit history remain preserved.
+- #115 — diagnostic PR closed as superseded by current-Main-based #116; original branch and eight-commit history remain preserved.
+- #114 — current-Main Registry PR merged by squash as commit `7f6cb2ac5581e6332a95d6cc2e7029e488d86a3a`.
 
 These are closure states only. Do not delete their branches, commits, comments, evidence, worktrees, or artifacts.
 
@@ -80,25 +84,32 @@ Merged PRs that supersede older candidates:
 - #100, #94, #105, #107, #108, #110.
 Use Main source as accepted state; retain merged PR discussions as proof/history.
 
-## 6. Consumer diagnostics branch
+## 6. Consumer diagnostics candidate
 
-Branch: `feat/readonly-bridge-diagnostic-20261125`
-Exact HEAD: `870559ff759a576c38dce93e34456cb83a99ce7e`
-Parent: current Main `5d70fc8b9261b3a05bdfa68b66a04a2381320a3a`
-Compare: 6 commits ahead, 0 behind; changed paths:
+Current candidate PR: #116
+Branch: `feat/readonly-bridge-diagnostic-current-main`
+Exact HEAD: `b38a7a674718d1cc2e8ff6c4f5a23ebb863132cd`
+Parent/current Main: `7f6cb2ac5581e6332a95d6cc2e7029e488d86a3a`
+Compare: 1 commit ahead, 0 behind; changed paths:
 - `09_Validation/README_READONLY_BRIDGE_DIAGNOSTIC.md`
 - `09_Validation/tools/diagnose_stock_bridge_readonly.py`
 
-The tool is source/offline by default; optional live mode is bounded GET-only against localhost, limited to 200 Adapter events, and does not persist production payloads or access DB/SQLite/WAL/SHM. It cannot expose private in-memory Bridge counters absent from the running Consumer API.
+The candidate includes privacy/output-scope corrections:
+- redacts PIDs, executable paths and command lines in the saved report;
+- allow-lists health, stock-status and quality response fields;
+- marks checked-out-source identity separately from Main/running-process source identity;
+- labels source-to-receive latency as diagnostic-only, not Provider Source-Time or freshness acceptance;
+- requires `latest_sequence` from the documented Adapter `/stocks/realtime/status` contract.
 
-Evidence recorded in Issue #113 comment 7155769195:
-- Offline validation: isolated worktree py_compile PASS; four synthetic fixtures PASS (0B/0D × two symbols); all normalizer statuses OK; no production data used; no raw FID values emitted.
-- Separate prior operator live observation: 2026-11-25 16:17:09 KST. Existing Adapter/Consumer health, stock registration and bounded sequence/event samples were read; it reported READY/Connected, registered symbols and a bounded delivery observation. This is historical operator evidence and is not a live run performed by this PR review.
-- The public Consumer API still does not expose the running Bridge's private cursor/ingested/rejected/error/blocked counters. Therefore this utility cannot claim full internal Bridge-state inspection.
-This PR review did not execute the optional `--live-read-only` mode. Any future live observation requires separate explicit operator approval and a bounded observation window.
+Validation boundary:
+- Predecessor HEAD `870559ff759a576c38dce93e34456cb83a99ce7e` has historical Windows/Python 3.12.10 py_compile PASS and four synthetic fixtures PASS, recorded in Issue #113 comment 7155769195.
+- The privacy/output changes were added after that run. Current candidate HEAD `b38a7a674718d1cc2e8ff6c4f5a23ebb863132cd` has NOT been rerun through py_compile or the four synthetic fixtures. Do not attribute predecessor PASS to this HEAD.
+- The historical bounded live GET observation at 2026-11-25 16:17:09 KST is a separate operator observation; it is not validation of current candidate code.
+- Private Bridge counters remain UNAVAILABLE through the current Consumer GET API.
 
-Next: PR review of this dedicated diagnostic branch; retain separate from PR #111/#112. No runtime use is authorized by creating the PR.
+PR #115 is CLOSED / NOT MERGED as superseded by #116. Its original branch and eight-commit history are preserved. No branch or commit was deleted.
 
+Next: operator runs py_compile and the four synthetic checks at the exact #116 HEAD in the isolated worktree. Do not execute the optional live mode without separate explicit approval.
 ## 7. Historical documentation and overlap
 
 - #72 and #73 overlap on normalization review text; #72 also carries unique V11 handoff and REST↔HTS reconciliation documents. Preserve both histories; #72 is not wholly duplicate.
@@ -126,7 +137,7 @@ Overall: **PARTIAL — Gateway integration not complete**.
 ## 9. Protected boundaries
 
 - No GitHub Actions.
-- No Main direct edits, PR merges, PR retargets, or implicit promotion.
+- No direct Main edits or implicit promotion. PR merges require exact-head review, current-base comparison and explicit operator authorization; never auto-merge or retarget a stale branch.
 - No Gateway process stop/start/restart/relogin.
 - No credential reads or secret exposure.
 - No REST/OAuth/provider/TR calls or production captures.
@@ -138,7 +149,7 @@ Overall: **PARTIAL — Gateway integration not complete**.
 
 ## 10. Next minimal work order
 
-1. Review and validate the standalone Issue #113 diagnostic PR at exact HEAD; do not run live mode.
+1. Re-run py_compile and four synthetic diagnostic fixtures at PR #116 exact HEAD `b38a7a674718d1cc2e8ff6c4f5a23ebb863132cd`; do not run live mode.
 2. Reconcile PR #111 with Main #110 exact Source-Time gate and record only remaining candidate changes; do not touch operational DB.
 3. Keep #112 unapplied until a separately authorized Adapter maintenance window exists.
 4. Review #76/#78/#80/#89/#91 individually by changed paths and exact SHA; no title-only closures.
