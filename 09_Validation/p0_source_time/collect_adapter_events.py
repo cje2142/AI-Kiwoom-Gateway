@@ -59,7 +59,8 @@ def main() -> int:
     stats = {"started_at_utc": started, "base_url": base, "start_sequence_checkpoint": cursor,
              "initial_status": {k: initial.get(k) for k in ("registered","symbols","event_count","latest_sequence","dropped_through_sequence","execution_enabled")},
              "duration_sec": args.duration_sec, "poll_interval_sec": args.poll_sec, "page_size": args.page_size,
-             "events_written": 0, "polls": 0, "gaps": 0, "overflow_polls": 0, "http_errors": 0}
+             "events_written": 0, "polls": 0, "gaps": 0, "overflow_polls": 0, "http_errors": 0,
+             "incomplete": False}
     append_jsonl(polls_file, {"kind":"start_checkpoint","poll_time_utc":started,"after_sequence":cursor,"status":stats["initial_status"]})
     while time.monotonic() < deadline and (not args.max_polls or stats["polls"] < args.max_polls):
         poll_at, before, added, overflow, error = utc_now(), cursor, 0, False, None
@@ -77,23 +78,31 @@ def main() -> int:
                     seq = item["AdapterSequence"]
                     if seq <= cursor: continue
                     if seq > cursor + 1:
+                        gap = {"kind":"sequence_gap","poll_time_utc":poll_at,
+                               "expected_sequence":cursor+1,"observed_sequence":seq,
+                               "cursor_before_gap":cursor,"cursor_before_poll":before}
                         stats["gaps"] += 1
-                        append_jsonl(polls_file, {"kind":"sequence_gap","poll_time_utc":poll_at,
-                            "expected_sequence":cursor+1,"observed_sequence":seq,"cursor_before_poll":before})
+                        append_jsonl(polls_file, gap)
+                        # Fail closed: do not silently bridge a missing sequence.
+                        stats["incomplete"] = True
                     append_jsonl(events_file, safe_event(item))
                     cursor, added, advanced = seq, added + 1, True
                     stats["events_written"] += 1
                 if not advanced or len(batch) < args.page_size: break
-            if overflow: stats["overflow_polls"] += 1
+            if overflow:
+                stats["overflow_polls"] += 1
+                stats["incomplete"] = True
         except (URLError, TimeoutError, ValueError, RuntimeError, OSError) as exc:
             error = type(exc).__name__ + ": " + str(exc)
             stats["http_errors"] += 1
+            stats["incomplete"] = True
         try:
             current = get_json(base + "/stocks/realtime/status", args.timeout_sec)
         except Exception as exc:
             current = None
             error = error or ("status: " + type(exc).__name__ + ": " + str(exc))
             stats["http_errors"] += 1
+            stats["incomplete"] = True
         append_jsonl(polls_file, {"kind":"poll","poll_time_utc":poll_at,"after_sequence_before_poll":before,
             "last_sequence_after_poll":cursor,"returned_new_events":added,"overflow_detected":overflow,
             "status_latest_sequence":current.get("latest_sequence") if current else None,
@@ -107,7 +116,7 @@ def main() -> int:
     summary_file.write_text(json.dumps(stats,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     print(json.dumps(stats,ensure_ascii=False,indent=2))
     print("Events:",events_file,"\nPoll log:",polls_file,"\nSummary:",summary_file)
-    return 0 if stats["http_errors"] == 0 else 2
+    return 0 if stats["http_errors"] == 0 and not stats["incomplete"] else 2
 
 if __name__ == "__main__":
     try: raise SystemExit(main())
