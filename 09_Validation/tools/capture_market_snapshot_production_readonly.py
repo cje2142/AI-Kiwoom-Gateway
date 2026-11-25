@@ -33,7 +33,15 @@ from ai_kiwoom_gateway.collectors.rest.ka10051 import build_ka10051_request
 from ai_kiwoom_gateway.collectors.rest.ka20001 import build_ka20001_request
 from ai_kiwoom_gateway.collectors.rest.ka90005 import build_ka90005_request
 from ai_kiwoom_gateway.errors import EndpointNotAllowedError
-from ai_kiwoom_gateway.capture.manifest_signing import ManifestSigner, sign_writer_manifest
+from ai_kiwoom_gateway.capture.manifest_signing import (
+    ManifestSigner,
+    ManifestSignerProvider,
+    ManifestSignerProviderFactory,
+    ManifestSignerProviderError,
+    load_manifest_signer_provider,
+    resolve_manifest_signer,
+    sign_writer_manifest,
+)
 from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
 from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
 from ai_kiwoom_gateway.storage.writer import StorageWriter
@@ -118,27 +126,33 @@ def _summary(endpoint: str, market: str, payload: dict) -> dict:
 async def run(
     args: argparse.Namespace,
     *,
-    manifest_signer: ManifestSigner | None = None,
+    manifest_signer_provider: ManifestSignerProvider | None = None,
 ) -> int:
     if not args.ack_read_only_production:
         raise SystemExit(
             "production validation requires --ack-read-only-production"
         )
-    if manifest_signer is None:
-        raise SystemExit("Writer manifest signing provider is unavailable; fail closed")
     if not isinstance(args.writer_code_identity, str) or not args.writer_code_identity.strip():
         raise SystemExit("an immutable Writer code identity is required; fail closed")
+    try:
+        manifest_signer: ManifestSigner = resolve_manifest_signer(manifest_signer_provider)
+    except ManifestSignerProviderError as exc:
+        raise SystemExit(str(exc)) from exc
 
     # Constructing the provider does not retrieve credentials. Actual credential
     # reads occur only when the issuer requests app key/secret after explicit ack.
     secrets = create_secret_provider(args.secret_provider)
 
-    now = datetime.now(timezone.utc)
-    stamp = now.strftime("%Y%m%dT%H%M%SZ")
-    run_dir = Path("runtime_data") / "validation" / f"market_snapshot_production_{stamp}"
-    run_dir.mkdir(parents=True, exist_ok=True)
-    db_path = Path(args.db) if args.db else run_dir / "raw.sqlite3"
-    manifest_path = Path(args.manifest) if args.manifest else run_dir / "manifest.json"
+    if args.db and args.manifest:
+        db_path = Path(args.db)
+        manifest_path = Path(args.manifest)
+    else:
+        now = datetime.now(timezone.utc)
+        stamp = now.strftime("%Y%m%dT%H%M%SZ")
+        run_dir = Path("runtime_data") / "validation" / f"market_snapshot_production_{stamp}"
+        run_dir.mkdir(parents=True, exist_ok=True)
+        db_path = Path(args.db) if args.db else run_dir / "raw.sqlite3"
+        manifest_path = Path(args.manifest) if args.manifest else run_dir / "manifest.json"
     date_kst = datetime.now(_SEOUL).strftime("%Y%m%d")
 
     transport = HttpxRestTransport()
@@ -274,8 +288,19 @@ async def run(
         await transport.aclose()
 
 
-def main() -> int:
-    return asyncio.run(run(parse_args()))
+def main(
+    *,
+    manifest_signer_provider_factory: ManifestSignerProviderFactory | None = None,
+) -> int:
+    args = parse_args()
+    if not args.ack_read_only_production:
+        raise SystemExit("production validation requires --ack-read-only-production")
+    factory = manifest_signer_provider_factory or load_manifest_signer_provider
+    try:
+        provider = factory()
+    except ManifestSignerProviderError as exc:
+        raise SystemExit(str(exc)) from exc
+    return asyncio.run(run(args, manifest_signer_provider=provider))
 
 
 if __name__ == "__main__":

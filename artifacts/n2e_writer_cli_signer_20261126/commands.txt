@@ -1,0 +1,18 @@
+# Sanitized commands; host paths and machine identities omitted.
+
+# Changed-code synthetic tests only (existing 54 PASS / 1 SKIP suite not repeated)
+python -m pytest -q \
+  08_Tests/unit/consumer/test_writer_manifest_cli_signer.py \
+  --basetemp <isolated-worktree-temporary-directory>
+
+# Compile only changed implementation and test files
+python -m py_compile \
+  04_Core/src/ai_kiwoom_gateway/capture/manifest_signing.py \
+  09_Validation/tools/capture_market_snapshot_production_readonly.py \
+  08_Tests/unit/consumer/test_writer_manifest_cli_signer.py
+
+# Whitespace check
+git diff --check
+
+# No production CLI invocation, REST/OAuth/TR, credentials, runtime_data, live DB/WAL/SHM,
+# Gateway/Consumer process, server, or GitHub Actions command was run.

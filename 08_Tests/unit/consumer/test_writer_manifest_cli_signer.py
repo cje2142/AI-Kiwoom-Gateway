@@ -1,0 +1,174 @@
+from __future__ import annotations
+
+import argparse
+import asyncio
+import importlib.util
+import json
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from ai_kiwoom_gateway.capture.manifest_signing import (
+    ManifestSignerProviderError,
+    Ed25519ManifestSigner,
+    load_manifest_signer_provider,
+    verify_writer_manifest,
+)
+from ai_kiwoom_gateway.consumer.market_rest_bridge import (
+    MarketCaptureConsumerIngestor,
+    SQLiteMarketCapturePoller,
+)
+from ai_kiwoom_gateway.consumer.runtime import ConsumerRuntime
+def _writer_cli():
+    root = Path(__file__).resolve().parents[3]
+    source = root / "09_Validation" / "tools" / "capture_market_snapshot_production_readonly.py"
+    spec = importlib.util.spec_from_file_location("n2e_writer_cli_test", source)
+    module = importlib.util.module_from_spec(spec)
+    assert spec is not None and spec.loader is not None
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _args(tmp_path: Path) -> argparse.Namespace:
+    return argparse.Namespace(
+        ack_read_only_production=True,
+        writer_code_identity="synthetic-test-build",
+        secret_provider="synthetic-test-only",
+        db=str(tmp_path / "synthetic.sqlite3"),
+        manifest=str(tmp_path / "manifest.json"),
+    )
+
+
+def test_writer_run_without_provider_fails_before_any_side_effect(tmp_path, monkeypatch):
+    cli = _writer_cli()
+    args = _args(tmp_path)
+
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("side effect occurred before signer-provider validation")
+
+    monkeypatch.setattr(cli, "create_secret_provider", forbidden)
+    monkeypatch.setattr(cli.SQLiteStore, "open", forbidden)
+    monkeypatch.setattr(cli, "HttpxRestTransport", forbidden)
+    with pytest.raises(SystemExit, match="provider is required; fail closed"):
+        asyncio.run(cli.run(args, manifest_signer_provider=None))
+    assert not Path(args.db).exists()
+    assert not Path(args.manifest).exists()
+
+
+@pytest.mark.parametrize("provider", [object(), SimpleNamespace(get_manifest_signer=lambda: object())])
+def test_writer_run_rejects_invalid_provider_before_side_effect(tmp_path, monkeypatch, provider):
+    cli = _writer_cli()
+    args = _args(tmp_path)
+
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("side effect occurred before signer validation")
+
+    monkeypatch.setattr(cli, "create_secret_provider", forbidden)
+    monkeypatch.setattr(cli.SQLiteStore, "open", forbidden)
+    with pytest.raises(SystemExit, match="invalid interface"):
+        asyncio.run(cli.run(args, manifest_signer_provider=provider))
+    assert not Path(args.db).exists()
+
+
+def test_main_fails_closed_when_no_external_provider_is_installed(monkeypatch, tmp_path):
+    cli = _writer_cli()
+    monkeypatch.setattr(cli, "parse_args", lambda: _args(tmp_path))
+    monkeypatch.setattr(
+        cli,
+        "load_manifest_signer_provider",
+        lambda: (_ for _ in ()).throw(
+            ManifestSignerProviderError("exactly one protected Writer manifest signer provider must be installed")
+        ),
+    )
+    monkeypatch.setattr(cli.asyncio, "run", lambda *_args, **_kwargs: pytest.fail("run must not start"))
+    with pytest.raises(SystemExit, match="exactly one protected Writer"):
+        cli.main()
+    assert not Path(_args(tmp_path).db).exists()
+
+
+class _SyntheticProvider:
+    def __init__(self, signer):
+        self.signer = signer
+        self.calls = 0
+
+    def get_manifest_signer(self):
+        self.calls += 1
+        return self.signer
+
+
+class _SyntheticTransport:
+    async def aclose(self):
+        return None
+
+
+class _SyntheticWriter:
+    async def start(self):
+        return None
+
+    async def stop(self):
+        return None
+
+
+class _SyntheticCollector:
+    async def collect(self, request):
+        return SimpleNamespace(
+            status="PERSISTED",
+            capture_id=f"synthetic-{request.source_endpoint}",
+            store_sequence=1,
+            error_code=None,
+        )
+
+
+def test_main_injects_synthetic_provider_and_poller_accepts_signed_manifest(tmp_path, monkeypatch, capsys):
+    cli = _writer_cli()
+    private_key = Ed25519PrivateKey.generate()
+    public_bytes = private_key.public_key().public_bytes(
+        serialization.Encoding.Raw,
+        serialization.PublicFormat.Raw,
+    )
+    provider = _SyntheticProvider(Ed25519ManifestSigner("synthetic-key", private_key))
+    args = _args(tmp_path)
+    monkeypatch.setattr(cli, "parse_args", lambda: args)
+    monkeypatch.setattr(cli, "create_secret_provider", lambda _selector: object())
+    monkeypatch.setattr(cli, "HttpxRestTransport", _SyntheticTransport)
+    monkeypatch.setattr(cli, "KiwoomTokenIssuer", lambda **_kwargs: object())
+    monkeypatch.setattr(cli, "TokenManager", lambda *_args, **_kwargs: object())
+    monkeypatch.setattr(cli, "StoreSequenceAllocator", lambda *_args, **_kwargs: object())
+    monkeypatch.setattr(cli, "StorageWriter", lambda *_args, **_kwargs: _SyntheticWriter())
+    monkeypatch.setattr(cli, "BaseRestCollector", lambda **_kwargs: _SyntheticCollector())
+    monkeypatch.setattr(cli.platform, "node", lambda: "synthetic-host")
+
+    assert cli.main(manifest_signer_provider_factory=lambda: provider) == 0
+    capsys.readouterr()
+    assert provider.calls == 1
+
+    manifest = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
+    expected_identity = verify_writer_manifest(
+        manifest,
+        pinned_public_keys={"synthetic-key": public_bytes},
+    )
+    assert expected_identity["database_path"] == str(Path(args.db).resolve())
+
+    poller = SQLiteMarketCapturePoller(
+        MarketCaptureConsumerIngestor(ConsumerRuntime()),
+        database_path=args.db,
+        max_age_seconds=30,
+        start_after_sequence=0,
+        poll_interval_seconds=0.2,
+        expected_database_identity=expected_identity,
+    )
+    assert poller.diagnostics()["database_identity_handshake_status"] == "MATCH"
+    assert poller._read_batch() == []
+
+
+def test_provider_discovery_requires_exactly_one_entry_point(monkeypatch):
+    import ai_kiwoom_gateway.capture.manifest_signing as signing
+
+    monkeypatch.setattr(signing, "entry_points", lambda **_kwargs: [])
+    with pytest.raises(ManifestSignerProviderError, match="exactly one"):
+        load_manifest_signer_provider()
