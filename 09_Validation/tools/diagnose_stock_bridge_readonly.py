@@ -65,7 +65,11 @@ def source_report() -> dict[str, Any]:
         "head": git_value("rev-parse", "HEAD") or "UNAVAILABLE",
         "branch": git_value("branch", "--show-current") or "UNAVAILABLE",
         "worktree_dirty": bool(git_value("status", "--porcelain")),
+        # These values describe only this checkout. They do not prove that
+        # the running Consumer imports this revision or that it equals Main.
+        "source_identity_scope": "CHECKED_OUT_SOURCE_ONLY",
         "main_comparison": "NOT_PERFORMED",
+        "running_process_source_identity": "NOT_PROVEN",
         "files": paths,
     }
 
@@ -127,14 +131,18 @@ def summarize_processes() -> dict[str, Any]:
         for item in data:
             line = str(item.get("CommandLine") or "")
             # Do not emit arguments which could contain tokens/secrets.
+            # Process identifiers and executable paths are not needed to
+            # explain the quality result and may disclose local environment
+            # details. Keep only process-role booleans in the saved report.
             safe.append({
-                "pid": item.get("ProcessId"),
-                "parent_pid": item.get("ParentProcessId"),
-                "name": item.get("Name"),
-                "executable_path": item.get("ExecutablePath"),
+                "process_role": (
+                    "CONSUMER" if "run_consumer_api.py" in line
+                    else "ADAPTER" if "AI.Kiwoom.OpenApi.WindowsAdapter" in line
+                    else "UNKNOWN"
+                ),
                 "runner_path_present": "run_consumer_api.py" in line,
                 "adapter_process": "AI.Kiwoom.OpenApi.WindowsAdapter" in line,
-                "command_line_redacted": True,
+                "process_identity_redacted": True,
             })
         return {"status": "CONFIRMED", "processes": safe}
     except Exception as exc:
@@ -217,6 +225,8 @@ def analyze_event(event: dict[str, Any], normalize: Any) -> dict[str, Any]:
         "verification_cap": "PARTIAL" if report.get("source_verification") == "PENDING_DIRECT_RUNTIME" else None,
         "continuity_status": report.get("continuity_status"),
         "quality_latency_ms": report.get("delivery_latency_ms"),
+        "source_to_receive_latency_is_diagnostic_only": True,
+        "source_time_authoritative_provider_evidence": False,
         "raw_fid_values_emitted": False,
     }
 
@@ -242,22 +252,61 @@ def live_check(adapter: str, consumer: str) -> dict[str, Any]:
     endpoints: dict[str, Any] = {}
 
     adapter_health, status = safe_json_get(adapter + "/health")
-    endpoints["adapter_health"] = {"status": status, "payload": adapter_health}
+    endpoints["adapter_health"] = {
+        "status": status,
+        "payload": {
+            key: adapter_health.get(key)
+            for key in ("ok", "State", "state", "Connected", "connected", "ExecutionEnabled")
+            if key in adapter_health
+        } if adapter_health is not None else None,
+    }
     adapter_status, status = safe_json_get(adapter + "/stocks/realtime/status")
-    endpoints["adapter_stock_status"] = {"status": status, "payload": adapter_status}
+    endpoints["adapter_stock_status"] = {
+        "status": status,
+        "payload": {
+            key: adapter_status.get(key)
+            for key in (
+                "enabled", "registered", "set_real_reg_return_code", "symbols",
+                "execution_enabled", "event_count", "latest_sequence",
+                "dropped_through_sequence",
+            )
+            if key in adapter_status
+        } if adapter_status is not None else None,
+    }
 
     consumer_health, status = safe_json_get(consumer + "/health")
-    endpoints["consumer_health"] = {"status": status, "payload": consumer_health}
+    endpoints["consumer_health"] = {
+        "status": status,
+        "payload": {
+            key: consumer_health.get(key)
+            for key in (
+                "status", "api_version", "read_only", "execution_enabled",
+                "raw_market_stream_exposed", "feature_usage_class",
+            )
+            if key in consumer_health
+        } if consumer_health is not None else None,
+    }
     quality: dict[str, Any] = {}
     for symbol in SYMBOLS:
         payload, status = safe_json_get(consumer + f"/v1/quality/stock/{symbol}")
-        quality[symbol] = {"status": status, "payload": payload}
+        quality[symbol] = {
+            "status": status,
+            "payload": {
+                key: value
+                for key, value in payload.items()
+                if key in (
+                    "event_type", "data_quality", "gate_action", "source_time",
+                    "received_at", "continuity_status", "store_sequence",
+                )
+            } if payload is not None else None,
+        }
 
     event_analysis: dict[str, Any] = {}
     if adapter_status is not None:
+        # LocalStatusServer's /stocks/realtime/status contract exposes
+        # latest_sequence. Do not infer the tip from alternate undocumented
+        # response shapes.
         latest = adapter_status.get("latest_sequence")
-        if latest is None and isinstance(adapter_status.get("latest"), dict):
-            latest = adapter_status["latest"].get("sequence")
         try:
             tip = int(latest)
         except (TypeError, ValueError):
