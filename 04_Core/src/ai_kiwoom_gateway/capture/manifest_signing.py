@@ -127,6 +127,16 @@ def resolve_manifest_signer(provider: ManifestSignerProvider | None) -> Manifest
         raise ManifestSignerProviderError(
             "protected Writer manifest signer has an invalid interface"
         )
+    try:
+        probe_signature = signer.sign(b"ai-kiwoom-gateway-writer-manifest-provider-check-v1")
+    except Exception as exc:
+        raise ManifestSignerProviderError(
+            "protected Writer manifest signer self-check failed"
+        ) from exc
+    if not isinstance(probe_signature, bytes) or len(probe_signature) != 64:
+        raise ManifestSignerProviderError(
+            "protected Writer manifest signer must return a 64-byte Ed25519 signature"
+        )
     return cast(ManifestSigner, signer)
 
 

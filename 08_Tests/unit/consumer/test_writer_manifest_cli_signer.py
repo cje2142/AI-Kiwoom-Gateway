@@ -60,7 +60,18 @@ def test_writer_run_without_provider_fails_before_any_side_effect(tmp_path, monk
     assert not Path(args.manifest).exists()
 
 
-@pytest.mark.parametrize("provider", [object(), SimpleNamespace(get_manifest_signer=lambda: object())])
+@pytest.mark.parametrize(
+    "provider",
+    [
+        object(),
+        SimpleNamespace(get_manifest_signer=lambda: object()),
+        SimpleNamespace(
+            get_manifest_signer=lambda: SimpleNamespace(
+                key_id="bad-test-key", sign=lambda _payload: b"bad"
+            )
+        ),
+    ],
+)
 def test_writer_run_rejects_invalid_provider_before_side_effect(tmp_path, monkeypatch, provider):
     cli = _writer_cli()
     args = _args(tmp_path)
@@ -70,7 +81,7 @@ def test_writer_run_rejects_invalid_provider_before_side_effect(tmp_path, monkey
 
     monkeypatch.setattr(cli, "create_secret_provider", forbidden)
     monkeypatch.setattr(cli.SQLiteStore, "open", forbidden)
-    with pytest.raises(SystemExit, match="invalid interface"):
+    with pytest.raises(SystemExit, match="invalid interface|64-byte"):
         asyncio.run(cli.run(args, manifest_signer_provider=provider))
     assert not Path(args.db).exists()
 

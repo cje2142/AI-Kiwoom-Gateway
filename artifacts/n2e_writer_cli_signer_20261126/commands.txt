@@ -3,7 +3,7 @@
 # Changed-code synthetic tests only (existing 54 PASS / 1 SKIP suite not repeated)
 python -m pytest -q \
   08_Tests/unit/consumer/test_writer_manifest_cli_signer.py \
-  --basetemp <isolated-worktree-temporary-directory>
+  --basetemp <isolated-worktree-temporary-directory-2>
 
 # Compile only changed implementation and test files
 python -m py_compile \

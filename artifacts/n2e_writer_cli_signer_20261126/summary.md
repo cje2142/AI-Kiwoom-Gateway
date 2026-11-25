@@ -8,7 +8,7 @@
 
 ## Change
 
-Writer signing now uses the `ManifestSignerProvider` interface in `manifest_signing.py`. The CLI discovers exactly one external provider registered under `ai_kiwoom_gateway.writer_manifest_signer_provider`, constructs it only after the explicit read-only acknowledgment, obtains a signer, and injects the provider into `run()`. Missing, ambiguous, or malformed providers fail closed before credential-provider creation, transport/store creation, or collection. Tests can inject an ephemeral provider factory directly.
+Writer signing now uses the `ManifestSignerProvider` interface in `manifest_signing.py`. The CLI discovers exactly one external provider registered under `ai_kiwoom_gateway.writer_manifest_signer_provider`, constructs it only after the explicit read-only acknowledgment, obtains and self-checks a signer, and injects the provider into `run()`. Missing, ambiguous, malformed, or non-Ed25519-length signers fail closed before credential-provider creation, transport/store creation, or collection. Tests can inject an ephemeral provider factory directly.
 
 When both DB and manifest paths are explicitly supplied, the CLI uses those paths without creating the default `runtime_data` run directory. This permits the fully mocked CLI test to use only its temporary synthetic DB and manifest.
 
