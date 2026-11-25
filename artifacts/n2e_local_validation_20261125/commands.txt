@@ -1,0 +1,19 @@
+# N2-E Commands and Evidence — 2026-11-25
+
+From a new detached worktree at exact PR #111 HEAD; clean before execution.
+
+1. Read PR #119 work order and current PR #111/Main refs through GitHub.
+2. git worktree add --detach <isolated-worktree> ba22b8138a1fc92cb71f06069b5cc4726498955b
+3. git status --short --branch
+4. git rev-parse HEAD
+5. git diff --check 5d70fc8b9261b3a05bdfa68b66a04a2381320a3a HEAD
+6. git diff --name-only 5d70fc8b9261b3a05bdfa68b66a04a2381320a3a HEAD
+7. Python 3.13.15 / pytest --version / SQLite version checks.
+8. py_compile six changed production files: PASS.
+9. Initial pytest collection without PYTHONPATH: exit 2; no tests ran.
+10. Corrected with PYTHONPATH=04_Core/src and the four exact files: 26 passed.
+11. Temporary synthetic harness: hardlink alias, poll path replacement on next connection, malformed JSON manifest, incomplete identity manifest — all PASS.
+
+No production script executed. No live DB/WAL/SHM/runtime_data/process/endpoint/credentials/provider/Poller/Consumer API access.
+
+Original sanitized command details are in the user-supplied commands.txt; the exact command for the historical 60-test result was not recoverable.
