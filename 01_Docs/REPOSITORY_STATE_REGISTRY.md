@@ -219,3 +219,71 @@ At the start of every future repository review:
 
 ### Review stop condition
 For the basic Gateway foundation, stop source changes unless a new specific defect is evidenced. A future reconnect runtime test requires separate explicit operation authorization and a fresh read-only status/rollback checkpoint. The registry's exact-SHA and evidence-scope rules remain controlling.
+
+## 11. Canonical registry refresh — 2026-11-25 KST
+
+### 11.1 Current source-of-truth snapshot
+- GitHub Main HEAD: \`5d70fc8b9261b3a05bdfa68b66a04a2381320a3a\`.
+- Main includes PR #110 exact Provider Source-Time enforcement: exact Provider Source-Time only; the 300-second threshold is unchanged; \`received_at\` remains an independent delivery-recency bound; do not synthesize \`ka90005\` Source-Time from request date plus \`cntr_tm\`.
+- PR #110 is CLOSED / MERGED. Its implementation is accepted on Main. Do not rerun unchanged exact-head tests absent a regression.
+- This registry candidate remains documentation-only. Its original base \`a3e13ce...\` is historical; do not represent the old base as current Main.
+- Current evidence ledger: [Issue #87](https://github.com/cje2142/AI-Kiwoom-Gateway/issues/87), especially comments 7156917596, 7157062803, and 7157255487.
+
+### 11.2 Latest bounded verification evidence (2026-11-25)
+
+| Work item | Exact scope / evidence | Primary state | Limitation |
+|---|---|---|---|
+| Main isolated baseline | Main \`5d70fc8...\`; Python 3.12.10; five selected Consumer source files py_compile PASS; available \`test_openapi_stock_bridge.py\` 12/12 PASS; clean detached worktree. Issue #87 comment 7156648680. | \`VALIDATED_CANDIDATE\` (limited baseline evidence) | Two requested test paths were absent. Not a full Consumer suite or runtime validation. |
+| PR #111 N2-E offline implementation | Exact HEAD \`ba22b8138a1fc92cb71f06069b5cc4726498955b\`; Python 3.12.10; py_compile PASS; five focused test files 27/27 PASS; diff-check PASS; clean detached worktree. Issue #87 comment 7156739955. | \`VALIDATED_CANDIDATE\` | Separate earlier Python 3.13.15 run was 60/60; do not sum runs. Does not prove active operational DB identity. |
+| PR #111 synthetic DB identity | Temporary synthetic databases: same-file MATCH, different-file mismatch, manifest round-trip PASS. | \`VALIDATED_CANDIDATE\` | No operational DB opened/read; no Writer or Provider run. |
+| Bridge diagnostic fixtures | Branch \`feat/readonly-bridge-diagnostic-20261125\`, HEAD \`870559ff759a576c38dce93e34456cb83a99ce7e\`; four synthetic 0B/0D fixtures normalize; 0D depth 10/10. | \`VALIDATED_CANDIDATE\` | Synthetic only; quality remains PARTIAL due PENDING_DIRECT_RUNTIME cap. |
+| Bounded 0D Adapter → Consumer sample | Issue #22 corrected sequence samples for 005930/000660; sampled event alignment and ~307ms receipt delay reported. | \`RUNTIME_VERIFIED\` (bounded sample only) | Not continuous/full-session acceptance or VERIFIED source quality. |
+| Source-Time / P0 sample | OPT10080 900 rows with continuation token 2 and no follow-up; OPT10081 latest daily date 20261125; 60-second A+B sample 2,045 events, zero observed gaps/overflow polls/HTTP errors. | \`NOT_PROVEN\` for full-session/P0 acceptance | Buffer had prior drops; HHMMSS-only fields do not establish authoritative provider date or full-session completeness. |
+
+Do not repeat the unchanged 12-test Main baseline, PR #111 27-test run, synthetic identity fixtures, four bridge fixtures, or the same bounded 0D sample. Reopen only for a changed exact SHA, a specific reproducible defect, or a newly authorized gate.
+
+### 11.3 Current PR disposition snapshot
+| PR | Current role | State / evidence disposition |
+|---|---|---|
+| #110 | Exact Provider Source-Time fix | CLOSED / MERGED; accepted in Main \`5d70fc8...\`. |
+| #111 | N2-E Writer/Consumer physical SQLite identity handshake | OPEN / DRAFT / UNMERGED; exact-head offline validation complete (27-pass run plus separate 60-pass run); live operational identity NOT PROVEN / BLOCKED. |
+| #112 | Opt-in stock realtime config for 005930/000660 | OPEN / DRAFT / UNMERGED; one-file configuration proposal only; do not apply or restart Adapter. |
+| #104 | Canonical repository state registry | OPEN / DRAFT / UNMERGED; this candidate registry document. Original base is stale and requires current-base review before adoption. |
+| #109 | 2026-11-23 current repository/Gateway snapshot | OPEN / DRAFT / UNMERGED; actual file content overlaps this Registry on current status, gate summary, PR inventory and preservation rules. Treat as superseded documentation candidate only after useful details are reconciled; preserve its branch and PR history. |
+| #101 | 2026-11-19 basic Ops runtime checkpoint | OPEN / DRAFT / UNMERGED; unique historical operator evidence source. Preserve and cite; do not replace with later summaries. |
+
+### 11.4 Documentation deduplication decision — exact file review
+The exact changed paths and full added patches of PR #109, #104, and #101 were compared and recorded in Issue #87 comment 7157255487.
+
+- #101 \`OPS_HANDOFF_BASIC_NORMALIZATION_2026-11-19.md\`: unique dated operational evidence (Adapter/Consumer observation, PID details, 5/5 health checks, transient DEGRADED limitation). **Historical evidence complete** for the observation date and scope. Keep the source record.
+- #104 \`REPOSITORY_STATE_REGISTRY.md\`: unique registry mechanics (evidence precedence, state vocabulary, exact-SHA update protocol, candidate-vs-runtime-vs-acceptance separation). Keep as the single canonical registry candidate.
+- #109 \`CURRENT_REPOSITORY_AND_GATEWAY_STATUS_2026-11-23.md\`: its current-status, N0–N6, open-PR, and preservation sections materially duplicate #104. Its valid delta is reconciled into this Registry; do not create another current-state handoff.
+- This is a documentation-overlap decision, not authorization to close PRs, delete branches, or erase historical records. #109 remains Open/Draft pending separate authorized archival disposition.
+
+### 11.5 Current integrated Gateway gate status
+| Gate | State | Current disposition |
+|---|---|---|
+| N0 architecture/scope lock | PASS | Preserve existing contracts and safety boundaries. |
+| N1 Consumer start/reconnect parity | \`VALIDATED_CANDIDATE\` / operational parity not proven | Reuse exact-head offline evidence; active-process import origin/reconnect not proven. |
+| N2-C / N2-D | Historical isolated/static PASS | Reuse existing evidence; delta-only checks. |
+| N2-E Writer/Consumer same physical operational DB | \`BLOCKED_APPROVAL\` / \`NOT_PROVEN\` | PR #111 offline code/tests pass; no approved operational DB path, run window, cursor/max-age tuple, Writer authorization, Consumer attachment authorization, or live physical identity evidence. |
+| N3 Gate A–E | PARTIAL / NOT COMPLETE | Gate A historical bounded PASS with timing limitation; Gate B EVIDENCE_UNAVAILABLE / NOT PROVEN; C–E not accepted. Do not repeat broad Gate B searches. |
+| N4 bounded Consumer delivery acceptance | NOT PROVEN | Existing bounded samples are not formal acceptance. |
+| N5 same-window Adapter + Writer + Consumer integration | NOT PROVEN | Requires upstream gates and separate operation-specific approvals. |
+| N6 final evidence/handoff | PARTIAL | Final closeout only after required gates accepted. |
+
+Overall integrated Gateway normalization remains **PARTIAL — NOT COMPLETE**.
+
+### 11.6 Non-negotiable operational preconditions
+PR #111's current configuration is deliberately inactive: \`READ_ONLY\`, \`execution_enabled=false\`, \`orders_authorized=false\`, localhost binds, REST \`ON_DEMAND_READ_ONLY\`, Consumer Market Capture OFF, empty DB path, null max-age/cursor, retention Apply disabled.
+
+No Production Writer invocation is authorized by the existence of PR #111 or its tests. The Writer requires explicit Production acknowledgement, credential/OAuth flow, six Production read-only Provider requests, and capture DB/Manifest writes. Consumer activation requires separate approval for lifecycle/config and operational DB attachment. Do not execute either without fresh, explicit, operation-specific authorization with exact target, run window, path, bounds and allowed side effects.
+
+Preserve all existing process/worktree/dirty-file/DB/WAL/SHM/log/backup artifacts. No reset/clean/stash/delete, Main edit, merge/retarget, GitHub Actions, runtime lifecycle, REST/OAuth/provider request, Production capture, DB access/write, Poller/Market Capture activation, or real order operation is authorized by this documentation update.
+
+### 11.7 Single-registry update rule
+- Issue #87 is the detailed evidence ledger and operational handoff; this file is the compact repository navigation/status registry.
+- Add only dated deltas and exact source links. Do not duplicate full Issue #87 history or create more standalone date-stamped status documents.
+- Treat PR #101 as a historical source, PR #109 as an overlapping dated snapshot candidate, and this file as the canonical registry candidate.
+- Do not label repository normalization complete until PR review/adoption is authorized and all N0–N6 acceptance requirements are satisfied.
+
