@@ -153,7 +153,9 @@ def import_project_functions() -> tuple[Any, Any, Any, Any]:
 
 
 def synthetic_event(event_type: str, symbol: str) -> dict[str, Any]:
-    now = datetime.now(timezone.utc)
+    # The provider FID clock is Korean local time (UTC+09:00), matching
+    # derive_source_time() and the timezone-aware ReceivedAt.
+    now = datetime.now(timezone.utc).astimezone(__import__("datetime").timezone(__import__("datetime").timedelta(hours=9)))
     source_clock = now.strftime("%H%M%S")
     if event_type == "STOCK_TRADE_RAW":
         fields = {"20": source_clock, "10": "70000", "15": "10", "13": "1000"}
@@ -184,11 +186,18 @@ def analyze_event(event: dict[str, Any], normalize: Any) -> dict[str, Any]:
     # Only emit FID identifiers and counts, never source FID values.
     levels = payload.get("levels") or []
     complete_levels = []
-    for index, level in enumerate(levels, start=1):
+    for level in levels:
         if isinstance(level, dict):
-            required = ("ask_price", "ask_quantity", "bid_price", "bid_quantity")
-            if all(level.get(key) is not None for key in required):
-                complete_levels.append(index)
+            ask = level.get("ask")
+            bid = level.get("bid")
+            if (
+                isinstance(ask, dict) and isinstance(bid, dict)
+                and ask.get("price_krw") is not None
+                and ask.get("quantity_share") is not None
+                and bid.get("price_krw") is not None
+                and bid.get("quantity_share") is not None
+            ):
+                complete_levels.append(level.get("level"))
     return {
         "event_type": normalized.get("event_type"),
         "symbol": normalized.get("symbol"),
@@ -207,7 +216,7 @@ def analyze_event(event: dict[str, Any], normalize: Any) -> dict[str, Any]:
         "source_verification": report.get("source_verification"),
         "verification_cap": "PARTIAL" if report.get("source_verification") == "PENDING_DIRECT_RUNTIME" else None,
         "continuity_status": report.get("continuity_status"),
-        "quality_latency_ms": report.get("latency_ms"),
+        "quality_latency_ms": report.get("delivery_latency_ms"),
         "raw_fid_values_emitted": False,
     }
 
