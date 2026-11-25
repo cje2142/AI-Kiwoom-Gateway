@@ -91,7 +91,11 @@ Compare: 6 commits ahead, 0 behind; changed paths:
 
 The tool is source/offline by default; optional live mode is bounded GET-only against localhost, limited to 200 Adapter events, and does not persist production payloads or access DB/SQLite/WAL/SHM. It cannot expose private in-memory Bridge counters absent from the running Consumer API.
 
-Evidence recorded in Issue #113: isolated worktree py_compile PASS; four synthetic fixtures PASS (0B/0D × two symbols); no production data used. This is candidate validation only. The optional `--live-read-only` mode was not executed by this registry review.
+Evidence recorded in Issue #113 comment 7155769195:
+- Offline validation: isolated worktree py_compile PASS; four synthetic fixtures PASS (0B/0D × two symbols); all normalizer statuses OK; no production data used; no raw FID values emitted.
+- Separate prior operator live observation: 2026-11-25 16:17:09 KST. Existing Adapter/Consumer health, stock registration and bounded sequence/event samples were read; it reported READY/Connected, registered symbols and a bounded delivery observation. This is historical operator evidence and is not a live run performed by this PR review.
+- The public Consumer API still does not expose the running Bridge's private cursor/ingested/rejected/error/blocked counters. Therefore this utility cannot claim full internal Bridge-state inspection.
+This PR review did not execute the optional `--live-read-only` mode. Any future live observation requires separate explicit operator approval and a bounded observation window.
 
 Next: PR review of this dedicated diagnostic branch; retain separate from PR #111/#112. No runtime use is authorized by creating the PR.
 
