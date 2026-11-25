@@ -15,7 +15,7 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -155,7 +155,7 @@ def import_project_functions() -> tuple[Any, Any, Any, Any]:
 def synthetic_event(event_type: str, symbol: str) -> dict[str, Any]:
     # The provider FID clock is Korean local time (UTC+09:00), matching
     # derive_source_time() and the timezone-aware ReceivedAt.
-    now = datetime.now(timezone.utc).astimezone(__import__("datetime").timezone(__import__("datetime").timedelta(hours=9)))
+    now = datetime.now(timezone.utc).astimezone(timezone(timedelta(hours=9)))
     source_clock = now.strftime("%H%M%S")
     if event_type == "STOCK_TRADE_RAW":
         fields = {"20": source_clock, "10": "70000", "15": "10", "13": "1000"}
