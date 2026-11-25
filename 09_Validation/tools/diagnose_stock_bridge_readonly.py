@@ -299,6 +299,10 @@ def live_check(adapter: str, consumer: str) -> dict[str, Any]:
                                 round((received - source).total_seconds() * 1000, 3)
                                 if received and source else None
                             )
+                            item["latency_note"] = (
+                                "Adapter ReceivedAt minus normalized SourceTime; "
+                                "interpret only when both timestamps share a valid session date"
+                            )
                             sample_reports.append(item)
                         except Exception as exc:
                             sample_reports.append({"sample": key, "status": "FAILED", "reason": type(exc).__name__})
