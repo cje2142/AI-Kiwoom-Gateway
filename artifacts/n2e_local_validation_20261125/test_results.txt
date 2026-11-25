@@ -1,0 +1,10 @@
+# N2-E Test Results — 2026-11-25
+
+- Environment: Windows / Python 3.13.15 / pytest 9.1.1 / SQLite 3.50.4.
+- git diff --check: PASS.
+- py_compile: six changed production Python files PASS.
+- Focused suite: 26 passed, 0 failed.
+- Supplementary synthetic checks: hardlink alias PASS; replacement rejected on subsequent poll connection PASS; malformed manifest rejected PASS; incomplete manifest rejected PASS.
+- Initial collection attempt: exit 2, no tests ran; cause was missing PYTHONPATH=04_Core/src. Corrected run passed.
+- Earlier 60-test exact selection unavailable; not guessed or rerun.
+- No operational DB/WAL/SHM/runtime_data/process/API/provider/credentials/capture/poller access or runtime lifecycle action.
