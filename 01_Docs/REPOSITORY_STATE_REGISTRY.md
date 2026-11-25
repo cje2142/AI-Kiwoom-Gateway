@@ -287,3 +287,62 @@ Preserve all existing process/worktree/dirty-file/DB/WAL/SHM/log/backup artifact
 - Treat PR #101 as a historical source, PR #109 as an overlapping dated snapshot candidate, and this file as the canonical registry candidate.
 - Do not label repository normalization complete until PR review/adoption is authorized and all N0–N6 acceptance requirements are satisfied.
 
+
+
+## 12. Repository reconciliation delta — 2026-11-25 (continued)
+
+### 12.1 Verified repository snapshot
+- Main baseline used for this reconciliation: `5d70fc8b9261b3a05bdfa68b66a04a2381320a3a`.
+- Open PR search returned 73 candidates and closed PR search returned 30 at the time of review. This is an inventory count, not proof that every diff/comment has been line-by-line audited.
+- Detailed dispositions and source citations are kept in Issue #87 comments 7160167237 and 7160274414. This section records only the registry delta.
+
+### 12.2 N2-E candidate retirement
+| PR | State | Disposition |
+|---|---|---|
+| #88 | CLOSED / NOT MERGED | Core canonical DB path resolver/Writer-Consumer path wiring superseded by #111. |
+| #90 | CLOSED / NOT MERGED | Physical SQLite identity precursor superseded by #111; its old DERIVED_DATE Source-Time inference is obsolete. |
+| #92 | CLOSED / NOT MERGED | Standalone physical identity tests superseded by #111 current tests. |
+| #93 | CLOSED / NOT MERGED | Earlier identity handshake implementation superseded by #111; preserve failed-test/fix history. |
+| #97 | CLOSED / NOT MERGED | Fixture-only correction for #93 is historical; #111 has current test fixture and exact-head validation. |
+| #98 | CLOSED / NOT MERGED | Source-Time fail-closed correction is present on Main via merged #110. |
+| #96 | CLOSED / NOT MERGED | Production ACK guard test purpose covered by Main #107. |
+| #99 | CLOSED / NOT MERGED | Provider selector/Writer/Shadow wiring superseded by Main #107/#108; retain unique 11/17–11/18 checkpoint history. |
+
+No branch or historical commit was deleted. These PR closures do not assert operational N2-E acceptance.
+
+### 12.3 Bridge opt-out consolidation
+- #77 is CLOSED / NOT MERGED because its `--disable-openapi-bridges` implementation and opt-in/poller-independence tests are subsumed by the consolidated #89 candidate.
+- #89 remains OPEN / DRAFT. Main and #111 still do not implement Bridge opt-out; #89 remains the single candidate. Its current operational need is unconfirmed and no runtime change/restart is authorized.
+- #89 still needs a current-head review/validation before acceptance; its closure of #77 does not mean the feature is on Main.
+
+### 12.4 Remaining legacy Issue #22 candidates — retain pending contract comparison
+| PR | State | What is distinct / why not closed |
+|---|---|---|
+| #76 | OPEN / DRAFT | Consumer controlled-reconnect implementation/test. Main reconnect does not currently forward optional Market Capture DB/max-age/cursor/poll tuple; reconcile argument parity before deciding. |
+| #78 | OPEN / DRAFT | RawCapture/Collector market metadata contract. Current RawCaptureBuilder still stores `source_time_raw=None`, `source_time=None`, quality MISSING; not proven fully superseded. |
+| #80 | OPEN / DRAFT | Market snapshot component timestamp schema contract; top-level snapshot_time alone does not establish the full component timestamp metadata contract. |
+| #101 | OPEN / DRAFT | Unique 2026-11-19 operator-supplied Ops Foundation READY observation; preserve historical evidence. |
+| #104 | OPEN / DRAFT | Canonical Registry candidate. Updated below; remains based on old Main and is not Main-adopted. |
+| #109 | OPEN / DRAFT | Dated 2026-11-23 snapshot overlaps Registry; do not close until all unique operational/config facts are reconciled into #104. |
+| #111 | OPEN / DRAFT | Current-Main N2-E candidate; offline validation exists, live operational identity remains NOT PROVEN / BLOCKED. |
+| #112 | OPEN / DRAFT | Stock realtime opt-in config; do not activate or restart Adapter. |
+
+### 12.5 Historical documentation records
+- #72 and #73 both contain `REPOSITORY_NORMALIZATION_REVIEW_2026-11-05.md`; #73 is the expanded single-file version that records the exact preserved BWU-19 checklist commit/blob pin.
+- #72 additionally contains unique V11 handoff and REST↔HTS value reconciliation records. Preserve these unique files; #72 is not wholly duplicate.
+- #74 contains unique 2026-11-05 Adapter/Consumer identity observations and official OpenAPI+ night-session support response. Preserve as historical evidence, not current runtime truth.
+- #75 and #83 are dated planning/handoff records; preserve as history and use this Registry/Issue #87 for current state. Do not repeat old handoff tasks without source delta.
+- #101 is a unique runtime evidence source; keep and cite it rather than duplicating its contents in new handoffs.
+
+### 12.6 Gate B policy and current work-state corrections
+- Gate B evidence search is optional and non-blocking: one bounded check against already-preserved authoritative evidence only. If unavailable, record `EVIDENCE_UNAVAILABLE / NOT PROVEN` and stop. Do not infer that backup/VSS did not occur.
+- This does not authorize Production Writer/OAuth/provider requests, Market Capture activation, operational DB access/attachment, N2-E live identity acceptance, N4 delivery or N5 integrated acceptance.
+- Main #110 exact Source-Time policy remains authoritative: EXACT Provider Source-Time only, 300-second threshold unchanged, `received_at` is a separate delivery-recency bound, and no request date + `cntr_tm` synthesis.
+- #91 remains OPEN as a distinct Writer evidence-contract candidate: current Main Writer still reads `payload_raw`; #111's DB identity feature does not implement no-readback. Decide separately whether the Manifest should assert persistence ACK only or also Provider return-code verification.
+- #89 remains parked until a concrete operational Bridge-isolation use case is documented.
+
+### 12.7 Registry maintenance and audit boundary
+- Issue #87 is the detailed evidence ledger; this Registry remains the compact navigation/status index.
+- Do not create further broad handoff documents. Add only exact-SHA deltas and links here.
+- Older Issue #22 PRs remain partially audited. Continue by changed paths, exact Main code and exact PR patches; do not close based on age/title alone.
+- No Actions, tests, runtime/process operations, credentials/OAuth/REST, Production Writer, operational DB access, Main edit, PR merge/retarget, branch deletion or local cleanup occurred in this reconciliation.
