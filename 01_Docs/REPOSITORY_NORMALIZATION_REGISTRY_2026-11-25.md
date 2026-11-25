@@ -101,15 +101,17 @@ The candidate includes privacy/output-scope corrections:
 - labels source-to-receive latency as diagnostic-only, not Provider Source-Time or freshness acceptance;
 - requires `latest_sequence` from the documented Adapter `/stocks/realtime/status` contract.
 
-Validation boundary:
-- Predecessor HEAD `870559ff759a576c38dce93e34456cb83a99ce7e` has historical Windows/Python 3.12.10 py_compile PASS and four synthetic fixtures PASS, recorded in Issue #113 comment 7155769195.
-- The privacy/output changes were added after that run. Current candidate HEAD `b38a7a674718d1cc2e8ff6c4f5a23ebb863132cd` has NOT been rerun through py_compile or the four synthetic fixtures. Do not attribute predecessor PASS to this HEAD.
-- The historical bounded live GET observation at 2026-11-25 16:17:09 KST is a separate operator observation; it is not validation of current candidate code.
-- Private Bridge counters remain UNAVAILABLE through the current Consumer GET API.
+Current-head validation supplied in isolated Windows worktree:
+- exact HEAD `b38a7a674718d1cc2e8ff6c4f5a23ebb863132cd`;
+- `python -m py_compile .\\09_Validation\\tools\\diagnose_stock_bridge_readonly.py`: PASS;
+- default diagnostic: `offline_synthetic_check.status=PASS`, 4 fixtures, `production_data_used=false`;
+- all four normalization statuses OK and `raw_fid_values_emitted=false`;
+- `git status --short` empty; worktree clean;
+- each fixture remains PARTIAL/DEGRADED with `PENDING_DIRECT_RUNTIME`;
+- `live_read_only=NOT_RUN`.
+This proves syntax and offline synthetic behavior only; private Bridge counters and authoritative Provider Source-Time remain unproven.
 
-PR #115 is CLOSED / NOT MERGED as superseded by #116. Its original branch and eight-commit history are preserved. No branch or commit was deleted.
-
-Next: operator runs py_compile and the four synthetic checks at the exact #116 HEAD in the isolated worktree. Do not execute the optional live mode without separate explicit approval.
+PR #116 remains OPEN/DRAFT/UNMERGED under Issue #113's no-Main-merge constraint. PR #115 remains closed/superseded; its branch and eight commits are preserved.
 ## 7. Historical documentation and overlap
 
 - #72 and #73 overlap on normalization review text; #72 also carries unique V11 handoff and REST↔HTS reconciliation documents. Preserve both histories; #72 is not wholly duplicate.
