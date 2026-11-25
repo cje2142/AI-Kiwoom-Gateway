@@ -192,6 +192,8 @@ def analyze_event(event: dict[str, Any], normalize: Any) -> dict[str, Any]:
     return {
         "event_type": normalized.get("event_type"),
         "symbol": normalized.get("symbol"),
+        "source_time": normalized.get("source_time"),
+        "received_at": normalized.get("received_at"),
         "normalization_status": normalization.get("status", "UNAVAILABLE"),
         "normalization_missing_fids": normalization.get("missing_fields", []),
         "normalization_invalid_fids": normalization.get("invalid_fields", []),
@@ -290,11 +292,9 @@ def live_check(adapter: str, consumer: str) -> dict[str, Any]:
                         try:
                             item = analyze_event(row, normalize)
                             received = parse_iso(row.get("ReceivedAt"))
-                            source = parse_iso(
-                                item.get("source_time") if isinstance(item.get("source_time"), str) else None
-                            )
+                            source = parse_iso(item.get("source_time"))
                             item["adapter_sequence"] = row.get("AdapterSequence")
-                            item["received_at"] = row.get("ReceivedAt")
+                            item["adapter_received_at"] = row.get("ReceivedAt")
                             item["source_to_receive_latency_ms"] = (
                                 round((received - source).total_seconds() * 1000, 3)
                                 if received and source else None
