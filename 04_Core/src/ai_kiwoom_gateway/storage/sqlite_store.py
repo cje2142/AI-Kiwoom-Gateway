@@ -13,6 +13,7 @@ from ai_kiwoom_gateway.observability.runtime_metrics import (
     RuntimeMetricsRecorder,
     get_process_runtime_metrics,
 )
+from ai_kiwoom_gateway.storage.sqlite_identity import sqlite_main_file_identity
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -39,6 +40,10 @@ class SQLiteStore:
         connection = sqlite3.connect(str(db_path))
         connection.row_factory = sqlite3.Row
         return cls(connection, metrics=metrics)
+
+    def main_database_identity(self) -> dict[str, str]:
+        """Return the OS physical identity sampled for this open store's main DB."""
+        return sqlite_main_file_identity(self.connection)
 
     @property
     def metrics_snapshot(self) -> dict[str, object]:
