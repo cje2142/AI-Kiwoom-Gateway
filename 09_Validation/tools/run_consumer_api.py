@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI
@@ -15,6 +16,7 @@ from ai_kiwoom_gateway.consumer.market_rest_bridge import (
 from ai_kiwoom_gateway.consumer.openapi_futures_bridge import OpenApiFuturesConsumerBridge
 from ai_kiwoom_gateway.consumer.openapi_stock_bridge import OpenApiStockConsumerBridge
 from ai_kiwoom_gateway.consumer.runtime import ConsumerRuntime
+from ai_kiwoom_gateway.storage.db_path import resolve_repo_relative_db_path
 
 
 def parse_args() -> argparse.Namespace:
@@ -22,6 +24,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--bind", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=18766)
     parser.add_argument("--adapter-base-url", default="http://127.0.0.1:18765")
+    parser.add_argument(
+        "--disable-openapi-bridges",
+        action="store_true",
+        help="Skip the stock/futures bridge tasks that poll the local Adapter.",
+    )
     parser.add_argument(
         "--market-capture-db",
         default=None,
@@ -79,6 +86,13 @@ def main() -> int:
             "require --market-capture-db"
         )
 
+    market_capture_db_path = None
+    if args.market_capture_db:
+        repo_root = Path(__file__).resolve().parents[2]
+        market_capture_db_path = resolve_repo_relative_db_path(
+            repo_root, args.market_capture_db
+        )
+
     runtime = ConsumerRuntime()
     app = create_app(runtime)
     bridge = OpenApiFuturesConsumerBridge(
@@ -90,11 +104,11 @@ def main() -> int:
         adapter_base_url=args.adapter_base_url,
     )
     market_poller = None
-    if args.market_capture_db:
+    if market_capture_db_path is not None:
         market_ingestor = MarketCaptureConsumerIngestor(runtime)
         market_poller = SQLiteMarketCapturePoller(
             market_ingestor,
-            database_path=args.market_capture_db,
+            database_path=market_capture_db_path,
             max_age_seconds=args.market_capture_max_age_sec,
             start_after_sequence=args.market_capture_start_after_sequence,
             poll_interval_seconds=args.market_capture_poll_sec,
@@ -107,8 +121,11 @@ def main() -> int:
 
     @app.on_event("startup")
     async def _start_bridge() -> None:
-        app.state.openapi_futures_bridge_task = asyncio.create_task(bridge.run())
-        app.state.openapi_stock_bridge_task = asyncio.create_task(stock_bridge.run())
+        if not args.disable_openapi_bridges:
+            app.state.openapi_futures_bridge_task = asyncio.create_task(bridge.run())
+            app.state.openapi_stock_bridge_task = asyncio.create_task(stock_bridge.run())
+        else:
+            print("OPENAPI_BRIDGES=DISABLED_BY_FLAG", flush=True)
         if market_poller is not None:
             app.state.market_capture_poller_task = asyncio.create_task(market_poller.run())
 
