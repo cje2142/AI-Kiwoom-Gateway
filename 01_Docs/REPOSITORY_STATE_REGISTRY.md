@@ -315,6 +315,15 @@ No branch or historical commit was deleted. These PR closures do not assert oper
 - #89 remains OPEN / DRAFT. Main and #111 still do not implement Bridge opt-out; #89 remains the single candidate. Its current operational need is unconfirmed and no runtime change/restart is authorized.
 - #89 still needs a current-head review/validation before acceptance; its closure of #77 does not mean the feature is on Main.
 
+### 12.3.1 Current-Main candidate pin clarification
+- PR #112: OPEN / DRAFT / UNMERGED, base Main `5d70fc8b9261b3a05bdfa68b66a04a2381320a3a`, head `61ae795fafc1e5e9a0819edfafa70fdf28e51cd7`; one-file stock realtime configuration proposal for 005930 / 000660. The Ops launcher forwards configured stock symbols only on Adapter launch. Applying it would require an Adapter lifecycle change; keep the current running session untouched.
+- PR #111: OPEN / DRAFT / UNMERGED, base Main `5d70fc8b9261b3a05bdfa68b66a04a2381320a3a`, head `ba22b8138a1fc92cb71f06069b5cc4726498955b`; offline exact-head validation is historical evidence, while production Writer/Consumer physical identity remains NOT PROVEN.
+
+### 12.3.2 Current operational evidence references
+- PR #101 exact source branch `docs/ops-normalization-handoff-20261119`, head `7e8805aa79cfa904ec76594981461046d9b0b3ac`, one changed document `01_Docs/OPS_HANDOFF_BASIC_NORMALIZATION_2026-11-19.md`. Retain as the unique historical Operator READY checkpoint (Adapter/Consumer state and five health checks at the recorded observation). It does not prove live current READY, REST persistence, or N2-E delivery.
+- PR #109 dated 2026-11-23 snapshot documents operational configuration: READ_ONLY, auto start false, manual interactive login, execution/orders false, localhost endpoints, Consumer Market Capture disabled/empty DB path, REST ON_DEMAND_READ_ONLY, retention apply disabled. These safety facts are now represented in the latest Registry precondition/safety sections; the original dated source remains preserved as historical evidence.
+- PR #109 also records that GitHub inspection cannot establish current local PID/ports/processes/credentials/DB identity; Registry state terms and operational evidence precedence cover this boundary. No current live process check was performed.
+
 ### 12.4 Remaining legacy Issue #22 candidates — retain pending contract comparison
 | PR | State | What is distinct / why not closed |
 |---|---|---|
