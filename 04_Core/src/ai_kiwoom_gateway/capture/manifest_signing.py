@@ -11,9 +11,10 @@ import json
 import os
 from collections.abc import Mapping
 from datetime import datetime
+from importlib.metadata import entry_points
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, Protocol
+from typing import Any, Callable, Protocol, cast
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import (
@@ -55,6 +56,88 @@ class ManifestSigner(Protocol):
     key_id: str
 
     def sign(self, payload: bytes) -> bytes: ...
+
+
+class ManifestSignerProvider(Protocol):
+    """External protected-key provider; key material stays outside this package."""
+
+    def get_manifest_signer(self) -> ManifestSigner: ...
+
+
+ManifestSignerProviderFactory = Callable[[], ManifestSignerProvider]
+
+
+class ManifestSignerProviderError(RuntimeError):
+    """No unique, usable protected Writer signing provider is configured."""
+
+
+MANIFEST_SIGNER_PROVIDER_ENTRY_POINT = "ai_kiwoom_gateway.writer_manifest_signer_provider"
+
+
+def load_manifest_signer_provider() -> ManifestSignerProvider:
+    """Instantiate the single externally installed protected-key provider.
+
+    Provider packages register a zero-argument factory through Python package
+    metadata. This project does not load private keys from source, environment,
+    command-line arguments, or ordinary configuration files.
+    """
+    candidates = list(entry_points(group=MANIFEST_SIGNER_PROVIDER_ENTRY_POINT))
+    if len(candidates) != 1:
+        raise ManifestSignerProviderError(
+            "exactly one protected Writer manifest signer provider must be installed"
+        )
+    try:
+        factory = candidates[0].load()
+        if not callable(factory):
+            raise TypeError("provider entry point is not a factory")
+        provider = factory()
+    except Exception as exc:
+        raise ManifestSignerProviderError(
+            "protected Writer manifest signer provider could not be created"
+        ) from exc
+    if not callable(getattr(provider, "get_manifest_signer", None)):
+        raise ManifestSignerProviderError(
+            "protected Writer manifest signer provider has an invalid interface"
+        )
+    return cast(ManifestSignerProvider, provider)
+
+
+def resolve_manifest_signer(provider: ManifestSignerProvider | None) -> ManifestSigner:
+    """Obtain and validate a signer from an already-created trusted provider."""
+    if provider is None:
+        raise ManifestSignerProviderError(
+            "protected Writer manifest signer provider is required; fail closed"
+        )
+    get_signer = getattr(provider, "get_manifest_signer", None)
+    if not callable(get_signer):
+        raise ManifestSignerProviderError(
+            "protected Writer manifest signer provider has an invalid interface"
+        )
+    try:
+        signer = get_signer()
+    except Exception as exc:
+        raise ManifestSignerProviderError(
+            "protected Writer manifest signer could not be obtained"
+        ) from exc
+    if (
+        not isinstance(getattr(signer, "key_id", None), str)
+        or not getattr(signer, "key_id", "").strip()
+        or not callable(getattr(signer, "sign", None))
+    ):
+        raise ManifestSignerProviderError(
+            "protected Writer manifest signer has an invalid interface"
+        )
+    try:
+        probe_signature = signer.sign(b"ai-kiwoom-gateway-writer-manifest-provider-check-v1")
+    except Exception as exc:
+        raise ManifestSignerProviderError(
+            "protected Writer manifest signer self-check failed"
+        ) from exc
+    if not isinstance(probe_signature, bytes) or len(probe_signature) != 64:
+        raise ManifestSignerProviderError(
+            "protected Writer manifest signer must return a 64-byte Ed25519 signature"
+        )
+    return cast(ManifestSigner, signer)
 
 
 class Ed25519ManifestSigner:
