@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import os
+from collections.abc import Mapping
+from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI
@@ -15,6 +18,13 @@ from ai_kiwoom_gateway.consumer.market_rest_bridge import (
 from ai_kiwoom_gateway.consumer.openapi_futures_bridge import OpenApiFuturesConsumerBridge
 from ai_kiwoom_gateway.consumer.openapi_stock_bridge import OpenApiStockConsumerBridge
 from ai_kiwoom_gateway.consumer.runtime import ConsumerRuntime
+from ai_kiwoom_gateway.capture.manifest_signing import (
+    ManifestVerificationError,
+    load_manifest_json,
+    verify_writer_manifest,
+)
+from ai_kiwoom_gateway.storage.sqlite_identity import VerifiedDatabaseIdentity
+from ai_kiwoom_gateway.storage.db_path import resolve_repo_relative_db_path
 
 
 def parse_args() -> argparse.Namespace:
@@ -26,6 +36,25 @@ def parse_args() -> argparse.Namespace:
         "--market-capture-db",
         default=None,
         help="Optional existing Raw capture SQLite DB to read in read-only mode.",
+    )
+    parser.add_argument(
+        "--market-capture-manifest",
+        default=None,
+        help="Required signed Writer manifest containing expected SQLite physical identity.",
+    )
+    parser.add_argument(
+        "--market-capture-manifest-trusted-key",
+        action="append",
+        default=[],
+        metavar="KEY_ID=PATH",
+        help="Pinned raw 32-byte Ed25519 public-key file; repeat for key rotation overlap.",
+    )
+    parser.add_argument(
+        "--market-capture-manifest-revoked-key",
+        action="append",
+        default=[],
+        metavar="KEY_ID",
+        help="Reject manifests signed by a revoked Writer key id.",
     )
     parser.add_argument(
         "--market-capture-max-age-sec",
@@ -51,6 +80,46 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def _load_expected_database_identity(
+    manifest_path: str | Path,
+    *,
+    pinned_public_keys: Mapping[str, bytes],
+    revoked_key_ids: frozenset[str] = frozenset(),
+    expected_database_path: str | Path | None = None,
+) -> VerifiedDatabaseIdentity:
+    try:
+        manifest = load_manifest_json(Path(manifest_path).read_text(encoding="utf-8"))
+        identity = verify_writer_manifest(
+            manifest,
+            pinned_public_keys=pinned_public_keys,
+            revoked_key_ids=revoked_key_ids,
+        )
+    except (OSError, ManifestVerificationError) as exc:
+        raise SystemExit("market capture Writer manifest failed signature or schema verification") from exc
+    if expected_database_path is not None:
+        writer_path = os.path.normcase(os.fspath(Path(identity["database_path"]).expanduser().resolve(strict=False)))
+        consumer_path = os.path.normcase(os.fspath(Path(expected_database_path).expanduser().resolve(strict=False)))
+        if writer_path != consumer_path:
+            raise SystemExit("Writer manifest database path does not match canonical Consumer database path")
+    return identity
+
+
+def _load_pinned_manifest_public_keys(specifications: list[str]) -> dict[str, bytes]:
+    keys: dict[str, bytes] = {}
+    for item in specifications:
+        key_id, separator, path = item.partition("=")
+        if not separator or not key_id.strip() or not path.strip() or key_id in keys:
+            raise SystemExit("manifest trusted-key entries must be unique KEY_ID=PATH values")
+        try:
+            key = Path(path).read_bytes()
+        except OSError as exc:
+            raise SystemExit("manifest trusted public key is unreadable") from exc
+        if len(key) != 32:
+            raise SystemExit("manifest Ed25519 public key must be exactly 32 raw bytes")
+        keys[key_id] = key
+    return keys
+
+
 def main() -> int:
     args = parse_args()
     if args.bind not in {"127.0.0.1", "localhost"}:
@@ -73,11 +142,32 @@ def main() -> int:
     elif (
         args.market_capture_max_age_sec is not None
         or args.market_capture_start_after_sequence is not None
+        or args.market_capture_manifest is not None
+        or args.market_capture_manifest_trusted_key
+        or args.market_capture_manifest_revoked_key
     ):
         raise SystemExit(
             "--market-capture-max-age-sec and --market-capture-start-after-sequence "
             "require --market-capture-db"
         )
+
+    market_capture_db_path = None
+    if args.market_capture_db:
+        repo_root = Path(__file__).resolve().parents[2]
+        market_capture_db_path = resolve_repo_relative_db_path(repo_root, args.market_capture_db)
+        if not args.market_capture_manifest:
+            raise SystemExit("--market-capture-manifest is required with --market-capture-db")
+        if not args.market_capture_manifest_trusted_key:
+            raise SystemExit("at least one pinned Writer manifest public key is required")
+        pinned_keys = _load_pinned_manifest_public_keys(args.market_capture_manifest_trusted_key)
+        expected_database_identity = _load_expected_database_identity(
+            args.market_capture_manifest,
+            pinned_public_keys=pinned_keys,
+            revoked_key_ids=frozenset(args.market_capture_manifest_revoked_key),
+            expected_database_path=market_capture_db_path,
+        )
+    else:
+        expected_database_identity = None
 
     runtime = ConsumerRuntime()
     app = create_app(runtime)
@@ -94,10 +184,11 @@ def main() -> int:
         market_ingestor = MarketCaptureConsumerIngestor(runtime)
         market_poller = SQLiteMarketCapturePoller(
             market_ingestor,
-            database_path=args.market_capture_db,
+            database_path=market_capture_db_path,
             max_age_seconds=args.market_capture_max_age_sec,
             start_after_sequence=args.market_capture_start_after_sequence,
             poll_interval_seconds=args.market_capture_poll_sec,
+            expected_database_identity=expected_database_identity,
         )
         app.state.market_capture_ingestor = market_ingestor
         app.state.market_capture_poller = market_poller

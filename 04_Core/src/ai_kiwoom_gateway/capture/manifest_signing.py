@@ -1,0 +1,231 @@
+"""Writer-manifest Ed25519 signing and pinned-key verification.
+
+Private keys are supplied by an external protected-key provider. This module
+never generates, persists, or discovers signing keys.
+"""
+from __future__ import annotations
+
+import base64
+import binascii
+import json
+import os
+from collections.abc import Mapping
+from datetime import datetime
+from pathlib import Path
+from types import MappingProxyType
+from typing import Any, Protocol
+
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+    Ed25519PrivateKey,
+    Ed25519PublicKey,
+)
+
+from ai_kiwoom_gateway.storage.sqlite_identity import (
+    WINDOWS_HANDLE_IDENTITY_METHOD,
+    _verified_database_identity,
+)
+
+SIGNATURE_FIELD = "manifest_signature"
+PAYLOAD_FIELDS = frozenset(
+    {
+        "manifest_schema_version",
+        "status",
+        "environment",
+        "read_only",
+        "execution_enabled",
+        "direct_runtime_auto_promotion",
+        "session_id",
+        "capture_date_kst",
+        "created_at",
+        "db_path",
+        "database_identity",
+        "writer_code_identity",
+        "payload_content_readback",
+        "captures",
+    }
+)
+
+
+class ManifestVerificationError(ValueError):
+    """A Writer manifest is incomplete, untrusted, stale, or modified."""
+
+
+class ManifestSigner(Protocol):
+    key_id: str
+
+    def sign(self, payload: bytes) -> bytes: ...
+
+
+class Ed25519ManifestSigner:
+    """Thin signer wrapper around a caller-supplied protected private key."""
+
+    def __init__(self, key_id: str, private_key: Ed25519PrivateKey) -> None:
+        if not key_id or not isinstance(private_key, Ed25519PrivateKey):
+            raise ValueError("a key id and externally supplied Ed25519 private key are required")
+        self.key_id = key_id
+        self._private_key = private_key
+
+    def sign(self, payload: bytes) -> bytes:
+        return self._private_key.sign(payload)
+
+
+def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ManifestVerificationError("manifest contains a duplicate JSON key")
+        result[key] = value
+    return result
+
+
+def load_manifest_json(raw: str) -> dict[str, Any]:
+    try:
+        value = json.loads(raw, object_pairs_hook=_unique_object)
+    except (json.JSONDecodeError, UnicodeError) as exc:
+        raise ManifestVerificationError("manifest JSON is invalid") from exc
+    if not isinstance(value, dict):
+        raise ManifestVerificationError("manifest root must be an object")
+    return value
+
+
+def _canonical_payload(manifest: Mapping[str, Any]) -> bytes:
+    payload = {key: value for key, value in manifest.items() if key != SIGNATURE_FIELD}
+    if set(payload) != PAYLOAD_FIELDS:
+        missing = PAYLOAD_FIELDS - set(payload)
+        unknown = set(payload) - PAYLOAD_FIELDS
+        raise ManifestVerificationError(
+            f"manifest payload fields invalid (missing={sorted(missing)}, unknown={sorted(unknown)})"
+        )
+    try:
+        return json.dumps(
+            payload,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        ).encode("utf-8")
+    except (TypeError, ValueError) as exc:
+        raise ManifestVerificationError("manifest payload is not canonical JSON data") from exc
+
+
+def _validate_payload(payload: Mapping[str, Any]) -> Mapping[str, str]:
+    if payload["manifest_schema_version"] != 1:
+        raise ManifestVerificationError("unsupported manifest schema version")
+    if (
+        payload["status"] != "MARKET_SNAPSHOT_RAW_PERSISTENCE_PASS"
+        or payload["environment"] != "PRODUCTION"
+        or payload["read_only"] is not True
+        or payload["execution_enabled"] is not False
+        or payload["direct_runtime_auto_promotion"] is not False
+        or payload["payload_content_readback"] is not False
+    ):
+        raise ManifestVerificationError("manifest safety or capture status is invalid")
+    for field in ("session_id", "capture_date_kst", "writer_code_identity", "db_path"):
+        if not isinstance(payload[field], str) or not payload[field].strip():
+            raise ManifestVerificationError(f"manifest {field} is missing")
+    try:
+        created = datetime.fromisoformat(str(payload["created_at"]))
+    except ValueError as exc:
+        raise ManifestVerificationError("manifest creation time is invalid") from exc
+    if created.tzinfo is None or created.utcoffset() is None:
+        raise ManifestVerificationError("manifest creation time must be timezone-aware")
+
+    captures = payload["captures"]
+    if not isinstance(captures, list) or not captures:
+        raise ManifestVerificationError("manifest capture identifiers are missing")
+    for item in captures:
+        if (
+            not isinstance(item, dict)
+            or not isinstance(item.get("capture_id"), str)
+            or not item["capture_id"].strip()
+            or isinstance(item.get("store_sequence"), bool)
+            or not isinstance(item.get("store_sequence"), int)
+        ):
+            raise ManifestVerificationError("manifest contains incomplete capture identifiers")
+
+    identity = payload["database_identity"]
+    fields = (
+        "database_name", "database_path", "identity_method", "volume_serial",
+        "file_index", "identity_key",
+    )
+    if not isinstance(identity, dict) or any(
+        not isinstance(identity.get(key), str) or not identity[key].strip()
+        for key in fields
+    ):
+        raise ManifestVerificationError("manifest Writer database identity is incomplete")
+    if (
+        identity["database_name"] != "main"
+        or identity["identity_method"] != WINDOWS_HANDLE_IDENTITY_METHOD
+        or identity["identity_key"] != f"{identity['volume_serial']}:{identity['file_index']}"
+    ):
+        raise ManifestVerificationError("manifest Writer database identity is invalid")
+    try:
+        identity_path = os.path.normcase(
+            os.fspath(Path(identity["database_path"]).expanduser().resolve(strict=False))
+        )
+        manifest_path = os.path.normcase(
+            os.fspath(Path(payload["db_path"]).expanduser().resolve(strict=False))
+        )
+    except (OSError, ValueError) as exc:
+        raise ManifestVerificationError("manifest canonical database path is invalid") from exc
+    if identity_path != manifest_path:
+        raise ManifestVerificationError("manifest database paths are inconsistent")
+    return identity
+
+
+def sign_writer_manifest(
+    payload: Mapping[str, Any],
+    signer: ManifestSigner,
+) -> dict[str, Any]:
+    """Return a signed copy; signer key material must come from a protected provider."""
+    if SIGNATURE_FIELD in payload:
+        raise ManifestVerificationError("manifest is already signed")
+    _validate_payload(payload)
+    canonical = _canonical_payload(payload)
+    signature = signer.sign(canonical)
+    if not isinstance(signature, bytes) or len(signature) != 64:
+        raise ManifestVerificationError("signer returned an invalid Ed25519 signature")
+    return {
+        **dict(payload),
+        SIGNATURE_FIELD: {
+            "algorithm": "Ed25519",
+            "key_id": signer.key_id,
+            "signature": base64.b64encode(signature).decode("ascii"),
+        },
+    }
+
+
+def verify_writer_manifest(
+    manifest: Mapping[str, Any],
+    *,
+    pinned_public_keys: Mapping[str, bytes],
+    revoked_key_ids: frozenset[str] = frozenset(),
+) -> Any:
+    """Verify exact payload bytes against pinned Ed25519 keys, then mint identity."""
+    if not isinstance(manifest, Mapping):
+        raise ManifestVerificationError("manifest must be an object")
+    envelope = manifest.get(SIGNATURE_FIELD)
+    if not isinstance(envelope, dict) or set(envelope) != {"algorithm", "key_id", "signature"}:
+        raise ManifestVerificationError("manifest signature is missing or malformed")
+    if envelope["algorithm"] != "Ed25519":
+        raise ManifestVerificationError("unsupported manifest signature algorithm")
+    if not isinstance(envelope.get("signature"), str):
+        raise ManifestVerificationError("manifest signature encoding is invalid")
+    key_id = envelope["key_id"]
+    if not isinstance(key_id, str) or not key_id or key_id in revoked_key_ids:
+        raise ManifestVerificationError("manifest signing key is missing or revoked")
+    public_bytes = pinned_public_keys.get(key_id)
+    if not isinstance(public_bytes, bytes):
+        raise ManifestVerificationError("manifest signing key is not pinned")
+    try:
+        signature = base64.b64decode(envelope["signature"], validate=True)
+        if len(signature) != 64 or len(public_bytes) != 32:
+            raise ValueError("invalid key or signature length")
+        public_key = Ed25519PublicKey.from_public_bytes(public_bytes)
+        public_key.verify(signature, _canonical_payload(manifest))
+    except (binascii.Error, ValueError, InvalidSignature) as exc:
+        raise ManifestVerificationError("manifest signature verification failed") from exc
+    payload = {key: value for key, value in manifest.items() if key != SIGNATURE_FIELD}
+    identity = _validate_payload(payload)
+    return _verified_database_identity(identity)

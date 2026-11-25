@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import math
-import sqlite3
+import apsw
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Mapping
@@ -24,6 +24,11 @@ from ai_kiwoom_gateway.quality.market_rest import (
     evaluate_ka20001_candidate,
 )
 from ai_kiwoom_gateway.replay.raw_integrity import verify_raw_payload
+from ai_kiwoom_gateway.storage.sqlite_identity import (
+    VerifiedDatabaseIdentity,
+    same_sqlite_file_identity,
+    sqlite_main_file_identity,
+)
 
 _NORMALIZERS = {
     "ka90005": normalize_ka90005_capture,
@@ -42,6 +47,13 @@ FreshnessGate = Callable[[Mapping[str, Any], list[dict[str, Any]]], bool]
 
 class MarketCaptureIngestionError(ValueError):
     """Raised when a persisted capture cannot safely become a market event."""
+
+
+def _mapping_row(cursor: apsw.Cursor, row: tuple[object, ...]) -> dict[str, object]:
+    description = cursor.get_description()
+    if description is None:
+        raise ValueError("SQLite row has no column description")
+    return {str(column[0]): value for column, value in zip(description, row)}
 
 
 def _require_aware_timestamp(value: Any, *, field: str) -> datetime:
@@ -231,6 +243,7 @@ class SQLiteMarketCapturePoller:
         max_age_seconds: float,
         start_after_sequence: int | None = None,
         poll_interval_seconds: float = 1.0,
+        expected_database_identity: VerifiedDatabaseIdentity,
         batch_size: int = 100,
     ) -> None:
         if not math.isfinite(max_age_seconds) or max_age_seconds <= 0:
@@ -266,9 +279,41 @@ class SQLiteMarketCapturePoller:
         self.read_errors = 0
         self.last_error: str | None = None
         self._database_uri = self.database_path.as_uri() + "?mode=ro"
+        identity_fields = (
+            "database_name", "database_path", "identity_method", "volume_serial",
+            "file_index", "identity_key",
+        )
+        if not isinstance(expected_database_identity, VerifiedDatabaseIdentity):
+            raise ValueError("signature-verified Writer database identity is required")
+        if any(not expected_database_identity.get(key, "").strip() for key in identity_fields):
+            raise ValueError("complete verified Writer database identity is required")
+        if (
+            expected_database_identity["database_name"] != "main"
+            or expected_database_identity["identity_method"]
+            != "WINDOWS_SQLITE_OPEN_HANDLE_VOLUME_SERIAL_FILE_INDEX"
+            or expected_database_identity["identity_key"]
+            != f"{expected_database_identity['volume_serial']}:{expected_database_identity['file_index']}"
+        ):
+            raise ValueError("expected Writer database identity is invalid or unsupported")
+        self.expected_database_identity = dict(expected_database_identity)
+        self.database_identity_handshake_status = "PENDING"
+        self.database_identity: dict[str, str] | None = None
+        self.database_identity_observations = 0
         self._verify_readable_schema()
         if self.ingestor.freshness_gate is None:
             self.ingestor.freshness_gate = self._freshness_gate
+
+    def _observe_database_identity(self, connection: apsw.Connection) -> None:
+        identity = sqlite_main_file_identity(connection)
+        if not same_sqlite_file_identity(self.expected_database_identity, identity):
+            self.database_identity_handshake_status = "MISMATCH"
+            raise ValueError("Consumer SQLite main database does not match expected Writer physical identity")
+        self.database_identity_handshake_status = "MATCH"
+        if self.database_identity is not None and not same_sqlite_file_identity(self.database_identity, identity):
+            self.database_identity_handshake_status = "MISMATCH"
+            raise ValueError("SQLite main database physical identity changed between poll connections")
+        self.database_identity = identity
+        self.database_identity_observations += 1
 
     def _verify_readable_schema(self) -> None:
         required = {
@@ -278,9 +323,14 @@ class SQLiteMarketCapturePoller:
             "payload_size_bytes", "session_id", "payload_encoding",
             "capture_fidelity", "transport_status",
         }
-        conn = sqlite3.connect(self._database_uri, uri=True, timeout=1.0)
+        conn = apsw.Connection(
+            self._database_uri,
+            flags=apsw.SQLITE_OPEN_READONLY | apsw.SQLITE_OPEN_URI,
+        )
+        conn.set_busy_timeout(1000)
         try:
             conn.execute("PRAGMA query_only = ON")
+            self._observe_database_identity(conn)
             columns = {
                 str(row[1])
                 for row in conn.execute("PRAGMA table_info(raw_capture)").fetchall()
@@ -293,7 +343,7 @@ class SQLiteMarketCapturePoller:
                     "market capture DB schema missing required columns: "
                     + ", ".join(missing)
                 )
-        except sqlite3.Error as exc:
+        except apsw.Error as exc:
             raise ValueError("market capture DB is not a readable SQLite store") from exc
         finally:
             conn.close()
@@ -372,6 +422,12 @@ class SQLiteMarketCapturePoller:
             "rows_rejected_unverified_source_time": self.rows_rejected_unverified_source_time,
             "rows_rejected_stale_source_time": self.rows_rejected_stale_source_time,
             "source_time_invalid_rows": self.source_time_invalid_rows,
+            "database_identity": self.database_identity,
+            "database_identity_observations": self.database_identity_observations,
+            "database_identity_handshake_status": self.database_identity_handshake_status,
+            "expected_writer_database_identity_key": (
+                self.expected_database_identity["identity_key"]
+            ),
             "read_only_database": True,
             "production_requests_enabled": False,
             "read_only": True,
@@ -379,10 +435,15 @@ class SQLiteMarketCapturePoller:
         }
 
     def _read_batch(self) -> list[dict[str, Any]]:
-        conn = sqlite3.connect(self._database_uri, uri=True, timeout=1.0)
-        conn.row_factory = sqlite3.Row
+        conn = apsw.Connection(
+            self._database_uri,
+            flags=apsw.SQLITE_OPEN_READONLY | apsw.SQLITE_OPEN_URI,
+        )
+        conn.set_busy_timeout(1000)
+        conn.set_row_trace(_mapping_row)
         try:
             conn.execute("PRAGMA query_only = ON")
+            self._observe_database_identity(conn)
             rows = conn.execute(
                 """
                 SELECT capture_id, store_sequence, collector_id,

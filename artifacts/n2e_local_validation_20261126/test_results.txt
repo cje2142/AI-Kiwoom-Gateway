@@ -1,0 +1,14 @@
+Environment: CPython 3.13.15 / AMD64 / 64-bit
+Dependency API check: PASS (APSW 3.54.1.0, SQLite 3.54.1, cryptography 50.0.2, Ed25519 generate/verify APIs present; no key generated during API check)
+
+Changed-file py_compile: PASS
+git diff --check: PASS
+
+Focused pytest command:
+54 passed, 1 skipped, 1 warning in 2.02s
+The skipped test covers POSIX fail-closed behavior and was skipped on Windows.
+The warning was an existing Starlette/httpx TestClient deprecation notice; it did not affect results.
+
+The first targeted runs exposed an identity comparison NameError, APSW schema-script handling differences, and APSW constraint error naming. These were corrected in the isolated branch and the final focused run passed.
+
+No baseline 26+4 suite was repeated. No production or live database test was run.

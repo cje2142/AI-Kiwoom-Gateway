@@ -33,6 +33,7 @@ from ai_kiwoom_gateway.collectors.rest.ka10051 import build_ka10051_request
 from ai_kiwoom_gateway.collectors.rest.ka20001 import build_ka20001_request
 from ai_kiwoom_gateway.collectors.rest.ka90005 import build_ka90005_request
 from ai_kiwoom_gateway.errors import EndpointNotAllowedError
+from ai_kiwoom_gateway.capture.manifest_signing import ManifestSigner, sign_writer_manifest
 from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
 from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
 from ai_kiwoom_gateway.storage.writer import StorageWriter
@@ -67,6 +68,11 @@ def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser()
     p.add_argument("--db")
     p.add_argument("--manifest")
+    p.add_argument(
+        "--writer-code-identity",
+        required=True,
+        help="Exact immutable Writer source/build identity to bind into the signed manifest.",
+    )
     p.add_argument("--ack-read-only-production", action="store_true")
     add_secret_provider_argument(p)
     return p.parse_args()
@@ -109,11 +115,19 @@ def _summary(endpoint: str, market: str, payload: dict) -> dict:
     return out
 
 
-async def run(args: argparse.Namespace) -> int:
+async def run(
+    args: argparse.Namespace,
+    *,
+    manifest_signer: ManifestSigner | None = None,
+) -> int:
     if not args.ack_read_only_production:
         raise SystemExit(
             "production validation requires --ack-read-only-production"
         )
+    if manifest_signer is None:
+        raise SystemExit("Writer manifest signing provider is unavailable; fail closed")
+    if not isinstance(args.writer_code_identity, str) or not args.writer_code_identity.strip():
+        raise SystemExit("an immutable Writer code identity is required; fail closed")
 
     # Constructing the provider does not retrieve credentials. Actual credential
     # reads occur only when the issuer requests app key/secret after explicit ack.
@@ -129,6 +143,7 @@ async def run(args: argparse.Namespace) -> int:
 
     transport = HttpxRestTransport()
     store = SQLiteStore.open(db_path)
+    database_identity = store.main_database_identity()
     writer: StorageWriter | None = None
     captures: list[dict] = []
     try:
@@ -195,40 +210,39 @@ async def run(args: argparse.Namespace) -> int:
                 item["error_code"] = ack.error_code
                 captures.append(item)
                 continue
-            row = store.fetch_raw_capture(ack.capture_id)
-            if row is None:
-                raise RuntimeError("persisted capture could not be read back")
-            payload = json.loads(bytes(row["payload_raw"]).decode("utf-8"))
-            item.update({
-                "received_at": row["received_at"],
-                "payload_sha256": row["payload_sha256"],
-                "payload_size_bytes": row["payload_size_bytes"],
-                "request_context": json.loads(row["request_context_json"]),
-                "summary": _summary(request.source_endpoint, market, payload),
-            })
+            # Do not read Raw payload content back; the capture acknowledgement
+            # and Writer physical identity are recorded in the manifest.
+            item["payload_content_readback"] = False
             captures.append(item)
         ok = len(captures) == 6 and all(
             item["status"] == "PERSISTED"
-            and item.get("summary", {}).get("return_code") == 0
+            and item.get("capture_id")
+            and item.get("store_sequence") is not None
             for item in captures
         )
         result = {
+            "manifest_schema_version": 1,
             "status": (
-                "MARKET_SNAPSHOT_PRODUCTION_CAPTURE_PASS"
-                if ok else "MARKET_SNAPSHOT_PRODUCTION_CAPTURE_INCOMPLETE"
+                "MARKET_SNAPSHOT_RAW_PERSISTENCE_PASS"
+                if ok else "MARKET_SNAPSHOT_RAW_PERSISTENCE_INCOMPLETE"
             ),
             "environment": "PRODUCTION",
             "read_only": True,
             "execution_enabled": False,
             "session_id": session_id,
-            "db_path": str(db_path),
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "db_path": database_identity["database_path"],
+            "database_identity": database_identity,
+            "writer_code_identity": args.writer_code_identity,
+            "payload_content_readback": False,
             "capture_date_kst": date_kst,
             "captures": captures,
             "direct_runtime_auto_promotion": False,
         }
+        signed_result = sign_writer_manifest(result, manifest_signer)
         manifest_path.parent.mkdir(parents=True, exist_ok=True)
         manifest_path.write_text(
-            json.dumps(result, ensure_ascii=False, indent=2),
+            json.dumps(signed_result, ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
         store.finish_session(
@@ -240,7 +254,7 @@ async def run(args: argparse.Namespace) -> int:
                 else "capture incomplete; one or more read-only collectors did not persist valid payloads"
             ),
         )
-        print(json.dumps({"manifest": str(manifest_path), **result}, ensure_ascii=False, indent=2))
+        print(json.dumps({"manifest": str(manifest_path), **signed_result}, ensure_ascii=False, indent=2))
         return 0 if ok else 2
     except BaseException as exc:
         if "session_id" in locals():
