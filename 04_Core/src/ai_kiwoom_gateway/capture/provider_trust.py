@@ -13,8 +13,8 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from ai_kiwoom_gateway.capture.manifest_signing import (
     MANIFEST_SIGNER_PROVIDER_ENTRY_POINT,
     ManifestSigner,
+    ManifestSignerProvider,
     ManifestSignerProviderError,
-    load_manifest_signer_provider,
     resolve_manifest_signer,
 )
 
@@ -147,30 +147,69 @@ def verify_signer_challenge(
         ) from exc
 
 
+def _approved_provider_entry_point(
+    approved: ApprovedProviderDistribution,
+) -> tuple[metadata.Distribution, metadata.EntryPoint]:
+    """Verify Entry Point ownership and installed module digest before loading code."""
+    entries = list(metadata.entry_points(group=MANIFEST_SIGNER_PROVIDER_ENTRY_POINT))
+    if len(entries) != 1:
+        raise ProviderTrustError("exactly one Writer signer entry point must be installed")
+
+    entry_point = entries[0]
+    owner = getattr(entry_point, "dist", None)
+    if owner is None:
+        raise ProviderTrustError("Writer signer entry point has no owning distribution metadata")
+
+    # Resolve the approved distribution by its declared name, then compare
+    # metadata and version. Do not import or execute the Entry Point yet.
+    dist = verify_provider_distribution(approved)
+    if (
+        _normalize_name(owner.metadata.get("Name", "")) != _normalize_name(approved.distribution_name)
+        or owner.version != approved.version
+        or _normalize_name(owner.metadata.get("Name", "")) != _normalize_name(dist.metadata.get("Name", ""))
+    ):
+        raise ProviderTrustError("Writer signer entry point is not owned by the approved distribution")
+
+    # Hash the exact package files named by the Entry Point discovered above.
+    # Refuse if its target changes between metadata discovery and digest check.
+    owner_entries = [
+        ep for ep in owner.entry_points
+        if ep.group == MANIFEST_SIGNER_PROVIDER_ENTRY_POINT
+    ]
+    if len(owner_entries) != 1 or (
+        owner_entries[0].name != entry_point.name
+        or owner_entries[0].value != entry_point.value
+    ):
+        raise ProviderTrustError("Writer signer Entry Point metadata changed during preflight")
+
+    return dist, entry_point
+
+
 def load_trusted_manifest_signer(
     *,
     approved_provider: ApprovedProviderDistribution,
     approved_keys: Mapping[str, ApprovedSignerKey],
 ) -> ManifestSigner:
-    """Attest Provider distribution, bind entry-point owner, then verify Challenge."""
+    """Preflight Provider metadata and digest before importing its Entry Point."""
     if not approved_keys:
         raise ProviderTrustError("no independently pinned Writer public keys were configured")
-    dist = verify_provider_distribution(approved_provider)
-    provider = load_manifest_signer_provider()
-    entries = list(metadata.entry_points(group=MANIFEST_SIGNER_PROVIDER_ENTRY_POINT))
-    if len(entries) != 1:
-        raise ProviderTrustError("exactly one Writer signer entry point must be installed")
-    owner = getattr(entries[0], "dist", None)
-    if owner is None:
-        raise ProviderTrustError("Writer signer entry point has no owning distribution metadata")
-    if (
-        _normalize_name(owner.metadata.get("Name", "")) != _normalize_name(approved_provider.distribution_name)
-        or owner.version != approved_provider.version
-        or owner is not dist and (
-            _normalize_name(owner.metadata.get("Name", "")) != _normalize_name(dist.metadata.get("Name", ""))
-        )
-    ):
-        raise ProviderTrustError("loaded Writer signer entry point is not owned by the approved distribution")
+
+    _dist, entry_point = _approved_provider_entry_point(approved_provider)
+
+    # This is the first point at which Provider code is imported/executed.
+    # All distribution, owner, entry-point-count and installed-code checks
+    # above have completed before calling load().
+    try:
+        factory = entry_point.load()
+        if not callable(factory):
+            raise TypeError("provider entry point is not a factory")
+        provider = factory()
+    except Exception as exc:
+        raise ProviderTrustError("trusted Writer signer Provider could not be created") from exc
+
+    if not callable(getattr(provider, "get_manifest_signer", None)):
+        raise ProviderTrustError("Writer signer Provider has an invalid interface")
+
     signer = resolve_manifest_signer(provider)
     verify_signer_challenge(signer, approved_keys=approved_keys)
     return signer
