@@ -8,5 +8,5 @@
 - Missing Provider trust policy, missing public key, unknown Key ID, wrong key, malformed signature, unapproved distribution or duplicate Entry Point fails closed.
 - Installed module digest is not wheel archive SHA-256 or publisher provenance. Approved wheel intake must bind those separately.
 - No production Provider or key supplied or installed.
-- Local pytest, py_compile and diff-check: NOT RUN in this GitHub-only session.
+- Local Codex reported focused pytest 21 passed, py_compile PASS and git diff --check PASS (exit code 0); results were user-provided and not independently re-executed in this GitHub session.
 - Operating keys and live Writer–Consumer DB Identity remain NOT PROVEN. Overall N2-E: NOT PROVEN.
