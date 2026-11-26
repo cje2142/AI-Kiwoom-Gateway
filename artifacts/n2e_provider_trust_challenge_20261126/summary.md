@@ -8,7 +8,9 @@
 
 ## Verification — keep PR baselines separate
 - PR #129: local Codex reported focused pytest **21 passed**, py_compile **PASS**, git diff --check **PASS (exit code 0)**. This result applies only to PR #129.
-- PR #130 target HEAD `8ab1021541204903b61b61e76501a32bb81e29d4`: pytest **NOT RUN / BLOCKED** (0 collected / 0 passed / 0 failed / 0 skipped); py_compile **NOT RUN / BLOCKED**; latest git diff --check **NOT RUN**. Python 3.12 and 3.13 executables returned Access Denied.
+- PR #130 local fixture-repair run on source HEAD `c7a9bb48c218cc43a323c7edded03b62c682e0cfa`: focused pytest **27 passed in 0.40s**, py_compile **PASS (exit 0)**, git diff --check **PASS (exit 0)**. These results apply to a locally modified test file, not the remote test blob at that time.
+- The repaired test file has since been committed to the PR branch. Current remote HEAD is `e5c2e759d97eb5fea5028bf28eec7af5166dd123`; fresh pytest and py_compile against that exact HEAD remain **NOT RUN**.
+- No GitHub Actions were used.
 - No GitHub Actions were used.
 
 ## Operational acceptance
