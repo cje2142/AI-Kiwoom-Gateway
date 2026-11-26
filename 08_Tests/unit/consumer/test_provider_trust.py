@@ -447,7 +447,6 @@ def test_unapproved_entry_point_target_is_rejected_before_load(monkeypatch, tmp_
     root = tmp_path / "provider"
     root.mkdir()
     dist = _Distribution(root, b"approved package", module_name="approved_signer")
-    dist._path.mkdir()
     discovered = SimpleNamespace(
         group=trust.MANIFEST_SIGNER_PROVIDER_ENTRY_POINT,
         name="signer",
@@ -476,8 +475,6 @@ def test_duplicate_same_name_version_installation_is_rejected(monkeypatch, tmp_p
     second_root.mkdir()
     first = _Distribution(first_root, b"approved package")
     second = _Distribution(second_root, b"approved package")
-    first._path.mkdir()
-    second._path.mkdir()
     entry = first.entry_points[0]
     entry.dist = first
     monkeypatch.setattr(trust.metadata, "entry_points", lambda **_kwargs: [entry])
