@@ -111,3 +111,105 @@ Structural-change completion gate:
 - Final status is PASS, PARTIAL, or BLOCKED based only on acceptance criteria and observed evidence.
 
 This section does not authorize bulk moves/deletions, frozen-rule changes, main-branch changes, PR merges, deployments, GitHub Actions, or expanded central governance authority. Existing project-specific rules and approval gates remain controlling. It does not revive archived Central Preflight, Windows Root Validator, Pester infrastructure, or excluded workstreams.
+
+## 11. GitHub–Codex 공유 작업 기록 표준
+
+GitHub 원격 작업과 Codex 로컬 작업을 병행할 때 아래 기록 형식을 단일 공통 기준으로 사용한다. 기존 프로젝트 규칙과 보안 경계가 우선하며, 이 표준은 Main 직접 수정·병합 또는 운영 접근 권한을 부여하지 않는다.
+
+### 11.1 작업 기록 필수 필드
+
+모든 독립 작업 단위와 PR의 진행·완료 기록에는 아래 항목을 포함한다. 해당 사항이 없는 항목은 생략하지 말고 N/A로 표시한다.
+
+- **Work ID / Objective:** PR 또는 Issue 번호, 단일 작업 목표
+- **Repository / Branch:** 저장소, 작업 브랜치, 대상 브랜치
+- **Base SHA:** 작업 시작 기준 커밋
+- **Final HEAD SHA:** 작업 완료 후 원격 또는 로컬 HEAD 커밋
+- **Changed files:** 실제 변경 파일만 기록
+- **Execution actor:** ChatGPT GitHub connector / Codex local / GitHub Actions / 사용자
+- **Execution environment:** 원격 GitHub 조회·편집, Codex 로컬 worktree, 운영 환경 중 실제 수행 환경
+- **Commands:** 실제 실행한 검증 명령과 실행 위치
+- **Test results:** 수집 테스트 수, PASS / FAIL / SKIP 및 실패 요약
+- **Static checks:** py_compile 등 컴파일, git diff --check 결과
+- **Evidence location:** 로그·요약·검증 파일의 정확한 저장소 경로 또는 PR 댓글
+- **Unrun / Pending:** 실행하지 않은 검사, 미완료 항목을 각각 명시
+- **Operational evidence:** 운영 환경 확인 여부와 범위. 접근하지 않았다면 NOT CHECKED
+- **Next action:** 다음 필수 작업 하나
+
+### 11.2 실행 주체와 결과 등급 분리
+
+다음 상태를 서로 바꾸어 쓰지 않는다.
+
+- **GitHub remote verified:** GitHub 원격 파일·커밋·PR 메타데이터만 확인
+- **Codex local — reported PASS:** Codex 로컬 실행 로그·결과물이 실행을 뒷받침함. 실행 주체와 대상 SHA를 함께 기록
+- **Codex local — independently reproduced PASS:** 별도 실행 주체가 동일 대상 SHA에서 재실행해 통과
+- **GitHub Actions PASS:** 실제 Actions 실행 기록과 Run ID가 확인됨. Actions 금지 규칙이 있으면 실행하지 않음
+- **Operational verified:** 허용·승인된 운영 환경에서 직접 확인한 증거가 존재함
+- **PENDING / NOT RUN / BLOCKED / NOT PROVEN:** 각각 대기, 미실행, 차단, 증거 미확보를 뜻하며 서로 혼용하지 않음
+
+테스트 결과는 반드시 실행한 정확한 Base/HEAD SHA와 연결한다. 이전 커밋의 PASS를 후속 변경 커밋에 승계하지 않는다. 테스트 파일의 기록만 있고 실행 로그나 Codex 결과물이 확인되지 않으면 “기록상 PASS — 실행 근거 미확인”으로 보수적으로 표시한다. Codex 로컬 보고 PASS는 독립 재실행이 없다는 이유만으로 미실행으로 격하하지 않는다.
+
+### 11.3 GitHub와 Codex 역할 및 작업 순서
+
+1. ChatGPT는 먼저 GitHub에서 지침·기준 SHA·관련 구현·기존 테스트·PR/Issue·기존 증거를 조사한다.
+2. GitHub에서 가능한 분석, 코드 검토, 문서 작성, 변경 파일 구성, 테스트 선정, PR 준비 및 원격 기록 갱신을 최대한 완료한다. 로컬 환경이 필요한 작업을 불필요하게 Codex에 넘기지 않는다.
+3. 로컬 실행이 반드시 필요한 경우에만 Codex에 작업을 넘긴다. 로컬 수행 전 기준 SHA와 대상 worktree를 확인하고, GitHub 작업 결과를 최신 상태로 동기화한다.
+4. Codex에는 필요한 변경·검증만 담은 단일 실행 프롬프트를 제공한다. 저장소 전체 탐색, 장황한 재설계 설명, 중복 분석 및 이미 수행한 원격 조사를 반복하지 않게 한다.
+5. Codex는 변경 전 상태와 대상 SHA를 확인하고, 허용된 파일만 최소 변경한 뒤 직접 관련된 필수 검사만 실행한다. 불필요한 전체 테스트·반복 검사·대규모 로그 출력은 피한다.
+6. Codex는 필수 기록 필드를 채운 간결한 결과 파일 또는 PR용 요약을 남긴다. 최종 HEAD SHA와 실행 결과가 연결되어야 한다.
+7. ChatGPT는 결과를 GitHub 원격 HEAD 및 diff와 대조하고, Codex 결과를 정확한 실행 주체·환경으로 PR 본문 또는 기존 진행 기록에 반영한다.
+8. Codex 실행 결과와 원격 반영이 확인되면 다음 필수 작업 하나로 진행한다.
+
+### 11.4 Codex 토큰 절약 원칙
+
+- ChatGPT가 이미 확인한 저장소 구조·요구사항·관련 코드·검토 결과는 프롬프트에 핵심 사실과 정확한 경로/SHA만 전달한다.
+- Codex는 저장소 전체를 다시 읽지 말고 지정 파일 및 직접 연관 테스트만 읽는다.
+- 먼저 git status, branch, HEAD SHA를 확인하고 불일치·미커밋 작업이 있으면 덮어쓰기 전에 중단·보고한다.
+- 목표와 무관한 파일, 포맷 변경, 리팩터링, 문서 중복, 테스트 중복을 만들지 않는다.
+- 테스트는 변경 코드의 직접 영향 범위에 필요한 최소 집합만 실행한다. 실패가 있으면 최초 실패와 관련 로그만 요약하고 동일 명령을 반복하지 않는다.
+- 터미널 전체 출력 대신 요약 파일을 작성하고, 대용량 파일·로그는 필요한 부분만 출력한다.
+- 실행하지 않은 명령은 PASS라고 기록하지 않는다. 추정·계획과 실제 실행 결과를 구분한다.
+
+### 11.5 표준 실행 결과 요약 형식
+
+각 Codex 작업의 결과는 다음 필드로 요약해 PR 본문 또는 기존 기록에 남긴다.
+
+```text
+Work ID:
+Objective:
+Repository / Branch:
+Base SHA:
+Final HEAD SHA:
+Changed files:
+Execution actor: Codex local
+Environment / Worktree:
+Commands actually run:
+Tests: collected / passed / failed / skipped
+Static checks:
+Evidence paths:
+Not run / Pending:
+Operational evidence: NOT CHECKED / exact scope
+Result: PASS / PARTIAL / BLOCKED
+Next action:
+```
+
+이 기록 형식은 새 문서를 반복 생성하기 위한 것이 아니다. 우선 기존 PR 본문·기존 검증 결과 파일·기존 인계 문서에 통합하고, 기존 구조로 수용할 수 없는 경우에만 새 파일을 만든다.
+
+### 11.6 로컬 Codex 실행 요청 기본 템플릿
+
+ChatGPT는 로컬 실행이 필요한 경우에만 다음 최소 프롬프트를 작업별로 구체화해 제공한다.
+
+```text
+저장소: <repo 경로>
+작업 브랜치: <branch>
+기준 SHA: <base SHA>
+목표: <단일 목표>
+허용 파일: <정확한 파일/테스트 경로>
+수행: 현재 상태 확인 → 최소 변경 → 직접 관련 필수 검사만 실행.
+금지: Main 수정/병합, GitHub Actions, 운영 Gateway·설정·DB·자격증명 접근, 범위 밖 변경.
+기존 원격 조사와 구현을 반복하지 말고 지정 파일만 확인한다.
+실행하지 않은 검사는 미실행으로 남긴다.
+결과에 Base/Final SHA, 변경 파일, 실제 명령, 테스트 수와 PASS/FAIL/SKIP,
+정적 검사, 증거 경로, 미실행 항목, 다음 작업을 기록한다.
+출력은 핵심 결과만 요약한다.
+```
+
