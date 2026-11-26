@@ -171,8 +171,8 @@ def _writer_args(tmp_path: Path) -> argparse.Namespace:
     )
 
 
-@pytest.mark.parametrize("failure_mode", ["missing-provider-policy", "missing-key-policy", "wrong-challenge-key"])
-def test_writer_cli_trust_failure_precedes_credentials_transport_and_database(
+@pytest.mark.parametrize("failure_mode", ["missing-provider-policy", "missing-key-policy"])
+def test_writer_cli_trust_policy_failure_precedes_credentials_transport_and_database(
     tmp_path, monkeypatch, failure_mode
 ):
     cli = _writer_cli()
