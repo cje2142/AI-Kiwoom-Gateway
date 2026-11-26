@@ -1,0 +1,11 @@
+Execution status: NOT RUN in this GitHub-only authoring session.
+
+Tests authored: 8 logical test cases/parameter cases in test_provider_trust.py.
+Expected assertions cover exact allow-list match, wrong name/version/hash rejection, duplicate entry-point rejection, valid challenge, wrong-key signature rejection, unpinned key ID rejection and public-key fingerprint mismatch.
+
+Required local result before acceptance:
+- pytest 08_Tests/unit/consumer/test_provider_trust.py: PASS
+- py_compile changed implementation/test files: PASS
+- git diff --check: PASS
+
+Do not report these tests as passing until executed in the approved isolated local worktree. Existing PR #125 (54 PASS / 1 SKIP) and PR #126 (7 PASS) are historical results and were not rerun.
