@@ -3,21 +3,26 @@ Execution actor: local Codex, isolated PR #129 worktree.
 - Focused pytest: 21 passed.
 - py_compile: PASS.
 - git diff --check: PASS (exit code 0).
-- This reported result applies only to PR #129 and is not independent reproduction in this GitHub session.
-- No GitHub Actions were run.
+- This evidence applies only to PR #129 and is not independently reproduced by the current GitHub connector session.
+- GitHub Actions: NOT USED.
 
-## PR #130 follow-up — target HEAD `8ab1021541204903b61b61e76501a32bb81e29d4`
-Execution actor: local Codex, isolated clone `D:\chatgpr\AI-Kiwoom-Gateway-PR130`.
-- pytest: NOT RUN / BLOCKED (collected 0 / passed 0 / failed 0 / skipped 0).
-- py_compile: NOT RUN / BLOCKED.
-- git diff --check: NOT RUN in the latest attempt.
-- Reason: existing Python 3.12 and Python 3.13 executables both return Access Denied; no permission changes or installation performed.
-- No source changes were made during the blocked verification attempt.
-- No separate execution evidence file was produced; outcome is recorded from Codex conversation output.
-- No GitHub Actions were run.
+## PR #130 local fixture-repair verification — source HEAD `c7a9bb48c218cc43a323c7edded03b62c682e0cfa`
+Execution actor: user-provided PowerShell log, isolated clone `D:\chatgpr\AI-Kiwoom-Gateway-PR130`.
+- Focused pytest on locally modified `08_Tests/unit/consumer/test_provider_trust.py`: 27 passed in 0.40s, exit 0.
+- py_compile on that local test file: PASS, exit 0.
+- git diff --check: PASS, exit 0 (LF-to-CRLF warning only).
+- These local results apply to a modified test file and do not establish that the then-current remote PR blob passed.
+
+## PR #130 current remote branch
+- Repaired test file committed in commit `e5c2e759d97eb5fea5028bf28eec7af5166dd123`.
+- Current remote HEAD at this document update: `e5c2e759d97eb5fea5028bf28eec7af5166dd123`.
+- Fresh pytest against this exact remote HEAD: NOT RUN.
+- Fresh py_compile against this exact remote HEAD: NOT RUN.
+- GitHub Actions: NOT USED; no workflow was started.
 
 ## Coverage context
-PR #129 baseline tests cover Provider distribution name/version/installed-module digest allow-list, Entry Point checks, independently pinned public-key fingerprint, Challenge verification and fail-closed Writer side-effect gates. PR #130 adds pre-import target/owner installation preflight cases; those added/updated tests have NOT been executed.
+PR #129 baseline covers Provider distribution name/version/installed-module digest allow-list, Entry Point checks, independently pinned public-key fingerprint, Challenge verification and fail-closed Writer side-effect gates.
+PR #130 adds pre-import exact-target and owner-installation preflight cases. The local fixture-repair run covers its local test-file version only; the new remote HEAD still needs a fresh run.
 
 Original wheel provenance: NOT IMPLEMENTED / NOT PROVEN.
 Production Provider deployment: NOT PROVEN.
