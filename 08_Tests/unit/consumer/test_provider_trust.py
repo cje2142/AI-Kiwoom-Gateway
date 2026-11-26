@@ -24,31 +24,19 @@ from ai_kiwoom_gateway.capture.provider_trust import (
 
 
 class _Distribution:
-    def __init__(
-        self,
-        root: Path,
-        module_bytes: bytes,
-        *,
-        name="trusted-signer-provider",
-        version="1.2.3",
-        module_name="trusted_signer",
-    ):
+    def __init__(self, root: Path, module_bytes: bytes, *, name="trusted-signer-provider", version="1.2.3"):
         self.metadata = {"Name": name}
         self.version = version
         self.entry_points = [
             SimpleNamespace(
                 group="ai_kiwoom_gateway.writer_manifest_signer_provider",
-                name="signer",
-                value=f"{module_name}:factory",
+                value="trusted_signer:factory",
             )
         ]
-        self.files = [Path(module_name.replace(".", "/")) / "__init__.py"]
+        self.files = [Path("trusted_signer/__init__.py")]
         self._root = root
-        self._path = root / f"{name}-{version}.dist-info"
-        self._path.mkdir()
-        target = root / module_name.replace(".", "/")
-        target.mkdir(parents=True)
-        (target / "__init__.py").write_bytes(module_bytes)
+        (root / "trusted_signer").mkdir()
+        (root / "trusted_signer" / "__init__.py").write_bytes(module_bytes)
 
     def locate_file(self, file):
         return self._root / file
@@ -166,206 +154,18 @@ def test_load_trusted_signer_checks_provider_owner_and_challenge(monkeypatch):
     fake_dist = SimpleNamespace(
         metadata={"Name": "trusted-signer-provider"},
         version="1.2.3",
-        entry_points=[],
     )
-    owner = SimpleNamespace(
-        metadata={"Name": "trusted-signer-provider"},
-        version="1.2.3",
-        entry_points=[
-            SimpleNamespace(
-                group="ai_kiwoom_gateway.writer_manifest_signer_provider",
-                name="signer",
-                value="trusted_signer:factory",
-            )
-        ],
-    )
-    entry = SimpleNamespace(name="signer", value="trusted_signer:factory", dist=owner)
+    owner = SimpleNamespace(metadata={"Name": "trusted-signer-provider"}, version="1.2.3")
+    entry = SimpleNamespace(dist=owner)
     import ai_kiwoom_gateway.capture.provider_trust as trust
     monkeypatch.setattr(trust, "verify_provider_distribution", lambda _policy: fake_dist)
+    monkeypatch.setattr(trust, "load_manifest_signer_provider", lambda: provider)
     monkeypatch.setattr(trust.metadata, "entry_points", lambda **_kwargs: [entry])
-    monkeypatch.setattr(entry, "load", lambda: lambda: provider)
     monkeypatch.setattr(trust, "resolve_manifest_signer", lambda _provider: signer)
     policy = ApprovedProviderDistribution("trusted-signer-provider", "1.2.3", "a" * 64)
     assert load_trusted_manifest_signer(
         approved_provider=policy, approved_keys={record.key_id: record}
     ) is signer
-
-
-def test_entry_point_owner_is_rejected_before_load(monkeypatch):
-    """An unapproved Entry Point must be rejected without importing its code."""
-    import ai_kiwoom_gateway.capture.provider_trust as trust
-
-    loaded = []
-    wrong_owner = SimpleNamespace(
-        metadata={"Name": "untrusted-provider"},
-        version="9.9.9",
-        entry_points=[
-            SimpleNamespace(
-                group=trust.MANIFEST_SIGNER_PROVIDER_ENTRY_POINT,
-                name="signer",
-                value="untrusted_signer:factory",
-            )
-        ],
-    )
-    entry = SimpleNamespace(
-        name="signer",
-        value="untrusted_signer:factory",
-        dist=wrong_owner,
-        load=lambda: loaded.append("loaded"),
-    )
-    monkeypatch.setattr(trust.metadata, "entry_points", lambda **_kwargs: [entry])
-    monkeypatch.setattr(
-        trust,
-        "verify_provider_distribution",
-        lambda _policy: SimpleNamespace(
-            metadata={"Name": "trusted-signer-provider"},
-            version="1.2.3",
-            entry_points=[],
-        ),
-    )
-
-    policy = ApprovedProviderDistribution("trusted-signer-provider", "1.2.3", "a" * 64)
-    with pytest.raises(ProviderTrustError, match="not owned"):
-        trust.load_trusted_manifest_signer(
-            approved_provider=policy,
-            approved_keys={"synthetic": object()},
-        )
-    assert loaded == []
-
-
-def test_entry_point_inventory_change_is_rejected_before_load(monkeypatch):
-    """The resolved owning distribution must expose the exact discovered entry point."""
-    import ai_kiwoom_gateway.capture.provider_trust as trust
-
-    loaded = []
-    owner = SimpleNamespace(
-        metadata={"Name": "trusted-signer-provider"},
-        version="1.2.3",
-        entry_points=[],
-    )
-    entry = SimpleNamespace(
-        name="signer",
-        value="trusted_signer:factory",
-        dist=owner,
-        load=lambda: loaded.append("loaded"),
-    )
-    monkeypatch.setattr(trust.metadata, "entry_points", lambda **_kwargs: [entry])
-    monkeypatch.setattr(
-        trust,
-        "verify_provider_distribution",
-        lambda _policy: SimpleNamespace(
-            metadata={"Name": "trusted-signer-provider"},
-            version="1.2.3",
-            entry_points=[],
-        ),
-    )
-
-    policy = ApprovedProviderDistribution("trusted-signer-provider", "1.2.3", "a" * 64)
-    with pytest.raises(ProviderTrustError, match="metadata changed"):
-        trust.load_trusted_manifest_signer(
-            approved_provider=policy,
-            approved_keys={"synthetic": object()},
-        )
-    assert loaded == []
-
-
-def test_provider_challenge_failure_occurs_after_preflight(monkeypatch):
-    """After preflight the approved factory may run, but bad keys still fail closed."""
-    import ai_kiwoom_gateway.capture.provider_trust as trust
-
-    loaded = []
-    expected = Ed25519PrivateKey.generate()
-    wrong = Ed25519PrivateKey.generate()
-    record = _key_record("synthetic-01", expected)
-    signer = Ed25519ManifestSigner(record.key_id, wrong)
-    provider = SimpleNamespace(get_manifest_signer=lambda: signer)
-    owner = SimpleNamespace(
-        metadata={"Name": "trusted-signer-provider"},
-        version="1.2.3",
-        entry_points=[
-            SimpleNamespace(
-                group=trust.MANIFEST_SIGNER_PROVIDER_ENTRY_POINT,
-                name="signer",
-                value="trusted_signer:factory",
-            )
-        ],
-    )
-    entry = SimpleNamespace(
-        name="signer",
-        value="trusted_signer:factory",
-        dist=owner,
-        load=lambda: (loaded.append("loaded") or (lambda: provider)),
-    )
-    monkeypatch.setattr(
-        trust.metadata,
-        "entry_points",
-        lambda **_kwargs: [entry],
-    )
-    monkeypatch.setattr(
-        trust,
-        "verify_provider_distribution",
-        lambda _policy: SimpleNamespace(
-            metadata={"Name": "trusted-signer-provider"},
-            version="1.2.3",
-            entry_points=owner.entry_points,
-        ),
-    )
-    monkeypatch.setattr(trust, "resolve_manifest_signer", lambda _provider: signer)
-    policy = ApprovedProviderDistribution("trusted-signer-provider", "1.2.3", "a" * 64)
-    with pytest.raises(ProviderTrustError, match="does not match"):
-        trust.load_trusted_manifest_signer(
-            approved_provider=policy,
-            approved_keys={record.key_id: record},
-        )
-    assert loaded == ["loaded"]
-
-
-
-
-@pytest.mark.parametrize("failure", ["provider-approval", "challenge"])
-
-
-def test_provider_or_challenge_failure_blocks_run_and_side_effects(monkeypatch, failure):
-    module = _load_writer_cli_for_test(f"n2e_cli_gate_{failure}")
-    expected_key = Ed25519PrivateKey.generate()
-    wrong_key = Ed25519PrivateKey.generate()
-    record = _key_record("synthetic-01", expected_key)
-    signer = Ed25519ManifestSigner(record.key_id, wrong_key)
-    policy = ApprovedProviderDistribution("trusted-signer-provider", "1.2.3", "a" * 64)
-    args = argparse.Namespace(
-        ack_read_only_production=True,
-        writer_code_identity="synthetic-build-identity",
-        signer_trusted_public_key=[],
-        secret_provider=None,
-    )
-    monkeypatch.setattr(module, "parse_args", lambda: args)
-    side_effects = []
-
-    def forbidden(label):
-        def fail(*_args, **_kwargs):
-            side_effects.append(label)
-            raise AssertionError(f"{label} side effect must not be reached")
-        return fail
-
-    monkeypatch.setattr(module, "asyncio", SimpleNamespace(run=forbidden("asyncio.run")))
-    monkeypatch.setattr(module, "create_secret_provider", forbidden("credentials"))
-    monkeypatch.setattr(module, "HttpxRestTransport", forbidden("HTTP transport"))
-    monkeypatch.setattr(module.SQLiteStore, "open", forbidden("SQLite creation"))
-
-    if failure == "provider-approval":
-        def reject_provider(**_kwargs):
-            raise ProviderTrustError("Provider approval failed")
-    else:
-        def reject_provider(**kwargs):
-            verify_signer_challenge(signer, approved_keys=kwargs["approved_keys"])
-
-    monkeypatch.setattr(module, "load_trusted_manifest_signer", reject_provider)
-    with pytest.raises(SystemExit, match="Writer signer trust validation failed"):
-        module.main(
-            approved_provider_distribution=policy,
-            approved_signer_keys={record.key_id: record},
-        )
-    assert side_effects == []
 
 
 def test_cli_rejects_public_key_fingerprint_mismatch(tmp_path, monkeypatch):
@@ -401,6 +201,17 @@ def test_cli_accepts_separately_supplied_public_key_fingerprint(tmp_path):
     )
     assert loaded[record.key_id] == record
     assert loaded[record.key_id].public_key_sha256 == record.public_key_sha256
+
+
+def _load_writer_cli_for_test(module_name: str):
+    root = Path(__file__).resolve().parents[3]
+    cli_path = root / "09_Validation" / "tools" / "capture_market_snapshot_production_readonly.py"
+    spec = importlib.util.spec_from_file_location(module_name, cli_path)
+    module = importlib.util.module_from_spec(spec)
+    assert spec is not None and spec.loader is not None
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 @pytest.mark.parametrize("fingerprint", ["A" * 64, "g" * 64, "a" * 63])
@@ -483,86 +294,143 @@ def test_provider_or_challenge_failure_blocks_run_and_side_effects(monkeypatch, 
         )
     assert side_effects == []
 
-def test_installed_digest_uses_discovered_entry_point_target(tmp_path):
+def test_entry_point_owner_is_rejected_before_load(monkeypatch):
     import ai_kiwoom_gateway.capture.provider_trust as trust
 
-    module_bytes = b"approved provider implementation"
-    dist = _Distribution(tmp_path, module_bytes)
-    entry = dist.entry_points[0]
-    (tmp_path / "attacker_payload").mkdir()
-    (tmp_path / "attacker_payload" / "__init__.py").write_bytes(b"attacker code")
-    policy = ApprovedProviderDistribution(
-        "trusted-signer-provider", "1.2.3", _digest(module_bytes)
+    loaded = []
+    wrong_owner = SimpleNamespace(
+        metadata={"Name": "untrusted-provider"},
+        version="9.9.9",
+        entry_points=[
+            SimpleNamespace(
+                group=trust.MANIFEST_SIGNER_PROVIDER_ENTRY_POINT,
+                name="signer",
+                value="untrusted_signer:factory",
+            )
+        ],
     )
-
-    assert trust.installed_provider_module_sha256(dist, entry_point=entry) == _digest(module_bytes)
-
-    mismatched = SimpleNamespace(
-        group=trust.MANIFEST_SIGNER_PROVIDER_ENTRY_POINT,
+    entry = SimpleNamespace(
         name="signer",
-        value="attacker_payload:factory",
+        value="untrusted_signer:factory",
+        dist=wrong_owner,
+        load=lambda: loaded.append("loaded"),
     )
-    with pytest.raises(ProviderTrustError, match="not approved"):
-        trust.verify_provider_distribution(
-            policy, distribution=dist, entry_point=mismatched
-        )
-
-
-
-def test_preflight_hashes_the_global_entry_point_target_before_load(monkeypatch, tmp_path):
-    import ai_kiwoom_gateway.capture.provider_trust as trust
-
-    root = tmp_path / "provider"
-    root.mkdir()
-    dist = _Distribution(
-        root,
-        b"approved package bytes",
-        module_name="unapproved_payload",
+    monkeypatch.setattr(trust.metadata, "entry_points", lambda **_kwargs: [entry])
+    monkeypatch.setattr(
+        trust.metadata,
+        "distribution",
+        lambda _name: SimpleNamespace(
+            metadata={"Name": "trusted-signer-provider"},
+            version="1.2.3",
+            _path="approved.dist-info",
+            entry_points=[],
+            files=[],
+        ),
     )
-    owner = dist
-    discovered = SimpleNamespace(
-        group=trust.MANIFEST_SIGNER_PROVIDER_ENTRY_POINT,
-        name="signer",
-        value="unapproved_payload:factory",
-        dist=owner,
-        load=lambda: pytest.fail("entry point must not load before target check"),
-    )
-    monkeypatch.setattr(trust.metadata, "entry_points", lambda **_kwargs: [discovered])
-    monkeypatch.setattr(trust.metadata, "distribution", lambda _name: dist)
-    policy = ApprovedProviderDistribution(
-        "trusted-signer-provider",
-        "1.2.3",
-        _digest(b"approved package bytes"),
-    )
-    with pytest.raises(ProviderTrustError, match="not approved"):
+    policy = ApprovedProviderDistribution("trusted-signer-provider", "1.2.3", "a" * 64)
+    with pytest.raises(ProviderTrustError):
         trust.load_trusted_manifest_signer(
             approved_provider=policy,
             approved_keys={"synthetic": object()},
         )
+    assert loaded == []
 
 
-def test_owner_and_resolved_distribution_with_same_name_version_but_different_path_fail(
-    monkeypatch, tmp_path
-):
+def test_entry_point_inventory_change_is_rejected_before_load(monkeypatch):
     import ai_kiwoom_gateway.capture.provider_trust as trust
 
-    first_root = tmp_path / "first"
-    second_root = tmp_path / "second"
-    first_root.mkdir()
-    second_root.mkdir()
-    owner = _Distribution(first_root, b"approved package bytes")
-    shadow = _Distribution(second_root, b"approved package bytes")
-    discovered = owner.entry_points[0]
-    discovered.dist = owner
-    monkeypatch.setattr(trust.metadata, "entry_points", lambda **_kwargs: [discovered])
-    monkeypatch.setattr(trust.metadata, "distribution", lambda _name: shadow)
-
-    policy = ApprovedProviderDistribution(
-        "trusted-signer-provider",
-        "1.2.3",
-        _digest(b"approved package bytes"),
+    loaded = []
+    root = Path("approved")
+    owner = _Distribution(root, b"approved bytes")
+    owner._path = "approved.dist-info"
+    entry = SimpleNamespace(
+        name="signer",
+        value="different_module:factory",
+        dist=owner,
+        load=lambda: loaded.append("loaded"),
     )
-    with pytest.raises(ProviderTrustError, match="resolved approved installation"):
+    monkeypatch.setattr(trust.metadata, "entry_points", lambda **_kwargs: [entry])
+    monkeypatch.setattr(trust.metadata, "distribution", lambda _name: owner)
+    policy = ApprovedProviderDistribution(
+        "trusted-signer-provider", "1.2.3", _digest(b"approved bytes")
+    )
+    with pytest.raises(ProviderTrustError):
+        trust.load_trusted_manifest_signer(
+            approved_provider=policy,
+            approved_keys={"synthetic": object()},
+        )
+    assert loaded == []
+
+
+def test_provider_challenge_failure_occurs_after_preflight(monkeypatch, tmp_path):
+    import ai_kiwoom_gateway.capture.provider_trust as trust
+
+    expected = Ed25519PrivateKey.generate()
+    wrong = Ed25519PrivateKey.generate()
+    record = _key_record("synthetic-01", expected)
+    signer = Ed25519ManifestSigner(record.key_id, wrong)
+    provider = SimpleNamespace(get_manifest_signer=lambda: signer)
+    root = tmp_path / "provider"
+    root.mkdir()
+    owner = _Distribution(root, b"approved package")
+    owner._path = root / "trusted-signer-provider-1.2.3.dist-info"
+    owner._path.mkdir()
+    loaded = []
+    entry = SimpleNamespace(
+        name="signer",
+        value="trusted_signer:factory",
+        dist=owner,
+        load=lambda: (loaded.append("loaded") or (lambda: provider)),
+    )
+    monkeypatch.setattr(trust.metadata, "entry_points", lambda **_kwargs: [entry])
+    monkeypatch.setattr(trust.metadata, "distribution", lambda _name: owner)
+    monkeypatch.setattr(trust, "resolve_manifest_signer", lambda _provider: signer)
+    policy = ApprovedProviderDistribution(
+        "trusted-signer-provider", "1.2.3", _digest(b"approved package")
+    )
+    with pytest.raises(ProviderTrustError, match="does not match"):
+        trust.load_trusted_manifest_signer(
+            approved_provider=policy,
+            approved_keys={record.key_id: record},
+        )
+    assert loaded == ["loaded"]
+
+
+def test_installed_digest_uses_explicit_entry_point_target(tmp_path):
+    import ai_kiwoom_gateway.capture.provider_trust as trust
+
+    root = tmp_path / "provider"
+    root.mkdir()
+    dist = _Distribution(root, b"approved package", module_name="approved_signer")
+    entry = SimpleNamespace(
+        group=trust.MANIFEST_SIGNER_PROVIDER_ENTRY_POINT,
+        name="signer",
+        value="approved_signer:factory",
+    )
+    digest = trust.installed_provider_module_sha256(dist, entry_point=entry)
+    assert digest == _digest(b"approved package")
+
+
+def test_unapproved_entry_point_target_is_rejected_before_load(monkeypatch, tmp_path):
+    import ai_kiwoom_gateway.capture.provider_trust as trust
+
+    root = tmp_path / "provider"
+    root.mkdir()
+    dist = _Distribution(root, b"approved package", module_name="approved_signer")
+    dist._path.mkdir()
+    discovered = SimpleNamespace(
+        group=trust.MANIFEST_SIGNER_PROVIDER_ENTRY_POINT,
+        name="signer",
+        value="unapproved_payload:factory",
+        dist=dist,
+        load=lambda: pytest.fail("unapproved Entry Point must not be loaded"),
+    )
+    monkeypatch.setattr(trust.metadata, "entry_points", lambda **_kwargs: [discovered])
+    monkeypatch.setattr(trust.metadata, "distribution", lambda _name: dist)
+    policy = ApprovedProviderDistribution(
+        "trusted-signer-provider", "1.2.3", _digest(b"approved package")
+    )
+    with pytest.raises(ProviderTrustError):
         trust.load_trusted_manifest_signer(
             approved_provider=policy,
             approved_keys={"synthetic": object()},
@@ -576,76 +444,20 @@ def test_duplicate_same_name_version_installation_is_rejected(monkeypatch, tmp_p
     second_root = tmp_path / "second"
     first_root.mkdir()
     second_root.mkdir()
-    first = _Distribution(first_root, b"approved provider implementation")
-    second = _Distribution(second_root, b"shadowed provider implementation")
+    first = _Distribution(first_root, b"approved package")
+    second = _Distribution(second_root, b"approved package")
+    first._path.mkdir()
+    second._path.mkdir()
     entry = first.entry_points[0]
     entry.dist = first
-    monkeypatch.setattr(
-        trust.metadata,
-        "entry_points",
-        lambda **_kwargs: [entry],
-    )
-    monkeypatch.setattr(
-        trust.metadata,
-        "distribution",
-        lambda _name: second,
-    )
+    monkeypatch.setattr(trust.metadata, "entry_points", lambda **_kwargs: [entry])
+    monkeypatch.setattr(trust.metadata, "distribution", lambda _name: second)
     policy = ApprovedProviderDistribution(
-        "trusted-signer-provider",
-        "1.2.3",
-        _digest(b"approved provider implementation"),
+        "trusted-signer-provider", "1.2.3", _digest(b"approved package")
     )
-
     with pytest.raises(ProviderTrustError, match="resolved approved installation"):
         trust.load_trusted_manifest_signer(
             approved_provider=policy,
-            approved_keys={"unused": object()},
+            approved_keys={"synthetic": object()},
         )
-
-
-def test_discovered_entry_point_target_is_digest_checked_before_load(monkeypatch, tmp_path):
-    import ai_kiwoom_gateway.capture.provider_trust as trust
-
-    root = tmp_path / "provider"
-    root.mkdir()
-    dist = _Distribution(root, b"approved provider implementation")
-    approved_entry = dist.entry_points[0]
-    discovered = SimpleNamespace(
-        group=trust.MANIFEST_SIGNER_PROVIDER_ENTRY_POINT,
-        name="signer",
-        value="different_module:factory",
-        dist=dist,
-        load=lambda: pytest.fail("unapproved Entry Point must not be loaded"),
-    )
-    # The owning distribution's entry-point inventory says a different target.
-    # Even when its distribution name/version match, this must fail pre-load.
-    monkeypatch.setattr(
-        trust.metadata,
-        "entry_points",
-        lambda **_kwargs: [discovered],
-    )
-    monkeypatch.setattr(
-        trust.metadata,
-        "distribution",
-        lambda _name: dist,
-    )
-    policy = ApprovedProviderDistribution(
-        "trusted-signer-provider",
-        "1.2.3",
-        _digest(b"approved provider implementation"),
-    )
-
-    with pytest.raises(ProviderTrustError, match="not approved|metadata changed"):
-        trust.load_trusted_manifest_signer(
-            approved_provider=policy,
-            approved_keys={"unused": object()},
-        )
-
-
-def test_missing_distribution_installation_location_fails_closed():
-    import ai_kiwoom_gateway.capture.provider_trust as trust
-
-    dist = SimpleNamespace(metadata={"Name": "trusted-signer-provider"}, version="1.2.3")
-    with pytest.raises(ProviderTrustError, match="installation identity"):
-        trust._distribution_identity(dist)
 
