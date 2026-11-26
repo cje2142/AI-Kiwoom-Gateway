@@ -307,3 +307,161 @@ def test_provider_challenge_failure_occurs_after_preflight(monkeypatch):
             approved_keys={record.key_id: record},
         )
     assert loaded == ["loaded"]
+
+
+def test_cli_rejects_public_key_fingerprint_mismatch(tmp_path, monkeypatch):
+    root = Path(__file__).resolve().parents[3]
+    cli_path = root / "09_Validation" / "tools" / "capture_market_snapshot_production_readonly.py"
+    spec = importlib.util.spec_from_file_location("n2e_cli_fingerprint_mismatch", cli_path)
+    module = importlib.util.module_from_spec(spec)
+    assert spec is not None and spec.loader is not None
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    private_key = Ed25519PrivateKey.generate()
+    record = _key_record("synthetic-01", private_key)
+    public_path = tmp_path / "writer.pub"
+    public_path.write_bytes(record.public_key_bytes)
+    with pytest.raises(ValueError, match="fingerprint"):
+        module._load_approved_signer_keys([f"{record.key_id}={'0' * 64}={public_path}"])
+
+
+def test_cli_accepts_separately_supplied_public_key_fingerprint(tmp_path):
+    root = Path(__file__).resolve().parents[3]
+    cli_path = root / "09_Validation" / "tools" / "capture_market_snapshot_production_readonly.py"
+    spec = importlib.util.spec_from_file_location("n2e_cli_fingerprint_valid", cli_path)
+    module = importlib.util.module_from_spec(spec)
+    assert spec is not None and spec.loader is not None
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    private_key = Ed25519PrivateKey.generate()
+    record = _key_record("synthetic-01", private_key)
+    public_path = tmp_path / "writer.pub"
+    public_path.write_bytes(record.public_key_bytes)
+    loaded = module._load_approved_signer_keys(
+        [f"{record.key_id}={record.public_key_sha256}={public_path}"]
+    )
+    assert loaded[record.key_id] == record
+    assert loaded[record.key_id].public_key_sha256 == record.public_key_sha256
+
+
+def test_cli_rejects_malformed_approved_fingerprint(tmp_path, fingerprint):
+    module = _load_writer_cli_for_test("n2e_cli_bad_fingerprint")
+    public_path = tmp_path / "writer.pub"
+    public_path.write_bytes(_key_record("synthetic-01", Ed25519PrivateKey.generate()).public_key_bytes)
+    with pytest.raises(SystemExit, match="64 lowercase hexadecimal"):
+        module._load_approved_signer_keys(
+            [f"synthetic-01={fingerprint}={public_path}"]
+        )
+
+
+def test_cli_rejects_duplicate_public_key_id(tmp_path):
+    module = _load_writer_cli_for_test("n2e_cli_duplicate_key_id")
+    record = _key_record("synthetic-01", Ed25519PrivateKey.generate())
+    public_path = tmp_path / "writer.pub"
+    public_path.write_bytes(record.public_key_bytes)
+    specification = f"{record.key_id}={record.public_key_sha256}={public_path}"
+    with pytest.raises(SystemExit, match="unique Key IDs"):
+        module._load_approved_signer_keys([specification, specification])
+
+
+def test_cli_rejects_public_key_with_non_raw_length(tmp_path):
+    module = _load_writer_cli_for_test("n2e_cli_bad_key_length")
+    public_path = tmp_path / "writer.pub"
+    public_path.write_bytes(b"x" * 31)
+    with pytest.raises(SystemExit, match="exactly 32 raw bytes"):
+        module._load_approved_signer_keys(
+            [f"synthetic-01={'a' * 64}={public_path}"]
+        )
+
+
+def test_cli_rejects_legacy_key_id_path_specification():
+    module = _load_writer_cli_for_test("n2e_cli_legacy_key_spec")
+    with pytest.raises(SystemExit, match="KEY_ID=SHA256=PATH"):
+        module._load_approved_signer_keys(["synthetic-01=writer.pub"])
+
+
+@pytest.mark.parametrize("failure", ["provider-approval", "challenge"])
+def test_provider_or_challenge_failure_blocks_run_and_side_effects(monkeypatch, failure):
+    module = _load_writer_cli_for_test(f"n2e_cli_gate_{failure}")
+    expected_key = Ed25519PrivateKey.generate()
+    wrong_key = Ed25519PrivateKey.generate()
+    record = _key_record("synthetic-01", expected_key)
+    signer = Ed25519ManifestSigner(record.key_id, wrong_key)
+    policy = ApprovedProviderDistribution("trusted-signer-provider", "1.2.3", "a" * 64)
+    args = argparse.Namespace(
+        ack_read_only_production=True,
+        writer_code_identity="synthetic-build-identity",
+        signer_trusted_public_key=[],
+        secret_provider=None,
+    )
+    monkeypatch.setattr(module, "parse_args", lambda: args)
+    side_effects = []
+
+    def forbidden(label):
+        def fail(*_args, **_kwargs):
+            side_effects.append(label)
+            raise AssertionError(f"{label} side effect must not be reached")
+        return fail
+
+    monkeypatch.setattr(module, "asyncio", SimpleNamespace(run=forbidden("asyncio.run")))
+    monkeypatch.setattr(module, "create_secret_provider", forbidden("credentials"))
+    monkeypatch.setattr(module, "HttpxRestTransport", forbidden("HTTP transport"))
+    monkeypatch.setattr(module.SQLiteStore, "open", forbidden("SQLite creation"))
+
+    if failure == "provider-approval":
+        def reject_provider(**_kwargs):
+            raise ProviderTrustError("Provider approval failed")
+    else:
+        def reject_provider(**kwargs):
+            verify_signer_challenge(signer, approved_keys=kwargs["approved_keys"])
+
+    monkeypatch.setattr(module, "load_trusted_manifest_signer", reject_provider)
+    with pytest.raises(SystemExit, match="Writer signer trust validation failed"):
+        module.main(
+            approved_provider_distribution=policy,
+            approved_signer_keys={record.key_id: record},
+        )
+    assert side_effects == []
+
+
+def test_provider_or_challenge_failure_blocks_run_and_side_effects(monkeypatch, failure):
+    module = _load_writer_cli_for_test(f"n2e_cli_gate_{failure}")
+    expected_key = Ed25519PrivateKey.generate()
+    wrong_key = Ed25519PrivateKey.generate()
+    record = _key_record("synthetic-01", expected_key)
+    signer = Ed25519ManifestSigner(record.key_id, wrong_key)
+    policy = ApprovedProviderDistribution("trusted-signer-provider", "1.2.3", "a" * 64)
+    args = argparse.Namespace(
+        ack_read_only_production=True,
+        writer_code_identity="synthetic-build-identity",
+        signer_trusted_public_key=[],
+        secret_provider=None,
+    )
+    monkeypatch.setattr(module, "parse_args", lambda: args)
+    side_effects = []
+
+    def forbidden(label):
+        def fail(*_args, **_kwargs):
+            side_effects.append(label)
+            raise AssertionError(f"{label} side effect must not be reached")
+        return fail
+
+    monkeypatch.setattr(module, "asyncio", SimpleNamespace(run=forbidden("asyncio.run")))
+    monkeypatch.setattr(module, "create_secret_provider", forbidden("credentials"))
+    monkeypatch.setattr(module, "HttpxRestTransport", forbidden("HTTP transport"))
+    monkeypatch.setattr(module.SQLiteStore, "open", forbidden("SQLite creation"))
+
+    if failure == "provider-approval":
+        def reject_provider(**_kwargs):
+            raise ProviderTrustError("Provider approval failed")
+    else:
+        def reject_provider(**kwargs):
+            verify_signer_challenge(signer, approved_keys=kwargs["approved_keys"])
+
+    monkeypatch.setattr(module, "load_trusted_manifest_signer", reject_provider)
+    with pytest.raises(SystemExit, match="Writer signer trust validation failed"):
+        module.main(
+            approved_provider_distribution=policy,
+            approved_signer_keys={record.key_id: record},
+        )
+    assert side_effects == []
