@@ -166,3 +166,37 @@ def test_load_trusted_signer_checks_provider_owner_and_challenge(monkeypatch):
     assert load_trusted_manifest_signer(
         approved_provider=policy, approved_keys={record.key_id: record}
     ) is signer
+
+
+def test_cli_rejects_public_key_fingerprint_mismatch(tmp_path, monkeypatch):
+    root = Path(__file__).resolve().parents[3]
+    cli_path = root / "09_Validation" / "tools" / "capture_market_snapshot_production_readonly.py"
+    spec = importlib.util.spec_from_file_location("n2e_cli_fingerprint_mismatch", cli_path)
+    module = importlib.util.module_from_spec(spec)
+    assert spec is not None and spec.loader is not None
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    private_key = Ed25519PrivateKey.generate()
+    record = _key_record("synthetic-01", private_key)
+    public_path = tmp_path / "writer.pub"
+    public_path.write_bytes(record.public_key_bytes)
+    with pytest.raises(ValueError, match="fingerprint"):
+        module._load_approved_signer_keys([f"{record.key_id}={'0' * 64}={public_path}"])
+
+
+def test_cli_accepts_separately_supplied_public_key_fingerprint(tmp_path):
+    root = Path(__file__).resolve().parents[3]
+    cli_path = root / "09_Validation" / "tools" / "capture_market_snapshot_production_readonly.py"
+    spec = importlib.util.spec_from_file_location("n2e_cli_fingerprint_valid", cli_path)
+    module = importlib.util.module_from_spec(spec)
+    assert spec is not None and spec.loader is not None
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    private_key = Ed25519PrivateKey.generate()
+    record = _key_record("synthetic-01", private_key)
+    public_path = tmp_path / "writer.pub"
+    public_path.write_bytes(record.public_key_bytes)
+    loaded = module._load_approved_signer_keys(
+        [f"{record.key_id}={record.public_key_sha256}={public_path}"]
+    )
+    assert loaded[record.key_id] == record
