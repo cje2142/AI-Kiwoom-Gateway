@@ -160,3 +160,11 @@ PR #125/#126 provide synthetic implementation evidence only. This document makes
 ### Inventory freshness note — 2026-11-27
 - The branch inventory's #130 row is corrected to current PR API HEAD `0e597806103c1409c0755ef993af74db4b4b7b3d`; its former `4f6a917...` value was stale.
 - PR #129 and #130 are both OPEN / DRAFT / UNMERGED. No merge, close, branch delete, force update, Main write or Actions run occurred.
+
+
+### Latest remote audit snapshot — 2026-11-27
+- PR #130 current API HEAD after inventory/gate updates: `b977c065b4d229966f47cfe61c1c28cab219075f` (OPEN / DRAFT / UNMERGED).
+- Base remains exactly PR #129 HEAD `9271ddd46e5826b9b5532a0d0837db8187207979`.
+- The previous `0e597806...` value was the preceding documentation snapshot, not a test execution SHA.
+- Source/test identicality is unchanged; latest HEAD has not been freshly executed by pytest or py_compile.
+- The 222-branch name count is not evidence of an all-branch SHA/PR/tag/worktree audit.
