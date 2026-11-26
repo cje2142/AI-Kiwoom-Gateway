@@ -515,7 +515,7 @@ def test_preflight_hashes_the_global_entry_point_target_before_load(monkeypatch,
     dist = _Distribution(
         root,
         b"approved package bytes",
-        module_name="approved_signer",
+        module_name="unapproved_payload",
     )
     owner = dist
     discovered = SimpleNamespace(
