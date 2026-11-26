@@ -69,3 +69,16 @@ Operational status remains unchanged:
 - Immutable Writer build identity: **NOT PROVEN**.
 - Live Writer–Consumer physical DB identity: **NOT PROVEN / NOT AUTHORIZED**.
 - Overall N2-E operational acceptance: **NOT PROVEN**.
+
+## PR #130 current HEAD verification classification — 2026-11-27
+
+The verification evidence is deliberately split into two claims:
+
+1. **Direct test result at baseline `ce3c54979f7a5e5432794fee281665fb5ee7ab34`:** focused Provider Trust pytest **27 passed in 0.43s**; `py_compile` and `git diff --check` passed. This result was produced on the exact detached baseline checkout.
+2. **Current PR HEAD `9902be1aaef85d4a35fda598a1e4f0b7a66b0561`:** GitHub remote comparison confirms the Provider Trust implementation source blob is unchanged (`bdd71e9a75abae18f17dfbba9344c5f7a6cdabe5`) and the focused test blob is unchanged (`82168de30be65790c0831134bb23ab9a32e778e9`). The 10 commits after the baseline change documentation/evidence files only. This supports reuse of the baseline result for the unchanged focused code, but **does not constitute a fresh test run at current HEAD**.
+
+Current HEAD focused pytest: **NOT RUN**. Current HEAD py_compile: **NOT RUN**. Full repository tests: **NOT RUN**. Do not label current HEAD as directly tested.
+
+The local VERIFY attempt at current HEAD was blocked during test collection because the selected Python 3.12 and 3.13 environments did not provide `cryptography`. No package was installed and no Gateway environment was changed.
+
+Overall N2-E operational acceptance remains **NOT PROVEN**. Production Provider provenance/deployment, signing-key custody, immutable Writer identity, and live Writer–Consumer physical database identity remain separate operational gates.
