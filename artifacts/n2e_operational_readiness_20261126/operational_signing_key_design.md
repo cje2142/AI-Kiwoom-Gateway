@@ -56,7 +56,7 @@ Before production:
 
 The implementation status must be distinguished from production release evidence:
 - PR #129 implements an allow-list for Provider distribution name/version and installed-module SHA-256, validates a unique Provider Entry Point and its owner, and verifies a fixed domain-separated Ed25519 Challenge against an independently supplied pinned public-key fingerprint.
-- PR #130 hardens pre-import preflight by checking the exact globally discovered Entry Point target, owner distribution installation identity/location, and digest before EntryPoint.load() or factory execution. Fresh pytest and py_compile for PR #130 remain NOT RUN because the available Python 3.12 and 3.13 executables return Access Denied.
+- PR #130 hardens pre-import preflight by checking the exact globally discovered Entry Point target, owner distribution installation identity/location, and digest before EntryPoint.load() or factory execution. Local fixture-repair verification reported 27 focused tests passed, py_compile PASS and git diff --check PASS; these apply to a locally modified test file, not the remote test blob at that time. The repaired test file has since been committed; fresh pytest and py_compile against the current remote HEAD remain NOT RUN.
 - The installed-module digest is not the original wheel archive SHA-256, release artifact hash, or publisher/build provenance. A separately approved wheel-intake record must bind the original wheel and its provenance.
 - The code-level checks do not prove that an approved production Provider package/policy is deployed, that production key custody is established, that the running Writer uses an immutable approved build, or that Writer and Consumer observe the same physical database.
 - Production Provider policy/key deployment and live operational proof remain NOT PROVEN; production key provisioning remains NOT AUTHORIZED.
@@ -134,7 +134,7 @@ The current `--writer-code-identity` is caller-supplied free text. For productio
 
 ## 9. Current implementation gaps to resolve before operational key use
 
-1. **Implemented at code level in PR #129/#130:** Provider distribution name/version and installed-module digest allow-list; unique Entry Point and owner verification; independently pinned Ed25519 public-key fingerprint; Challenge signature verification before Writer side-effectful setup. PR #130's additional preflight changes still require fresh local pytest and py_compile validation.
+1. **Implemented at code level in PR #129/#130:** Provider distribution name/version and installed-module digest allow-list; unique Entry Point and owner verification; independently pinned Ed25519 public-key fingerprint; Challenge signature verification before Writer side-effectful setup. The local fixture-repair test run reported 27 passed, compile PASS and diff-check PASS; current remote HEAD still requires fresh pytest and py_compile.
 2. **Still required — original wheel intake:** bind wheel filename and archive SHA-256 to source commit, controlled build provenance, dependency record and independent approval. The installed-module digest is not a substitute.
 3. **Still required — approved production deployment:** select and approve the Provider package, immutable release, deployment policy and Writer host installation evidence.
 4. **Still required — immutable Writer identity:** replace reliance on caller-supplied free text with release-generated immutable build metadata and independently verifiable artifact digest, then attest the running deployment.
@@ -149,9 +149,11 @@ The PRs implement synthetic/code-level controls only. This document does not aut
 No production key was generated, imported, exported, installed, rotated or revoked. No Provider package was installed. No credentials, Windows Credential Manager, secret store, Gateway/Consumer process, operational DB, runtime_data, API, capture, or Actions were accessed.
 
 - PR #129 synthetic/code-level checks: local Codex reported focused pytest 21 passed, py_compile PASS and git diff --check PASS (exit code 0). This evidence applies to PR #129 only; it is not a test result for PR #130.
-- PR #130 fresh focused pytest: NOT RUN / BLOCKED (0 collected, 0 passed, 0 failed, 0 skipped); Python 3.12 and 3.13 executables returned Access Denied.
-- PR #130 py_compile: NOT RUN / BLOCKED for the same interpreter execution issue.
-- PR #130 latest git diff --check: NOT RUN.
+- PR #130 local fixture-repair focused pytest: 27 passed in 0.40s (exit 0), on local modified test file at source HEAD `c7a9bb48c218cc43a323c7edded03b62c682e0cfa`.
+- PR #130 local fixture-repair py_compile: PASS (exit 0), same local test file.
+- PR #130 local working-tree git diff --check: PASS (exit 0), LF-to-CRLF warning only.
+- Repaired test file committed to PR branch; current remote HEAD is `e5c2e759d97eb5fea5028bf28eec7af5166dd123`. Fresh pytest and py_compile against that exact HEAD remain NOT RUN.
+- GitHub Actions: NOT USED; no workflow was started.
 - Original wheel archive hash and publisher/build provenance: NOT IMPLEMENTED / NOT PROVEN; separate approved wheel intake is required.
 - Production Provider policy/package deployment: NOT PROVEN.
 - Production key custody/provisioning: NOT PROVEN / NOT AUTHORIZED.
