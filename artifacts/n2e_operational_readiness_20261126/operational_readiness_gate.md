@@ -124,10 +124,15 @@ PR #125/#126 provide synthetic implementation evidence only. This document makes
 - Preserve the older folders and source PRs as history. Avoid creating another summary folder; update this gate and the Provider Trust records instead.
 
 ### PR #130 verification boundary
-- Latest remote PR #130 HEAD at this registry update: `e4e05aac5aeca276c3d51e7cda7bb8fe9a0ab787`.
-- Focused test evidence: 27 passed against test blob `82168de30be65790c0831134bb23ab9a32e778e9` while the local VERIFY checkout source HEAD was `92a0eb314777bf097893e3fe8bdfbd07566bc926`.
-- The local test blob exactly matched the remote test blob at commit `9abfc0d037213b46b8bc6be4db730266c5237f91`.
-- This is not a complete latest remote HEAD checkout/test. A fresh full-HEAD checkout of `e4e05aac5aeca276c3d51e7cda7bb8fe9a0ab787` and focused run remains NOT RUN.
+- Verified remote PR #130 HEAD: `ce3c54979f7a5e5432794fee281665fb5ee7ab34`.
+- Fresh detached worktree from the exact fetched remote branch; checked-out HEAD matched exactly.
+- Existing isolated Python 3.12.10 and pytest/cryptography/httpx/APSW imports passed; no package installation or environment modification.
+- Focused pytest: **27 passed in 0.43s** (exit 0).
+- `py_compile` for Provider trust source and focused test: **PASS** (exit 0).
+- `git diff --check`: **PASS** (exit 0).
+- Worktree clean before and after verification.
+- GitHub Actions: **NOT USED**.
+- Earlier partial test-file/source-checkout records are chronological and superseded for current-head status by this full-HEAD result.
 
 ### Merge / close / delete disposition
 - No PR merge or close is authorized by this registry. Do not merge #120/#122/#123 into active code; they are overlapping divergent candidates.
