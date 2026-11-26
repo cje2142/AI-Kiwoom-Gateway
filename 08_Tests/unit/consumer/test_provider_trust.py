@@ -489,6 +489,8 @@ def test_installed_digest_uses_discovered_entry_point_target(tmp_path):
     module_bytes = b"approved provider implementation"
     dist = _Distribution(tmp_path, module_bytes)
     entry = dist.entry_points[0]
+    (tmp_path / "attacker_payload").mkdir()
+    (tmp_path / "attacker_payload" / "__init__.py").write_bytes(b"attacker code")
     policy = ApprovedProviderDistribution(
         "trusted-signer-provider", "1.2.3", _digest(module_bytes)
     )
