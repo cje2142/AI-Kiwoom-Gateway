@@ -1,22 +1,14 @@
 """Bounded Production read-only capture for Market Snapshot source validation.
 
-Captures KOSPI and KOSDAQ from:
-- ka90005 PROGRAM_FLOW
-- ka20001 MARKET_INDEX_BREADTH
-- ka10051 MARKET_INVESTOR_FLOW
-
-Safety:
-- read-only endpoints only
-- execution_enabled=False
-- explicit --ack-read-only-production required
-- Environment credentials remain the default; Windows Credential Manager is explicit opt-in with no fallback
-- Raw payloads stay under runtime_data/ by default
+Captures KOSPI and KOSDAQ from read-only verified REST endpoints.
+Production invocation requires explicit acknowledgment and approved external
+Provider distribution plus independently pinned Writer public key(s).
 """
-
 from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import json
 import platform
 from dataclasses import replace
@@ -35,12 +27,13 @@ from ai_kiwoom_gateway.collectors.rest.ka90005 import build_ka90005_request
 from ai_kiwoom_gateway.errors import EndpointNotAllowedError
 from ai_kiwoom_gateway.capture.manifest_signing import (
     ManifestSigner,
-    ManifestSignerProvider,
-    ManifestSignerProviderFactory,
-    ManifestSignerProviderError,
-    load_manifest_signer_provider,
-    resolve_manifest_signer,
     sign_writer_manifest,
+)
+from ai_kiwoom_gateway.capture.provider_trust import (
+    ApprovedProviderDistribution,
+    ApprovedSignerKey,
+    ProviderTrustError,
+    load_trusted_manifest_signer,
 )
 from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
 from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
@@ -73,17 +66,60 @@ def validation_resolver(source_endpoint: str, execution_enabled: bool):
 
 
 def parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser()
-    p.add_argument("--db")
-    p.add_argument("--manifest")
-    p.add_argument(
-        "--writer-code-identity",
-        required=True,
-        help="Exact immutable Writer source/build identity to bind into the signed manifest.",
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--db")
+    parser.add_argument("--manifest")
+    parser.add_argument("--writer-code-identity", required=True)
+    parser.add_argument("--ack-read-only-production", action="store_true")
+    parser.add_argument("--signer-provider-distribution")
+    parser.add_argument("--signer-provider-version")
+    parser.add_argument("--signer-provider-installed-sha256")
+    parser.add_argument(
+        "--signer-trusted-public-key",
+        action="append",
+        default=[],
+        metavar="KEY_ID=PATH",
     )
-    p.add_argument("--ack-read-only-production", action="store_true")
-    add_secret_provider_argument(p)
-    return p.parse_args()
+    add_secret_provider_argument(parser)
+    return parser.parse_args()
+
+
+def _load_approved_provider(args: argparse.Namespace) -> ApprovedProviderDistribution:
+    values = (
+        args.signer_provider_distribution,
+        args.signer_provider_version,
+        args.signer_provider_installed_sha256,
+    )
+    if not all(isinstance(value, str) and value.strip() for value in values):
+        raise SystemExit(
+            "approved Provider distribution name, version and installed SHA-256 are required"
+        )
+    try:
+        return ApprovedProviderDistribution(values[0], values[1], values[2].lower())
+    except ValueError as exc:
+        raise SystemExit("approved Provider distribution allow-list is invalid") from exc
+
+
+def _load_approved_signer_keys(specifications: list[str]) -> dict[str, ApprovedSignerKey]:
+    keys: dict[str, ApprovedSignerKey] = {}
+    for item in specifications:
+        key_id, separator, path = item.partition("=")
+        if not separator or not key_id.strip() or not path.strip() or key_id in keys:
+            raise SystemExit("trusted signer keys must be unique KEY_ID=PATH entries")
+        try:
+            public_bytes = Path(path).read_bytes()
+        except OSError as exc:
+            raise SystemExit("approved Writer public key is unavailable") from exc
+        if len(public_bytes) != 32:
+            raise SystemExit("approved Ed25519 public key must contain exactly 32 raw bytes")
+        keys[key_id] = ApprovedSignerKey(
+            key_id=key_id,
+            public_key_bytes=public_bytes,
+            public_key_sha256=hashlib.sha256(public_bytes).hexdigest(),
+        )
+    if not keys:
+        raise SystemExit("at least one independently approved Writer public key is required")
+    return keys
 
 
 def _summary(endpoint: str, market: str, payload: dict) -> dict:
@@ -123,24 +159,14 @@ def _summary(endpoint: str, market: str, payload: dict) -> dict:
     return out
 
 
-async def run(
-    args: argparse.Namespace,
-    *,
-    manifest_signer_provider: ManifestSignerProvider | None = None,
-) -> int:
+async def run(args: argparse.Namespace, *, manifest_signer: ManifestSigner) -> int:
     if not args.ack_read_only_production:
-        raise SystemExit(
-            "production validation requires --ack-read-only-production"
-        )
+        raise SystemExit("production validation requires --ack-read-only-production")
     if not isinstance(args.writer_code_identity, str) or not args.writer_code_identity.strip():
         raise SystemExit("an immutable Writer code identity is required; fail closed")
-    try:
-        manifest_signer: ManifestSigner = resolve_manifest_signer(manifest_signer_provider)
-    except ManifestSignerProviderError as exc:
-        raise SystemExit(str(exc)) from exc
 
-    # Constructing the provider does not retrieve credentials. Actual credential
-    # reads occur only when the issuer requests app key/secret after explicit ack.
+    # All provider/package/key trust checks have completed in main() before
+    # credentials, network transport, SQLite, or collection setup is reached.
     secrets = create_secret_provider(args.secret_provider)
 
     if args.db and args.manifest:
@@ -210,7 +236,6 @@ async def run(
                     capture_reason="MARKET_SNAPSHOT_PRODUCTION_VALIDATION",
                 )),
             ])
-
         for market, request in requests:
             ack = await collector.collect(request)
             item = {
@@ -222,12 +247,10 @@ async def run(
             }
             if ack.status != "PERSISTED":
                 item["error_code"] = ack.error_code
-                captures.append(item)
-                continue
-            # Do not read Raw payload content back; the capture acknowledgement
-            # and Writer physical identity are recorded in the manifest.
-            item["payload_content_readback"] = False
+            else:
+                item["payload_content_readback"] = False
             captures.append(item)
+
         ok = len(captures) == 6 and all(
             item["status"] == "PERSISTED"
             and item.get("capture_id")
@@ -288,19 +311,20 @@ async def run(
         await transport.aclose()
 
 
-def main(
-    *,
-    manifest_signer_provider_factory: ManifestSignerProviderFactory | None = None,
-) -> int:
+def main() -> int:
     args = parse_args()
     if not args.ack_read_only_production:
         raise SystemExit("production validation requires --ack-read-only-production")
-    factory = manifest_signer_provider_factory or load_manifest_signer_provider
     try:
-        provider = factory()
-    except ManifestSignerProviderError as exc:
-        raise SystemExit(str(exc)) from exc
-    return asyncio.run(run(args, manifest_signer_provider=provider))
+        provider_policy = _load_approved_provider(args)
+        key_policy = _load_approved_signer_keys(args.signer_trusted_public_key)
+        signer = load_trusted_manifest_signer(
+            approved_provider=provider_policy,
+            approved_keys=key_policy,
+        )
+    except ProviderTrustError as exc:
+        raise SystemExit(f"Writer signer trust validation failed: {exc}") from exc
+    return asyncio.run(run(args, manifest_signer=signer))
 
 
 if __name__ == "__main__":
