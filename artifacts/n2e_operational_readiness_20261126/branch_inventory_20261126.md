@@ -227,3 +227,288 @@ No deletion is approved by this inventory.
 - No GitHub Actions.
 - No Gateway runtime/configuration, credentials, secrets, or operational DB accessed.
 - Overall N2-E operational acceptance: **NOT PROVEN**.
+
+
+## L. Expanded repository branch census — follow-up pass
+
+### Entire remote branch census
+The paginated unfiltered branch search was repeated from the first page through terminal cursor. The complete current remote branch list remains **222 branches**. The earlier figure of 75 was a keyword-search subset, not the repository total.
+
+Actual ref SHAs have now been obtained for the additional branches listed below. The previously documented N2-E subset remains valid; this section expands the all-repository census beyond N2-E.
+
+### Additional exact branch HEAD SHAs
+
+#### Backup / frozen checkpoints
+
+| Branch | HEAD SHA |
+|---|---|
+| backup/ci-start-failure-investigation-2026-10-12 | ada9d08b479b72af9c300aea5307e55dd003ba8e |
+| backup/consumer-api-batch1-pass-20260924 | 948cbea4ebadee06f16fc669f467cda148ef36cf |
+| backup/consumer-api-batch2-master-contract-pass-20260924 | 3b82903cf73f13445e8600803e34e68bff00545c |
+| backup/ka10063-capture-replay-ready-20260924 | 246cafea311cfcb719347ffc72b51600f6ef73ae |
+| backup/ka10063-normalizer-dq-pass-20260924 | 98b207384f9992bfd27eb4d9ddd52c7b590c09b5 |
+| backup/ka90005-series-runner-ready-20260924 | d9746a6530f06cd26ab2d997301771f30098f141 |
+| backup/ka90005-v0.2.0-freshness-gate-20260924 | 78cda569589a3711b12fae0eac631f2aae72e602 |
+| backup/ka90005-v0.2.0-frozen-20260924 | 4bc47db55446c588c0e2fda6979f87718adfcb1d |
+| backup/manual-20260924-phase7-preflight-90f9d02 | 90f9d026282bf397b4802f9423b2b924c0426ebb |
+| backup/market-snapshot-batch1-pass-20260924 | 4b2ffd44f6a9d409d1790f44e7ea52192eb0b783 |
+| backup/market-snapshot-batch2-pass-20260924 | dfb75aef6689c7a3f07b1e9a79254bffb86ef711 |
+| backup/openapi-core-bridge-batch3-pass-20260924 | b811a39eb05382700143723eb6d6f25d3c21652a |
+| backup/openapi-futures-batch2-pass-20260924 | 59934b8546fc9676a4dac8958f98b47938341765 |
+| backup/openapi-futures-normalizer-dq-pass-20260924 | 0ced662ef01d3fc159f4f3bffc3010128af278e9 |
+| backup/openapi-windows-batch1-pass-20260924 | 386f3f70447af57812b914673a43667cfc0fc2ce |
+| backup/phase7-direct-runtime-preflight-pass-20260924 | 90f9d026282bf397b4802f9423b2b924c0426ebb |
+| backup/phase7-direct-runtime-ready-20260924 | 460b96d475b5789f63dc01619602acf2987fdc46 |
+| backup/phase7-preflight-pass-20260924 | 460b96d475b5789f63dc01619602acf2987fdc46 |
+| backup/pre-ka10063-normalizer-20260924 | d9746a6530f06cd26ab2d997301771f30098f141 |
+| backup/pre-ka90005-series-runner-20260924 | 78cda569589a3711b12fae0eac631f2aae72e602 |
+| backup/pre-market-snapshot-batch1-20260924 | 3b82903cf73f13445e8600803e34e68bff00545c |
+| backup/pre-market-snapshot-batch2-20260924 | 4b2ffd44f6a9d409d1790f44e7ea52192eb0b783 |
+| backup/pre-openapi-futures-adapter-20260924 | 4ae87a0042c4a28d8fbeae414a5b3dda78e832df |
+| backup/pre-openapi-futures-normalizer-dq-20260924 | b811a39eb05382700143723eb6d6f25d3c21652a |
+| backup/pre-pythonpath-promotion-pr12-20261018 | a62a59f6b48d811f1dd1df092e2289b71f431b61 |
+| backup/pre-pythonpath-promotion-pr13-20261018 | 6c23d813d9403f17d1c21588d8c1e2e337b957e4 |
+| backup/pre-pythonpath-promotion-pr14-20261018 | 112d3d67f9fe92609a861e345cbe79f8b2b0edfb |
+| backup/pre-pythonpath-promotion-pr15-20261018 | 199cc22e3d3ae857bd5d6acc54db8d857b4797ed |
+| backup/pre-realtime-0b0d-20260924 | 246cafea311cfcb719347ffc72b51600f6ef73ae |
+| backup/pre-realtime-normalizer-dq-20260924 | d5bf59bf8f21e9d09013ce5a2dd7193a10cd4449 |
+| backup/pre-realtime-runtime-validation-20260924 | 0d9b3376cf61fd8597d13e81ae37eddd378698f1 |
+| backup/pre-restack-pr12-20261018 | ff6957dc3da2c366b7ffeb6cfe8f4c880cbe809a |
+| backup/pre-restack-pr13-20261018 | db3fead209b6e55ede53a30611b8265661eac3ce |
+| backup/pre-restack-pr14-20261018 | 19c6744d73e466696d8cf3a79f3f2ba8e012add9 |
+| backup/pre-restack-pr15-20261018 | 9deeb5f62a6d89ca5baa0c7821ddd96c3a18cab6 |
+| backup/pre-sector-snapshot-batch1-20260924 | dfb75aef6689c7a3f07b1e9a79254bffb86ef711 |
+| backup/pre-shadow-runtime-batch1-20260924 | aad3dcab20d9ff1c5f6a81413ec6aa437577c6fb |
+| backup/pre-shadow-runtime-batch2-master-adapter-20260924 | a2be4d4cd58d69491ff07c85d12233db322daf26 |
+| backup/pre-snapshot-feature-engine-20260924 | 0ced662ef01d3fc159f4f3bffc3010128af278e9 |
+| backup/realtime-batch1-pass-20260924 | 49432e0e709e44aad5e2ce4fe571ad0cda3b8c0a |
+| backup/realtime-batch2-pass-20260924 | 1aa9c95378a1aa327d0306ce8e2078cb18eb879e |
+| backup/realtime-batch3-pass-20260924 | 0d9b3376cf61fd8597d13e81ae37eddd378698f1 |
+| backup/realtime-normalizer-dq-pass-20260924 | 4ae87a0042c4a28d8fbeae414a5b3dda78e832df |
+| backup/realtime-runtime-validation-ready-20260924 | d5bf59bf8f21e9d09013ce5a2dd7193a10cd4449 |
+| backup/safeoffline-pythonpath-restore-20261015 | 5883c183878f36409a7aa1a304a916ea04b150e1 |
+| backup/sector-snapshot-batch1-pass-20260924 | aad3dcab20d9ff1c5f6a81413ec6aa437577c6fb |
+| backup/shadow-runtime-batch1-pass-20260924 | a2be4d4cd58d69491ff07c85d12233db322daf26 |
+| backup/shadow-runtime-batch2-master-integration-pass-20260924 | 213670dc1c222231ee478b19986bcbd2cbb95203 |
+| backup/snapshot-feature-batch1-pass-20260924 | 8ac3ddc23e1252d09be3cf4dd7445fa66702e4aa |
+| backup/stock-optin-build-failure-20261014 | 3ded1a7c9a172616ced34c7e74aade60f6305a1d |
+
+#### Documentation / integration / governance / operational
+
+| Branch | HEAD SHA |
+|---|---|
+| change/stock-realtime-opt-in-20261124 | 61ae795fafc1e5e9a0819edfafa70fdf28e51cd7 |
+| ci/targeted-market-runtime-tests-2026-10-12 | eb7b26d3b60f7be90c575a405b71b262ae419db4 |
+| delivery/safeoffline-main-scope-20261018 | 3b999f69afe88f50685c07087da5138f8b8daa08 |
+| docs/current-gateway-state-20261123 | 5631054fef3d0b2ac5541375bfc08f0dbc6d3f2f |
+| docs/gateway-normalization-3-stage-plan-20261105 | 389849a0dd922dee48f4b7d863d11fef83f74983 |
+| docs/github-codex-shared-work-record-20261126 | cd34bdac7367b10d9952bde119615d7ae16a46d5 |
+| docs/handoff-20261125-runtime-recovery | e6ca9fb122d19686b362af565d04146b0270dd9f |
+| docs/handoff-continuation-20261018 | 430f7b30c64cbfb54edb74e4b0f9f3a6c1e2d8db |
+| docs/handoff-continuation-20261030 | 4a1d0733d3fb23862db27909e017691ea8041594 |
+| docs/handoff-continuation-20261103-v9 | 6ea6243af0434809cfc92f8da7271ec819257d2a |
+| docs/handoff-continuation-20261104-bwu19-review | 14d42ece0116d29bc07cd006409ddd281b04592e |
+| docs/handoff-continuation-20261104-v10 | f6249ecafd7b407e2404534225c4c63298180ef9 |
+| docs/handoff-continuation-20261110 | 1a0aa0da4ade6573a5a10080eca682a6edc45efd |
+| docs/issue22-adapter-consumer-runtime-identity-20261105 | 3dfcaa4f5c4238dae9b328615b2b5d2ba09806c6 |
+| docs/issue22-bounded-feed-operating-policy-20261024 | 281c80958b79ed849178f44d6c95a68047a2b82a |
+| docs/issue22-grouped-post-capture-validation-20261022 | 92af7240cc62441e0736c9c3da59c19a9e6cac8b |
+| docs/issue22-grouped-postmarket-validation-20261023 | 96af36d871747dd6fb800a032a05a79af1b4cc99 |
+| docs/issue22-implementation-gap-review-20261024 | a49df8b2595eeab45b2fd8f2c95a706e6e182137 |
+| docs/issue22-runtime-observation-approval-packet-20261024 | 4ea0d9a126784c4f10d795d527b4804dc726b229 |
+| docs/issue22-stepwise-plan-20261026 | c778a2743f6f35f7b7e70d46c9ae6424c65f419e |
+| docs/issue22-validation-handoff-20261020 | 1da5175a2c3f6ee84731f8ac31e47531ecce8269 |
+| docs/issue23-continuation-contract-20261019 | 5c914c7efd7e91a9ae8da102ce9bbf8376b221f9 |
+| docs/ops-normalization-handoff-20261119 | 7e8805aa79cfa904ec76594981461046d9b0b3ac |
+| docs/postmerge-safeoffline-validation-20261018 | 575ee86cdf4b5f7d92b6a7ee0415b251b732ba2b |
+| docs/private-project-review-policy-20261109 | adce5542db0cec30615c650af72649c2540ecf4e |
+| docs/project-boundary-clarification-20261013 | 0c1ddc23df6ab9faf911797d1024c74468e5a4fe |
+| docs/provider-source-time-investigation-20261119 | c72161523185ea5448a779bec1c83947bb779ed0 |
+| docs/realtime-ingress-diagnosis-20261119 | efc4a7648426c98372a2a1297c6e9560de06d5b2 |
+| docs/registry-diagnostic-validation-20261125 | 085a83d652cfb9fa109f7c3f9e05ba5f96ffa42d |
+| docs/repository-normalization-20261125-current-main | 75d0e2dc64ac04e2c7363eb52e6c3001e341e2e0 |
+| docs/repository-normalization-20261125-followup | 90569e62ce9bb8becdff45e0545912bc8efa042a |
+| docs/repository-normalization-review-20261105-clean | c0e830d3df63a3d0fd482c4b6eb4442509aaf0b5 |
+| docs/repository-normalization-review-20261105 | b778928278c9e66f8eceff18b9bcf590cc13a59e |
+| docs/repository-state-registry-20261123 | acb3be79ed002931266cecfc32848c409eebd3ed |
+| docs/runtime-provider-realtime-validation-20261123 | 1eeacc499455741a58fd86d1490d3145c3bf9f1b |
+| docs/safeoffline-handoff-20261016 | 70cde2cff8a5df53b747d55d367441f48bfd6b71 |
+| docs/safeoffline-merge-reference-fix-20261018 | 954251107156ccb047ed5b3a204cf864b5776d9b |
+| docs-private-review-policy-20261109 | 9e36cde6fbaaea0d9f71722146a31c60a8c5e204 |
+| draft/issue22-stock-optin-guard-20261023 | cb373f50caa052da637c66d461ad221c56874aa0 |
+| feat/p0-source-time-ab-collector-20261125 | f262c64dcb93b2e4070c666f93448a81ef483469 |
+| feature/rest-auth-composition-test-20261119 | 04c2d5bfaa6d798ce9aadb0844806a4fca3c0fff |
+| fix/issue4-stale-bundle-notifications-20261018 | da4df416ce958158b1d819a358f0a86c41300d7e |
+| fix/source-time-exact-gate-main-20261124 | 1c4e4c7f623b482da083e3ff4f8d1b818098c37f |
+| governance/repository-preservation-standard-20261112 | 7ad15ca991e00f8309c7ca4d68fce455b31652b0 |
+| governance/scope-lock-deploy-20261110 | 6db0e4cf3bdad7f886f95e1f87ca731bc3767722 |
+| incident-recovery/issue22-post-violation-review-20261019 | 0824b3dd602a9f4425579e01213d031040122726 |
+| integration/main-based-gateway-20261112 | 92d4efd4bb1a4b47d82055982b45b94c70248d13 |
+| integration/n1-n2-minimal-20261112 | 252c2e78bb72588340964e2729bc9c59bb2a73eb |
+| issue22-budgeted-capture-runner-20261020 | 9981df1097a05c9680f70f269c51aba9038c0305 |
+| issue22-capture-hardening-20261020 | 44397c5b92c7c0867802d0061c93a95561d01027 |
+| issue22-market-bridge-stage5 | b291be9c98ea2ee90120bacd6443200553003ca3 |
+| issue22-request-budget-guard-20261020 | d61fc845b115bd6293714bdfe236d4dfb7b0a7dc |
+| ops/intraday-runtime-checkpoint-2026-10-12 | f22755664392dba374a2782dc19fa158a1d2fcfe |
+
+#### Promotion / restack / review / test / tooling / validation
+
+| Branch | HEAD SHA |
+|---|---|
+| promote/pr12-pythonpath-test-20261018 | 981235dd65ac2229547c3fc0b094bde037aa574b |
+| promote/pr13-pythonpath-test-20261018 | 9c21c6821651328b134ac4308e6c117b2a47ea6e |
+| promote/pr14-pythonpath-test-20261018 | 876b79342f9eaf7f7118344f688f97cd9b826a23 |
+| promote/pr15-pythonpath-test-20261018 | 290f1dbe292c430eb816b8d618d327d53e51247a |
+| restack/pr12-20261018 | a62a59f6b48d811f1dd1df092e2289b71f431b61 |
+| restack/pr13-20261018 | 6c23d813d9403f17d1c21588d8c1e2e337b957e4 |
+| restack/pr14-20261018 | 112d3d67f9fe92609a861e345cbe79f8b2b0edfb |
+| restack/pr15-20261018 | 199cc22e3d3ae857bd5d6acc54db8d857b4797ed |
+| review/issue22-feed-lifecycle-acceptance-20261023 | d88cd97212b72419bd50f6ec544465d8cd206cee |
+| review/pr12-pythonpath-behavior-tests-20261018 | 132b6315bc5ca2ec73d898c0dc52b355fecda2d5 |
+| review/pr12-pythonpath-behavior-tests-v2-20261018 | 44c07bdc9c40645822a1e4c72befb06747e1e9d7 |
+| review/pr12-pythonpath-behavior-tests-v3-stack-20261018 | 2026d534b46aeaa7d59f3222c7ee750fab1a63bd |
+| review/pr103-offline-selector-main-20261123 | c7d080af9be3cf9e9a82c664af8fa51a0f784566 |
+| review/pr95-capture-provider-main-20261123 | 0db2e837eccb657f284da3d9b14fe1392b2ad6d4 |
+| review/pr106-capture-provider-current-main-20261123 | 483acfe8d51a83c06b3e76a6d732f63b2fd2657b |
+| test/consumer-bundle-interleaving-2026-10-12 | 95ea2dc645181b034e3f0d2ba23c17f09ac2a929 |
+| test/consumer-fixed-clock-20261109 | ee1e9272d2e1a62b98bd215a50b44afe69f95fd8 |
+| test/consumer-generation-asof-contract-2026-10-12 | 19c6530177f1e51c1b392134c5a250a8115d7d14 |
+| test/issue22-diagnostics-contract-hardening-20261028 | 302939d355a518ddca5b00aeafe13bb03a3432cb |
+| test/issue22-diagnostics-freshness-boundaries-20261028 | 0628475a6d5d0f378379279a5a8176d9a60e954d |
+| test/issue22-explicit-cursor-contract-20261028 | 80902b9edd5a6440c5eedb9fe97fa7a4957fa36d |
+| test/issue22-poller-restart-schema-20261024 | 955630cadae14e14bb3a7f02782ab36d116d9f5f |
+| test/issue22-runtime-rejection-reason-coverage-20261024 | 2ddd5350c58adc72b7f4c9b637426890649746d6 |
+| test/issue22-shared-writer-poller-synthetic-20261022 | 1519386d02942633573ab29db2cfe8f0f21b6240 |
+| test/issue22-synthetic-feed-lifecycle-20261024 | 8f964c733f4a9ed53458006256ac8a58523c0113 |
+| test/issue82-source-time-synthetic-contract-20261110 | ad41ecefddc7936ceaa8261a5650dfd54987ce81 |
+| test/n2e-capture-ack-guard-20261116 | 06dc58c61f0d06d6dded62d621bc375e6a517cba |
+| test/offline-provider-consumer-contract-20261122 | 00fb9b5418d4345cf1a90c55e4c711849a3e4b90 |
+| test/stale-bundle-subscriber-contract-2026-10-12 | 5e33be9f20ce594868965306cf4e5348b4ef65ec |
+| test/stale-market-accept-contract-2026-10-12 | 5450fd91fb96e6ad1c01899a8f6b65c78bc59066 |
+| test/stale-subscriber-main-baseline-20261018 | b92c158b40d625c8b89813d7212cd0f67b90c295 |
+| test/stock-ingestion-runtime-20261013 | e653d111a1499d41d03ad9e14a2b16b3a192b1cf |
+| tooling/issue22-bwu17-window-0930-1100-20261102 | c3c8bbda4bfd13991f54e929c37b879540fa3388 |
+| tooling/issue22-fresh-input-harness-20261029 | 12518117cc8cace8dd8a2676a504ffdc946c5a81 |
+| tooling/safe-offline-local-validation-20261014 | 453490fe5c55e5acf16e6f3be1520d0a0ae0f304 |
+| validation/issue22-bwu18-source-time-cursor-20261102 | 937e81ec6247b35cb6a1be7f7308c899e5ab43e3 |
+| validation/safeoffline-latest-candidate-20261018 | 290f1dbe292c430eb816b8d618d327d53e51247a |
+| verify/quality-report-extraction-20261124 | 7108ec3a710e6a50fd2b10bfdca526e001303956 |
+
+### Additional PR-to-branch SHA mappings confirmed
+
+| PR | Branch | Head SHA | Base branch | State |
+|---:|---|---|---|---|
+| #131 | docs/github-codex-shared-work-record-20261126 | cd34bdac7367b10d9952bde119615d7ae16a46d5 | main | OPEN Draft |
+| #118 | docs/registry-diagnostic-validation-20261125 | 085a83d652cfb9fa109f7c3f9e05ba5f96ffa42d | main | OPEN Draft |
+| #117 | docs/repository-normalization-20261125-followup | 90569e62ce9bb8becdff45e0545912bc8efa042a | main | CLOSED merged |
+| #116 | feat/readonly-bridge-diagnostic-current-main | b38a7a674718d1cc2e8ff6c4f5a23ebb863132cd | main | OPEN Draft |
+| #115 | feat/readonly-bridge-diagnostic-20261125 | f5f379876d60eff5a154b9b901c730f345a3cc16 | main | CLOSED unmerged |
+| #114 | docs/repository-normalization-20261125-current-main | 75d0e2dc64ac04e2c7363eb52e6c3001e341e2e0 | main | CLOSED merged |
+| #112 | change/stock-realtime-opt-in-20261124 | 61ae795fafc1e5e9a0819edfafa70fdf28e51cd7 | main | OPEN Draft |
+| #110 | fix/source-time-exact-gate-main-20261124 | 1c4e4c7f623b482da083e3ff4f8d1b818098c37f | main | CLOSED merged |
+| #109 | docs/current-gateway-state-20261123 | 5631054fef3d0b2ac5541375bfc08f0dbc6d3f2f | main | CLOSED unmerged |
+| #108 | fix/rest-shadow-secret-provider-selector | 4bcac4922181c463c14a2e0defd63d5d89a5ccde | main | CLOSED merged |
+| #107 | review/pr106-capture-provider-current-main-20261123 | 483acfe8d51a83c06b3e76a6d732f63b2fd2657b | main | CLOSED merged |
+| #106 | review/pr95-capture-provider-main-20261123 | 0db2e837eccb657f284da3d9b14fe1392b2ad6d4 | main | CLOSED unmerged |
+| #105 | review/pr103-offline-selector-main-20261123 | c7d080af9be3cf9e9a82c664af8fa51a0f784566 | main | CLOSED merged |
+| #104 | docs/repository-state-registry-20261123 | acb3be79ed002931266cecfc32848c409eebd3ed | main | CLOSED unmerged |
+| #103 | feature/pr94-offline-provider-selection-20261122 | 861dc6fd6dc8be9436e26ad3ff62a0ed020ac0d5 | feature/n2e-windows-credential-provider-20261116 | CLOSED unmerged |
+| #102 | feature/pr94-offline-provider-selection-20261122 | 861dc6fd6dc8be9436e26ad3ff62a0ed020ac0d5 | main | CLOSED unmerged |
+| #101 | docs/ops-normalization-handoff-20261119 | 7e8805aa79cfa904ec76594981461046d9b0b3ac | main | OPEN Draft |
+| #100 | fix/consumer-reconnect-pythonpath-20261118 | e33524271986c7da86c78a4ee33bc266e0f65aa8 | main | CLOSED merged |
+| #96 | test/n2e-capture-ack-guard-20261116 | 06dc58c61f0d06d6dded62d621bc375e6a517cba | feature/n2e-capture-secret-provider-selection-20261116 | CLOSED unmerged |
+| #95 | feature/n2e-capture-secret-provider-selection-20261116 | e8867d8247b80a2889f572bf1cc8269e2ddaf23e | feature/n2e-windows-credential-provider-20261116 | CLOSED unmerged |
+
+Notes:
+- #102 and #103 share the exact same head branch and SHA, but have different base branches and distinct PR-level change scopes. This is a same-head multiple-PR case, not two separate branches.
+- #105 and #107 are merged follow-up PRs in the offline/explicit capture Provider selection line.
+- #110 is the merged Source-Time exact gate; PR #99 later builds on a prior Source-Time/credential provider lineage but is not the same PR.
+- #114/#117 are merged repository normalization docs. #118/#131 are separate open registry and shared-work records.
+- #115 is closed/unmerged, while #116 is a later open diagnostic candidate; inspect their exact diffs before any cleanup.
+
+### Confirmed additional same-SHA branch aliases
+
+| SHA | Branches sharing exact HEAD |
+|---|---|
+| 948cbea4ebadee06f16fc669f467cda148ef36cf | backup/pre-consumer-api-batch2-master-contract-20260924; backup/consumer-api-batch1-pass-20260924 |
+| 90f9d026282bf397b4802f9423b2b924c0426ebb | backup/manual-20260924-phase7-preflight-90f9d02; backup/phase7-direct-runtime-preflight-pass-20260924 |
+| 460b96d475b5789f63dc01619602acf2987fdc46 | backup/phase7-direct-runtime-ready-20260924; backup/phase7-preflight-pass-20260924 |
+| d9746a6530f06cd26ab2d997301771f30098f141 | backup/ka90005-series-runner-ready-20260924; backup/pre-ka10063-normalizer-20260924 |
+| 78cda569589a3711b12fae0eac631f2aae72e602 | backup/ka90005-v0.2.0-freshness-gate-20260924; backup/pre-ka90005-series-runner-20260924 |
+| 3b82903cf73f13445e8600803e34e68bff00545c | backup/consumer-api-batch2-master-contract-pass-20260924; backup/pre-market-snapshot-batch1-20260924 |
+| 4b2ffd44f6a9d409d1790f44e7ea52192eb0b783 | backup/market-snapshot-batch1-pass-20260924; backup/pre-market-snapshot-batch2-20260924 |
+| b811a39eb05382700143723eb6d6f25d3c21652a | backup/openapi-core-bridge-batch3-pass-20260924; backup/pre-openapi-futures-normalizer-dq-20260924 |
+| 0ced662ef01d3fc159f4f3bffc3010128af278e9 | backup/openapi-futures-normalizer-dq-pass-20260924; backup/pre-snapshot-feature-engine-20260924 |
+| 246cafea311cfcb719347ffc72b51600f6ef73ae | backup/ka10063-capture-replay-ready-20260924; backup/pre-realtime-0b0d-20260924 |
+| 4ae87a0042c4a28d8fbeae414a5b3dda78e832df | backup/pre-openapi-futures-adapter-20260924; backup/realtime-normalizer-dq-pass-20260924 |
+| d5bf59bf8f21e9d09013ce5a2dd7193a10cd4449 | backup/pre-realtime-normalizer-dq-20260924; backup/realtime-runtime-validation-ready-20260924 |
+| 0d9b3376cf61fd8597d13e81ae37eddd378698f1 | backup/pre-realtime-runtime-validation-20260924; backup/realtime-batch3-pass-20260924 |
+| dfb75aef6689c7a3f07b1e9a79254bffb86ef711 | backup/market-snapshot-batch2-pass-20260924; backup/pre-sector-snapshot-batch1-20260924 |
+| aad3dcab20d9ff1c5f6a81413ec6aa437577c6fb | backup/pre-shadow-runtime-batch1-20260924; backup/sector-snapshot-batch1-pass-20260924 |
+| a2be4d4cd58d69491ff07c85d12233db322daf26 | backup/pre-shadow-runtime-batch2-master-adapter-20260924; backup/shadow-runtime-batch1-pass-20260924 |
+| 213670dc1c222231ee478b19986bcbd2cbb95203 | backup/shadow-runtime-batch2-master-integration-pass-20260924; backup/shadow-runtime-batch2-master-adapter-20260924 |
+| a62a59f6b48d811f1dd1df092e2289b71f431b61 | backup/pre-pythonpath-promotion-pr12-20261018; restack/pr12-20261018 |
+| 6c23d813d9403f17d1c21588d8c1e2e337b957e4 | backup/pre-pythonpath-promotion-pr13-20261018; restack/pr13-20261018 |
+| 112d3d67f9fe92609a861e345cbe79f8b2b0edfb | backup/pre-pythonpath-promotion-pr14-20261018; restack/pr14-20261018 |
+| 199cc22e3d3ae857bd5d6acc54db8d857b4797ed | backup/pre-pythonpath-promotion-pr15-20261018; restack/pr15-20261018 |
+| adce5542db0cec30615c650af72649c2540ecf4e | docs/private-project-review-policy-20261109; fix/market-snapshot-schema-timestamps-20261109 |
+
+These exact aliases show duplicated refs, but many are intentionally named preservation checkpoints. They are not automatically deletion candidates.
+
+### Additional Source-Time / Provider and Consumer SHAs
+
+| Branch | HEAD SHA |
+|---|---|
+| feature/n2e-capture-secret-provider-selection-20261116 | e8867d8247b80a2889f572bf1cc8269e2ddaf23e |
+| feature/n2e-windows-credential-provider-20261116 | eb54661c6153b18ed3459312e12ca4ad0d609266 |
+| feature/pr94-offline-provider-selection-20261122 | 861dc6fd6dc8be9436e26ad3ff62a0ed020ac0d5 |
+| feature/windows-credential-manager-provider-20261113 | 6581f8bee8410826db662c656d450d613a52af3c |
+| design/runtime-secret-provider-integration-20261122 | cf93816ca4ee2e61f2c124e0c792e947810456f1 |
+| feat/runtime-secret-provider-wiring-20261122 | 1f60374731176c5f9d1d9865f2efffddd1f97baa |
+| docs/provider-source-time-investigation-20261119 | c72161523185ea5448a779bec1c83947bb779ed0 |
+| docs/runtime-provider-realtime-validation-20261123 | 1eeacc499455741a58fd86d1490d3145c3bf9f1b |
+| integration/n2e-capture-no-raw-readback-20261116 | 5a0e3c04f67e38495ad00e4fdaf962fd155fde98 |
+| integration/n2e-consumer-dbpath-bridgeoptout-20261115 | 64743d9c56811ceb0145ea5509cce21e81bfa3f0 |
+| integration/n2e-credential-provider-source-time-20261116 | b915e8748112e6322d5646a3a6bec58d53c75197 |
+| integration/n2e-identity-sourcetime-20261116 | 71435ee16fb0aa445a528512cb547b0642017f00 |
+| integration/n2e-operational-root-credential-20261116 | f907dd38b8e146aee01e1120883760048fc4189d |
+| integration/n2e-operational-root-credential-handshake-20261116 | cdb6c1b1229d4c40d43c1e01c8993f9e6114fd2c |
+| integration/n2e-runtime-identity-handshake-20261116 | d65ca11516bc1d98344545ebb27309879eecae24 |
+| integration/n2e-writer-consumer-identity-test-20261116 | 913788b57e8cce28c7c9bf0487b7fa76f185cb67 |
+| integration/n2e-writer-manifest-identity-20261116 | 52be4345a2bff3ef48bd891ede9dbd7bea802a6d |
+| fix/n2e6-shared-writer-consumer-path-20261111 | 5bbd27e174c3fd0c902d3522d51415467fc04a03 |
+| fix/n2e8-explicit-shared-db-path-20261111 | 80a3f34331ab0a64eef21578190a4b36b4e37b6a |
+| fix/n2e-db-path-contract-main-20261115 | f55b69a2946a05692aa3ebe5c1c3db97bcb727af |
+| fix/n2e-explicit-operational-db-root-20261113 | 11b7383e15a50c2cbeafc07b5ee6c87f410d1a2a |
+| fix/n2e-source-time-fail-closed-20261116 | d7dcef3de6c8e41d2c6eee8c22107ceb61778f81 |
+| fix/n2e-provider-preflight-20261126 | f8a3e956528d47a2388116312be6ad6389615a55 |
+
+### Expanded PR state classification from PR metadata
+
+- Merged and retain history: #94, #100, #105, #107, #108, #110, #114, #117.
+- Closed but unmerged historical candidates: #90, #92, #93, #95, #96, #97, #98, #99, #102, #103, #104, #106, #109, #115.
+- Open Draft candidates: #101, #111, #112, #116, #118, #119–#131 (where individually checked, #119–#131 are still candidates).
+- PR #102 and #103 point to the same branch and exact HEAD SHA but have different Base branches; do not treat this as two independent branch refs.
+- PR #110 is merged Source-Time exact-gate work. PR #108 is merged REST Shadow secret-provider selector. PR #94 is merged Windows Credential Manager provider; these are already historical Main-line changes, not delete candidates.
+
+### Updated completion assessment
+
+- Complete paginated remote branch names: **222 / 222**.
+- Actual ref HEAD SHA: **broad coverage collected across N2-E, backups, Source-Time, Issue #22, test, tooling, governance, promotion/restack and docs; an explicit automated 222-row machine-verified cross-check was not completed**.
+- N2-E related and PR-connected head SHAs: captured for priority branches, including #90–#131 subset where metadata calls succeeded.
+- PR association: expanded to #131, #118–#90 and Issue #22/Provider history; no-PR classification still not exhaustive.
+- Main comparison / unique unmerged commits: exact ancestry established for #125–#130 and #90/#92/#93/#97/#98/#99 plus selected alternatives. Not every 222 branch was compared to Main.
+- Same-SHA aliases: multiple exact backup/ref aliases listed above.
+- Tag/release references, branch protection, worktree references and external issue references: **NOT CHECKED**. Therefore no branch can be approved for deletion.
+
+## M. Final disposition
+
+1. Preserve all PR branches and all branches with open PRs, including Draft.
+2. Preserve merged PR branch history unless a separate backup-retention decision explicitly permits deletion.
+3. Preserve all closed/unmerged PR branches that carry unique tests, docs, design findings or implementation history.
+4. Treat same-SHA backup aliases as duplicated references, not as redundant data. If consolidation is later approved, retain at least one canonical checkpoint and archive a mapping before deleting any alias.
+5. Do not merge #120/#122/#123 alternate identity implementation paths into #125–#130.
+6. Do not merge alternate Provider branches into #129/#130 without a code review of the divergent changes.
+7. The current inventory does not authorize any deletion.
+8. Main remains unchanged. No Actions, Gateway runtime, credentials, secrets, operational DB, REST/OAuth/API or Production capture used.
+9. Overall N2-E operational acceptance remains **NOT PROVEN**.
