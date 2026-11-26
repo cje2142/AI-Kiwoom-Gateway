@@ -1,0 +1,8 @@
+# Approved isolated local worktree only; no Gateway runtime.
+python -m pytest -q 08_Tests/unit/consumer/test_provider_trust.py
+python -m py_compile 04_Core/src/ai_kiwoom_gateway/capture/provider_trust.py 09_Validation/tools/capture_market_snapshot_production_readonly.py 08_Tests/unit/consumer/test_provider_trust.py
+git diff --check
+
+# Do not invoke the Production capture CLI.
+# Do not install Provider packages or provision production keys.
+# Do not access credentials, runtime_data, operational DB/WAL/SHM, or Gateway processes.
