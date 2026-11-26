@@ -28,15 +28,17 @@
 | #127 | docs/n2e-operational-readiness-20261126 | 71f88e8a71e6cfb308d245b10dab21d81eb42892 | #126 head / 7e552e4c7df0f146c4041621cd87f53c8cdac5c1 | OPEN Draft | #126 + 1 readiness document commit |
 | #128 | docs/n2e-operating-key-security-design-20261126 | 5e4a6a96465e9a01b6452f03c049520d6be7a885 | #127 head / 71f88e8a71e6cfb308d245b10dab21d81eb42892 | OPEN Draft | #127 + 1 key design document commit |
 | #129 | feat/n2e-provider-trust-challenge-clean-20261126 | 9271ddd46e5826b9b5532a0d0837db8187207979 | #128 head / 5e4a6a96465e9a01b6452f03c049520d6be7a885 | OPEN Draft | #128 + 25 commits |
-| #130 | fix/n2e-provider-preflight-20261126 | 4f6a917272b250c2673faa6df2da39f420973978 | #129 head / 9271ddd46e5826b9b5532a0d0837db8187207979 | OPEN Draft | #129 + 39 commits (current branch head) |
+| #130 | fix/n2e-provider-preflight-20261126 | 0e597806103c1409c0755ef993af74db4b4b7b3d | #129 head / 9271ddd46e5826b9b5532a0d0837db8187207979 | OPEN Draft | #129 exact base; current PR head after documentation/evidence commits; 45 commits ahead of #129 |
 
 Validated fast-forward relations:
 - #125 HEAD -> #126 HEAD: ahead 2 / behind 0.
 - #126 HEAD -> #127 HEAD: ahead 1 / behind 0.
 - #127 HEAD -> #128 HEAD: ahead 1 / behind 0.
 - #128 HEAD -> #129 HEAD: ahead 25 / behind 0.
-- #129 HEAD -> #130 HEAD: ahead 39 / behind 0.
+- #129 HEAD -> #130 HEAD: ahead 45 / behind 0 at current PR metadata snapshot (2026-11-27).
 - #129 is the exact base of #130. #130 is a direct descendant of #129.
+- PR #130's previous inventory SHA `4f6a917...` was stale; current PR API HEAD is `0e597806...` after subsequent branch commits.
+- Relative to Main HEAD `69d64c5fbb0e1043c42a9cee2b4d873b720350a3`, current PR #130 head compares 82 ahead / 4 behind. This is a divergent review branch, not a Main-ready claim.
 - These PRs remain candidates and are not Main functionality.
 
 ## B. Other PR-connected N2-E history
@@ -1073,3 +1075,27 @@ These refs were read from `GET /git/ref/heads/{branch}`; values are authoritativ
 - All-branch Main reachability and unique unmerged commit counting, local worktree references, external system references, and Rulesets are not fully verified here.
 - No merge, close, branch deletion, rename, force push, Main edit, GitHub Actions, deployment, runtime, credentials, REST/Provider/API, capture, or DB operation was performed.
 - N2-E operational acceptance remains **NOT PROVEN**.
+
+
+## PR #129 / #130 verification ownership and overlap — 2026-11-27
+
+### Change ownership (avoid double-counting)
+- PR #129 is the feature baseline: Provider distribution allow-list/name/version/installed-module digest, unique signer Entry Point and owner checks, independently pinned Ed25519 public-key fingerprint, Challenge verification, and fail-closed Writer gates.
+- PR #130 is the direct follow-up on exact base `9271ddd46e5826b9b5532a0d0837db8187207979` (PR #129 HEAD). Its source/test changes are a pre-import hardening layer: identify the exact Entry Point target and owning installation metadata, then verify the target module digest before `EntryPoint.load()` or factory execution.
+- The shared paths `provider_trust.py` and `test_provider_trust.py` are intentional sequential modifications, not duplicate independent implementations. PR #130's patch modifies the PR #129 files.
+- The shared `acceptance_matrix.md`, `summary.md`, and `test_results.txt` paths are cumulative documentation. The canonical result record is `test_results.txt`; preserve PR-specific sections and do not count inherited PR #129 checks as PR #130 executions.
+- PR #129 focused pytest 21-pass result is a local Codex-reported result recorded for #129 only; it is not a current-session independent rerun.
+- PR #130 27-pass / 0.43s is direct execution evidence for exact baseline commit `ce3c54979f7a5e5432794fee281665fb5ee7ab34`. At current HEAD `0e597806103c1409c0755ef993af74db4b4b7b3d`, Provider source blob `bdd71e9a75abae18f17dfbba9344c5f7a6cdabe5` and test blob `82168de30be65790c0831134bb23ab9a32e778e9` remain identical to that baseline; current HEAD direct pytest/py_compile were NOT RUN.
+- PR #129 changed-file set: 7 files. PR #130 changed-file set: 8 files. Shared paths: 5. PR #130 adds the branch inventory, readiness gate and signing-key design artifacts; it does not create a second implementation scope.
+
+### Branch and ancestry facts
+- PR #129: `feat/n2e-provider-trust-challenge-clean-20261126` at `9271ddd46e5826b9b5532a0d0837db8187207979`.
+- PR #130: `fix/n2e-provider-preflight-20261126` at `0e597806103c1409c0755ef993af74db4b4b7b3d`; base SHA exactly equals #129 HEAD.
+- Current compare: #129 -> #130 = 45 ahead / 0 behind.
+- Current compare: Main `69d64c5fbb0e1043c42a9cee2b4d873b720350a3` -> #130 = 82 ahead / 4 behind.
+- This inventory lists 222 remote branch names, but only a subset has recorded HEAD SHA and PR mapping. It is not a completed all-222 SHA/PR/tag/worktree audit. Do not delete any branch from this partial inventory.
+
+### Disposition
+- Keep #129 and #130 OPEN / DRAFT / UNMERGED.
+- Keep Main unchanged. No Actions, branch deletion, force update or merge was performed.
+- N2-E overall operational acceptance remains NOT PROVEN.
