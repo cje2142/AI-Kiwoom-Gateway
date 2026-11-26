@@ -71,9 +71,6 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--manifest")
     parser.add_argument("--writer-code-identity", required=True)
     parser.add_argument("--ack-read-only-production", action="store_true")
-    parser.add_argument("--signer-provider-distribution")
-    parser.add_argument("--signer-provider-version")
-    parser.add_argument("--signer-provider-installed-sha256")
     parser.add_argument(
         "--signer-trusted-public-key",
         action="append",
@@ -84,20 +81,20 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def _load_approved_provider(args: argparse.Namespace) -> ApprovedProviderDistribution:
-    values = (
-        args.signer_provider_distribution,
-        args.signer_provider_version,
-        args.signer_provider_installed_sha256,
-    )
-    if not all(isinstance(value, str) and value.strip() for value in values):
-        raise SystemExit(
-            "approved Provider distribution name, version and installed SHA-256 are required"
-        )
+def _load_approved_provider_policy() -> ApprovedProviderDistribution:
+    """Return deployment-approved Provider identity from a reviewed config module.
+
+    The production host must provide this module through its controlled
+    deployment configuration. The application does not accept Provider trust
+    policy from command-line flags or environment-variable overrides.
+    """
     try:
-        return ApprovedProviderDistribution(values[0], values[1], values[2].lower())
-    except ValueError as exc:
-        raise SystemExit("approved Provider distribution allow-list is invalid") from exc
+        from ai_kiwoom_gateway_writer_trust_policy import APPROVED_PROVIDER
+    except ImportError as exc:
+        raise SystemExit("approved Writer Provider trust policy is not installed") from exc
+    if not isinstance(APPROVED_PROVIDER, ApprovedProviderDistribution):
+        raise SystemExit("approved Writer Provider trust policy has an invalid type")
+    return APPROVED_PROVIDER
 
 
 def _load_approved_signer_keys(specifications: list[str]) -> dict[str, ApprovedSignerKey]:
@@ -316,7 +313,7 @@ def main() -> int:
     if not args.ack_read_only_production:
         raise SystemExit("production validation requires --ack-read-only-production")
     try:
-        provider_policy = _load_approved_provider(args)
+        provider_policy = _load_approved_provider_policy()
         key_policy = _load_approved_signer_keys(args.signer_trusted_public_key)
         signer = load_trusted_manifest_signer(
             approved_provider=provider_policy,
