@@ -8,10 +8,11 @@
 
 ## Verification — keep PR baselines separate
 - PR #129: local Codex reported focused pytest **21 passed**, py_compile **PASS**, git diff --check **PASS (exit code 0)**. This result applies only to PR #129.
-- PR #130 local fixture-repair run on source HEAD `c7a9bb48c218cc43a323c7edded03b62c682e0cfa`: focused pytest **27 passed in 0.40s**, py_compile **PASS (exit 0)**, git diff --check **PASS (exit 0)**. These results apply to a locally modified test file, not the remote test blob at that time.
-- The repaired test file has since been committed to the PR branch. Current remote HEAD is `e5c2e759d97eb5fea5028bf28eec7af5166dd123`; fresh pytest and py_compile against that exact HEAD remain **NOT RUN**.
-- No GitHub Actions were used.
-- No GitHub Actions were used.
+- PR #130 initial local fixture-repair run: focused pytest **27 passed in 0.40s**, py_compile **PASS (exit 0)**, git diff --check **PASS (exit 0)** on the locally modified test file; it did not test the remote blob at that time.
+- Latest focused verification: remote test blob `82168de30be65790c0831134bb23ab9a32e778e9` at commit `9abfc0d037213b46b8bc6be4db730266c5237f91` exactly matched the local test file. In VERIFY Worktree source HEAD `92a0eb314777bf097893e3fe8bdfbd07566bc926`, focused pytest **27 passed in 0.39s**, py_compile **PASS (exit 0)**, and git diff --check **PASS (exit 0)**.
+- This is focused test-file evidence combined with the stated local source checkout; it is **not** a full checkout/test of the complete remote commit `9abfc0d037213b46b8bc6be4db730266c5237f91`.
+- The redundant fixture `.dist-info mkdir()` calls were removed from the remote test file in commit `9abfc0d037213b46b8bc6be4db730266c5237f91`.
+- GitHub Actions: **NOT USED**.
 
 ## Operational acceptance
 - Original wheel SHA-256 and publisher/build provenance intake: **NOT IMPLEMENTED / NOT PROVEN**.
