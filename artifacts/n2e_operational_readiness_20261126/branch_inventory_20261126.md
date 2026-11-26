@@ -28,7 +28,7 @@
 | #127 | docs/n2e-operational-readiness-20261126 | 71f88e8a71e6cfb308d245b10dab21d81eb42892 | #126 head / 7e552e4c7df0f146c4041621cd87f53c8cdac5c1 | OPEN Draft | #126 + 1 readiness document commit |
 | #128 | docs/n2e-operating-key-security-design-20261126 | 5e4a6a96465e9a01b6452f03c049520d6be7a885 | #127 head / 71f88e8a71e6cfb308d245b10dab21d81eb42892 | OPEN Draft | #127 + 1 key design document commit |
 | #129 | feat/n2e-provider-trust-challenge-clean-20261126 | 9271ddd46e5826b9b5532a0d0837db8187207979 | #128 head / 5e4a6a96465e9a01b6452f03c049520d6be7a885 | OPEN Draft | #128 + 25 commits |
-| #130 | fix/n2e-provider-preflight-20261126 | 0e597806103c1409c0755ef993af74db4b4b7b3d | #129 head / 9271ddd46e5826b9b5532a0d0837db8187207979 | OPEN Draft | #129 exact base; current PR head after documentation/evidence commits; 45 commits ahead of #129 |
+| #130 | fix/n2e-provider-preflight-20261126 | b977c065b4d229966f47cfe61c1c28cab219075f | #129 head / 9271ddd46e5826b9b5532a0d0837db8187207979 | OPEN Draft | #129 exact base; current PR API HEAD at 2026-11-27 snapshot |
 
 Validated fast-forward relations:
 - #125 HEAD -> #126 HEAD: ahead 2 / behind 0.
@@ -1099,3 +1099,17 @@ These refs were read from `GET /git/ref/heads/{branch}`; values are authoritativ
 - Keep #129 and #130 OPEN / DRAFT / UNMERGED.
 - Keep Main unchanged. No Actions, branch deletion, force update or merge was performed.
 - N2-E overall operational acceptance remains NOT PROVEN.
+
+
+## Latest remote audit snapshot — 2026-11-27 (post-documentation updates)
+
+This snapshot supersedes only the CURRENT-state fields above; older dated snapshots remain historical evidence.
+
+- PR #129: `feat/n2e-provider-trust-challenge-clean-20261126`, HEAD `9271ddd46e5826b9b5532a0d0837db8187207979`, OPEN / DRAFT / UNMERGED.
+- PR #130: `fix/n2e-provider-preflight-20261126`, HEAD `b977c065b4d229966f47cfe61c1c28cab219075f`, base exactly PR #129 HEAD `9271ddd46e5826b9b5532a0d0837db8187207979`, OPEN / DRAFT / UNMERGED.
+- The previous canonical table value `4f6a917...`, the intermediate documentation snapshot `0e597806...`, and earlier `8fa5d39...` are historical branch heads, not the present PR HEAD.
+- PR #130 remains a direct descendant of #129; latest exact ahead/behind count is recorded at the last compare snapshot in the audit log. The #129 base relation is unchanged.
+- PR #130 latest branch inventory commits update inventory/evidence text only. Source and focused test blobs remain `bdd71e9a75abae18f17dfbba9344c5f7a6cdabe5` and `82168de30be65790c0831134bb23ab9a32e778e9` at the checked snapshot; they are unchanged from direct-tested baseline `ce3c549...`.
+- Directly executed 27-pass result belongs to `ce3c549...` only. No fresh pytest or py_compile is claimed for the latest post-documentation HEAD.
+- Current Main remains the separate default branch; no Main update, PR merge/close, branch deletion, force update, or Actions run was performed.
+- This is still a subset inventory. The remote count of 222 branch names was collected, but all 222 branch SHAs, PR links, tags/releases and local worktree use have not been exhaustively reconciled.
