@@ -18,7 +18,6 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
-import hashlib
 import platform
 from dataclasses import replace
 from datetime import datetime, timezone
@@ -89,7 +88,7 @@ def parse_args() -> argparse.Namespace:
         help="Exact immutable Writer source/build identity to bind into the signed manifest.",
     )
     p.add_argument("--ack-read-only-production", action="store_true")
-    p.add_argument("--signer-trusted-public-key", action="append", default=[], metavar="KEY_ID=PATH")
+    p.add_argument("--signer-trusted-public-key", action="append", default=[], metavar="KEY_ID=SHA256=PATH")
     add_secret_provider_argument(p)
     return p.parse_args()
 
@@ -120,7 +119,7 @@ def _load_approved_signer_keys(specifications: list[str]) -> dict[str, ApprovedS
         keys[key_id] = ApprovedSignerKey(
             key_id=key_id,
             public_key_bytes=public_bytes,
-            public_key_sha256=hashlib.sha256(public_bytes).hexdigest(),
+            public_key_sha256=approved_fingerprint,
         )
     if not keys:
         raise SystemExit("at least one independently approved Writer public key is required")
