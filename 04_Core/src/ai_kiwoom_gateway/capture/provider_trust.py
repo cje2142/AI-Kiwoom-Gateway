@@ -172,6 +172,25 @@ def load_trusted_manifest_signer(
     if len(eps) != 1:
         raise ProviderTrustError("approved Provider must expose exactly one entry point")
     provider = load_manifest_signer_provider()
+    # Verify the callable actually loaded by importlib.metadata is the approved
+    # distribution's own entry point, not a different package's shadow entry.
+    from importlib import metadata as importlib_metadata
+    discovered = [
+        ep for ep in importlib_metadata.entry_points(
+            group=MANIFEST_SIGNER_PROVIDER_ENTRY_POINT
+        )
+    ]
+    if len(discovered) != 1:
+        raise ProviderTrustError("exactly one Writer signer entry point must be installed")
+    if discovered[0].dist is None:
+        raise ProviderTrustError("Writer signer entry point has no owning distribution metadata")
+    loaded_owner = discovered[0].dist
+    if (
+        _normalized_distribution_name(loaded_owner.metadata.get("Name", ""))
+        != _normalized_distribution_name(approved_provider.distribution_name)
+        or loaded_owner.version != approved_provider.version
+    ):
+        raise ProviderTrustError("loaded Writer signer entry point does not belong to the approved distribution")
     signer = resolve_manifest_signer(provider)
     verify_signer_challenge(signer, approved_keys=approved_keys)
     return signer
