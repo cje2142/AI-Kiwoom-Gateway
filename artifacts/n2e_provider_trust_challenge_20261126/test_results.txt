@@ -75,3 +75,35 @@ Overall N2-E operational acceptance remains **NOT PROVEN**:
 - Complete latest-remote-HEAD checkout and whole-commit verification: **NOT RUN**.
 - GitHub Actions: **NOT USED**.
 - Overall N2-E operational acceptance: **NOT PROVEN**.
+
+## PR #130 current HEAD evidence boundary — 2026-11-27
+
+Current PR head checked against GitHub metadata:
+- Branch: `fix/n2e-provider-preflight-20261126`
+- Exact current HEAD: `9902be1aaef85d4a35fda598a1e4f0b7a66b0561`
+- PR state: OPEN / DRAFT / UNMERGED.
+- Comparison base: `ce3c54979f7a5e5432794fee281665fb5ee7ab34`.
+- GitHub compare: current HEAD is 10 commits ahead and 0 behind the tested baseline.
+
+### A. Direct execution evidence (baseline commit only)
+- Exact checked-out commit: `ce3c54979f7a5e5432794fee281665fb5ee7ab34`.
+- Focused pytest `08_Tests/unit/consumer/test_provider_trust.py`: **27 passed in 0.43s**, exit code 0.
+- `py_compile` for Provider trust source and focused test: **PASS**.
+- `git diff --check`: **PASS**.
+- This is direct execution evidence for `ce3c549...` only.
+
+### B. Current HEAD source/test identity evidence (no direct execution)
+A GitHub remote blob comparison was performed between `ce3c549...` and current HEAD `9902be1...`:
+- `04_Core/src/ai_kiwoom_gateway/capture/provider_trust.py`: baseline and current blob both `bdd71e9a75abae18f17dfbba9344c5f7a6cdabe5` — **IDENTICAL**.
+- `08_Tests/unit/consumer/test_provider_trust.py`: baseline and current blob both `82168de30be65790c0831134bb23ab9a32e778e9` — **IDENTICAL**.
+- GitHub compare reports the 10 intervening commits change documentation/evidence artifacts only; no implementation source or focused test file changed.
+- Therefore the existing 27-pass result remains applicable as unchanged-source/unchanged-test evidence for the focused test target at current HEAD, subject to the scope and limitations below.
+- **Fresh pytest execution at current HEAD `9902be1...`: NOT RUN.**
+- **Fresh py_compile at current HEAD `9902be1...`: NOT RUN.**
+- Do not describe the current HEAD as freshly executed or independently re-tested.
+
+### Evidence classification
+- `ce3c549...`: DIRECT_TESTED — 27 passed.
+- `9902be1...`: SOURCE_AND_TEST_BLOBS_IDENTICAL_TO_DIRECT_TESTED_BASELINE; DIRECT_EXECUTION_NOT_PERFORMED.
+- Full repository suite: NOT RUN.
+- Overall N2-E operational acceptance: **NOT PROVEN**.
