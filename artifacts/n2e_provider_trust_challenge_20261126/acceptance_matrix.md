@@ -2,13 +2,13 @@
 
 | Criterion | Expected | Status |
 |---|---|---|
-| Provider name/version/module digest | exact allow-list match | Implemented; local tests pending |
+| Provider name/version/module digest | exact allow-list match | Implemented; local Codex reported PASS |
 | Single Provider Entry Point | exactly one | Implemented; local tests pending |
 | Entry Point owner | approved distribution/version | Implemented; local tests pending |
 | Public key | 32 bytes and separately approved SHA-256 fingerprint | Implemented; local tests pending |
 | Challenge | Ed25519 signature verifies under pinned public key | Implemented; local tests pending |
-| Wrong key / unknown Key ID | fail closed | Tests added; execution pending |
-| Missing public-key policy | fail before Writer setup | Test added; execution pending |
+| Wrong key / unknown Key ID | fail closed | Tests added; local Codex reported PASS |
+| Missing public-key policy | fail before Writer setup | Test added; local Codex reported PASS |
 | Original wheel publisher provenance | separate approved wheel intake record | NOT IMPLEMENTED |
 | Production key | no key provisioned | NOT AUTHORIZED |
 | Live Writer–Consumer DB Identity | no live observation | NOT PROVEN |
