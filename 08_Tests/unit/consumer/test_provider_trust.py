@@ -24,20 +24,31 @@ from ai_kiwoom_gateway.capture.provider_trust import (
 
 
 class _Distribution:
-    def __init__(self, root: Path, module_bytes: bytes, *, name="trusted-signer-provider", version="1.2.3"):
+    def __init__(
+        self,
+        root: Path,
+        module_bytes: bytes,
+        *,
+        name="trusted-signer-provider",
+        version="1.2.3",
+        module_name="trusted_signer",
+    ):
         self.metadata = {"Name": name}
         self.version = version
         self.entry_points = [
             SimpleNamespace(
                 group="ai_kiwoom_gateway.writer_manifest_signer_provider",
                 name="signer",
-                value="trusted_signer:factory",
+                value=f"{module_name}:factory",
             )
         ]
-        self.files = [Path("trusted_signer/__init__.py")]
+        self.files = [Path(module_name.replace(".", "/")) / "__init__.py"]
         self._root = root
-        (root / "trusted_signer").mkdir()
-        (root / "trusted_signer" / "__init__.py").write_bytes(module_bytes)
+        self._path = root / f"{name}-{version}.dist-info"
+        self._path.mkdir()
+        target = root / module_name.replace(".", "/")
+        target.mkdir(parents=True)
+        (target / "__init__.py").write_bytes(module_bytes)
 
     def locate_file(self, file):
         return self._root / file
