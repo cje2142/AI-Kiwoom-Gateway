@@ -22,3 +22,29 @@
 | Overall N2-E operational acceptance | All implementation, deployment and live-evidence gates | NOT PROVEN |
 
 Installed Provider module digest is not the original wheel archive SHA-256 or publisher/build provenance. PR #129 PASS is not inherited by PR #130.
+
+
+## PR #130 latest remote revision verification — 2026-11-26
+
+Remote PR branch HEAD: `9abfc0d037213b46b8bc6be4db730266c5237f91`.
+Test file blob at that HEAD: `82168de30be65790c0831134bb23ab9a32e778e9`.
+
+User-provided PowerShell evidence from isolated verification Worktree `D:\\chatgpr\\AI-Kiwoom-Gateway-PR130-VERIFY-20261126`:
+- Worktree checkout HEAD remained `92a0eb314777bf097893e3fe8bdfbd07566bc926`; it was not advanced to the remote commit `9abfc0d037213b46b8bc6be4db730266c5237f91`.
+- The test file working-tree Git blob matched the remote test-file blob `82168de30be65790c0831134bb23ab9a32e778e9` exactly.
+- Focused pytest: **27 passed in 0.39s**, exit 0.
+- `py_compile` for Provider trust source and focused test file: **PASS**, exit 0.
+- `git diff --check`: **PASS**, exit 0; Git emitted an LF-to-CRLF working-copy warning only.
+- The test run therefore exercised the exact remote test-file content, with the source code from the local Worktree checkout at `92a0eb314777bf097893e3fe8bdfbd07566bc926`. It is **not** a full checkout/test of the complete remote commit `9abfc0d037213b46b8bc6be4db730266c5237f91`.
+- The successful local fixture repair removed redundant `.dist-info` directory creation calls in two tests. Those three calls were then removed from the remote test file in commit `9abfc0d037213b46b8bc6be4db730266c5237f91`.
+- GitHub Actions: **NOT USED**.
+
+Evidence boundary: PR #130 focused test-file verification is PASS for the tested remote test-file blob and local source checkout combination described above. A fresh run with the complete remote commit `9abfc0d037213b46b8bc6be4db730266c5237f91` checked out remains **NOT RUN**. Do not describe the result as a full-HEAD verification.
+
+Operational status remains unchanged:
+- Original wheel archive SHA-256 and publisher/build provenance: **NOT IMPLEMENTED / NOT PROVEN**.
+- Approved production Provider deployment: **NOT PROVEN**.
+- Production key custody/provisioning: **NOT AUTHORIZED / NOT PROVEN**.
+- Immutable Writer build identity: **NOT PROVEN**.
+- Live Writer–Consumer physical DB identity: **NOT PROVEN / NOT AUTHORIZED**.
+- Overall N2-E operational acceptance: **NOT PROVEN**.
