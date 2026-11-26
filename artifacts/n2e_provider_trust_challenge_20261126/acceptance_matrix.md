@@ -5,7 +5,7 @@
 | Provider name/version/module digest | exact allow-list match | Implemented; local tests pending |
 | Single Provider Entry Point | exactly one | Implemented; local tests pending |
 | Entry Point owner | approved distribution/version | Implemented; local tests pending |
-| Public key | 32 bytes and matching SHA-256 | Implemented; local tests pending |
+| Public key | 32 bytes and separately approved SHA-256 fingerprint | Implemented; local tests pending |
 | Challenge | Ed25519 signature verifies under pinned public key | Implemented; local tests pending |
 | Wrong key / unknown Key ID | fail closed | Tests added; execution pending |
 | Missing public-key policy | fail before Writer setup | Test added; execution pending |
