@@ -131,8 +131,16 @@ PR #125/#126 provide synthetic implementation evidence only. This document makes
 - Worktree clean before and after verification.
 - Existing Python 3.12.10 environment and dependencies used; no package installation or environment modification.
 - GitHub Actions: **NOT USED**.
-- This verification predates the subsequent evidence-document-only commits. Current PR #130 branch HEAD after those records and PR-description alignment is `8fa5d39d34199dacd43885e9a4246feea190bfe8`; source/test implementation was unchanged by those documentation-only commits.
+- This verification predates subsequent documentation/evidence-only commits. Current PR #130 branch HEAD is `0e597806103c1409c0755ef993af74db4b4b7b3d`; current source/test blobs remain identical to the baseline files, but no fresh pytest or py_compile was run at this HEAD.
 - Verification scope is the focused Provider trust test file and static checks, not a full repository test suite.
+
+### PR #129 / #130 evidence ownership
+- #129 is the Provider trust/Challenge feature baseline; its 21-pass focused test is a local Codex-reported result scoped only to #129.
+- #130 is a direct child of #129 at base SHA `9271ddd46e5826b9b5532a0d0837db8187207979`; it adds exact Entry Point target and distribution-installation preflight before load/factory.
+- The two PRs share implementation/test and cumulative evidence paths because #130 modifies #129's code. These are sequential changes, not duplicate independent implementations.
+- #130's 27-pass result is direct execution evidence for baseline `ce3c54979f7a5e5432794fee281665fb5ee7ab34`; current HEAD `0e597806103c1409c0755ef993af74db4b4b7b3d` has identical source/test blobs but was not freshly executed.
+- Current ancestry compare: #129 -> #130 = 45 ahead / 0 behind. Main -> #130 = 82 ahead / 4 behind.
+- The branch inventory contains 222 branch names but explicitly does not yet contain SHA/PR/tag mapping for all 222; no branch cleanup can be based on it alone.
 
 ### Merge / close / delete disposition
 - No PR merge or close is authorized by this registry. Do not merge #120/#122/#123 into active code; they are overlapping divergent candidates.
@@ -147,3 +155,8 @@ PR #125/#126 provide synthetic implementation evidence only. This document makes
 - Independently pinned Consumer public-key deployment: NOT PROVEN.
 - Live Writer–Consumer actual SQLite handle identity: NOT PROVEN / NOT AUTHORIZED.
 - Overall N2-E operational acceptance: **NOT PROVEN**.
+
+
+### Inventory freshness note — 2026-11-27
+- The branch inventory's #130 row is corrected to current PR API HEAD `0e597806103c1409c0755ef993af74db4b4b7b3d`; its former `4f6a917...` value was stale.
+- PR #129 and #130 are both OPEN / DRAFT / UNMERGED. No merge, close, branch delete, force update, Main write or Actions run occurred.
