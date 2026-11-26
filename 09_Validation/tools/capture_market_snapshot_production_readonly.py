@@ -100,6 +100,7 @@ def parse_args() -> argparse.Namespace:
 
 
 
+
 def _load_approved_provider_policy() -> ApprovedProviderDistribution:
     try:
         from ai_kiwoom_gateway_writer_trust_policy import APPROVED_PROVIDER
@@ -117,13 +118,10 @@ def _load_approved_signer_keys(specifications: list[str]) -> dict[str, ApprovedS
         if len(parts) != 3:
             raise SystemExit("trusted public keys must use KEY_ID=SHA256=PATH entries")
         key_id, approved_fingerprint, path = parts
-        key_id = key_id.strip()
-        path = path.strip()
+        key_id, path = key_id.strip(), path.strip()
         if not key_id or not path or key_id in keys:
             raise SystemExit("trusted public keys must have unique Key IDs and non-empty paths")
-        if len(approved_fingerprint) != 64 or any(
-            character not in "0123456789abcdef" for character in approved_fingerprint
-        ):
+        if len(approved_fingerprint) != 64 or any(c not in "0123456789abcdef" for c in approved_fingerprint):
             raise SystemExit("approved public-key SHA-256 must be 64 lowercase hexadecimal characters")
         try:
             public_bytes = Path(path).read_bytes()
@@ -341,7 +339,6 @@ async def run(
             await writer.stop()
         store.close()
         await transport.aclose()
-
 
 
 def main(
