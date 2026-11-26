@@ -88,7 +88,13 @@ def parse_args() -> argparse.Namespace:
         help="Exact immutable Writer source/build identity to bind into the signed manifest.",
     )
     p.add_argument("--ack-read-only-production", action="store_true")
-    p.add_argument("--signer-trusted-public-key", action="append", default=[], metavar="KEY_ID=SHA256=PATH")
+    p.add_argument(
+        "--signer-trusted-public-key",
+        action="append",
+        default=[],
+        metavar="KEY_ID=SHA256=PATH",
+        help="Approved raw Ed25519 public key and independently approved lowercase SHA-256 fingerprint.",
+    )
     add_secret_provider_argument(p)
     return p.parse_args()
 
@@ -107,9 +113,18 @@ def _load_approved_provider_policy() -> ApprovedProviderDistribution:
 def _load_approved_signer_keys(specifications: list[str]) -> dict[str, ApprovedSignerKey]:
     keys: dict[str, ApprovedSignerKey] = {}
     for item in specifications:
-        key_id, separator, path = item.partition("=")
-        if not separator or not key_id.strip() or not path.strip() or key_id in keys:
-            raise SystemExit("trusted public keys must be unique KEY_ID=PATH entries")
+        parts = item.split("=", 2)
+        if len(parts) != 3:
+            raise SystemExit("trusted public keys must use KEY_ID=SHA256=PATH entries")
+        key_id, approved_fingerprint, path = parts
+        key_id = key_id.strip()
+        path = path.strip()
+        if not key_id or not path or key_id in keys:
+            raise SystemExit("trusted public keys must have unique Key IDs and non-empty paths")
+        if len(approved_fingerprint) != 64 or any(
+            character not in "0123456789abcdef" for character in approved_fingerprint
+        ):
+            raise SystemExit("approved public-key SHA-256 must be 64 lowercase hexadecimal characters")
         try:
             public_bytes = Path(path).read_bytes()
         except OSError as exc:
@@ -327,7 +342,8 @@ async def run(
         store.close()
         await transport.aclose()
 
-
+
+
 def main(
     *,
     approved_provider_distribution: ApprovedProviderDistribution | None = None,
@@ -345,7 +361,7 @@ def main(
             approved_provider=provider_policy,
             approved_keys=key_policy,
         )
-    except (ProviderTrustError, SystemExit) as exc:
+    except (ProviderTrustError, SystemExit, ValueError) as exc:
         raise SystemExit(f"Writer signer trust validation failed: {exc}") from exc
 
     class VerifiedManifestSignerProvider:
