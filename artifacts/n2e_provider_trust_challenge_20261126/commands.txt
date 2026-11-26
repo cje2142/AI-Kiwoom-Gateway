@@ -1,0 +1,14 @@
+# Focused offline test command (no Gateway/Consumer runtime)
+python -m pytest -q 08_Tests/unit/consumer/test_provider_trust.py
+
+# Changed-file compile
+python -m py_compile \
+  04_Core/src/ai_kiwoom_gateway/capture/provider_trust.py \
+  08_Tests/unit/consumer/test_provider_trust.py
+
+# Patch whitespace
+git diff --check
+
+# Do not invoke production Writer CLI. Do not install Provider packages.
+# Do not access credentials, Credential Manager, operational DB/WAL/SHM,
+# runtime_data, Gateway/Consumer processes, REST/OAuth/TR, or capture.
