@@ -1,9 +1,4 @@
-"""Trust policy for externally installed Writer ManifestSigner providers.
-
-This module validates package distribution identity and proves that the
-provider's signer corresponds to an independently pinned Ed25519 public key.
-It never provisions, loads, exports, or persists private key material.
-"""
+"""Trust policy for externally installed Writer ManifestSigner providers."""
 from __future__ import annotations
 
 import hashlib
@@ -18,14 +13,14 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from ai_kiwoom_gateway.capture.manifest_signing import (
     MANIFEST_SIGNER_PROVIDER_ENTRY_POINT,
     ManifestSigner,
-    ManifestSignerProvider,
     ManifestSignerProviderError,
     load_manifest_signer_provider,
     resolve_manifest_signer,
 )
 
-PROVIDER_CHALLENGE_DOMAIN = b"AI-KIWOOM-GATEWAY:WRITER-MANIFEST-PROVIDER-IDENTITY:v1:"
-PROVIDER_CHALLENGE = PROVIDER_CHALLENGE_DOMAIN + b"ed25519"
+PROVIDER_CHALLENGE = (
+    b"AI-KIWOOM-GATEWAY:WRITER-MANIFEST-PROVIDER-IDENTITY:v1:ed25519"
+)
 
 
 class ProviderTrustError(ManifestSignerProviderError):
@@ -34,8 +29,6 @@ class ProviderTrustError(ManifestSignerProviderError):
 
 @dataclass(frozen=True)
 class ApprovedProviderDistribution:
-    """Immutable allow-list entry for one reviewed Provider distribution."""
-
     distribution_name: str
     version: str
     artifact_sha256: str
@@ -52,8 +45,6 @@ class ApprovedProviderDistribution:
 
 @dataclass(frozen=True)
 class ApprovedSignerKey:
-    """Independent Consumer-approved signer identity."""
-
     key_id: str
     public_key_bytes: bytes
     public_key_sha256: str
@@ -73,23 +64,18 @@ def _normalized_distribution_name(value: str) -> str:
 
 
 def _distribution_artifact_sha256(dist: metadata.Distribution) -> str:
-    """Hash the installed Provider entry-point module, not a guessed wheel path.
-
-    The caller's allow-list must be produced by the approved wheel intake
-    process and bind this installed module hash to the reviewed release record.
-    """
-    entry_points = [
+    """Hash installed Python files belonging to the Provider entry-point module."""
+    eps = [
         ep for ep in dist.entry_points
         if ep.group == MANIFEST_SIGNER_PROVIDER_ENTRY_POINT
     ]
-    if len(entry_points) != 1:
-        raise ProviderTrustError(
-            "approved Provider distribution must expose exactly one Writer signer entry point"
-        )
-    module_name = entry_points[0].value.partition(":")[0]
-    if not module_name or not module_name.isidentifier():
+    if len(eps) != 1:
+        raise ProviderTrustError("approved Provider must expose exactly one Writer signer entry point")
+    module_name = eps[0].value.partition(":")[0]
+    module_parts = module_name.split(".")
+    if not module_name or any(not part.isidentifier() for part in module_parts):
         raise ProviderTrustError("Provider entry point module path is invalid")
-    top_level = module_name.split(".", 1)[0]
+    top_level = module_parts[0]
     package_files = dist.files
     if package_files is None:
         raise ProviderTrustError("Provider distribution has no verifiable installed file list")
@@ -117,7 +103,7 @@ def verify_provider_distribution(
     *,
     distributions: Mapping[str, metadata.Distribution] | None = None,
 ) -> metadata.Distribution:
-    """Require exact installed distribution name, version and approved file hash."""
+    """Require exact installed distribution name, version and module-content hash."""
     try:
         dist = (
             distributions.get(approved.distribution_name)
@@ -128,17 +114,16 @@ def verify_provider_distribution(
         raise ProviderTrustError("approved Writer signer Provider distribution is not installed") from exc
     if dist is None:
         raise ProviderTrustError("approved Writer signer Provider distribution is not installed")
-
     actual_name = dist.metadata.get("Name", "")
-    actual_version = dist.version
     if _normalized_distribution_name(actual_name) != _normalized_distribution_name(
         approved.distribution_name
     ):
         raise ProviderTrustError("installed Provider distribution name is not approved")
-    if actual_version != approved.version:
+    if dist.version != approved.version:
         raise ProviderTrustError("installed Provider distribution version is not approved")
-    actual_hash = _distribution_artifact_sha256(dist)
-    if not hmac.compare_digest(actual_hash, approved.artifact_sha256):
+    if not hmac.compare_digest(
+        _distribution_artifact_sha256(dist), approved.artifact_sha256
+    ):
         raise ProviderTrustError("installed Provider artifact hash is not approved")
     return dist
 
@@ -148,7 +133,7 @@ def verify_signer_challenge(
     *,
     approved_keys: Mapping[str, ApprovedSignerKey],
 ) -> None:
-    """Prove the Provider signer matches an independently pinned public key."""
+    """Prove the loaded Provider signer matches an independently pinned public key."""
     key_id = getattr(signer, "key_id", None)
     if not isinstance(key_id, str) or not key_id:
         raise ProviderTrustError("Provider signer key id is missing")
@@ -176,20 +161,17 @@ def load_trusted_manifest_signer(
     approved_provider: ApprovedProviderDistribution,
     approved_keys: Mapping[str, ApprovedSignerKey],
 ) -> ManifestSigner:
-    """Load, attest and challenge the single Provider before side-effectful setup."""
+    """Attest Provider installation and challenge its signer before Writer setup."""
     if not approved_keys:
         raise ProviderTrustError("at least one independently approved Writer signing key is required")
     dist = verify_provider_distribution(approved_provider)
-    provider = load_manifest_signer_provider()
-    # Ensure the entry point resolved by global metadata belongs to the exact
-    # distribution that was allow-listed above.
-    expected_name = _normalized_distribution_name(approved_provider.distribution_name)
-    loaded_entries = [
+    eps = [
         ep for ep in dist.entry_points
         if ep.group == MANIFEST_SIGNER_PROVIDER_ENTRY_POINT
     ]
-    if len(loaded_entries) != 1:
+    if len(eps) != 1:
         raise ProviderTrustError("approved Provider must expose exactly one entry point")
+    provider = load_manifest_signer_provider()
     signer = resolve_manifest_signer(provider)
     verify_signer_challenge(signer, approved_keys=approved_keys)
     return signer
