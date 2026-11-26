@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import argparse
+import asyncio
 import hashlib
+import importlib.util
+import sys
 from importlib import metadata
 from pathlib import Path
 from types import SimpleNamespace
@@ -15,6 +19,7 @@ from ai_kiwoom_gateway.capture.provider_trust import (
     ApprovedSignerKey,
     ProviderTrustError,
     PROVIDER_CHALLENGE,
+    load_trusted_manifest_signer,
     verify_provider_distribution,
     verify_signer_challenge,
 )
@@ -57,6 +62,18 @@ def _distribution_fixture(tmp_path: Path, *, version="1.2.3", module_bytes=b"pro
     return dist, digest.hexdigest()
 
 
+def _public_record(key_id: str, private_key: Ed25519PrivateKey) -> ApprovedSignerKey:
+    public_bytes = private_key.public_key().public_bytes(
+        serialization.Encoding.Raw,
+        serialization.PublicFormat.Raw,
+    )
+    return ApprovedSignerKey(
+        key_id=key_id,
+        public_key_bytes=public_bytes,
+        public_key_sha256=hashlib.sha256(public_bytes).hexdigest(),
+    )
+
+
 def test_provider_distribution_requires_exact_name_version_and_hash(tmp_path):
     dist, digest = _distribution_fixture(tmp_path)
     approved = ApprovedProviderDistribution(
@@ -97,15 +114,7 @@ def test_provider_distribution_rejects_multiple_entry_points(tmp_path):
 
 def test_signer_challenge_matches_independent_pinned_public_key():
     private_key = Ed25519PrivateKey.generate()
-    public_bytes = private_key.public_key().public_bytes(
-        serialization.Encoding.Raw,
-        serialization.PublicFormat.Raw,
-    )
-    approved = ApprovedSignerKey(
-        key_id="synthetic-key-01",
-        public_key_bytes=public_bytes,
-        public_key_sha256=hashlib.sha256(public_bytes).hexdigest(),
-    )
+    approved = _public_record("synthetic-key-01", private_key)
     signer = Ed25519ManifestSigner("synthetic-key-01", private_key)
     verify_signer_challenge(signer, approved_keys={approved.key_id: approved})
 
@@ -113,15 +122,7 @@ def test_signer_challenge_matches_independent_pinned_public_key():
 def test_signer_challenge_rejects_same_length_signature_from_wrong_key():
     expected = Ed25519PrivateKey.generate()
     wrong = Ed25519PrivateKey.generate()
-    public_bytes = expected.public_key().public_bytes(
-        serialization.Encoding.Raw,
-        serialization.PublicFormat.Raw,
-    )
-    approved = ApprovedSignerKey(
-        key_id="synthetic-key-01",
-        public_key_bytes=public_bytes,
-        public_key_sha256=hashlib.sha256(public_bytes).hexdigest(),
-    )
+    approved = _public_record("synthetic-key-01", expected)
     signer = Ed25519ManifestSigner("synthetic-key-01", wrong)
     with pytest.raises(ProviderTrustError, match="does not match"):
         verify_signer_challenge(signer, approved_keys={approved.key_id: approved})
@@ -146,3 +147,79 @@ def test_public_key_fingerprint_is_verified_at_configuration_time():
             public_key_bytes=public_bytes,
             public_key_sha256="0" * 64,
         )
+
+
+def _writer_cli():
+    root = Path(__file__).resolve().parents[3]
+    source = root / "09_Validation" / "tools" / "capture_market_snapshot_production_readonly.py"
+    spec = importlib.util.spec_from_file_location("n2e_writer_trusted_provider_cli", source)
+    module = importlib.util.module_from_spec(spec)
+    assert spec is not None and spec.loader is not None
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _writer_args(tmp_path: Path) -> argparse.Namespace:
+    return argparse.Namespace(
+        ack_read_only_production=True,
+        writer_code_identity="synthetic-build-identity",
+        secret_provider="synthetic-only",
+        db=str(tmp_path / "synthetic.sqlite3"),
+        manifest=str(tmp_path / "manifest.json"),
+        signer_provider_distribution="synthetic-provider",
+        signer_provider_version="1.0.0",
+        signer_provider_installed_sha256="a" * 64,
+        signer_trusted_public_key=[],
+    )
+
+
+@pytest.mark.parametrize("failure_mode", ["missing-provider-policy", "missing-key-policy", "wrong-challenge-key"])
+def test_writer_cli_trust_failure_precedes_credentials_transport_and_database(
+    tmp_path, monkeypatch, failure_mode
+):
+    cli = _writer_cli()
+    args = _writer_args(tmp_path)
+
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("side effect setup occurred before signer trust validation")
+
+    monkeypatch.setattr(cli, "create_secret_provider", forbidden)
+    monkeypatch.setattr(cli, "HttpxRestTransport", forbidden)
+    monkeypatch.setattr(cli.SQLiteStore, "open", forbidden)
+    monkeypatch.setattr(cli.asyncio, "run", forbidden)
+
+    if failure_mode == "missing-provider-policy":
+        monkeypatch.setattr(args, "signer_provider_distribution", "")
+    elif failure_mode == "missing-key-policy":
+        args.signer_trusted_public_key = []
+
+    with pytest.raises(SystemExit):
+        cli.main()
+    assert not Path(args.db).exists()
+    assert not Path(args.manifest).exists()
+
+
+def test_load_trusted_signer_verifies_distribution_and_challenge_before_return(
+    tmp_path, monkeypatch
+):
+    import ai_kiwoom_gateway.capture.provider_trust as trust
+
+    private_key = Ed25519PrivateKey.generate()
+    approved_key = _public_record("synthetic-key-01", private_key)
+    signer = Ed25519ManifestSigner("synthetic-key-01", private_key)
+    provider = SimpleNamespace(get_manifest_signer=lambda: signer)
+    dist, digest = _distribution_fixture(tmp_path)
+    approved_dist = ApprovedProviderDistribution(
+        "trusted-signer-provider", "1.2.3", digest
+    )
+    monkeypatch.setattr(trust, "verify_provider_distribution", lambda _approved: dist)
+    monkeypatch.setattr(trust, "load_manifest_signer_provider", lambda: provider)
+    result = load_trusted_manifest_signer(
+        approved_provider=approved_dist,
+        approved_keys={approved_key.key_id: approved_key},
+    )
+    assert result is signer
+    assert PROVIDER_CHALLENGE.startswith(
+        b"AI-KIWOOM-GATEWAY:WRITER-MANIFEST-PROVIDER-IDENTITY:v1:"
+    )
