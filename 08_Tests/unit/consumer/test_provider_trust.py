@@ -167,9 +167,6 @@ def _writer_args(tmp_path: Path) -> argparse.Namespace:
         secret_provider="synthetic-only",
         db=str(tmp_path / "synthetic.sqlite3"),
         manifest=str(tmp_path / "manifest.json"),
-        signer_provider_distribution="synthetic-provider",
-        signer_provider_version="1.0.0",
-        signer_provider_installed_sha256="a" * 64,
         signer_trusted_public_key=[],
     )
 
@@ -189,8 +186,9 @@ def test_writer_cli_trust_failure_precedes_credentials_transport_and_database(
     monkeypatch.setattr(cli.SQLiteStore, "open", forbidden)
     monkeypatch.setattr(cli.asyncio, "run", forbidden)
 
+    import sys
     if failure_mode == "missing-provider-policy":
-        monkeypatch.setattr(args, "signer_provider_distribution", "")
+        monkeypatch.setitem(sys.modules, "ai_kiwoom_gateway_writer_trust_policy", None)
     elif failure_mode == "missing-key-policy":
         args.signer_trusted_public_key = []
 
