@@ -221,3 +221,40 @@ def test_load_trusted_signer_verifies_distribution_and_challenge_before_return(
     assert PROVIDER_CHALLENGE.startswith(
         b"AI-KIWOOM-GATEWAY:WRITER-MANIFEST-PROVIDER-IDENTITY:v1:"
     )
+
+def test_writer_cli_wrong_challenge_key_fails_before_writer_setup(tmp_path, monkeypatch):
+    cli = _writer_cli()
+    args = _writer_args(tmp_path)
+    import ai_kiwoom_gateway.capture.provider_trust as trust
+
+    expected_private = Ed25519PrivateKey.generate()
+    wrong_private = Ed25519PrivateKey.generate()
+    expected_public = _public_record("synthetic-key-01", expected_private)
+    wrong_signer = Ed25519ManifestSigner("synthetic-key-01", wrong_private)
+    approved_provider = ApprovedProviderDistribution(
+        "trusted-signer-provider", "1.2.3", "a" * 64
+    )
+    monkeypatch.setattr(cli, "_load_approved_provider_policy", lambda: approved_provider)
+    monkeypatch.setattr(
+        cli, "_load_approved_signer_keys",
+        lambda _specifications: {expected_public.key_id: expected_public},
+    )
+    monkeypatch.setattr(
+        cli, "load_trusted_manifest_signer",
+        lambda **_kwargs: trust.verify_signer_challenge(
+            wrong_signer, approved_keys={expected_public.key_id: expected_public}
+        ),
+    )
+
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("Writer setup began before challenge verification")
+
+    monkeypatch.setattr(cli, "create_secret_provider", forbidden)
+    monkeypatch.setattr(cli, "HttpxRestTransport", forbidden)
+    monkeypatch.setattr(cli.SQLiteStore, "open", forbidden)
+    monkeypatch.setattr(cli.asyncio, "run", forbidden)
+
+    with pytest.raises(ProviderTrustError, match="does not match"):
+        cli.main()
+    assert not Path(args.db).exists()
+    assert not Path(args.manifest).exists()
