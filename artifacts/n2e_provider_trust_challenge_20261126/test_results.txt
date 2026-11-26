@@ -1,22 +1,27 @@
-Execution status: LOCAL CODEX REPORTED PASS (not independently re-executed in this GitHub session).
-
+## PR #129 baseline — local Codex reported PASS
+Execution actor: local Codex, isolated PR #129 worktree.
 - Focused pytest: 21 passed.
 - py_compile: PASS.
 - git diff --check: PASS (exit code 0).
+- This reported result applies only to PR #129 and is not independent reproduction in this GitHub session.
+- No GitHub Actions were run.
 
-Reported by local Codex after running in the isolated PR #129 worktree.
-The GitHub authoring session did not run tests, py_compile, or diff-check.
-No GitHub Actions were run.
+## PR #130 follow-up — target HEAD `8ab1021541204903b61b61e76501a32bb81e29d4`
+Execution actor: local Codex, isolated clone `D:\chatgpr\AI-Kiwoom-Gateway-PR130`.
+- pytest: NOT RUN / BLOCKED (collected 0 / passed 0 / failed 0 / skipped 0).
+- py_compile: NOT RUN / BLOCKED.
+- git diff --check: NOT RUN in the latest attempt.
+- Reason: existing Python 3.12 and Python 3.13 executables both return Access Denied; no permission changes or installation performed.
+- No source changes were made during the blocked verification attempt.
+- No separate execution evidence file was produced; outcome is recorded from Codex conversation output.
+- No GitHub Actions were run.
 
-Authored/covered checks include:
-- Provider distribution name/version/installed-module digest allow-list;
-- exactly one Provider Entry Point and approved distribution owner;
-- independently supplied public-key SHA-256 fingerprint;
-- malformed fingerprint, duplicate Key ID, wrong raw key length and legacy input rejection;
-- Ed25519 Challenge success and wrong-key/unknown-Key-ID rejection;
-- Provider trust or Challenge failure blocks asyncio.run, credentials, HTTP transport and SQLite creation.
+## Coverage context
+PR #129 baseline tests cover Provider distribution name/version/installed-module digest allow-list, Entry Point checks, independently pinned public-key fingerprint, Challenge verification and fail-closed Writer side-effect gates. PR #130 adds pre-import target/owner installation preflight cases; those added/updated tests have NOT been executed.
 
-Original wheel archive hash/publisher provenance: NOT IMPLEMENTED.
+Original wheel provenance: NOT IMPLEMENTED / NOT PROVEN.
+Production Provider deployment: NOT PROVEN.
 Production key provisioning: NOT AUTHORIZED.
-Live Writer–Consumer DB Identity: NOT PROVEN.
-Overall N2-E: NOT PROVEN.
+Immutable Writer build identity: NOT PROVEN.
+Live Writer–Consumer physical DB identity: NOT PROVEN / NOT AUTHORIZED.
+Overall N2-E operational acceptance: NOT PROVEN.
