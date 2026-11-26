@@ -3,7 +3,7 @@
 | Criterion | Expected | Status |
 |---|---|---|
 | Provider name/version/module digest | exact allow-list match | Implemented; local Codex reported PASS |
-| Single Provider Entry Point | exactly one | Implemented; local tests pending |
+| Single Provider Entry Point | exactly one | Implemented; local Codex reported PASS |
 | Entry Point owner | approved distribution/version | Implemented; local tests pending |
 | Public key | 32 bytes and separately approved SHA-256 fingerprint | Implemented; local tests pending |
 | Challenge | Ed25519 signature verifies under pinned public key | Implemented; local tests pending |
