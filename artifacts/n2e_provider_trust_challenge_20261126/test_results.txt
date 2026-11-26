@@ -1,17 +1,22 @@
-Execution status: NOT RUN in this GitHub-only authoring session.
+Execution status: LOCAL CODEX REPORTED PASS (not independently re-executed in this GitHub session).
 
-Authored test coverage:
-- exact Provider allow-list match;
-- rejection of wrong name, version, digest and duplicate Entry Points;
-- public-key SHA-256 fingerprint consistency;
-- valid Ed25519 Challenge;
-- rejection of a wrong key with a valid 64-byte signature;
-- rejection of unknown Key ID;
-- Entry Point owner and Challenge verification.
+- Focused pytest: 21 passed.
+- py_compile: PASS.
+- git diff --check: PASS (exit code 0).
 
-Required local verification before acceptance:
-- focused pytest file;
-- py_compile for implementation, CLI and test files;
-- git diff --check.
+Reported by local Codex after running in the isolated PR #129 worktree.
+The GitHub authoring session did not run tests, py_compile, or diff-check.
+No GitHub Actions were run.
 
-Do not report tests as passing until actually executed in the approved isolated worktree. No GitHub Actions were run.
+Authored/covered checks include:
+- Provider distribution name/version/installed-module digest allow-list;
+- exactly one Provider Entry Point and approved distribution owner;
+- independently supplied public-key SHA-256 fingerprint;
+- malformed fingerprint, duplicate Key ID, wrong raw key length and legacy input rejection;
+- Ed25519 Challenge success and wrong-key/unknown-Key-ID rejection;
+- Provider trust or Challenge failure blocks asyncio.run, credentials, HTTP transport and SQLite creation.
+
+Original wheel archive hash/publisher provenance: NOT IMPLEMENTED.
+Production key provisioning: NOT AUTHORIZED.
+Live Writer–Consumer DB Identity: NOT PROVEN.
+Overall N2-E: NOT PROVEN.
