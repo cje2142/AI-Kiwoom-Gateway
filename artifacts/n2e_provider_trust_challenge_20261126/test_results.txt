@@ -1,11 +1,18 @@
 Execution status: NOT RUN in this GitHub-only authoring session.
 
-Tests authored: 8 logical test cases/parameter cases in test_provider_trust.py.
-Expected assertions cover exact allow-list match, wrong name/version/hash rejection, duplicate entry-point rejection, valid challenge, wrong-key signature rejection, unpinned key ID rejection and public-key fingerprint mismatch.
+Test file: 08_Tests/unit/consumer/test_provider_trust.py
+Coverage includes:
+- exact Provider distribution name/version/module-content SHA-256;
+- rejection of unapproved name, version, hash and duplicate entry points;
+- valid Ed25519 Challenge;
+- rejection of a wrong key even when it produces a well-shaped 64-byte signature;
+- rejection of unknown Key ID and a mismatched public-key fingerprint;
+- CLI fail-closed behavior when controlled Provider policy or trusted public key configuration is absent;
+- successful composition of distribution trust and challenge verification using synthetic fakes.
 
-Required local result before acceptance:
-- pytest 08_Tests/unit/consumer/test_provider_trust.py: PASS
-- py_compile changed implementation/test files: PASS
-- git diff --check: PASS
+Required local verification before acceptance:
+python -m pytest -q 08_Tests/unit/consumer/test_provider_trust.py
+python -m py_compile 04_Core/src/ai_kiwoom_gateway/capture/provider_trust.py 09_Validation/tools/capture_market_snapshot_production_readonly.py 08_Tests/unit/consumer/test_provider_trust.py
+git diff --check
 
-Do not report these tests as passing until executed in the approved isolated local worktree. Existing PR #125 (54 PASS / 1 SKIP) and PR #126 (7 PASS) are historical results and were not rerun.
+No tests are reported as passing until those commands are actually run in the approved isolated worktree. Existing PR #125 (54 PASS / 1 SKIP) and PR #126 (7 PASS) are historical results and were not rerun.
