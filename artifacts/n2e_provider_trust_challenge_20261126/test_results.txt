@@ -56,3 +56,15 @@ Operational status remains unchanged:
 - Immutable Writer build identity: **NOT PROVEN**.
 - Live Writer–Consumer physical DB identity: **NOT PROVEN / NOT AUTHORIZED**.
 - Overall N2-E operational acceptance: **NOT PROVEN**.
+
+
+## Latest focused verification — exact remote test blob + local source checkout
+- Remote test-file blob: `82168de30be65790c0831134bb23ab9a32e778e9`, at remote commit `9abfc0d037213b46b8bc6be4db730266c5237f91`.
+- Local source checkout HEAD: `92a0eb314777bf097893e3fe8bdfbd07566bc926` (not the complete remote commit).
+- Local test-file blob matched the remote test-file blob exactly.
+- Focused pytest: **27 passed in 0.39s**, exit 0.
+- py_compile: **PASS**, exit 0.
+- git diff --check: **PASS**, exit 0 (LF-to-CRLF warning only).
+- Complete latest-remote-HEAD checkout and whole-commit verification: **NOT RUN**.
+- GitHub Actions: **NOT USED**.
+- Overall N2-E operational acceptance: **NOT PROVEN**.
