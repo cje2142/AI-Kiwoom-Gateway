@@ -28,7 +28,7 @@
 | #127 | docs/n2e-operational-readiness-20261126 | 71f88e8a71e6cfb308d245b10dab21d81eb42892 | #126 head / 7e552e4c7df0f146c4041621cd87f53c8cdac5c1 | OPEN Draft | #126 + 1 readiness document commit |
 | #128 | docs/n2e-operating-key-security-design-20261126 | 5e4a6a96465e9a01b6452f03c049520d6be7a885 | #127 head / 71f88e8a71e6cfb308d245b10dab21d81eb42892 | OPEN Draft | #127 + 1 key design document commit |
 | #129 | feat/n2e-provider-trust-challenge-clean-20261126 | 9271ddd46e5826b9b5532a0d0837db8187207979 | #128 head / 5e4a6a96465e9a01b6452f03c049520d6be7a885 | OPEN Draft | #128 + 25 commits |
-| #130 | fix/n2e-provider-preflight-20261126 | f8a3e956528d47a2388116312be6ad6389615a55 | #129 head / 9271ddd46e5826b9b5532a0d0837db8187207979 | OPEN Draft | #129 + 39 commits (current branch head) |
+| #130 | fix/n2e-provider-preflight-20261126 | 4f6a917272b250c2673faa6df2da39f420973978 | #129 head / 9271ddd46e5826b9b5532a0d0837db8187207979 | OPEN Draft | #129 + 39 commits (current branch head) |
 
 Validated fast-forward relations:
 - #125 HEAD -> #126 HEAD: ahead 2 / behind 0.
@@ -166,7 +166,7 @@ Do not collapse these into N2-E duplicates. Bounded feed state, capture lifecycl
 |---|---|---|---|
 | backup/pre-consumer-api-batch2-master-contract-20260924 | backup/consumer-api-batch1-pass-20260924 | 948cbea4ebadee06f16fc669f467cda148ef36cf | Exact same commit/ref target |
 | feat/n2e-provider-trust-challenge-clean-20261126 | PR #129 head | 9271ddd46e5826b9b5532a0d0837db8187207979 | Same active branch ref |
-| fix/n2e-provider-preflight-20261126 | PR #130 head | f8a3e956528d47a2388116312be6ad6389615a55 | Same active branch ref |
+| fix/n2e-provider-preflight-20261126 | PR #130 head | 4f6a917272b250c2673faa6df2da39f420973978 | Same active branch ref |
 
 Other comparisons:
 - `backup/consumer-api-batch2-master-contract-pass` is at 3b82903..., and contains `948cbea...` as an ancestor in the visible top commit list. It is not the same HEAD as the two aliases above.
@@ -481,7 +481,7 @@ These exact aliases show duplicated refs, but many are intentionally named prese
 | fix/n2e-db-path-contract-main-20261115 | f55b69a2946a05692aa3ebe5c1c3db97bcb727af |
 | fix/n2e-explicit-operational-db-root-20261113 | 11b7383e15a50c2cbeafc07b5ee6c87f410d1a2a |
 | fix/n2e-source-time-fail-closed-20261116 | d7dcef3de6c8e41d2c6eee8c22107ceb61778f81 |
-| fix/n2e-provider-preflight-20261126 | f8a3e956528d47a2388116312be6ad6389615a55 |
+| fix/n2e-provider-preflight-20261126 | 4f6a917272b250c2673faa6df2da39f420973978 |
 
 ### Expanded PR state classification from PR metadata
 
@@ -512,3 +512,258 @@ These exact aliases show duplicated refs, but many are intentionally named prese
 7. The current inventory does not authorize any deletion.
 8. Main remains unchanged. No Actions, Gateway runtime, credentials, secrets, operational DB, REST/OAuth/API or Production capture used.
 9. Overall N2-E operational acceptance remains **NOT PROVEN**.
+
+
+## N. Supplemental verification — 2026-11-26 evening
+
+### Latest ref and PR reconciliation
+- Paged branch search was repeated to the terminal cursor. It again returned **222 remote branches** across pages 1–3.
+- Main was re-read at `69d64c5fbb0e1043c42a9cee2b4d873b720350a3`.
+- PR #119–#131 metadata was fetched again. All thirteen PRs are OPEN, Draft, and Unmerged. Exact branch, head SHA, base, and changed-file values are in the connector result for this review; key #125–#130 chain is tabulated in section A.
+- Current #130 HEAD is `4f6a917272b250c2673faa6df2da39f420973978`; its base is #129 HEAD `9271ddd46e5826b9b5532a0d0837db8187207979`; changed files: 8. It remains OPEN/Draft/Unmerged. The extra change was an inventory-document update, not a Main update.
+- #125–#130 exact ancestry confirmed again:
+  - #125 → #126: +2 / -0
+  - #126 → #127: +1 / -0
+  - #127 → #128: +1 / -0
+  - #128 → #129: +25 / -0
+  - #129 → #130: current #130 directly based on #129; no divergence in the PR base relationship.
+- Current comparison to Main:
+  - #130: diverged, ahead 78 / behind 4; merge base `5d70fc8b9261b3a05bdfa68b66a04a2381320a3a`; 36 changed files.
+  - #129: diverged, ahead 37 / behind 4; same merge base; 35 changed files.
+  - #111: diverged, ahead 7 / behind 4; same merge base; 11 changed files.
+  - #124: ahead 3 / behind 0; Main itself is merge base.
+- Important interpretation: 78 ahead on #130 is not equal to 78 unique new semantic commits against present Main. It includes stacked ancestry from the common merge base. Do not translate the ahead count into a number of unmerged feature commits.
+
+### Additional actual HEAD SHAs retrieved directly from Git refs
+These refs were read from `GET /git/ref/heads/{branch}`; values are authoritative for the time of this snapshot. The expanded rows are captured below to support a later machine-generated 222-row inventory.
+
+| Branch | Actual HEAD SHA |
+|---|---|
+| backup/ci-start-failure-investigation-2026-10-12 | ada9d08b479b72af9c300aea5307e55dd003ba8e |
+| backup/consumer-api-batch1-pass-20260924 | 948cbea4ebadee06f16fc669f467cda148ef36cf |
+| backup/consumer-api-batch2-master-contract-pass-20260924 | 3b82903cf73f13445e8600803e34e68bff00545c |
+| backup/ka10063-capture-replay-ready-20260924 | 246cafea311cfcb719347ffc72b51600f6ef73ae |
+| backup/ka10063-normalizer-dq-pass-20260924 | 98b207384f9992bfd27eb4d9ddd52c7b590c09b5 |
+| backup/ka90005-series-runner-ready-20260924 | d9746a6530f06cd26ab2d997301771f30098f141 |
+| backup/ka90005-v0.2.0-freshness-gate-20260924 | 78cda569589a3711b12fae0eac631f2aae72e602 |
+| backup/ka90005-v0.2.0-frozen-20260924 | 4bc47db55446c588c0e2fda6979f87718adfcb1d |
+| backup/manual-20260924-phase7-preflight-90f9d02 | 90f9d026282bf397b4802f9423b2b924c0426ebb |
+| backup/market-snapshot-batch1-pass-20260924 | 4b2ffd44f6a9d409d1790f44e7ea52192eb0b783 |
+| backup/market-snapshot-batch2-pass-20260924 | dfb75aef6689c7a3f07b1e9a79254bffb86ef711 |
+| backup/openapi-core-bridge-batch3-pass-20260924 | b811a39eb05382700143723eb6d6f25d3c21652a |
+| backup/openapi-futures-batch2-pass-20260924 | 59934b8546fc9676a4dac8958f98b47938341765 |
+| backup/openapi-futures-normalizer-dq-pass-20260924 | 0ced662ef01d3fc159f4f3bffc3010128af278e9 |
+| backup/openapi-windows-batch1-pass-20260924 | 386f3f70447af57812b914673a43667cfc0fc2ce |
+| backup/phase7-direct-runtime-preflight-pass-20260924 | 90f9d026282bf397b4802f9423b2b924c0426ebb |
+| backup/phase7-direct-runtime-ready-20260924 | 460b96d475b5789f63dc01619602acf2987fdc46 |
+| backup/phase7-preflight-pass-20260924 | 460b96d475b5789f63dc01619602acf2987fdc46 |
+| backup/pre-consumer-api-batch1-20260924 | 8ac3ddc23e1252d09be3cf4dd7445fa66702e4aa |
+| backup/pre-consumer-api-batch2-master-contract-20260924 | 948cbea4ebadee06f16fc669f467cda148ef36cf |
+| backup/pre-ka10063-normalizer-20260924 | d9746a6530f06cd26ab2d997301771f30098f141 |
+| backup/pre-ka90005-series-runner-20260924 | 78cda569589a3711b12fae0eac631f2aae72e602 |
+| backup/pre-market-snapshot-batch1-20260924 | 3b82903cf73f13445e8600803e34e68bff00545c |
+| backup/pre-market-snapshot-batch2-20260924 | 4b2ffd44f6a9d409d1790f44e7ea52192eb0b783 |
+| backup/pre-openapi-futures-adapter-20260924 | 4ae87a0042c4a28d8fbeae414a5b3dda78e832df |
+| backup/pre-openapi-futures-normalizer-dq-20260924 | b811a39eb05382700143723eb6d6f25d3c21652a |
+| backup/pre-pythonpath-promotion-pr12-20261018 | a62a59f6b48d811f1dd1df092e2289b71f431b61 |
+| backup/pre-pythonpath-promotion-pr13-20261018 | 6c23d813d9403f17d1c21588d8c1e2e337b957e4 |
+| backup/pre-pythonpath-promotion-pr14-20261018 | 112d3d67f9fe92609a861e345cbe79f8b2b0edfb |
+| backup/pre-pythonpath-promotion-pr15-20261018 | 199cc22e3d3ae857bd5d6acc54db8d857b4797ed |
+| backup/pre-realtime-0b0d-20260924 | 246cafea311cfcb719347ffc72b51600f6ef73ae |
+| backup/pre-realtime-normalizer-dq-20260924 | d5bf59bf8f21e9d09013ce5a2dd7193a10cd4449 |
+| backup/pre-realtime-runtime-validation-20260924 | 0d9b3376cf61fd8597d13e81ae37eddd378698f1 |
+| backup/pre-restack-pr12-20261018 | ff6957dc3da2c366b7ffeb6cfe8f4c880cbe809a |
+| backup/pre-restack-pr13-20261018 | db3fead209b6e55ede53a30611b8265661eac3ce |
+| backup/pre-restack-pr14-20261018 | 19c6744d73e466696d8cf3a79f3f2ba8e012add9 |
+| backup/pre-restack-pr15-20261018 | 9deeb5f62a6d89ca5baa0c7821ddd96c3a18cab6 |
+| backup/pre-sector-snapshot-batch1-20260924 | dfb75aef6689c7a3f07b1e9a79254bffb86ef711 |
+| backup/pre-shadow-runtime-batch1-20260924 | aad3dcab20d9ff1c5f6a81413ec6aa437577c6fb |
+| backup/pre-shadow-runtime-batch2-master-adapter-20260924 | a2be4d4cd58d69491ff07c85d12233db322daf26 |
+| backup/pre-snapshot-feature-engine-20260924 | 0ced662ef01d3fc159f4f3bffc3010128af278e9 |
+| backup/realtime-batch1-pass-20260924 | 49432e0e709e44aad5e2ce4fe571ad0cda3b8c0a |
+| backup/realtime-batch2-pass-20260924 | 1aa9c95378a1aa327d0306ce8e2078cb18eb879e |
+| backup/realtime-batch3-pass-20260924 | 0d9b3376cf61fd8597d13e81ae37eddd378698f1 |
+| backup/realtime-normalizer-dq-pass-20260924 | 4ae87a0042c4a28d8fbeae414a5b3dda78e832df |
+| backup/realtime-runtime-validation-ready-20260924 | d5bf59bf8f21e9d09013ce5a2dd7193a10cd4449 |
+| backup/safeoffline-pythonpath-restore-20261015 | 5883c183878f36409a7aa1a304a916ea04b150e1 |
+| backup/sector-snapshot-batch1-pass-20260924 | aad3dcab20d9ff1c5f6a81413ec6aa437577c6fb |
+| backup/shadow-runtime-batch1-pass-20260924 | a2be4d4cd58d69491ff07c85d12233db322daf26 |
+| backup/shadow-runtime-batch2-master-integration-pass-20260924 | 213670dc1c222231ee478b19986bcbd2cbb95203 |
+| backup/snapshot-feature-batch1-pass-20260924 | 8ac3ddc23e1252d09be3cf4dd7445fa66702e4aa |
+| backup/stock-optin-build-failure-20261014 | 3ded1a7c9a172616ced34c7e74aade60f6305a1d |
+| change/stock-realtime-opt-in-20261124 | 61ae795fafc1e5e9a0819edfafa70fdf28e51cd7 |
+| chore/n2e-pr129-mergeability-check-20261126 | d585ca9aefbdb0278f8b1f5f0e9929d93801c16b |
+| ci/targeted-market-runtime-tests-2026-10-12 | eb7b26d3b60f7be90c575a405b71b262ae419db4 |
+| delivery/safeoffline-main-scope-20261018 | 3b999f69afe88f50685c07087da5138f8b8daa08 |
+| design/runtime-secret-provider-integration-20261122 | cf93816ca4ee2e61f2c124e0c792e947810456f1 |
+| docs/current-gateway-state-20261123 | 5631054fef3d0b2ac5541375bfc08f0dbc6d3f2f |
+| docs/gateway-normalization-3-stage-plan-20261105 | 389849a0dd922dee48f4b7d863d11fef83f74983 |
+| docs/github-codex-shared-work-record-20261126 | cd34bdac7367b10d9952bde119615d7ae16a46d5 |
+| docs/handoff-20261125-runtime-recovery | e6ca9fb122d19686b362af565d04146b0270dd9f |
+| docs/handoff-continuation-20261018 | 430f7b30c64cbfb54edb74e4b0f9f3a6c1e2d8db |
+| docs/handoff-continuation-20261030 | 4a1d0733d3fb23862db27909e017691ea8041594 |
+| docs/handoff-continuation-20261103-v9 | 6ea6243af0434809cfc92f8da7271ec819257d2a |
+| docs/handoff-continuation-20261104-bwu19-review | 14d42ece0116d29bc07cd006409ddd281b04592e |
+| docs/handoff-continuation-20261104-v10 | f6249ecafd7b407e2404534225c4c63298180ef9 |
+| docs/handoff-continuation-20261110 | 1a0aa0da4ade6573a5a10080eca682a6edc45efd |
+| docs/issue22-adapter-consumer-runtime-identity-20261105 | 3dfcaa4f5c4238dae9b328615b2b5d2ba09806c6 |
+| docs/issue22-bounded-feed-operating-policy-20261024 | 281c80958b79ed849178f44d6c95a68047a2b82a |
+| docs/issue22-grouped-post-capture-validation-20261022 | 92af7240cc62441e0736c9c3da59c19a9e6cac8b |
+| docs/issue22-grouped-postmarket-validation-20261023 | 96af36d871747dd6fb800a032a05a79af1b4cc99 |
+| docs/issue22-implementation-gap-review-20261024 | a49df8b2595eeab45b2fd8f2c95a706e6e182137 |
+| docs/issue22-runtime-observation-approval-packet-20261024 | 4ea0d9a126784c4f10d795d527b4804dc726b229 |
+| docs/issue22-stepwise-plan-20261026 | c778a2743f6f35f7b7e70d46c9ae6424c65f419e |
+| docs/issue22-validation-handoff-20261020 | 1da5175a2c3f6ee84731f8ac31e47531ecce8269 |
+| docs/issue23-continuation-contract-20261019 | 5c914c7efd7e91a9ae8da102ce9bbf8376b221f9 |
+| docs/n2e5-writer-consumer-path-contract-20261111 | c90cd2cbf203e6519a73aee69cbd807747ca6c16 |
+| docs/n2e-codex-local-proof-plan-20261125 | da09a192daf30a70fbef5f9a9669e78bd96dc985 |
+| docs/n2e-final-codex-compact-plan-20261125 | de46c158bc14119148464014ec145f727c5350c5 |
+| docs/n2e-final-design-decision-20261125 | d80faf6c34aafdec69d759450641efc4c9d30125 |
+| docs/n2e-joint-connection-manifest-implementation-20261125 | a41fde647d9dbef743d9076540990457c3c63488 |
+| docs/n2e-joint-implementation-blocked-20261125 | f8a84a1de8aae23d18189b230f16c1d1e46459ac |
+| docs/n2e-offline-wheelhouse-procurement-20261125 | f0d7b4a1e176e1933a6dd4365e659f40da41c192 |
+| docs/n2e-operating-key-security-design-20261126 | 5e4a6a96465e9a01b6452f03c049520d6be7a885 |
+| docs/n2e-operational-readiness-20261126 | 71f88e8a71e6cfb308d245b10dab21d81eb42892 |
+| docs/ops-normalization-handoff-20261119 | 7e8805aa79cfa904ec76594981461046d9b0b3ac |
+| docs/postmerge-safeoffline-validation-20261018 | 575ee86cdf4b5f7d92b6a7ee0415b251b732ba2b |
+| docs/private-project-review-policy-20261109 | adce5542db0cec30615c650af72649c2540ecf4e |
+| docs/project-boundary-clarification-20261013 | 0c1ddc23df6ab9faf911797d1024c74468e5a4fe |
+| docs/provider-source-time-investigation-20261119 | c72161523185ea5448a779bec1c83947bb779ed0 |
+| docs/realtime-ingress-diagnosis-20261119 | efc4a7648426c98372a2a1297c6e9560de06d5b2 |
+| docs/registry-diagnostic-validation-20261125 | 085a83d652cfb9fa109f7c3f9e05ba5f96ffa42d |
+| docs/repository-normalization-20261125-current-main | 75d0e2dc64ac04e2c7363eb52e6c3001e341e2e0 |
+| docs/repository-normalization-20261125-followup | 90569e62ce9bb8becdff45e0545912bc8efa042a |
+| docs/repository-normalization-review-20261105-clean | c0e830d3df63a3d0fd482c4b6eb4442509aaf0b5 |
+| docs/repository-normalization-review-20261105 | b778928278c9e66f8eceff18b9bcf590cc13a59e |
+| docs/repository-state-registry-20261123 | acb3be79ed002931266cecfc32848c409eebd3ed |
+| docs/runtime-provider-realtime-validation-20261123 | 1eeacc499455741a58fd86d1490d3145c3bf9f1b |
+| docs/safeoffline-handoff-20261016 | 70cde2cff8a5df53b747d55d367441f48bfd6b71 |
+| docs/safeoffline-merge-reference-fix-20261018 | 954251107156ccb047ed5b3a204cf864b5776d9b |
+| docs-private-review-policy-20261109 | 9e36cde6fbaaea0d9f71722146a31c60a8c5e204 |
+| draft/issue22-stock-optin-guard-20261023 | cb373f50caa052da637c66d461ad221c56874aa0 |
+| feat/issue22-bounded-persistent-market-feed-20261022 | de6a2fde10f8ac52101d9db2a46e693c6fcecfcd |
+| feat/issue22-bounded-run-policy-guard-20261024 | b5c198d9d0a5f108abf91eb6d9e8314caa3e9f87 |
+| feat/issue22-consumer-api-only-diagnostics-20261025 | 4fedf5ae0f31824c2015cac4400dcec65c3c9df5 |
+| feat/issue22-durable-feed-state-synthetic-20261024 | be356a3c885526e82c50d04d0002de339126bf99 |
+| feat/issue22-realtime-orderbook-shadow-design-20261022 | 57c21e049ebf5b1229db7c1ff4f09704a36b6935 |
+| feat/issue22-runtime-market-state-diagnostics-20261024 | 6f13694b61706d4b23973e2088183614921ab58a |
+| feat/issue22-runtime-rejection-reasons-20261024 | 0bfae4f62baaf96134619878a8978697e0a86ab0 |
+| feat/issue22-shared-market-capture-writer-20261022 | 476765169e22154c556685df8d3c915120267a1b |
+| feat/n2e-identity-main-20261124 | ba22b8138a1fc92cb71f06069b5cc4726498955b |
+| feat/n2e-joint-handle-manifest-20261126 | 68fa9da19fbc068b7187f405f563de61017c5c83 |
+| feat/n2e-provider-trust-challenge-20261126 | b444f35e9a101cecd66ea4ba190e8b7518e5f856 |
+| feat/n2e-provider-trust-challenge-clean-20261126 | 9271ddd46e5826b9b5532a0d0837db8187207979 |
+| feat/n2e-provider-trust-challenge-final-20261126 | 528b935db81cb0b8c21a747a937ce7c43f8afa60 |
+| feat/n2e-writer-cli-signer-20261126 | 7e552e4c7df0f146c4041621cd87f53c8cdac5c1 |
+| feat/p0-source-time-ab-collector-20261125 | f262c64dcb93b2e4070c666f93448a81ef483469 |
+| feat/readonly-bridge-diagnostic-20261125 | f5f379876d60eff5a154b9b901c730f345a3cc16 |
+| feat/readonly-bridge-diagnostic-current-main | b38a7a674718d1cc2e8ff6c4f5a23ebb863132cd |
+| feat/runtime-secret-provider-wiring-20261122 | 1f60374731176c5f9d1d9865f2efffddd1f97baa |
+| feature/n2e-capture-secret-provider-selection-20261116 | e8867d8247b80a2889f572bf1cc8269e2ddaf23e |
+| feature/n2e-windows-credential-provider-20261116 | eb54661c6153b18ed3459312e12ca4ad0d609266 |
+| feature/pr94-offline-provider-selection-20261122 | 861dc6fd6dc8be9436e26ad3ff62a0ed020ac0d5 |
+| feature/rest-auth-composition-test-20261119 | 04c2d5bfaa6d798ce9aadb0844806a4fca3c0fff |
+| feature/windows-credential-manager-provider-20261113 | 6581f8bee8410826db662c656d450d613a52af3c |
+| fix/consumer-isolated-bridge-optout-20261105 | a24aa722221a76e418b171e6cd7a2899c560f497 |
+| fix/consumer-reconnect-market-capture-parity-20261105 | a77ca97c2cbd8a9cd571c02147ac29508d5cf7f7 |
+| fix/consumer-reconnect-pythonpath-20261118 | e33524271986c7da86c78a4ee33bc266e0f65aa8 |
+| fix/issue4-stale-bundle-notifications-20261018 | da4df416ce958158b1d819a358f0a86c41300d7e |
+| fix/issue22-cadence-freshness-gate-20261024 | 81e3c73a6fedf6b094b3eadc593683b0355984ae |
+| fix/issue22-capture-restart-args-20261030 | e0f5802682e25ce080706d45b3a021317b31cbb1 |
+| fix/issue22-capture-session-finalization | 7f32b02e3a21159a7aeb5ee07d22ac6688874e2a |
+| fix/issue22-conditional-cooldown-20261023 | 6f60a234ce40bdb4d0e5316a73f0142f575016c9 |
+| fix/issue22-conditional-cooldown-narrow-20261023 | bb135020ab77afdd03756fde825ce2ab5733394b |
+| fix/issue22-conditional-cooldown-pr32-20261023 | 9f8504016b680ff9d91ed67aaed75397e76e3b52 |
+| fix/issue22-consumer-market-runtime-wiring-20261022 | 938e2421d6e37e0f5da214c117de9d5909af65e8 |
+| fix/issue22-freshness-delivery-contract-20261030 | 8f28edbe50c90967b96509d30870c8da91bb0a00 |
+| fix/issue22-gate-evidence-types-20261024 | d1b4881ac1b5dec647423051693561aa4893c0d8 |
+| fix/issue22-ingestor-rejection-reasons-20261022 | b3429b19cd35396c4d44ac76efb7409c586a7562 |
+| fix/issue22-manifest-numeric-return-code-20261030 | 83c9c7f97f02aebcf8805272fe3d0b09189aebe0 |
+| fix/issue22-market-freshness-20261029 | 448a83c698b6a4da117aee67a7e5f867aaf7c2ee |
+| fix/issue22-nonwaivable-cadence-freshness-20261024 | 27e7d2cac11ffaeb123c62f031fff922c2ac9f2a |
+| fix/issue22-one-shot-failclosed-capture-20261023 | c37c519d94d01da354acf920aace8fcaed3196ea |
+| fix/issue22-opt-in-market-capture-launcher-20261020 | 7f50be8e227a7748f181f5b78d5bcaf9249900d8 |
+| fix/issue22-sanitize-runtime-component-status-20261024 | ed7ea78b59f5dcc1bf8aac8559140b5f275d2192 |
+| fix/issue22-stock-guard-offline-testfix-20261023 | 63bc5d7e91dde3c9dcfb9291e439391a0e944b64 |
+| fix/issue23-callback-invocation-20261105 | aee665e9f326b807c38ecaaf683f7af73cb2c471 |
+| fix/issue23-history-selftest-diagnostics-20261105 | dbec15040756ef82236ff2db17641153321cc54a |
+| fix/market-snapshot-schema-timestamps-20261109 | adce5542db0cec30615c650af72649c2540ecf4e |
+| fix/n2e6-shared-writer-consumer-path-20261111 | 5bbd27e174c3fd0c902d3522d51415467fc04a03 |
+| fix/n2e8-explicit-shared-db-path-20261111 | 80a3f34331ab0a64eef21578190a4b36b4e37b6a |
+| fix/n2e-db-path-contract-main-20261115 | f55b69a2946a05692aa3ebe5c1c3db97bcb727af |
+| fix/n2e-explicit-operational-db-root-20261113 | 11b7383e15a50c2cbeafc07b5ee6c87f410d1a2a |
+| fix/n2e-provider-preflight-20261126 | 4f6a917272b250c2673faa6df2da39f420973978 |
+| fix/n2e-source-time-fail-closed-20261116 | d7dcef3de6c8e41d2c6eee8c22107ceb61778f81 |
+| fix/pr93-writer-manifest-test-store-fixture-20261116 | 31b6e7cc0a06cdd26b62ebf3115bea9d968916ad |
+| fix/raw-capture-market-metadata-20261109 | 6d9207fb2f6bd44b61ae89375c2023aadb8bb6c4 |
+| fix/rest-shadow-secret-provider-selector | 4bcac4922181c463c14a2e0defd63d5d89a5ccde |
+| fix/safeoffline-clean-checkout-foundation-test-20261015 | 2a632400ec3594cf111b29fcd57a063e6157e113 |
+| fix/safeoffline-pythonpath-restore-20261015 | e12f2135eb869dc9fdfc4b79fd1bdd5018c7deba |
+| fix/stale-bundle-subscriber-notifications-2026-10-12 | a05e3c651cb37c7f9b85d37c76da7fa3066c3778 |
+| governance/repository-preservation-standard-20261112 | 7ad15ca991e00f8309c7ca4d68fce455b31652b0 |
+| governance/scope-lock-deploy-20261110 | 6db0e4cf3bdad7f886f95e1f87ca731bc3767722 |
+| incident-recovery/issue22-post-violation-review-20261019 | 0824b3dd602a9f4425579e01213d031040122726 |
+| integration/main-based-gateway-20261112 | 92d4efd4bb1a4b47d82055982b45b94c70248d13 |
+| integration/n1-n2-minimal-20261112 | 252c2e78bb72588340964e2729bc9c59bb2a73eb |
+| integration/n2e-capture-no-raw-readback-20261116 | 5a0e3c04f67e38495ad00e4fdaf962fd155fde98 |
+| integration/n2e-consumer-dbpath-bridgeoptout-20261115 | 64743d9c56811ceb0145ea5509cce21e81bfa3f0 |
+| integration/n2e-credential-provider-source-time-20261116 | b915e8748112e6322d5646a3a6bec58d53c75197 |
+| integration/n2e-identity-sourcetime-20261116 | 71435ee16fb0aa445a528512cb547b0642017f00 |
+| integration/n2e-operational-root-credential-20261116 | f907dd38b8e146aee01e1120883760048fc4189d |
+| integration/n2e-operational-root-credential-handshake-20261116 | cdb6c1b1229d4c40d43c1e01c8993f9e6114fd2c |
+| integration/n2e-runtime-identity-handshake-20261116 | d65ca11516bc1d98344545ebb27309879eecae24 |
+| integration/n2e-writer-consumer-identity-test-20261116 | 913788b57e8cce28c7c9bf0487b7fa76f185cb67 |
+| integration/n2e-writer-manifest-identity-20261116 | 52be4345a2bff3ef48bd891ede9dbd7bea802a6d |
+| issue22-budgeted-capture-runner-20261020 | 9981df1097a05c9680f70f269c51aba9038c0305 |
+| issue22-capture-hardening-20261020 | 44397c5b92c7c0867802d0061c93a95561d01027 |
+| issue22-market-bridge-stage5 | b291be9c98ea2ee90120bacd6443200553003ca3 |
+| issue22-request-budget-guard-20261020 | d61fc845b115bd6293714bdfe236d4dfb7b0a7dc |
+| ops/intraday-runtime-checkpoint-2026-10-12 | f22755664392dba374a2782dc19fa158a1d2fcfe |
+| promote/pr12-pythonpath-test-20261018 | 981235dd65ac2229547c3fc0b094bde037aa574b |
+| promote/pr13-pythonpath-test-20261018 | 9c21c6821651328b134ac4308e6c117b2a47ea6e |
+| promote/pr14-pythonpath-test-20261018 | 876b79342f9eaf7f7118344f688f97cd9b826a23 |
+| promote/pr15-pythonpath-test-20261018 | 290f1dbe292c430eb816b8d618d327d53e51247a |
+| restack/pr12-20261018 | a62a59f6b48d811f1dd1df092e2289b71f431b61 |
+| restack/pr13-20261018 | 6c23d813d9403f17d1c21588d8c1e2e337b957e4 |
+| restack/pr14-20261018 | 112d3d67f9fe92609a861e345cbe79f8b2b0edfb |
+| restack/pr15-20261018 | 199cc22e3d3ae857bd5d6acc54db8d857b4797ed |
+| review/issue22-feed-lifecycle-acceptance-20261023 | d88cd97212b72419bd50f6ec544465d8cd206cee |
+| review/pr12-pythonpath-behavior-tests-20261018 | 132b6315bc5ca2ec73d898c0dc52b355fecda2d5 |
+| review/pr12-pythonpath-behavior-tests-v2-20261018 | 44c07bdc9c40645822a1e4c72befb06747e1e9d7 |
+| review/pr12-pythonpath-behavior-tests-v3-stack-20261018 | 2026d534b46aeaa7d59f3222c7ee750fab1a63bd |
+| review/pr95-capture-provider-main-20261123 | 0db2e837eccb657f284da3d9b14fe1392b2ad6d4 |
+| review/pr103-offline-selector-main-20261123 | c7d080af9be3cf9e9a82c664af8fa51a0f784566 |
+| review/pr106-capture-provider-current-main-20261123 | 483acfe8d51a83c06b3e76a6d732f63b2fd2657b |
+| test/consumer-bundle-interleaving-2026-10-12 | 95ea2dc645181b034e3f0d2ba23c17f09ac2a929 |
+| test/consumer-fixed-clock-20261109 | ee1e9272d2e1a62b98bd215a50b44afe69f95fd8 |
+| test/consumer-generation-asof-contract-2026-10-12 | 19c6530177f1e51c1b392134c5a250a8115d7d14 |
+| test/issue22-diagnostics-contract-hardening-20261028 | 302939d355a518ddca5b00aeafe13bb03a3432cb |
+| test/issue22-diagnostics-freshness-boundaries-20261028 | 0628475a6d5d0f378379279a5a8176d9a60e954d |
+| test/issue22-explicit-cursor-contract-20261028 | 80902b9edd5a6440c5eedb9fe97fa7a4957fa36d |
+| test/issue22-poller-restart-schema-20261024 | 955630cadae14e14bb3a7f02782ab36d116d9f5f |
+| test/issue22-runtime-rejection-reason-coverage-20261024 | 2ddd5350c58adc72b7f4c9b637426890649746d6 |
+| test/issue22-shared-writer-poller-synthetic-20261022 | 1519386d02942633573ab29db2cfe8f0f21b6240 |
+| test/issue22-synthetic-feed-lifecycle-20261024 | 8f964c733f4a9ed53458006256ac8a58523c0113 |
+| test/issue22-wal-lifecycle-acceptance-20261024 | 327dfec4f77c4871fa4050e97ae48d0b022fe836 |
+| test/issue22-writer-lock-session-finalization-20261024 | 55957e3003fb1e764b4b313e47aaf344ebd4e669 |
+| test/issue82-source-time-synthetic-contract-20261110 | ad41ecefddc7936ceaa8261a5650dfd54987ce81 |
+| test/n2e-capture-ack-guard-20261116 | 06dc58c61f0d06d6dded62d621bc375e6a517cba |
+| test/offline-provider-consumer-contract-20261122 | 00fb9b5418d4345cf1a90c55e4c711849a3e4b90 |
+| test/stale-bundle-subscriber-contract-2026-10-12 | 5e33be9f20ce594868965306cf4e5348b4ef65ec |
+| test/stale-market-accept-contract-2026-10-12 | 5450fd91fb96e6ad1c01899a8f6b65c78bc59066 |
+| test/stale-subscriber-main-baseline-20261018 | b92c158b40d625c8b89813d7212cd0f67b90c295 |
+| test/stock-ingestion-runtime-20261013 | e653d111a1499d41d03ad9e14a2b16b3a192b1cf |
+| tooling/issue22-bwu17-window-0930-1100-20261102 | c3c8bbda4bfd13991f54e929c37b879540fa3388 |
+| tooling/issue22-fresh-input-harness-20261029 | 12518117cc8cace8dd8a2676a504ffdc946c5a81 |
+| tooling/safe-offline-local-validation-20261014 | 453490fe5c55e5acf16e6f3be1520d0a0ae0f304 |
+| validation/issue22-bwu18-source-time-cursor-20261102 | 937e81ec6247b35cb6a1be7f7308c899e5ab43e3 |
+| validation/safeoffline-latest-candidate-20261018 | 290f1dbe292c430eb816b8d618d327d53e51247a |
+| verify/quality-report-extraction-20261124 | 7108ec3a710e6a50fd2b10bfdca526e001303956 |
+
+### Verification limits and next required work
+- Branch names: **222/222 paged census reconfirmed**.
+- Actual ref SHA: materially expanded with direct ref lookups, but still **not certified 222/222**; the last attempted batch was interrupted by the connector call limit. The full 222-row automated completeness check remains OPEN.
+- PR #119–#131: all individually re-read, OPEN/Draft/Unmerged. Other historical PR state mappings remain as recorded in section L.
+- Main compare: rechecked key #125–#130 ancestry and #130/#129/#111/#124 versus Main.
+- All-222 branch-to-PR resolution, all-222 Main reachability/unique commit accounting, exhaustive no-PR classification, tags/releases, branch-protection, and local worktree references remain pending.
+- No deletion, rename, force push, merge, PR state change, Actions run, Main modification, or Gateway/runtime operation was performed.
