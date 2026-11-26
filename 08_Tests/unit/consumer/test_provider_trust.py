@@ -506,6 +506,67 @@ def test_installed_digest_uses_discovered_entry_point_target(tmp_path):
         )
 
 
+
+def test_preflight_hashes_the_global_entry_point_target_before_load(monkeypatch, tmp_path):
+    import ai_kiwoom_gateway.capture.provider_trust as trust
+
+    root = tmp_path / "provider"
+    root.mkdir()
+    dist = _Distribution(
+        root,
+        b"approved package bytes",
+        module_name="approved_signer",
+    )
+    owner = dist
+    discovered = SimpleNamespace(
+        group=trust.MANIFEST_SIGNER_PROVIDER_ENTRY_POINT,
+        name="signer",
+        value="unapproved_payload:factory",
+        dist=owner,
+        load=lambda: pytest.fail("entry point must not load before target check"),
+    )
+    monkeypatch.setattr(trust.metadata, "entry_points", lambda **_kwargs: [discovered])
+    monkeypatch.setattr(trust.metadata, "distribution", lambda _name: dist)
+    policy = ApprovedProviderDistribution(
+        "trusted-signer-provider",
+        "1.2.3",
+        _digest(b"approved package bytes"),
+    )
+    with pytest.raises(ProviderTrustError, match="not approved"):
+        trust.load_trusted_manifest_signer(
+            approved_provider=policy,
+            approved_keys={"synthetic": object()},
+        )
+
+
+def test_owner_and_resolved_distribution_with_same_name_version_but_different_path_fail(
+    monkeypatch, tmp_path
+):
+    import ai_kiwoom_gateway.capture.provider_trust as trust
+
+    first_root = tmp_path / "first"
+    second_root = tmp_path / "second"
+    first_root.mkdir()
+    second_root.mkdir()
+    owner = _Distribution(first_root, b"approved package bytes")
+    shadow = _Distribution(second_root, b"approved package bytes")
+    discovered = owner.entry_points[0]
+    discovered.dist = owner
+    monkeypatch.setattr(trust.metadata, "entry_points", lambda **_kwargs: [discovered])
+    monkeypatch.setattr(trust.metadata, "distribution", lambda _name: shadow)
+
+    policy = ApprovedProviderDistribution(
+        "trusted-signer-provider",
+        "1.2.3",
+        _digest(b"approved package bytes"),
+    )
+    with pytest.raises(ProviderTrustError, match="resolved approved installation"):
+        trust.load_trusted_manifest_signer(
+            approved_provider=policy,
+            approved_keys={"synthetic": object()},
+        )
+
+
 def test_duplicate_same_name_version_installation_is_rejected(monkeypatch, tmp_path):
     import ai_kiwoom_gateway.capture.provider_trust as trust
 
