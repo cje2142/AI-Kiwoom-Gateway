@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import hashlib
 import platform
 from dataclasses import replace
 from datetime import datetime, timezone
@@ -41,6 +42,12 @@ from ai_kiwoom_gateway.capture.manifest_signing import (
     load_manifest_signer_provider,
     resolve_manifest_signer,
     sign_writer_manifest,
+)
+from ai_kiwoom_gateway.capture.provider_trust import (
+    ApprovedProviderDistribution,
+    ApprovedSignerKey,
+    ProviderTrustError,
+    load_trusted_manifest_signer,
 )
 from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
 from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
@@ -82,8 +89,42 @@ def parse_args() -> argparse.Namespace:
         help="Exact immutable Writer source/build identity to bind into the signed manifest.",
     )
     p.add_argument("--ack-read-only-production", action="store_true")
+    p.add_argument("--signer-trusted-public-key", action="append", default=[], metavar="KEY_ID=PATH")
     add_secret_provider_argument(p)
     return p.parse_args()
+
+
+
+def _load_approved_provider_policy() -> ApprovedProviderDistribution:
+    try:
+        from ai_kiwoom_gateway_writer_trust_policy import APPROVED_PROVIDER
+    except ImportError as exc:
+        raise SystemExit("approved Writer Provider trust policy is not installed") from exc
+    if not isinstance(APPROVED_PROVIDER, ApprovedProviderDistribution):
+        raise SystemExit("approved Writer Provider trust policy has an invalid type")
+    return APPROVED_PROVIDER
+
+
+def _load_approved_signer_keys(specifications: list[str]) -> dict[str, ApprovedSignerKey]:
+    keys: dict[str, ApprovedSignerKey] = {}
+    for item in specifications:
+        key_id, separator, path = item.partition("=")
+        if not separator or not key_id.strip() or not path.strip() or key_id in keys:
+            raise SystemExit("trusted public keys must be unique KEY_ID=PATH entries")
+        try:
+            public_bytes = Path(path).read_bytes()
+        except OSError as exc:
+            raise SystemExit("approved Writer public key is unavailable") from exc
+        if len(public_bytes) != 32:
+            raise SystemExit("approved Ed25519 public key must contain exactly 32 raw bytes")
+        keys[key_id] = ApprovedSignerKey(
+            key_id=key_id,
+            public_key_bytes=public_bytes,
+            public_key_sha256=hashlib.sha256(public_bytes).hexdigest(),
+        )
+    if not keys:
+        raise SystemExit("at least one independently approved Writer public key is required")
+    return keys
 
 
 def _summary(endpoint: str, market: str, payload: dict) -> dict:
@@ -287,20 +328,34 @@ async def run(
         store.close()
         await transport.aclose()
 
-
+
 def main(
     *,
-    manifest_signer_provider_factory: ManifestSignerProviderFactory | None = None,
+    approved_provider_distribution: ApprovedProviderDistribution | None = None,
+    approved_signer_keys: dict[str, ApprovedSignerKey] | None = None,
 ) -> int:
     args = parse_args()
     if not args.ack_read_only_production:
         raise SystemExit("production validation requires --ack-read-only-production")
-    factory = manifest_signer_provider_factory or load_manifest_signer_provider
     try:
-        provider = factory()
-    except ManifestSignerProviderError as exc:
-        raise SystemExit(str(exc)) from exc
-    return asyncio.run(run(args, manifest_signer_provider=provider))
+        provider_policy = approved_provider_distribution or _load_approved_provider_policy()
+        key_policy = approved_signer_keys or _load_approved_signer_keys(
+            args.signer_trusted_public_key
+        )
+        signer = load_trusted_manifest_signer(
+            approved_provider=provider_policy,
+            approved_keys=key_policy,
+        )
+    except (ProviderTrustError, SystemExit) as exc:
+        raise SystemExit(f"Writer signer trust validation failed: {exc}") from exc
+
+    class VerifiedManifestSignerProvider:
+        def get_manifest_signer(self) -> ManifestSigner:
+            return signer
+
+    return asyncio.run(
+        run(args, manifest_signer_provider=VerifiedManifestSignerProvider())
+    )
 
 
 if __name__ == "__main__":
