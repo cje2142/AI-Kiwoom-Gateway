@@ -1,0 +1,17 @@
+Execution status: NOT RUN in this GitHub-only authoring session.
+
+Authored test coverage:
+- exact Provider allow-list match;
+- rejection of wrong name, version, digest and duplicate Entry Points;
+- public-key SHA-256 fingerprint consistency;
+- valid Ed25519 Challenge;
+- rejection of a wrong key with a valid 64-byte signature;
+- rejection of unknown Key ID;
+- Entry Point owner and Challenge verification.
+
+Required local verification before acceptance:
+- focused pytest file;
+- py_compile for implementation, CLI and test files;
+- git diff --check.
+
+Do not report tests as passing until actually executed in the approved isolated worktree. No GitHub Actions were run.
