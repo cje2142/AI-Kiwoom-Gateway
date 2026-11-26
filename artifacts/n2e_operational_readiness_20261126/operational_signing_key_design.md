@@ -134,7 +134,7 @@ The current `--writer-code-identity` is caller-supplied free text. For productio
 
 ## 9. Current implementation gaps to resolve before operational key use
 
-1. **Implemented at code level in PR #129/#130:** Provider distribution name/version and installed-module digest allow-list; unique Entry Point and owner verification; independently pinned Ed25519 public-key fingerprint; Challenge signature verification before Writer side-effectful setup. The local fixture-repair test run reported 27 passed, compile PASS and diff-check PASS; current remote HEAD still requires fresh pytest and py_compile.
+1. **Implemented at code level in PR #129/#130:** Provider distribution name/version and installed-module digest allow-list; unique Entry Point and owner verification; independently pinned Ed25519 public-key fingerprint; Challenge signature verification before Writer side-effectful setup. The local fixture-repair test run reported 27 passed, compile PASS and diff-check PASS; current remote HEAD full focused verification: 27 passed; py_compile PASS; diff-check PASS.
 2. **Still required — original wheel intake:** bind wheel filename and archive SHA-256 to source commit, controlled build provenance, dependency record and independent approval. The installed-module digest is not a substitute.
 3. **Still required — approved production deployment:** select and approve the Provider package, immutable release, deployment policy and Writer host installation evidence.
 4. **Still required — immutable Writer identity:** replace reliance on caller-supplied free text with release-generated immutable build metadata and independently verifiable artifact digest, then attest the running deployment.
@@ -162,22 +162,37 @@ No production key was generated, imported, exported, installed, rotated or revok
 - Overall operational N2-E acceptance: NOT PROVEN.
 
 
-## PR #130 latest remote revision verification — 2026-11-26
+## PR #130 full-HEAD verification — 2026-11-26
 
-Remote PR branch HEAD: `9abfc0d037213b46b8bc6be4db730266c5237f91`.
-Test file blob at that HEAD: `82168de30be65790c0831134bb23ab9a32e778e9`.
+Remote branch: `fix/n2e-provider-preflight-20261126`
+Verified commit: `ce3c54979f7a5e5432794fee281665fb5ee7ab34`
+Verification worktree: `D:\\chatgpr\\AI-Kiwoom-Gateway-PR130-FULLHEAD-20261126`
+Checkout: fresh detached worktree from fetched `origin/fix/n2e-provider-preflight-20261126`; actual HEAD matched the expected commit exactly.
+Worktree status: clean before and after verification.
 
-User-provided PowerShell evidence from isolated verification Worktree `D:\\chatgpr\\AI-Kiwoom-Gateway-PR130-VERIFY-20261126`:
-- Worktree checkout HEAD remained `92a0eb314777bf097893e3fe8bdfbd07566bc926`; it was not advanced to the remote commit `9abfc0d037213b46b8bc6be4db730266c5237f91`.
-- The test file working-tree Git blob matched the remote test-file blob `82168de30be65790c0831134bb23ab9a32e778e9` exactly.
-- Focused pytest: **27 passed in 0.39s**, exit 0.
-- `py_compile` for Provider trust source and focused test file: **PASS**, exit 0.
-- `git diff --check`: **PASS**, exit 0; Git emitted an LF-to-CRLF working-copy warning only.
-- The test run therefore exercised the exact remote test-file content, with the source code from the local Worktree checkout at `92a0eb314777bf097893e3fe8bdfbd07566bc926`. It is **not** a full checkout/test of the complete remote commit `9abfc0d037213b46b8bc6be4db730266c5237f91`.
-- The successful local fixture repair removed redundant `.dist-info` directory creation calls in two tests. Those three calls were then removed from the remote test file in commit `9abfc0d037213b46b8bc6be4db730266c5237f91`.
-- GitHub Actions: **NOT USED**.
+Environment:
+- Existing isolated Python 3.12.10.
+- Existing imports without installation: pytest 9.2.0, cryptography 50.0.2, httpx 0.28.1, APSW 3.54.1.0.
+- No package installation or environment modification.
 
-Evidence boundary: PR #130 focused test-file verification is PASS for the tested remote test-file blob and local source checkout combination described above. A fresh run with the complete remote commit `9abfc0d037213b46b8bc6be4db730266c5237f91` checked out remains **NOT RUN**. Do not describe the result as a full-HEAD verification.
+Results on the complete checked-out commit `ce3c54979f7a5e5432794fee281665fb5ee7ab34`: 
+- Focused pytest `08_Tests/unit/consumer/test_provider_trust.py`: **27 passed in 0.43s**, exit code 0.
+- `py_compile` for Provider trust source and focused test: **PASS**, exit code 0.
+- `git diff --check`: **PASS**, exit code 0.
+- Final `git status --porcelain`: empty.
+- GitHub Actions: **NOT USED**; no workflow was started.
+
+This supersedes the earlier partial verification records below, which correctly described their then-current source/test mismatch and said full-HEAD verification had not yet run. Earlier records are retained as chronology, not current status.
+
+Scope: focused Provider trust test file plus compile and whitespace checks on the exact PR #130 HEAD. This is not a full repository test suite and does not prove production deployment or operational acceptance.
+
+Overall N2-E operational acceptance remains **NOT PROVEN**:
+- Original wheel archive SHA-256 and publisher/build provenance: NOT IMPLEMENTED / NOT PROVEN.
+- Approved production Provider deployment and trust policy: NOT PROVEN.
+- Production key custody/provisioning: NOT AUTHORIZED / NOT PROVEN.
+- Immutable Writer build identity and deployed-artifact attestation: NOT PROVEN.
+- Independently deployed Consumer trust key: NOT PROVEN.
+- Live Writer–Consumer physical SQLite handle identity: NOT PROVEN / NOT AUTHORIZED.
 
 Operational status remains unchanged:
 - Original wheel archive SHA-256 and publisher/build provenance: **NOT IMPLEMENTED / NOT PROVEN**.
