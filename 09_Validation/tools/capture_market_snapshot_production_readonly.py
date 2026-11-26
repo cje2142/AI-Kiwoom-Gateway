@@ -315,7 +315,13 @@ def main(
         )
     except ProviderTrustError as exc:
         raise SystemExit(f"Writer signer trust validation failed: {exc}") from exc
-    return asyncio.run(run(args, manifest_signer_provider=type("VerifiedProvider", (), {"get_manifest_signer": lambda self: signer})()))
+    class _VerifiedManifestSignerProvider:
+        def get_manifest_signer(self) -> ManifestSigner:
+            return signer
+
+    return asyncio.run(
+        run(args, manifest_signer_provider=_VerifiedManifestSignerProvider())
+    )
 
 
 if __name__ == "__main__":
