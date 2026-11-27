@@ -131,13 +131,15 @@ def test_main_fails_closed_when_no_external_provider_is_installed(monkeypatch, t
         lambda *_args, **_kwargs: pytest.fail("run must not start"),
     )
     trust_registry = _SyntheticTrustRegistry(None)
-    policy, attestation, verifier = _synthetic_provider_provenance()
+    policy, context, receipt_source, receipt_trust, installation_state = _synthetic_provider_provenance()
     with pytest.raises(SystemExit, match="exactly one protected Writer"):
         cli.main(
             manifest_trust_registry=trust_registry,
             provider_artifact_policy=policy,
-            provider_artifact_attestation=attestation,
-            provider_artifact_verifier=verifier,
+            provider_installation_context=context,
+            provider_installation_receipt_source=receipt_source,
+            provider_installation_receipt_trust=receipt_trust,
+            provider_installation_state=installation_state,
         )
     assert not Path(_args(tmp_path).db).exists()
 
@@ -189,10 +191,8 @@ def test_main_loads_synthetic_provider_only_after_provenance_verification(tmp_pa
     provider = _SyntheticProvider(object())
     observed = {}
 
-    def fake_load_manifest_signer_provider(*, policy, attestation, verifier):
-        observed["policy"] = policy
-        observed["attestation"] = attestation
-        observed["verifier"] = verifier
+    def fake_load_manifest_signer_provider(*, policy, installation_context, receipt_source, receipt_trust, installation_state):
+        observed.update(policy=policy, context=installation_context, source=receipt_source, trust=receipt_trust, state=installation_state)
         return provider
 
     monkeypatch.setattr(cli, "load_manifest_signer_provider", fake_load_manifest_signer_provider)
@@ -205,16 +205,22 @@ def test_main_loads_synthetic_provider_only_after_provenance_verification(tmp_pa
     assert result == 0
     assert observed == {
         "policy": policy,
-        "attestation": attestation,
-        "verifier": verifier,
+        "context": context,
+        "source": receipt_source,
+        "trust": receipt_trust,
+        "state": installation_state,
     }
     assert provider.calls == 0
 
 
 def _synthetic_provider_provenance():
+    import base64
+    from datetime import timedelta
     from ai_kiwoom_gateway.capture.provider_provenance import (
-        ProviderArtifactAttestation,
         ProviderArtifactPolicy,
+        ProviderInstallationContext,
+        ProviderInstallationReceipt,
+        canonical_installation_receipt_payload,
     )
 
     policy = ProviderArtifactPolicy(
@@ -224,21 +230,49 @@ def _synthetic_provider_provenance():
         entry_point_name="synthetic",
         entry_point_value="synthetic_provider:create_provider",
     )
-    attestation = ProviderArtifactAttestation(
-        distribution_name="synthetic-provider",
-        distribution_version="1.0.0",
-        entry_point_group=policy.entry_point_group,
-        entry_point_name=policy.entry_point_name,
-        entry_point_value=policy.entry_point_value,
-        artifact_sha256="a" * 64,
-        source_id="synthetic-source",
-        installation_id="synthetic-installation",
-        policy_revision=1,
+    now = datetime.now(timezone.utc)
+    payload = {
+        "schema_version": 1, "issuer_id": "synthetic-installer",
+        "audience": "synthetic-writer", "issued_at": now.isoformat(),
+        "not_before": now.isoformat(),
+        "expires_at": (now + timedelta(minutes=10)).isoformat(),
+        "receipt_id": "synthetic-receipt", "installation_id": "synthetic-installation",
+        "deployment_id": "synthetic-deployment", "environment_id": "synthetic-env",
+        "distribution_name": policy.distribution_name, "distribution_version": policy.distribution_version,
+        "wheel_filename": "synthetic_provider-1.0.0-py3-none-any.whl",
+        "wheel_sha256": "a" * 64, "source_id": "synthetic-source",
+        "entry_point_group": policy.entry_point_group, "entry_point_name": policy.entry_point_name,
+        "entry_point_value": policy.entry_point_value, "lock_digest_algorithm": "sha256",
+        "dependency_lock_sha256": "b" * 64, "build_id": "synthetic-build",
+        "build_commit": "c" * 40, "policy_id": "synthetic-policy",
+        "policy_revision": 1, "sequence": 1,
+    }
+    key = Ed25519PrivateKey.generate()
+    signature = base64.b64encode(
+        key.sign(canonical_installation_receipt_payload(payload))
+    ).decode("ascii")
+    receipt = ProviderInstallationReceipt(payload, "Ed25519", "synthetic-key", signature)
+    context = ProviderInstallationContext(
+        issuer_id="synthetic-installer", audience="synthetic-writer",
+        deployment_id="synthetic-deployment", environment_id="synthetic-env",
+        installation_id="synthetic-installation", policy_id="synthetic-policy",
+        policy_revision=1, source_id="synthetic-source", dependency_lock_sha256="b" * 64,
     )
-    class Verifier:
-        def verify(self, _attestation, _policy):
-            return True
-    return policy, attestation, Verifier()
+    public = key.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw
+    )
+    class Trust:
+        def get_public_key(self, key_id):
+            return public if key_id == "synthetic-key" else None
+    class State:
+        def __init__(self): self.highest = 0
+        def highest_sequence(self, _issuer, _deployment): return self.highest
+        def accept_receipt(self, _issuer, _deployment, sequence, _receipt_id):
+            if sequence <= self.highest: raise ValueError("rollback")
+            self.highest = sequence
+    class Source:
+        def read_receipt(self, _installation_id): return receipt
+    return policy, context, Source(), Trust(), State()
 
 
 def test_provider_discovery_requires_exactly_one_entry_point(monkeypatch):
@@ -248,7 +282,7 @@ def test_provider_discovery_requires_exactly_one_entry_point(monkeypatch):
     policy, attestation, verifier = _synthetic_provider_provenance()
     with pytest.raises(ManifestSignerProviderError, match="exactly one"):
         load_manifest_signer_provider(
-            policy=policy, attestation=attestation, verifier=verifier
+            policy=policy, installation_context=context, receipt_source=receipt_source, receipt_trust=receipt_trust, installation_state=installation_state
         )
 
 
