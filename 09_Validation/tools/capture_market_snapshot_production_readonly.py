@@ -38,6 +38,7 @@ from ai_kiwoom_gateway.capture.manifest_signing import (
     ManifestSignerProvider,
     ManifestSignerProviderFactory,
     ManifestSignerProviderError,
+    ManifestTrustRegistry,
     load_manifest_signer_provider,
     resolve_manifest_signer,
     sign_writer_manifest,
@@ -127,6 +128,7 @@ async def run(
     args: argparse.Namespace,
     *,
     manifest_signer_provider: ManifestSignerProvider | None = None,
+    manifest_trust_registry: ManifestTrustRegistry | None = None,
 ) -> int:
     if not args.ack_read_only_production:
         raise SystemExit(
@@ -135,7 +137,12 @@ async def run(
     if not isinstance(args.writer_code_identity, str) or not args.writer_code_identity.strip():
         raise SystemExit("an immutable Writer code identity is required; fail closed")
     try:
-        manifest_signer: ManifestSigner = resolve_manifest_signer(manifest_signer_provider)
+        if manifest_trust_registry is None:
+            raise ManifestSignerProviderError("independent Writer Manifest trust registry is required")
+        manifest_signer: ManifestSigner = resolve_manifest_signer(
+            manifest_signer_provider,
+            trust_registry=manifest_trust_registry,
+        )
     except ManifestSignerProviderError as exc:
         raise SystemExit(str(exc)) from exc
 
@@ -295,12 +302,20 @@ def main(
     args = parse_args()
     if not args.ack_read_only_production:
         raise SystemExit("production validation requires --ack-read-only-production")
+    if manifest_trust_registry is None:
+        raise SystemExit("independent Writer Manifest trust registry is required; fail closed")
     factory = manifest_signer_provider_factory or load_manifest_signer_provider
     try:
         provider = factory()
     except ManifestSignerProviderError as exc:
         raise SystemExit(str(exc)) from exc
-    return asyncio.run(run(args, manifest_signer_provider=provider))
+    return asyncio.run(
+        run(
+            args,
+            manifest_signer_provider=provider,
+            manifest_trust_registry=manifest_trust_registry,
+        )
+    )
 
 
 if __name__ == "__main__":
