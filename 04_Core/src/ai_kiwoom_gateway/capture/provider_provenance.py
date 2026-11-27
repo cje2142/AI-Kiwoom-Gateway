@@ -266,6 +266,7 @@ def verify_provider_installation_receipt(
     now: datetime | None = None,
     max_age_seconds: int = 3600,
     clock_skew_seconds: int = 60,
+    commit_state: bool = True,
 ) -> None:
     """Authenticate and bind a signed pre-install receipt before EntryPoint.load().
 
@@ -328,9 +329,10 @@ def verify_provider_installation_receipt(
         highest = state.highest_sequence(context.issuer_id, context.deployment_id)
         if sequence <= highest:
             raise ProviderInstallationReceiptError("receipt sequence is replayed or rolled back")
-        state.accept_receipt(
-            context.issuer_id, context.deployment_id, sequence, str(payload["receipt_id"])
-        )
+        if commit_state:
+            state.accept_receipt(
+                context.issuer_id, context.deployment_id, sequence, str(payload["receipt_id"])
+            )
     except ProviderInstallationReceiptError:
         raise
     except Exception as exc:
