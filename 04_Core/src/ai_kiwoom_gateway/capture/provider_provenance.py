@@ -134,3 +134,232 @@ def verify_provider_entry_point_provenance(
         raise ProviderProvenanceError(
             "Provider artifact provenance verification failed"
         ) from exc
+
+
+# Signed installation receipt contract. The receipt signer is distinct from
+# the Writer Manifest signer and is verified against a deployment-provisioned
+# release/provenance public key.
+import base64
+import binascii
+import hashlib
+import json
+from datetime import datetime, timezone
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+
+_RECEIPT_FIELDS = frozenset({
+    "schema_version", "issuer_id", "audience", "issued_at", "not_before",
+    "expires_at", "receipt_id", "installation_id", "deployment_id",
+    "environment_id", "distribution_name", "distribution_version",
+    "wheel_filename", "wheel_sha256", "source_id", "entry_point_group",
+    "entry_point_name", "entry_point_value", "lock_digest_algorithm",
+    "dependency_lock_sha256", "build_id", "build_commit", "policy_id",
+    "policy_revision", "sequence",
+})
+_HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
+class ProviderInstallationReceiptError(ProviderProvenanceError):
+    """The signed deployment installation receipt is invalid or untrusted."""
+
+
+@dataclass(frozen=True, slots=True)
+class ProviderInstallationReceipt:
+    """Immutable receipt emitted by a controlled pre-install hashing Installer."""
+
+    payload: dict[str, object]
+    signature_algorithm: str
+    signing_key_id: str
+    signature: str
+
+
+@dataclass(frozen=True, slots=True)
+class ProviderInstallationContext:
+    """Runtime-observed deployment identity supplied outside the Provider package."""
+
+    issuer_id: str
+    audience: str
+    deployment_id: str
+    environment_id: str
+    installation_id: str
+    policy_id: str
+    policy_revision: int
+    source_id: str
+    dependency_lock_sha256: str
+
+
+class ProviderInstallationReceiptSource(Protocol):
+    """Authenticated read-only deployment receipt source."""
+
+    def read_receipt(self, installation_id: str) -> ProviderInstallationReceipt: ...
+
+
+class ProviderInstallationState(Protocol):
+    """Protected monotonic state external to the mutable application package."""
+
+    def highest_sequence(self, issuer_id: str, deployment_id: str) -> int: ...
+    def accept_receipt(self, issuer_id: str, deployment_id: str, sequence: int, receipt_id: str) -> None: ...
+
+
+class ProviderInstallationReceiptTrust(Protocol):
+    """Out-of-band trust in receipt-signing public keys."""
+
+    def get_public_key(self, key_id: str) -> bytes | None: ...
+
+
+def _parse_utc(value: object, field: str) -> datetime:
+    if not isinstance(value, str) or not value.strip():
+        raise ProviderInstallationReceiptError(f"receipt {field} is missing")
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ProviderInstallationReceiptError(f"receipt {field} is invalid") from exc
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise ProviderInstallationReceiptError(f"receipt {field} must be timezone-aware")
+    return parsed.astimezone(timezone.utc)
+
+
+def canonical_installation_receipt_payload(payload: dict[str, object]) -> bytes:
+    """Canonical v1 JSON bytes signed by the installer/provenance authority."""
+    if not isinstance(payload, dict) or set(payload) != _RECEIPT_FIELDS:
+        raise ProviderInstallationReceiptError("receipt payload fields do not match v1 schema")
+    if payload.get("schema_version") != 1 or isinstance(payload.get("schema_version"), bool):
+        raise ProviderInstallationReceiptError("unsupported receipt schema")
+    text_fields = _RECEIPT_FIELDS - {"schema_version", "policy_revision", "sequence"}
+    for name in text_fields:
+        value = payload.get(name)
+        if not isinstance(value, str) or not value.strip() or value != value.strip():
+            raise ProviderInstallationReceiptError(f"receipt field is missing or non-canonical: {name}")
+    if payload["lock_digest_algorithm"] != "sha256":
+        raise ProviderInstallationReceiptError("unsupported dependency lock digest algorithm")
+    for name in ("wheel_sha256", "dependency_lock_sha256"):
+        value = payload[name]
+        if not isinstance(value, str) or _HEX64_RE.fullmatch(value) is None:
+            raise ProviderInstallationReceiptError(f"receipt digest is invalid: {name}")
+    for name in ("policy_revision", "sequence"):
+        value = payload[name]
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            raise ProviderInstallationReceiptError(f"receipt counter is invalid: {name}")
+    for name in ("issued_at", "not_before", "expires_at"):
+        _parse_utc(payload[name], name)
+    if not (_parse_utc(payload["issued_at"], "issued_at")
+            <= _parse_utc(payload["not_before"], "not_before")
+            < _parse_utc(payload["expires_at"], "expires_at")):
+        raise ProviderInstallationReceiptError("receipt validity window is invalid")
+    try:
+        return json.dumps(
+            payload, ensure_ascii=False, sort_keys=True,
+            separators=(",", ":"), allow_nan=False,
+        ).encode("utf-8")
+    except (TypeError, ValueError) as exc:
+        raise ProviderInstallationReceiptError("receipt payload is not canonical JSON data") from exc
+
+
+def verify_provider_installation_receipt(
+    receipt: ProviderInstallationReceipt,
+    *,
+    policy: ProviderArtifactPolicy,
+    context: ProviderInstallationContext,
+    trust: ProviderInstallationReceiptTrust,
+    state: ProviderInstallationState,
+    now: datetime | None = None,
+    max_age_seconds: int = 3600,
+    clock_skew_seconds: int = 60,
+) -> None:
+    """Authenticate and bind a signed pre-install receipt before EntryPoint.load().
+
+    This checks the deployment-issued receipt, not wheel bytes reconstructed
+    from installed site-packages. Actual pre-install wheel hashing is an Installer
+    responsibility and must be evidenced by this signed receipt.
+    """
+    try:
+        if not isinstance(receipt, ProviderInstallationReceipt):
+            raise ProviderInstallationReceiptError("installation receipt is missing")
+        payload = receipt.payload
+        canonical = canonical_installation_receipt_payload(payload)
+        if receipt.signature_algorithm != "Ed25519" or not isinstance(receipt.signing_key_id, str) or not receipt.signing_key_id:
+            raise ProviderInstallationReceiptError("receipt signature envelope is invalid")
+        try:
+            signature = base64.b64decode(receipt.signature, validate=True)
+            public_bytes = trust.get_public_key(receipt.signing_key_id)
+            if not isinstance(public_bytes, bytes) or len(public_bytes) != 32 or len(signature) != 64:
+                raise ProviderInstallationReceiptError("receipt signing trust key is missing or invalid")
+            Ed25519PublicKey.from_public_bytes(public_bytes).verify(signature, canonical)
+        except (binascii.Error, ValueError, InvalidSignature) as exc:
+            raise ProviderInstallationReceiptError("receipt signature verification failed") from exc
+
+        expected = {
+            "issuer_id": context.issuer_id,
+            "audience": context.audience,
+            "deployment_id": context.deployment_id,
+            "environment_id": context.environment_id,
+            "installation_id": context.installation_id,
+            "source_id": context.source_id,
+            "policy_id": context.policy_id,
+            "policy_revision": context.policy_revision,
+            "dependency_lock_sha256": context.dependency_lock_sha256,
+            "distribution_name": policy.distribution_name,
+            "distribution_version": policy.distribution_version,
+            "entry_point_group": policy.entry_point_group,
+            "entry_point_name": policy.entry_point_name,
+            "entry_point_value": policy.entry_point_value,
+        }
+        for name, value in expected.items():
+            actual = payload.get(name)
+            if name == "distribution_name":
+                if canonical_distribution_name(str(actual)) != canonical_distribution_name(value):
+                    raise ProviderInstallationReceiptError(f"receipt binding mismatch: {name}")
+            elif actual != value:
+                raise ProviderInstallationReceiptError(f"receipt binding mismatch: {name}")
+
+        current = now or datetime.now(timezone.utc)
+        if current.tzinfo is None or current.utcoffset() is None:
+            raise ProviderInstallationReceiptError("verification time must be timezone-aware")
+        current = current.astimezone(timezone.utc)
+        issued = _parse_utc(payload["issued_at"], "issued_at")
+        not_before = _parse_utc(payload["not_before"], "not_before")
+        expires = _parse_utc(payload["expires_at"], "expires_at")
+        age = (current - issued).total_seconds()
+        if age < -clock_skew_seconds or age > max_age_seconds or current < not_before or current >= expires:
+            raise ProviderInstallationReceiptError("receipt is stale or outside its validity window")
+
+        sequence = int(payload["sequence"])
+        highest = state.highest_sequence(context.issuer_id, context.deployment_id)
+        if sequence <= highest:
+            raise ProviderInstallationReceiptError("receipt sequence is replayed or rolled back")
+        state.accept_receipt(
+            context.issuer_id, context.deployment_id, sequence, str(payload["receipt_id"])
+        )
+    except ProviderInstallationReceiptError:
+        raise
+    except Exception as exc:
+        raise ProviderInstallationReceiptError("installation receipt verification failed") from exc
+
+
+def verify_provider_installation_provenance(
+    entry_point: EntryPoint,
+    *,
+    policy: ProviderArtifactPolicy,
+    receipt: ProviderInstallationReceipt,
+    context: ProviderInstallationContext,
+    trust: ProviderInstallationReceiptTrust,
+    state: ProviderInstallationState,
+    now: datetime | None = None,
+) -> None:
+    """Bind receipt to the selected installed Entry Point before code loading."""
+    distribution = getattr(entry_point, "dist", None)
+    if distribution is None:
+        raise ProviderInstallationReceiptError("Provider Entry Point has no owning distribution")
+    if (
+        getattr(entry_point, "group", None) != policy.entry_point_group
+        or getattr(entry_point, "name", None) != policy.entry_point_name
+        or getattr(entry_point, "value", None) != policy.entry_point_value
+        or canonical_distribution_name(distribution.metadata.get("Name"))
+            != canonical_distribution_name(policy.distribution_name)
+        or distribution.version != policy.distribution_version
+    ):
+        raise ProviderInstallationReceiptError("installed Provider metadata does not match policy")
+    verify_provider_installation_receipt(
+        receipt, policy=policy, context=context, trust=trust, state=state, now=now
+    )
