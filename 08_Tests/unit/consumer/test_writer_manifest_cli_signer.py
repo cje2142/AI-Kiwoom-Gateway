@@ -412,4 +412,3 @@ def test_provider_discovery_rejects_non_callable_factory(monkeypatch):
             policy=policy, attestation=attestation, verifier=verifier
         )
     assert entry_point.load_calls == 1
-
