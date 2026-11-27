@@ -107,54 +107,43 @@ def load_manifest_signer_provider(
     policy: ProviderArtifactPolicy | None = None,
     attestation: ProviderArtifactAttestation | None = None,
     verifier: ProviderArtifactAttestationVerifier | None = None,
-    _allow_unverified_synthetic: bool = False,
 ) -> ManifestSignerProvider:
-    """Load the single approved Provider, verifying deployment provenance first.
+    """Load only the single Provider authenticated by deployment provenance.
 
-    The private synthetic switch exists only to preserve isolated legacy
-    discovery tests. Production callers must supply policy, attestation and
-    an independently rooted verifier; normal runtime calls cannot bypass it.
+    Authentication is completed before EntryPoint.load() executes. Missing
+    deployment inputs fail closed. The project never invents a package allowlist,
+    installer attestation, or provenance trust root.
     """
+    if policy is None or attestation is None or verifier is None:
+        raise ManifestSignerProviderError(
+            "authenticated Provider artifact policy, attestation, and verifier are required; fail closed"
+        )
+
     candidates = list(entry_points(group=MANIFEST_SIGNER_PROVIDER_ENTRY_POINT))
     if len(candidates) != 1:
         raise ManifestSignerProviderError(
             "exactly one protected Writer manifest signer provider must be installed"
         )
 
-    if _allow_unverified_synthetic:
-        try:
-            factory = candidates[0].load()
-            if not callable(factory):
-                raise TypeError("provider entry point is not a factory")
-            provider = factory()
-        except Exception as exc:
-            raise ManifestSignerProviderError(
-                "protected Writer manifest signer provider could not be created"
-            ) from exc
-    else:
-        if policy is None or attestation is None or verifier is None:
-            raise ManifestSignerProviderError(
-                "authenticated Provider artifact policy, attestation, and verifier are required; fail closed"
-            )
-        try:
-            verify_provider_entry_point_provenance(
-                candidates[0],
-                policy=policy,
-                attestation=attestation,
-                verifier=verifier,
-            )
-            factory = candidates[0].load()
-            if not callable(factory):
-                raise TypeError("provider entry point is not a factory")
-            provider = factory()
-        except ProviderProvenanceError as exc:
-            raise ManifestSignerProviderError(
-                "protected Writer manifest provider provenance was rejected"
-            ) from exc
-        except Exception as exc:
-            raise ManifestSignerProviderError(
-                "protected Writer manifest signer provider could not be created"
-            ) from exc
+    try:
+        verify_provider_entry_point_provenance(
+            candidates[0],
+            policy=policy,
+            attestation=attestation,
+            verifier=verifier,
+        )
+        factory = candidates[0].load()
+        if not callable(factory):
+            raise TypeError("provider entry point is not a factory")
+        provider = factory()
+    except ProviderProvenanceError as exc:
+        raise ManifestSignerProviderError(
+            "protected Writer manifest provider provenance was rejected"
+        ) from exc
+    except Exception as exc:
+        raise ManifestSignerProviderError(
+            "protected Writer manifest signer provider could not be created"
+        ) from exc
     if not callable(getattr(provider, "get_manifest_signer", None)):
         raise ManifestSignerProviderError(
             "protected Writer manifest signer provider has an invalid interface"
