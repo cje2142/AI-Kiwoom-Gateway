@@ -35,6 +35,7 @@ from ai_kiwoom_gateway.capture.provider_provenance import (
     ProviderInstallationReceiptTrust,
     ProviderInstallationState,
     verify_provider_installation_provenance,
+    verify_provider_installation_receipt,
 )
 
 from ai_kiwoom_gateway.storage.sqlite_identity import (
@@ -134,6 +135,14 @@ def load_manifest_signer_provider(
             raise ManifestSignerProviderError(
                 "exactly one protected Writer manifest signer provider must be installed"
             )
+        verify_provider_installation_receipt(
+            receipt,
+            policy=policy,
+            context=installation_context,
+            trust=receipt_trust,
+            state=installation_state,
+            commit_state=False,
+        )
         verify_provider_installation_provenance(
             candidates[0],
             policy=policy,
