@@ -130,11 +130,10 @@ def test_main_fails_closed_when_no_external_provider_is_installed(monkeypatch, t
         "run",
         lambda *_args, **_kwargs: pytest.fail("run must not start"),
     )
-    trust_registry = _SyntheticTrustRegistry(None)
     policy, context, receipt_source, receipt_trust, installation_state = _synthetic_provider_provenance()
     with pytest.raises(SystemExit, match="exactly one protected Writer"):
         cli.main(
-            manifest_trust_registry=trust_registry,
+            manifest_trust_registry=_SyntheticTrustRegistry(None),
             provider_artifact_policy=policy,
             provider_installation_context=context,
             provider_installation_receipt_source=receipt_source,
@@ -142,6 +141,44 @@ def test_main_fails_closed_when_no_external_provider_is_installed(monkeypatch, t
             provider_installation_state=installation_state,
         )
     assert not Path(_args(tmp_path).db).exists()
+
+
+def test_main_loads_synthetic_provider_only_after_provenance_verification(tmp_path, monkeypatch):
+    cli = _writer_cli()
+    args = _args(tmp_path)
+    monkeypatch.setattr(cli, "parse_args", lambda: args)
+    monkeypatch.setattr(
+        cli.asyncio, "run", lambda coroutine: (coroutine.close(), 0)[1]
+    )
+
+    policy, context, receipt_source, receipt_trust, installation_state = _synthetic_provider_provenance()
+    provider = _SyntheticProvider(object())
+    observed = {}
+
+    def fake_load_manifest_signer_provider(
+        *, policy, installation_context, receipt_source, receipt_trust, installation_state
+    ):
+        observed.update(
+            policy=policy, context=installation_context, source=receipt_source,
+            trust=receipt_trust, state=installation_state,
+        )
+        return provider
+
+    monkeypatch.setattr(cli, "load_manifest_signer_provider", fake_load_manifest_signer_provider)
+    result = cli.main(
+        manifest_trust_registry=_SyntheticTrustRegistry(None),
+        provider_artifact_policy=policy,
+        provider_installation_context=context,
+        provider_installation_receipt_source=receipt_source,
+        provider_installation_receipt_trust=receipt_trust,
+        provider_installation_state=installation_state,
+    )
+    assert result == 0
+    assert observed == {
+        "policy": policy, "context": context, "source": receipt_source,
+        "trust": receipt_trust, "state": installation_state,
+    }
+    assert provider.calls == 0
 
 
 class _SyntheticProvider:
