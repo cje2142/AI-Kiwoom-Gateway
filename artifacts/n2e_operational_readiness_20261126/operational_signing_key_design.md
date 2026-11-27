@@ -54,7 +54,12 @@ Before production:
 - Perform a challenge-response self-check: sign a fixed, non-secret domain-separated challenge and verify with the independently pinned public key for that key ID. This check must happen before credential-provider, transport, SQLite or collection setup. Do not log challenge signature or sensitive provider diagnostics.
 - Reject mismatched key ID, wrong key, duplicate entry point, unapproved package hash, key-disabled state, or challenge verification failure.
 
-The current implementation checks one matching entry point and a 64-byte Ed25519-shaped signature. It does NOT currently attest distribution provenance/version/hash or verify the signer output against a separately pinned public key at Provider load. These are release-blocking gaps, not completed controls.
+The implementation status must be distinguished from production release evidence:
+- PR #129 implements an allow-list for Provider distribution name/version and installed-module SHA-256, validates a unique Provider Entry Point and its owner, and verifies a fixed domain-separated Ed25519 Challenge against an independently supplied pinned public-key fingerprint.
+- PR #130 hardens pre-import preflight by checking the exact globally discovered Entry Point target, owner distribution installation identity/location, and digest before EntryPoint.load() or factory execution. Local fixture-repair verification reported 27 focused tests passed, py_compile PASS and git diff --check PASS; these apply to a locally modified test file, not the remote test blob at that time. The repaired test file has since been committed; fresh pytest and py_compile against the current remote HEAD remain NOT RUN.
+- The installed-module digest is not the original wheel archive SHA-256, release artifact hash, or publisher/build provenance. A separately approved wheel-intake record must bind the original wheel and its provenance.
+- The code-level checks do not prove that an approved production Provider package/policy is deployed, that production key custody is established, that the running Writer uses an immutable approved build, or that Writer and Consumer observe the same physical database.
+- Production Provider policy/key deployment and live operational proof remain NOT PROVEN; production key provisioning remains NOT AUTHORIZED.
 
 ## 5. Public-key format, pinning and deployment
 
@@ -129,20 +134,77 @@ The current `--writer-code-identity` is caller-supplied free text. For productio
 
 ## 9. Current implementation gaps to resolve before operational key use
 
-1. Add Provider distribution allow-list check (distribution name, exact version, artifact hash/release provenance).
-2. Add a Provider key identity/challenge verification against an independently pinned public key before any side-effectful setup.
-3. Replace free-form Writer code identity with release-generated immutable build metadata and independently verifiable artifact digest.
-4. Define protected trust-store deployment and ACL/ownership evidence for Consumer's public key file and revoked-key list.
-5. Define operational ownership and tested key lifecycle runbooks.
+1. **Implemented at code level in PR #129/#130:** Provider distribution name/version and installed-module digest allow-list; unique Entry Point and owner verification; independently pinned Ed25519 public-key fingerprint; Challenge signature verification before Writer side-effectful setup. The local fixture-repair test run reported 27 passed, compile PASS and diff-check PASS; current remote HEAD full focused verification: 27 passed; py_compile PASS; diff-check PASS.
+2. **Still required — original wheel intake:** bind wheel filename and archive SHA-256 to source commit, controlled build provenance, dependency record and independent approval. The installed-module digest is not a substitute.
+3. **Still required — approved production deployment:** select and approve the Provider package, immutable release, deployment policy and Writer host installation evidence.
+4. **Still required — immutable Writer identity:** replace reliance on caller-supplied free text with release-generated immutable build metadata and independently verifiable artifact digest, then attest the running deployment.
+5. **Still required — Consumer trust deployment:** define and evidence the approved public-key/revocation trust-store deployment, host ACL/ownership, service identity access and independent fingerprint approval.
+6. **Still required — key custody and lifecycle:** select the protected backend, document operational ownership, access/audit/recovery/rotation/revocation procedures and two-person approvals. Production provisioning remains separately unauthorized until approved.
+7. **Still required — live DB identity:** obtain an explicitly approved read-only evidence bundle proving Writer and Consumer observe the same physical database identity. No operational database was accessed in this task.
 
-These are design findings. This document does not authorize or perform the code changes; they belong in a separate implementation PR after the design is accepted.
+The PRs implement synthetic/code-level controls only. This document does not authorize production key provisioning, Provider deployment, runtime access or live operational evidence collection.
 
 ## 10. Non-authorization and evidence status
 
 No production key was generated, imported, exported, installed, rotated or revoked. No Provider package was installed. No credentials, Windows Credential Manager, secret store, Gateway/Consumer process, operational DB, runtime_data, API, capture, or Actions were accessed.
 
-- Synthetic signing and verification: PASS as recorded by PR #125/#126.
+- PR #129 synthetic/code-level checks: local Codex reported focused pytest 21 passed, py_compile PASS and git diff --check PASS (exit code 0). This evidence applies to PR #129 only; it is not a test result for PR #130.
+- PR #130 local fixture-repair focused pytest: 27 passed in 0.40s (exit 0), on local modified test file at source HEAD `c7a9bb48c218cc43a323c7edded03b62c682e0cfa`.
+- PR #130 local fixture-repair py_compile: PASS (exit 0), same local test file.
+- PR #130 local working-tree git diff --check: PASS (exit 0), LF-to-CRLF warning only.
+- Repaired test file committed to PR branch; current remote HEAD is `e5c2e759d97eb5fea5028bf28eec7af5166dd123`. Fresh pytest and py_compile against that exact HEAD remain NOT RUN.
+- GitHub Actions: NOT USED; no workflow was started.
+- Original wheel archive hash and publisher/build provenance: NOT IMPLEMENTED / NOT PROVEN; separate approved wheel intake is required.
+- Production Provider policy/package deployment: NOT PROVEN.
 - Production key custody/provisioning: NOT PROVEN / NOT AUTHORIZED.
-- Provider distribution trust and key-identity binding: NOT IMPLEMENTED.
-- Live Writer–Consumer DB identity: NOT PROVEN / NOT AUTHORIZED.
-- Overall N2-E: NOT PROVEN.
+- Immutable running Writer build identity: NOT PROVEN.
+- Live Writer–Consumer physical DB identity: NOT PROVEN / NOT AUTHORIZED.
+- Overall operational N2-E acceptance: NOT PROVEN.
+
+
+## PR #130 full-HEAD verification — 2026-11-26
+
+Remote branch: `fix/n2e-provider-preflight-20261126`
+Verified commit: `ce3c54979f7a5e5432794fee281665fb5ee7ab34`
+Verification worktree: `D:\\chatgpr\\AI-Kiwoom-Gateway-PR130-FULLHEAD-20261126`
+Checkout: fresh detached worktree from fetched `origin/fix/n2e-provider-preflight-20261126`; actual HEAD matched the expected commit exactly.
+Worktree status: clean before and after verification.
+
+Environment:
+- Existing isolated Python 3.12.10.
+- Existing imports without installation: pytest 9.2.0, cryptography 50.0.2, httpx 0.28.1, APSW 3.54.1.0.
+- No package installation or environment modification.
+
+Results on the complete checked-out commit `ce3c54979f7a5e5432794fee281665fb5ee7ab34`: 
+- Focused pytest `08_Tests/unit/consumer/test_provider_trust.py`: **27 passed in 0.43s**, exit code 0.
+- `py_compile` for Provider trust source and focused test: **PASS**, exit code 0.
+- `git diff --check`: **PASS**, exit code 0.
+- Final `git status --porcelain`: empty.
+- GitHub Actions: **NOT USED**; no workflow was started.
+
+This supersedes the earlier partial verification records below, which correctly described their then-current source/test mismatch and said full-HEAD verification had not yet run. Earlier records are retained as chronology, not current status.
+
+Scope: focused Provider trust test file plus compile and whitespace checks on the exact PR #130 HEAD. This is not a full repository test suite and does not prove production deployment or operational acceptance.
+
+Overall N2-E operational acceptance remains **NOT PROVEN**:
+- Original wheel archive SHA-256 and publisher/build provenance: NOT IMPLEMENTED / NOT PROVEN.
+- Approved production Provider deployment and trust policy: NOT PROVEN.
+- Production key custody/provisioning: NOT AUTHORIZED / NOT PROVEN.
+- Immutable Writer build identity and deployed-artifact attestation: NOT PROVEN.
+- Independently deployed Consumer trust key: NOT PROVEN.
+- Live Writer–Consumer physical SQLite handle identity: NOT PROVEN / NOT AUTHORIZED.
+
+Operational status remains unchanged:
+- Original wheel archive SHA-256 and publisher/build provenance: **NOT IMPLEMENTED / NOT PROVEN**.
+- Approved production Provider deployment: **NOT PROVEN**.
+- Production key custody/provisioning: **NOT AUTHORIZED / NOT PROVEN**.
+- Immutable Writer build identity: **NOT PROVEN**.
+- Live Writer–Consumer physical DB identity: **NOT PROVEN / NOT AUTHORIZED**.
+- Overall N2-E operational acceptance: **NOT PROVEN**.
+
+
+## Latest PR #130 verification record — 2026-11-26
+- Latest focused pytest/compile/diff-check evidence is recorded in the appended PR #130 verification section above and in `artifacts/n2e_provider_trust_challenge_20261126/test_results.txt`.
+- Scope: test file blob `82168de30be65790c0831134bb23ab9a32e778e9` from PR commit `9abfc0d037213b46b8bc6be4db730266c5237f91`, paired with local source checkout HEAD `92a0eb314777bf0978932a0d0837db8187207979`.
+- Focused pytest 27 passed; py_compile PASS; git diff --check PASS. This is not a complete latest-remote-commit checkout test; that remains NOT RUN.
+- The newer record does not change any production gate. Overall N2-E remains **NOT PROVEN**; production key provisioning remains **NOT AUTHORIZED**.

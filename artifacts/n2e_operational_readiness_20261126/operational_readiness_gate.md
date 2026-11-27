@@ -100,3 +100,79 @@ Until every relevant approval is explicit:
 
 ## 5. Current conclusion
 PR #125/#126 provide synthetic implementation evidence only. This document makes the operational proof steps and prerequisites explicit; it does not upgrade any NOT PROVEN item. N2-E remains NOT PROVEN until approved operating-key custody and live read-only Writer–Consumer identity evidence are independently reviewed.
+
+
+## N2-E canonical registry and dependency disposition — 2026-11-26
+
+### Canonical implementation path
+- Current implementation candidate chain: PR #125 (SQLite actual-handle identity + signed Writer manifest) -> #126 (Writer CLI protected Provider injection) -> #127 (operational readiness gate document) -> #128 (signing-key security design) -> #129 (Provider distribution trust + Ed25519 Challenge) -> #130 (pre-import Entry Point owner/target preflight).
+- PR #130 base SHA equals PR #129 head SHA; #130 is a direct descendant of #129. Keep this as the active implementation review chain.
+- All PRs #125–#130 remain OPEN / DRAFT / UNMERGED. They are candidates, not Main functionality.
+
+### Historical / overlapping work-order PRs
+- PR #119: earlier local-validation work order; retain as historical execution record.
+- PR #120 and #122: overlapping implementation work orders and code candidates for Consumer Poller/SQLite identity. They are divergent from one another and from the later PR #125 implementation. Do not merge either into #125–#130; preserve as superseded historical branches unless a unique change is proven necessary by a separate review.
+- PR #123: blocked/design report on the same implementation files; code overlap with #120/#122, but its stop findings are historical design evidence. Preserve the report; do not merge its code branch.
+- PR #121: final SQLite identity design decision. Retain as historical design rationale; it does not supersede the implemented APSW path in #125.
+- PR #124: offline wheelhouse procurement guidance. This remains a separate prerequisite document, not an implementation PR. Its candidate wheel versions are not package approval and must not be treated as approved intake.
+
+### Artifact folder roles
+- `artifacts/n2e_local_validation_20261126/`: PR #125 synthetic Windows/SQLite identity and signing validation evidence.
+- `artifacts/n2e_writer_cli_signer_20261126/`: PR #126 Writer CLI Provider wiring and synthetic signing evidence.
+- `artifacts/n2e_operational_readiness_20261126/`: canonical operational gate and signing-key architecture/readiness record.
+- `artifacts/n2e_provider_trust_challenge_20261126/`: active PR #129/#130 Provider trust implementation and focused verification record.
+- Preserve the older folders and source PRs as history. Avoid creating another summary folder; update this gate and the Provider Trust records instead.
+
+### PR #130 verification boundary
+- Verification was run against the exact full PR #130 HEAD `ce3c54979f7a5e5432794fee281665fb5ee7ab34`, checked out in a fresh detached worktree; HEAD matched exactly.
+- Focused pytest: **27 passed in 0.43s** (exit 0).
+- `py_compile` for Provider trust source and focused test: **PASS** (exit 0).
+- `git diff --check`: **PASS** (exit 0).
+- Worktree clean before and after verification.
+- Existing Python 3.12.10 environment and dependencies used; no package installation or environment modification.
+- GitHub Actions: **NOT USED**.
+- This verification predates subsequent documentation/evidence-only commits. Current PR #130 branch HEAD is `0e597806103c1409c0755ef993af74db4b4b7b3d`; current source/test blobs remain identical to the baseline files, but no fresh pytest or py_compile was run at this HEAD.
+- Verification scope is the focused Provider trust test file and static checks, not a full repository test suite.
+
+### PR #129 / #130 evidence ownership
+- #129 is the Provider trust/Challenge feature baseline; its 21-pass focused test is a local Codex-reported result scoped only to #129.
+- #130 is a direct child of #129 at base SHA `9271ddd46e5826b9b5532a0d0837db8187207979`; it adds exact Entry Point target and distribution-installation preflight before load/factory.
+- The two PRs share implementation/test and cumulative evidence paths because #130 modifies #129's code. These are sequential changes, not duplicate independent implementations.
+- #130's 27-pass result is direct execution evidence for baseline `ce3c54979f7a5e5432794fee281665fb5ee7ab34`; current HEAD `0e597806103c1409c0755ef993af74db4b4b7b3d` has identical source/test blobs but was not freshly executed.
+- Current ancestry compare: #129 -> #130 = 45 ahead / 0 behind. Main -> #130 = 82 ahead / 4 behind.
+- The branch inventory contains 222 branch names but explicitly does not yet contain SHA/PR/tag mapping for all 222; no branch cleanup can be based on it alone.
+
+### Merge / close / delete disposition
+- No PR merge or close is authorized by this registry. Do not merge #120/#122/#123 into active code; they are overlapping divergent candidates.
+- Do not delete N2-E branches solely by naming convention. Confirm branch SHA, PR association, ancestry, unique commits, tags/releases, and repository use before any deletion.
+- Keep PR #130 OPEN / DRAFT / UNMERGED. Keep Main unchanged and do not use GitHub Actions.
+
+### Overall operational acceptance
+- Original wheel archive SHA-256 + publisher/build provenance: NOT IMPLEMENTED / NOT PROVEN.
+- Approved Production Provider deployment: NOT PROVEN.
+- Production signing-key custody/provisioning: NOT AUTHORIZED / NOT PROVEN.
+- Immutable Writer build identity: NOT PROVEN.
+- Independently pinned Consumer public-key deployment: NOT PROVEN.
+- Live Writer–Consumer actual SQLite handle identity: NOT PROVEN / NOT AUTHORIZED.
+- Overall N2-E operational acceptance: **NOT PROVEN**.
+
+
+### Inventory freshness note — 2026-11-27
+- The branch inventory's #130 row is corrected to current PR API HEAD `0e597806103c1409c0755ef993af74db4b4b7b3d`; its former `4f6a917...` value was stale.
+- PR #129 and #130 are both OPEN / DRAFT / UNMERGED. No merge, close, branch delete, force update, Main write or Actions run occurred.
+
+
+### Latest remote audit snapshot — 2026-11-27
+- PR #130 current API HEAD after inventory/gate updates: `b977c065b4d229966f47cfe61c1c28cab219075f` (OPEN / DRAFT / UNMERGED).
+- Base remains exactly PR #129 HEAD `9271ddd46e5826b9b5532a0d0837db8187207979`.
+- The previous `0e597806...` value was the preceding documentation snapshot, not a test execution SHA.
+- Source/test identicality is unchanged; latest HEAD has not been freshly executed by pytest or py_compile.
+- The 222-branch name count is not evidence of an all-branch SHA/PR/tag/worktree audit.
+
+
+
+## 2026-11-27 inventory reconciliation
+- Current remote branch listing observed 223 branch names (100 + 100 + 23; terminal page empty). Previous 222 counts are historical snapshots.
+- All-223 branch SHA, PR, Issue, tag and local-worktree mapping is NOT COMPLETE; the automated ref query exceeded the connector call limit.
+- Provider branch roles and PR #129/#130 sequential relationship are documented in the canonical branch inventory. No deletion/merge/close decision follows from this partial reconciliation.
+- N2-E overall acceptance remains NOT PROVEN.

@@ -1,22 +1,109 @@
-Execution status: LOCAL CODEX REPORTED PASS (not independently re-executed in this GitHub session).
-
+## PR #129 baseline — local Codex reported PASS
+Execution actor: local Codex, isolated PR #129 worktree.
 - Focused pytest: 21 passed.
 - py_compile: PASS.
 - git diff --check: PASS (exit code 0).
+- This evidence applies only to PR #129 and is not independently reproduced by the current GitHub connector session.
+- GitHub Actions: NOT USED.
 
-Reported by local Codex after running in the isolated PR #129 worktree.
-The GitHub authoring session did not run tests, py_compile, or diff-check.
-No GitHub Actions were run.
+## PR #130 local fixture-repair verification — source HEAD `c7a9bb48c218cc43a323c7edded03b62c682e0cfa`
+Execution actor: user-provided PowerShell log, isolated clone `D:\chatgpr\AI-Kiwoom-Gateway-PR130`.
+- Focused pytest on locally modified `08_Tests/unit/consumer/test_provider_trust.py`: 27 passed in 0.40s, exit 0.
+- py_compile on that local test file: PASS, exit 0.
+- git diff --check: PASS, exit 0 (LF-to-CRLF warning only).
+- These local results apply to a modified test file and do not establish that the then-current remote PR blob passed.
 
-Authored/covered checks include:
-- Provider distribution name/version/installed-module digest allow-list;
-- exactly one Provider Entry Point and approved distribution owner;
-- independently supplied public-key SHA-256 fingerprint;
-- malformed fingerprint, duplicate Key ID, wrong raw key length and legacy input rejection;
-- Ed25519 Challenge success and wrong-key/unknown-Key-ID rejection;
-- Provider trust or Challenge failure blocks asyncio.run, credentials, HTTP transport and SQLite creation.
+## PR #130 current remote branch
+- Repaired test file committed in commit `e5c2e759d97eb5fea5028bf28eec7af5166dd123`.
+- Current remote HEAD at this document update: `e692d3779d1ebe05d7c102a0dbb63c24c7bb38fb`.
+- Fresh pytest against this exact remote HEAD: NOT RUN.
+- Fresh py_compile against this exact remote HEAD: NOT RUN.
+- GitHub Actions: NOT USED; no workflow was started.
 
-Original wheel archive hash/publisher provenance: NOT IMPLEMENTED.
+## Coverage context
+PR #129 baseline covers Provider distribution name/version/installed-module digest allow-list, Entry Point checks, independently pinned public-key fingerprint, Challenge verification and fail-closed Writer side-effect gates.
+PR #130 adds pre-import exact-target and owner-installation preflight cases. The local fixture-repair run covers its local test-file version only; the new remote HEAD still needs a fresh run.
+
+Original wheel provenance: NOT IMPLEMENTED / NOT PROVEN.
+Production Provider deployment: NOT PROVEN.
 Production key provisioning: NOT AUTHORIZED.
-Live Writer–Consumer DB Identity: NOT PROVEN.
-Overall N2-E: NOT PROVEN.
+Immutable Writer build identity: NOT PROVEN.
+Live Writer–Consumer physical DB identity: NOT PROVEN / NOT AUTHORIZED.
+Overall N2-E operational acceptance: NOT PROVEN.
+
+
+## PR #130 full-HEAD verification — 2026-11-26
+
+Remote branch: `fix/n2e-provider-preflight-20261126`
+Verified commit: `ce3c54979f7a5e5432794fee281665fb5ee7ab34`
+Verification worktree: `D:\\chatgpr\\AI-Kiwoom-Gateway-PR130-FULLHEAD-20261126`
+Checkout: fresh detached worktree from fetched `origin/fix/n2e-provider-preflight-20261126`; actual HEAD matched the expected commit exactly.
+Worktree status: clean before and after verification.
+
+Environment:
+- Existing isolated Python 3.12.10.
+- Existing imports without installation: pytest 9.2.0, cryptography 50.0.2, httpx 0.28.1, APSW 3.54.1.0.
+- No package installation or environment modification.
+
+Results on the complete checked-out commit `ce3c54979f7a5e5432794fee281665fb5ee7ab34`: 
+- Focused pytest `08_Tests/unit/consumer/test_provider_trust.py`: **27 passed in 0.43s**, exit code 0.
+- `py_compile` for Provider trust source and focused test: **PASS**, exit code 0.
+- `git diff --check`: **PASS**, exit code 0.
+- Final `git status --porcelain`: empty.
+- GitHub Actions: **NOT USED**; no workflow was started.
+
+This supersedes the earlier partial verification records below, which correctly described their then-current source/test mismatch and said full-HEAD verification had not yet run. Earlier records are retained as chronology, not current status.
+
+Scope: focused Provider trust test file plus compile and whitespace checks on the exact PR #130 HEAD. This is not a full repository test suite and does not prove production deployment or operational acceptance.
+
+Overall N2-E operational acceptance remains **NOT PROVEN**:
+- Original wheel archive SHA-256 and publisher/build provenance: NOT IMPLEMENTED / NOT PROVEN.
+- Approved production Provider deployment and trust policy: NOT PROVEN.
+- Production key custody/provisioning: NOT AUTHORIZED / NOT PROVEN.
+- Immutable Writer build identity and deployed-artifact attestation: NOT PROVEN.
+- Independently deployed Consumer trust key: NOT PROVEN.
+- Live Writer–Consumer physical SQLite handle identity: NOT PROVEN / NOT AUTHORIZED.
+
+
+## Latest focused verification — exact remote test blob + local source checkout
+- Remote test-file blob: `82168de30be65790c0831134bb23ab9a32e778e9`, at remote commit `9abfc0d037213b46b8bc6be4db730266c5237f91`.
+- Local source checkout HEAD: `92a0eb314777bf097893e3fe8bdfbd07566bc926` (not the complete remote commit).
+- Local test-file blob matched the remote test-file blob exactly.
+- Focused pytest: **27 passed in 0.39s**, exit 0.
+- py_compile: **PASS**, exit 0.
+- git diff --check: **PASS**, exit 0 (LF-to-CRLF warning only).
+- Complete latest-remote-HEAD checkout and whole-commit verification: **NOT RUN**.
+- GitHub Actions: **NOT USED**.
+- Overall N2-E operational acceptance: **NOT PROVEN**.
+
+## PR #130 current HEAD evidence boundary — 2026-11-27
+
+Current PR head checked against GitHub metadata:
+- Branch: `fix/n2e-provider-preflight-20261126`
+- Exact current HEAD: `9902be1aaef85d4a35fda598a1e4f0b7a66b0561`
+- PR state: OPEN / DRAFT / UNMERGED.
+- Comparison base: `ce3c54979f7a5e5432794fee281665fb5ee7ab34`.
+- GitHub compare: current HEAD is 10 commits ahead and 0 behind the tested baseline.
+
+### A. Direct execution evidence (baseline commit only)
+- Exact checked-out commit: `ce3c54979f7a5e5432794fee281665fb5ee7ab34`.
+- Focused pytest `08_Tests/unit/consumer/test_provider_trust.py`: **27 passed in 0.43s**, exit code 0.
+- `py_compile` for Provider trust source and focused test: **PASS**.
+- `git diff --check`: **PASS**.
+- This is direct execution evidence for `ce3c549...` only.
+
+### B. Current HEAD source/test identity evidence (no direct execution)
+A GitHub remote blob comparison was performed between `ce3c549...` and current HEAD `9902be1...`:
+- `04_Core/src/ai_kiwoom_gateway/capture/provider_trust.py`: baseline and current blob both `bdd71e9a75abae18f17dfbba9344c5f7a6cdabe5` — **IDENTICAL**.
+- `08_Tests/unit/consumer/test_provider_trust.py`: baseline and current blob both `82168de30be65790c0831134bb23ab9a32e778e9` — **IDENTICAL**.
+- GitHub compare reports the 10 intervening commits change documentation/evidence artifacts only; no implementation source or focused test file changed.
+- Therefore the existing 27-pass result remains applicable as unchanged-source/unchanged-test evidence for the focused test target at current HEAD, subject to the scope and limitations below.
+- **Fresh pytest execution at current HEAD `9902be1...`: NOT RUN.**
+- **Fresh py_compile at current HEAD `9902be1...`: NOT RUN.**
+- Do not describe the current HEAD as freshly executed or independently re-tested.
+
+### Evidence classification
+- `ce3c549...`: DIRECT_TESTED — 27 passed.
+- `9902be1...`: SOURCE_AND_TEST_BLOBS_IDENTICAL_TO_DIRECT_TESTED_BASELINE; DIRECT_EXECUTION_NOT_PERFORMED.
+- Full repository suite: NOT RUN.
+- Overall N2-E operational acceptance: **NOT PROVEN**.

@@ -14,7 +14,6 @@ from ai_kiwoom_gateway.capture.manifest_signing import (
     MANIFEST_SIGNER_PROVIDER_ENTRY_POINT,
     ManifestSigner,
     ManifestSignerProviderError,
-    load_manifest_signer_provider,
     resolve_manifest_signer,
 )
 
@@ -61,23 +60,49 @@ def _normalize_name(name: str) -> str:
     return name.lower().replace("_", "-").replace(".", "-")
 
 
-def installed_provider_module_sha256(dist: metadata.Distribution) -> str:
-    """Hash installed Python module files for the Provider entry-point module.
+def _distribution_identity(dist: metadata.Distribution) -> tuple[str, str, str]:
+    """Return normalized name, version and installation metadata location."""
+    name = _normalize_name(dist.metadata.get("Name", ""))
+    version = dist.version
+    # The metadata directory distinguishes duplicate installations carrying
+    # the same project name and version. Refuse ambiguous identity when the
+    # implementation cannot provide this location.
+    location = str(getattr(dist, "_path", "") or "")
+    if not name or not version or not location:
+        raise ProviderTrustError("Provider distribution installation identity is unavailable")
+    return name, version, location
 
-    This is an installed-module digest, not a wheel archive hash or publisher
-    provenance statement.
-    """
+
+def _provider_entry_point(dist: metadata.Distribution) -> metadata.EntryPoint:
     entries = [
         ep for ep in dist.entry_points
         if ep.group == MANIFEST_SIGNER_PROVIDER_ENTRY_POINT
     ]
     if len(entries) != 1:
         raise ProviderTrustError("approved Provider must expose exactly one signer entry point")
-    module_name = entries[0].value.partition(":")[0]
-    module_parts = module_name.split(".")
-    if not module_name or any(not part.isidentifier() for part in module_parts):
+    return entries[0]
+
+
+def _entry_point_module_name(entry_point: metadata.EntryPoint) -> str:
+    module_name = entry_point.value.partition(":")[0].strip()
+    parts = module_name.split(".")
+    if not module_name or any(not part.isidentifier() for part in parts):
         raise ProviderTrustError("Provider entry point module path is invalid")
-    top_level = module_parts[0]
+    return module_name
+
+
+def installed_provider_module_sha256(
+    dist: metadata.Distribution,
+    *,
+    entry_point: metadata.EntryPoint | None = None,
+) -> str:
+    """Hash installed files for the exact Entry Point target module.
+
+    This is an installed-module digest, not a wheel archive hash or publisher
+    provenance statement.
+    """
+    selected_entry = entry_point or _provider_entry_point(dist)
+    top_level = _entry_point_module_name(selected_entry).split(".")[0]
     files = dist.files
     if files is None:
         raise ProviderTrustError("Provider distribution file inventory is unavailable")
@@ -89,12 +114,18 @@ def installed_provider_module_sha256(dist: metadata.Distribution) -> str:
     ]
     if not selected:
         raise ProviderTrustError("Provider module files were not found in distribution inventory")
+
     digest = hashlib.sha256()
+    seen: set[str] = set()
     for item in sorted(selected, key=lambda value: str(value).replace("\\", "/")):
+        relative = str(item).replace("\\", "/")
+        if relative in seen:
+            raise ProviderTrustError("Provider distribution contains ambiguous installed file paths")
+        seen.add(relative)
         path = dist.locate_file(item)
         if not path.is_file():
             raise ProviderTrustError("an installed Provider module file is missing")
-        digest.update(str(item).replace("\\", "/").encode("utf-8"))
+        digest.update(relative.encode("utf-8"))
         digest.update(b"\0")
         digest.update(path.read_bytes())
         digest.update(b"\0")
@@ -105,6 +136,7 @@ def verify_provider_distribution(
     approved: ApprovedProviderDistribution,
     *,
     distribution: metadata.Distribution | None = None,
+    entry_point: metadata.EntryPoint | None = None,
 ) -> metadata.Distribution:
     try:
         dist = distribution or metadata.distribution(approved.distribution_name)
@@ -114,7 +146,8 @@ def verify_provider_distribution(
         raise ProviderTrustError("installed Provider distribution name is not approved")
     if dist.version != approved.version:
         raise ProviderTrustError("installed Provider version is not approved")
-    actual_digest = installed_provider_module_sha256(dist)
+    selected_entry = entry_point or _provider_entry_point(dist)
+    actual_digest = installed_provider_module_sha256(dist, entry_point=selected_entry)
     if not hmac.compare_digest(actual_digest, approved.installed_module_sha256):
         raise ProviderTrustError("installed Provider module digest is not approved")
     return dist
@@ -147,30 +180,61 @@ def verify_signer_challenge(
         ) from exc
 
 
+def _approved_provider_entry_point(
+    approved: ApprovedProviderDistribution,
+) -> tuple[metadata.Distribution, metadata.EntryPoint]:
+    """Bind one Entry Point to the exact approved distribution before import."""
+    entries = list(metadata.entry_points(group=MANIFEST_SIGNER_PROVIDER_ENTRY_POINT))
+    if len(entries) != 1:
+        raise ProviderTrustError("exactly one Writer signer entry point must be installed")
+    entry_point = entries[0]
+    owner = getattr(entry_point, "dist", None)
+    if owner is None:
+        raise ProviderTrustError("Writer signer entry point has no owning distribution metadata")
+
+    # Verify the Entry Point owner object itself, including its own file
+    # inventory and the exact globally discovered Entry Point target.
+    dist = verify_provider_distribution(
+        approved,
+        distribution=owner,
+        entry_point=entry_point,
+    )
+    try:
+        resolved = metadata.distribution(approved.distribution_name)
+    except metadata.PackageNotFoundError as exc:
+        raise ProviderTrustError("approved Writer signer Provider is not installed") from exc
+    if _distribution_identity(owner) != _distribution_identity(resolved):
+        raise ProviderTrustError("Writer signer Entry Point owner is not the resolved approved installation")
+
+    owner_entry = _provider_entry_point(owner)
+    if owner_entry.name != entry_point.name or owner_entry.value != entry_point.value:
+        raise ProviderTrustError("Writer signer Entry Point metadata changed during preflight")
+
+    return dist, entry_point
+
+
 def load_trusted_manifest_signer(
     *,
     approved_provider: ApprovedProviderDistribution,
     approved_keys: Mapping[str, ApprovedSignerKey],
 ) -> ManifestSigner:
-    """Attest Provider distribution, bind entry-point owner, then verify Challenge."""
+    """Preflight distribution, Entry Point owner, target and digest before import."""
     if not approved_keys:
         raise ProviderTrustError("no independently pinned Writer public keys were configured")
-    dist = verify_provider_distribution(approved_provider)
-    provider = load_manifest_signer_provider()
-    entries = list(metadata.entry_points(group=MANIFEST_SIGNER_PROVIDER_ENTRY_POINT))
-    if len(entries) != 1:
-        raise ProviderTrustError("exactly one Writer signer entry point must be installed")
-    owner = getattr(entries[0], "dist", None)
-    if owner is None:
-        raise ProviderTrustError("Writer signer entry point has no owning distribution metadata")
-    if (
-        _normalize_name(owner.metadata.get("Name", "")) != _normalize_name(approved_provider.distribution_name)
-        or owner.version != approved_provider.version
-        or owner is not dist and (
-            _normalize_name(owner.metadata.get("Name", "")) != _normalize_name(dist.metadata.get("Name", ""))
-        )
-    ):
-        raise ProviderTrustError("loaded Writer signer entry point is not owned by the approved distribution")
+    _dist, entry_point = _approved_provider_entry_point(approved_provider)
+
+    # No Provider module is imported and no factory is executed before the
+    # owner, exact target and installed module digest have passed preflight.
+    try:
+        factory = entry_point.load()
+        if not callable(factory):
+            raise TypeError("provider entry point is not a factory")
+        provider = factory()
+    except Exception as exc:
+        raise ProviderTrustError("trusted Writer signer Provider could not be created") from exc
+    if not callable(getattr(provider, "get_manifest_signer", None)):
+        raise ProviderTrustError("Writer signer Provider has an invalid interface")
+
     signer = resolve_manifest_signer(provider)
     verify_signer_challenge(signer, approved_keys=approved_keys)
     return signer
