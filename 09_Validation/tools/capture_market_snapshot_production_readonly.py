@@ -297,7 +297,6 @@ async def run(
 
 def main(
     *,
-    manifest_signer_provider_factory: ManifestSignerProviderFactory | None = None,
     manifest_trust_registry: ManifestTrustRegistry | None = None,
     provider_artifact_policy=None,
     provider_artifact_attestation=None,
@@ -309,16 +308,11 @@ def main(
     if manifest_trust_registry is None:
         raise SystemExit("independent Writer Manifest trust registry is required; fail closed")
     try:
-        if manifest_signer_provider_factory is not None:
-            # Explicit injection is reserved for synthetic tests or a trusted
-            # deployment composition root. The default path is provenance-gated.
-            provider = manifest_signer_provider_factory()
-        else:
-            provider = load_manifest_signer_provider(
-                policy=provider_artifact_policy,
-                attestation=provider_artifact_attestation,
-                verifier=provider_artifact_verifier,
-            )
+        provider = load_manifest_signer_provider(
+            policy=provider_artifact_policy,
+            attestation=provider_artifact_attestation,
+            verifier=provider_artifact_verifier,
+        )
     except ManifestSignerProviderError as exc:
         raise SystemExit(str(exc)) from exc
     return asyncio.run(
