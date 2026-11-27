@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict
 from types import SimpleNamespace
 
 import pytest
@@ -120,9 +120,7 @@ def test_provider_provenance_rejects_unauthenticated_attestation():
     ],
 )
 def test_provider_provenance_rejects_malformed_or_mismatched_attestation(changes):
-    attestation = ProviderArtifactAttestation(
-        **{**ATTESTATION.__dict__, **changes}
-    )
+    attestation = ProviderArtifactAttestation(**{**asdict(ATTESTATION), **changes})
     verifier = _Verifier()
     with pytest.raises(ProviderProvenanceError):
         verify_provider_entry_point_provenance(
