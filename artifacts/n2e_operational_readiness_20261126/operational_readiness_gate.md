@@ -168,3 +168,11 @@ PR #125/#126 provide synthetic implementation evidence only. This document makes
 - The previous `0e597806...` value was the preceding documentation snapshot, not a test execution SHA.
 - Source/test identicality is unchanged; latest HEAD has not been freshly executed by pytest or py_compile.
 - The 222-branch name count is not evidence of an all-branch SHA/PR/tag/worktree audit.
+
+
+
+## 2026-11-27 inventory reconciliation
+- Current remote branch listing observed 223 branch names (100 + 100 + 23; terminal page empty). Previous 222 counts are historical snapshots.
+- All-223 branch SHA, PR, Issue, tag and local-worktree mapping is NOT COMPLETE; the automated ref query exceeded the connector call limit.
+- Provider branch roles and PR #129/#130 sequential relationship are documented in the canonical branch inventory. No deletion/merge/close decision follows from this partial reconciliation.
+- N2-E overall acceptance remains NOT PROVEN.
