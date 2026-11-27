@@ -36,7 +36,6 @@ from ai_kiwoom_gateway.capture.provider_provenance import (
     ProviderInstallationState,
     verify_provider_installation_provenance,
     verify_provider_installation_receipt,
-    verify_provider_installation_receipt,
 )
 
 from ai_kiwoom_gateway.storage.sqlite_identity import (
@@ -151,11 +150,22 @@ def load_manifest_signer_provider(
             context=installation_context,
             trust=receipt_trust,
             state=installation_state,
+            commit_state=False,
         )
         factory = candidates[0].load()
         if not callable(factory):
             raise TypeError("provider entry point is not a factory")
         provider = factory()
+        # Consume the one-time monotonic receipt only after the Entry Point
+        # and factory have passed validation, using an atomic compare-and-set.
+        verify_provider_installation_receipt(
+            receipt,
+            policy=policy,
+            context=installation_context,
+            trust=receipt_trust,
+            state=installation_state,
+            commit_state=True,
+        )
     except ManifestSignerProviderError:
         raise
     except ProviderProvenanceError as exc:
