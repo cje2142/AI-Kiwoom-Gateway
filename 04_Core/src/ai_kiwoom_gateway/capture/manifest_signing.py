@@ -29,7 +29,12 @@ from ai_kiwoom_gateway.capture.provider_provenance import (
     ProviderArtifactAttestationVerifier,
     ProviderArtifactPolicy,
     ProviderProvenanceError,
-    verify_provider_entry_point_provenance,
+    ProviderInstallationContext,
+    ProviderInstallationReceipt,
+    ProviderInstallationReceiptSource,
+    ProviderInstallationReceiptTrust,
+    ProviderInstallationState,
+    verify_provider_installation_provenance,
 )
 
 from ai_kiwoom_gateway.storage.sqlite_identity import (
@@ -105,40 +110,47 @@ MANIFEST_SIGNER_PROVIDER_ENTRY_POINT = "ai_kiwoom_gateway.writer_manifest_signer
 def load_manifest_signer_provider(
     *,
     policy: ProviderArtifactPolicy | None = None,
-    attestation: ProviderArtifactAttestation | None = None,
-    verifier: ProviderArtifactAttestationVerifier | None = None,
+    installation_context: ProviderInstallationContext | None = None,
+    receipt_source: ProviderInstallationReceiptSource | None = None,
+    receipt_trust: ProviderInstallationReceiptTrust | None = None,
+    installation_state: ProviderInstallationState | None = None,
 ) -> ManifestSignerProvider:
-    """Load only the single Provider authenticated by deployment provenance.
+    """Load the one Writer signer Provider only after signed receipt verification.
 
-    Authentication is completed before EntryPoint.load() executes. Missing
-    deployment inputs fail closed. The project never invents a package allowlist,
-    installer attestation, or provenance trust root.
+    Trust roots, authenticated receipt source and monotonic state are all
+    deployment-owned. This function supplies no default backend or trust root.
     """
-    if policy is None or attestation is None or verifier is None:
+    if any(value is None for value in (
+        policy, installation_context, receipt_source, receipt_trust, installation_state
+    )):
         raise ManifestSignerProviderError(
-            "authenticated Provider artifact policy, attestation, and verifier are required; fail closed"
+            "deployment policy, installation context, receipt source, receipt trust, "
+            "and monotonic installation state are required; fail closed"
         )
-
-    candidates = list(entry_points(group=MANIFEST_SIGNER_PROVIDER_ENTRY_POINT))
-    if len(candidates) != 1:
-        raise ManifestSignerProviderError(
-            "exactly one protected Writer manifest signer provider must be installed"
-        )
-
     try:
-        verify_provider_entry_point_provenance(
+        receipt = receipt_source.read_receipt(installation_context.installation_id)
+        candidates = list(entry_points(group=MANIFEST_SIGNER_PROVIDER_ENTRY_POINT))
+        if len(candidates) != 1:
+            raise ManifestSignerProviderError(
+                "exactly one protected Writer manifest signer provider must be installed"
+            )
+        verify_provider_installation_provenance(
             candidates[0],
             policy=policy,
-            attestation=attestation,
-            verifier=verifier,
+            receipt=receipt,
+            context=installation_context,
+            trust=receipt_trust,
+            state=installation_state,
         )
         factory = candidates[0].load()
         if not callable(factory):
             raise TypeError("provider entry point is not a factory")
         provider = factory()
+    except ManifestSignerProviderError:
+        raise
     except ProviderProvenanceError as exc:
         raise ManifestSignerProviderError(
-            "protected Writer manifest provider provenance was rejected"
+            "protected Writer manifest provider installation provenance was rejected"
         ) from exc
     except Exception as exc:
         raise ManifestSignerProviderError(
