@@ -1113,3 +1113,21 @@ This snapshot supersedes only the CURRENT-state fields above; older dated snapsh
 - Directly executed 27-pass result belongs to `ce3c549...` only. No fresh pytest or py_compile is claimed for the latest post-documentation HEAD.
 - Current Main remains the separate default branch; no Main update, PR merge/close, branch deletion, force update, or Actions run was performed.
 - This is still a subset inventory. The remote count of 222 branch names was collected, but all 222 branch SHAs, PR links, tags/releases and local worktree use have not been exhaustively reconciled.
+
+
+## 2026-11-27 current-state reconciliation (supersedes older inventory count/HEAD statements)
+
+- Current unfiltered branch listing: page sizes 100 + 100 + 23; terminal cursor returned 0 additional branches. **223 remote branch names** observed in this snapshot. Older 222 counts below are retained as historical snapshots and must not be read as current.
+- An attempt to retrieve all 223 individual branch refs in one connector execution exceeded the tool's maximum call count and did not complete. **All-223 HEAD SHA reconciliation: NOT COMPLETE.**
+- Full PR ↔ branch ↔ Issue ↔ tag ↔ local worktree mapping is also NOT COMPLETE. This run identified targeted relationships only; local worktrees cannot be verified through GitHub remote metadata.
+- Provider Trust PR chain:
+  - #129 branch `feat/n2e-provider-trust-challenge-clean-20261126`, HEAD `9271ddd46e5826b9b5532a0d0837db8187207979`, OPEN / DRAFT / UNMERGED.
+  - #130 branch `fix/n2e-provider-preflight-20261126`, current queried HEAD `f1f2636c7e2ce87c1813e00a23f97e530744b1ca`, base exactly #129 HEAD, OPEN / DRAFT / UNMERGED.
+  - #130 is the sequential follow-up, not a duplicate implementation. Shared source/test/documentation paths are cumulative edits.
+- Provider alternatives:
+  - `feat/n2e-provider-trust-challenge-20261126` HEAD `b444f35e9a101cecd66ea4ba190e8b7518e5f856`: distinct alternate implementation, source blob `5dd02e4cd62e2962ca0223c42c3ecdfb70c3837b`, test blob `ddbec78d5e5fdfb438610f6591ced1ad7dd04128`. It adds a different distribution-file digest/Entry Point owner flow; not a blob duplicate of #129 clean.
+  - `feat/n2e-provider-trust-challenge-clean-20261126` HEAD `9271ddd46e5826b9b5532a0d0837db8187207979`: active PR #129 branch.
+  - `feat/n2e-provider-trust-challenge-final-20261126` HEAD `528b935db81cb0b8c21a747a937ce7c43f8afa60`: only the Production capture validator file differs from the common #128 base in the compare result; it is not a separate Provider Trust implementation. It is not confirmed orphaned.
+  - No matching Provider-named tags were returned by the tag-ref query. This is not proof no other tags refer to these commits.
+- Related historical PRs #120/#122/#123 are OPEN / DRAFT / UNMERGED and share 11 implementation/test/validation paths with each other; #129 shares only the Production capture validator path with those older PRs. Keep these separate from #125–#130 implementation chain.
+- No branch deletion, PR merge/close, force update, Main write or GitHub Actions run was performed.
