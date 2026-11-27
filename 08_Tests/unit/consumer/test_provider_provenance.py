@@ -213,3 +213,57 @@ def test_loader_loads_factory_only_after_provenance_success(monkeypatch):
     assert result is provider
     assert verifier.calls == 1
     assert entry_point.load_calls == 1
+
+
+def test_loader_rejects_installed_distribution_mismatch_before_load(monkeypatch):
+    import ai_kiwoom_gateway.capture.manifest_signing as signing
+
+    class FakeEntryPoint:
+        group = POLICY.entry_point_group
+        name = POLICY.entry_point_name
+        value = POLICY.entry_point_value
+        dist = SimpleNamespace(metadata={"Name": "unapproved-provider"}, version="1.4.2")
+        load_calls = 0
+
+        def load(self):
+            self.load_calls += 1
+            return lambda: SimpleNamespace(get_manifest_signer=lambda: object())
+
+    entry_point = FakeEntryPoint()
+    monkeypatch.setattr(signing, "entry_points", lambda **_kwargs: [entry_point])
+    verifier = _Verifier()
+    with pytest.raises(signing.ManifestSignerProviderError, match="provenance was rejected"):
+        signing.load_manifest_signer_provider(
+            policy=POLICY,
+            attestation=ATTESTATION,
+            verifier=verifier,
+        )
+    assert verifier.calls == 0
+    assert entry_point.load_calls == 0
+
+
+def test_loader_rejects_multiple_entry_points_without_loading(monkeypatch):
+    import ai_kiwoom_gateway.capture.manifest_signing as signing
+
+    class FakeEntryPoint:
+        group = POLICY.entry_point_group
+        name = POLICY.entry_point_name
+        value = POLICY.entry_point_value
+        dist = _Distribution()
+        load_calls = 0
+
+        def load(self):
+            self.load_calls += 1
+            return lambda: SimpleNamespace(get_manifest_signer=lambda: object())
+
+    first = FakeEntryPoint()
+    second = FakeEntryPoint()
+    monkeypatch.setattr(signing, "entry_points", lambda **_kwargs: [first, second])
+    with pytest.raises(signing.ManifestSignerProviderError, match="exactly one"):
+        signing.load_manifest_signer_provider(
+            policy=POLICY,
+            attestation=ATTESTATION,
+            verifier=_Verifier(),
+        )
+    assert first.load_calls == 0
+    assert second.load_calls == 0
