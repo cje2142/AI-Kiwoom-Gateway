@@ -355,6 +355,7 @@ def verify_provider_installation_provenance(
     trust: ProviderInstallationReceiptTrust,
     state: ProviderInstallationState,
     now: datetime | None = None,
+    commit_state: bool = True,
 ) -> None:
     """Bind receipt to the selected installed Entry Point before code loading."""
     distribution = getattr(entry_point, "dist", None)
@@ -370,5 +371,6 @@ def verify_provider_installation_provenance(
     ):
         raise ProviderInstallationReceiptError("installed Provider metadata does not match policy")
     verify_provider_installation_receipt(
-        receipt, policy=policy, context=context, trust=trust, state=state, now=now
+        receipt, policy=policy, context=context, trust=trust, state=state,
+        now=now, commit_state=commit_state,
     )
