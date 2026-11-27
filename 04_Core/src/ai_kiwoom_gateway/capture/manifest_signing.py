@@ -130,11 +130,6 @@ def load_manifest_signer_provider(
         )
     try:
         receipt = receipt_source.read_receipt(installation_context.installation_id)
-        candidates = list(entry_points(group=MANIFEST_SIGNER_PROVIDER_ENTRY_POINT))
-        if len(candidates) != 1:
-            raise ManifestSignerProviderError(
-                "exactly one protected Writer manifest signer provider must be installed"
-            )
         verify_provider_installation_receipt(
             receipt,
             policy=policy,
