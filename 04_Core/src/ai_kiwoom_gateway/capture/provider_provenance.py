@@ -326,9 +326,6 @@ def verify_provider_installation_receipt(
             raise ProviderInstallationReceiptError("receipt is stale or outside its validity window")
 
         sequence = int(payload["sequence"])
-        highest = state.highest_sequence(context.issuer_id, context.deployment_id)
-        if sequence <= highest:
-            raise ProviderInstallationReceiptError("receipt sequence is replayed or rolled back")
         if commit_state:
             state.accept_receipt(
                 context.issuer_id, context.deployment_id, sequence, str(payload["receipt_id"])
