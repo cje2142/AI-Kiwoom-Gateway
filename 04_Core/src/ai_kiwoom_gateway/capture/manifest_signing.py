@@ -156,16 +156,6 @@ def load_manifest_signer_provider(
         if not callable(factory):
             raise TypeError("provider entry point is not a factory")
         provider = factory()
-        # Consume the one-time monotonic receipt only after the Entry Point
-        # and factory have passed validation, using an atomic compare-and-set.
-        verify_provider_installation_receipt(
-            receipt,
-            policy=policy,
-            context=installation_context,
-            trust=receipt_trust,
-            state=installation_state,
-            commit_state=True,
-        )
     except ManifestSignerProviderError:
         raise
     except ProviderProvenanceError as exc:
@@ -180,6 +170,21 @@ def load_manifest_signer_provider(
         raise ManifestSignerProviderError(
             "protected Writer manifest signer provider has an invalid interface"
         )
+    try:
+        # Consume the one-time monotonic receipt only after the Entry Point,
+        # factory, and returned provider interface have passed validation.
+        verify_provider_installation_receipt(
+            receipt,
+            policy=policy,
+            context=installation_context,
+            trust=receipt_trust,
+            state=installation_state,
+            commit_state=True,
+        )
+    except ProviderProvenanceError as exc:
+        raise ManifestSignerProviderError(
+            "protected Writer manifest installation receipt could not be consumed"
+        ) from exc
     return cast(ManifestSignerProvider, provider)
 
 
