@@ -299,8 +299,10 @@ def main(
     *,
     manifest_trust_registry: ManifestTrustRegistry | None = None,
     provider_artifact_policy=None,
-    provider_artifact_attestation=None,
-    provider_artifact_verifier=None,
+    provider_installation_context=None,
+    provider_installation_receipt_source=None,
+    provider_installation_receipt_trust=None,
+    provider_installation_state=None,
 ) -> int:
     args = parse_args()
     if not args.ack_read_only_production:
@@ -310,8 +312,10 @@ def main(
     try:
         provider = load_manifest_signer_provider(
             policy=provider_artifact_policy,
-            attestation=provider_artifact_attestation,
-            verifier=provider_artifact_verifier,
+            installation_context=provider_installation_context,
+            receipt_source=provider_installation_receipt_source,
+            receipt_trust=provider_installation_receipt_trust,
+            installation_state=provider_installation_state,
         )
     except ManifestSignerProviderError as exc:
         raise SystemExit(str(exc)) from exc
