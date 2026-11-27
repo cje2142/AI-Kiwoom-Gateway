@@ -306,3 +306,103 @@ def test_provider_discovery_rejects_non_callable_factory(monkeypatch):
     monkeypatch.setattr(signing, "entry_points", lambda **_kwargs: [FakeEntryPoint()])
     with pytest.raises(ManifestSignerProviderError, match="could not be created"):
         load_manifest_signer_provider()
+
+
+@pytest.mark.parametrize("explicit", ["both", "db_only", "manifest_only", "neither"])
+def test_writer_path_selection_isolated_under_temp_working_directory(tmp_path, monkeypatch, explicit):
+    import os
+    from pathlib import Path
+    cli = _writer_cli()
+    monkeypatch.chdir(tmp_path)
+    args = _args(tmp_path)
+    if explicit == "db_only":
+        args.manifest = None
+    elif explicit == "manifest_only":
+        args.db = None
+    elif explicit == "neither":
+        args.db = None
+        args.manifest = None
+
+    captured = {}
+    class FakeTransport:
+        async def aclose(self):
+            return None
+    class FakeStore:
+        connection = object()
+        def main_database_identity(self):
+            return {
+                "database_path": str((tmp_path / "synthetic.sqlite3").resolve()),
+                "database_name": "main",
+                "identity_method": "WINDOWS_SQLITE_OPEN_HANDLE_VOLUME_SERIAL_FILE_INDEX",
+                "volume_serial": "00000001",
+                "file_index": "0000000000000001",
+                "identity_key": "00000001:0000000000000001",
+            }
+        def initialize_schema(self, *_args): pass
+        def create_session(self, **_kwargs): pass
+        def finish_session(self, **_kwargs): pass
+        def close(self): pass
+    class FakeWriter:
+        async def start(self): pass
+        async def stop(self): pass
+    class FakeCollector:
+        async def collect(self, request):
+            return SimpleNamespace(status="PERSISTED", capture_id="synthetic-"+request.source_endpoint, store_sequence=1)
+    class FakeSigner:
+        key_id = "synthetic-key"
+        def sign(self, payload):
+            return b"s" * 64
+
+    def fake_open(path):
+        captured["db"] = Path(path)
+        return FakeStore()
+    def fake_write(path, *args, **kwargs):
+        captured["manifest"] = Path(path)
+    monkeypatch.setattr(cli.SQLiteStore, "open", fake_open)
+    monkeypatch.setattr(cli.Path, "write_text", lambda self, *args, **kwargs: fake_write(self))
+    monkeypatch.setattr(cli, "create_secret_provider", lambda *_args: object())
+    monkeypatch.setattr(cli, "HttpxRestTransport", FakeTransport)
+    monkeypatch.setattr(cli, "KiwoomTokenIssuer", lambda **_kwargs: object())
+    monkeypatch.setattr(cli, "TokenManager", lambda *_args, **_kwargs: object())
+    monkeypatch.setattr(cli, "StoreSequenceAllocator", lambda *_args, **_kwargs: object())
+    monkeypatch.setattr(cli, "StorageWriter", lambda *_args, **_kwargs: FakeWriter())
+    monkeypatch.setattr(cli, "BaseRestCollector", lambda **_kwargs: FakeCollector())
+    monkeypatch.setattr(cli.platform, "node", lambda: "synthetic-host")
+    registry = _SyntheticTrustRegistry(_trust_record_for_path_test(FakeSigner()))
+    # Path behavior only: use injected signer validation stub; no external key/provider.
+    monkeypatch.setattr(cli, "resolve_manifest_signer", lambda *_args, **_kwargs: FakeSigner())
+
+    assert asyncio.run(cli.run(args, manifest_signer_provider=_SyntheticProvider(FakeSigner()), manifest_trust_registry=registry)) == 0
+    assert captured["db"].is_absolute()
+    assert captured["manifest"].is_absolute()
+    if explicit == "both":
+        assert captured["db"] == Path(args.db)
+        assert captured["manifest"] == Path(args.manifest)
+        assert not (tmp_path / "runtime_data").exists()
+    elif explicit == "db_only":
+        assert captured["db"] == Path(args.db)
+        assert captured["manifest"].name == "manifest.json"
+        assert captured["manifest"].parent.name.startswith("market_snapshot_production_")
+    elif explicit == "manifest_only":
+        assert captured["manifest"] == Path(args.manifest)
+        assert captured["db"].name == "raw.sqlite3"
+    else:
+        assert captured["db"].name == "raw.sqlite3"
+        assert captured["manifest"].name == "manifest.json"
+
+
+def _trust_record_for_path_test(signer):
+    from datetime import datetime, timezone
+    key = Ed25519PrivateKey.generate()
+    public = key.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw
+    )
+    now = datetime.now(timezone.utc)
+    return ManifestTrustRecord(
+        key_id=signer.key_id,
+        algorithm="Ed25519",
+        public_key=public,
+        status="ACTIVE",
+        not_before=now.replace(year=now.year - 1),
+        not_after=now.replace(year=now.year + 1),
+    )
