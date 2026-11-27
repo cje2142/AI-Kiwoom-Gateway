@@ -24,6 +24,14 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
     Ed25519PublicKey,
 )
 
+from ai_kiwoom_gateway.capture.provider_provenance import (
+    ProviderArtifactAttestation,
+    ProviderArtifactAttestationVerifier,
+    ProviderArtifactPolicy,
+    ProviderProvenanceError,
+    verify_provider_entry_point_provenance,
+)
+
 from ai_kiwoom_gateway.storage.sqlite_identity import (
     WINDOWS_HANDLE_IDENTITY_METHOD,
     _verified_database_identity,
@@ -94,23 +102,44 @@ class ManifestSignerProviderError(RuntimeError):
 MANIFEST_SIGNER_PROVIDER_ENTRY_POINT = "ai_kiwoom_gateway.writer_manifest_signer_provider"
 
 
-def load_manifest_signer_provider() -> ManifestSignerProvider:
-    """Instantiate the single externally installed protected-key provider.
+def load_manifest_signer_provider(
+    *,
+    policy: ProviderArtifactPolicy | None = None,
+    attestation: ProviderArtifactAttestation | None = None,
+    verifier: ProviderArtifactAttestationVerifier | None = None,
+) -> ManifestSignerProvider:
+    """Load only the single Provider authenticated by deployment provenance.
 
-    Provider packages register a zero-argument factory through Python package
-    metadata. This project does not load private keys from source, environment,
-    command-line arguments, or ordinary configuration files.
+    Authentication is completed before EntryPoint.load() executes. Missing
+    deployment inputs fail closed. The project never invents a package allowlist,
+    installer attestation, or provenance trust root.
     """
+    if policy is None or attestation is None or verifier is None:
+        raise ManifestSignerProviderError(
+            "authenticated Provider artifact policy, attestation, and verifier are required; fail closed"
+        )
+
     candidates = list(entry_points(group=MANIFEST_SIGNER_PROVIDER_ENTRY_POINT))
     if len(candidates) != 1:
         raise ManifestSignerProviderError(
             "exactly one protected Writer manifest signer provider must be installed"
         )
+
     try:
+        verify_provider_entry_point_provenance(
+            candidates[0],
+            policy=policy,
+            attestation=attestation,
+            verifier=verifier,
+        )
         factory = candidates[0].load()
         if not callable(factory):
             raise TypeError("provider entry point is not a factory")
         provider = factory()
+    except ProviderProvenanceError as exc:
+        raise ManifestSignerProviderError(
+            "protected Writer manifest provider provenance was rejected"
+        ) from exc
     except Exception as exc:
         raise ManifestSignerProviderError(
             "protected Writer manifest signer provider could not be created"
