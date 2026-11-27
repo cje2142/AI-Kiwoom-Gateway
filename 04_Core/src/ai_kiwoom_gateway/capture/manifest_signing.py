@@ -6,15 +6,17 @@ never generates, persists, or discovers signing keys.
 from __future__ import annotations
 
 import base64
+import secrets
 import binascii
 import json
 import os
 from collections.abc import Mapping
-from datetime import datetime
+from datetime import datetime, timezone
 from importlib.metadata import entry_points
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Callable, Protocol, cast
+from dataclasses import dataclass
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import (
@@ -67,6 +69,25 @@ class ManifestSignerProvider(Protocol):
 ManifestSignerProviderFactory = Callable[[], ManifestSignerProvider]
 
 
+
+@dataclass(frozen=True, slots=True)
+class ManifestTrustRecord:
+    """Public trust metadata provisioned independently of the signer Provider."""
+
+    key_id: str
+    algorithm: str
+    public_key: bytes
+    status: str
+    not_before: datetime
+    not_after: datetime
+
+
+class ManifestTrustRegistry(Protocol):
+    """Read-only lookup contract for independently trusted public keys."""
+
+    def get_record(self, key_id: str) -> ManifestTrustRecord | None: ...
+
+
 class ManifestSignerProviderError(RuntimeError):
     """No unique, usable protected Writer signing provider is configured."""
 
@@ -102,8 +123,42 @@ def load_manifest_signer_provider() -> ManifestSignerProvider:
     return cast(ManifestSignerProvider, provider)
 
 
-def resolve_manifest_signer(provider: ManifestSignerProvider | None) -> ManifestSigner:
-    """Obtain and validate a signer from an already-created trusted provider."""
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _trusted_record(registry: ManifestTrustRegistry, key_id: str) -> ManifestTrustRecord:
+    try:
+        record = registry.get_record(key_id)
+    except Exception as exc:
+        raise ManifestSignerProviderError("Writer Manifest trust registry lookup failed") from exc
+    if not isinstance(record, ManifestTrustRecord):
+        raise ManifestSignerProviderError("Writer signing key is not registered; fail closed")
+    now = _utc_now()
+    if (
+        record.key_id != key_id
+        or record.algorithm != "Ed25519"
+        or not isinstance(record.public_key, bytes)
+        or len(record.public_key) != 32
+        or record.status != "ACTIVE"
+        or record.not_before.tzinfo is None
+        or record.not_after.tzinfo is None
+        or record.not_before.utcoffset() is None
+        or record.not_after.utcoffset() is None
+        or now < record.not_before
+        or now >= record.not_after
+        or record.not_before >= record.not_after
+    ):
+        raise ManifestSignerProviderError("Writer signing key trust policy rejected the key")
+    return record
+
+
+def resolve_manifest_signer(
+    provider: ManifestSignerProvider | None,
+    *,
+    trust_registry: ManifestTrustRegistry,
+) -> ManifestSigner:
+    """Resolve a signer and verify a fresh challenge with an independent trust record."""
     if provider is None:
         raise ManifestSignerProviderError(
             "protected Writer manifest signer provider is required; fail closed"
@@ -119,24 +174,28 @@ def resolve_manifest_signer(provider: ManifestSignerProvider | None) -> Manifest
         raise ManifestSignerProviderError(
             "protected Writer manifest signer could not be obtained"
         ) from exc
+    key_id = getattr(signer, "key_id", None)
     if (
-        not isinstance(getattr(signer, "key_id", None), str)
-        or not getattr(signer, "key_id", "").strip()
+        not isinstance(key_id, str)
+        or not key_id.strip()
         or not callable(getattr(signer, "sign", None))
     ):
         raise ManifestSignerProviderError(
             "protected Writer manifest signer has an invalid interface"
         )
+    record = _trusted_record(trust_registry, key_id)
+    challenge = b"ai-kiwoom-gateway-writer-manifest-provider-check-v1:" + secrets.token_bytes(32)
     try:
-        probe_signature = signer.sign(b"ai-kiwoom-gateway-writer-manifest-provider-check-v1")
+        signature = signer.sign(challenge)
+        Ed25519PublicKey.from_public_bytes(record.public_key).verify(signature, challenge)
+    except (InvalidSignature, ValueError, TypeError) as exc:
+        raise ManifestSignerProviderError(
+            "protected Writer manifest signer challenge verification failed"
+        ) from exc
     except Exception as exc:
         raise ManifestSignerProviderError(
             "protected Writer manifest signer self-check failed"
         ) from exc
-    if not isinstance(probe_signature, bytes) or len(probe_signature) != 64:
-        raise ManifestSignerProviderError(
-            "protected Writer manifest signer must return a 64-byte Ed25519 signature"
-        )
     return cast(ManifestSigner, signer)
 
 
