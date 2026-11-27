@@ -440,15 +440,14 @@ def test_signed_installation_receipt_rejects_expired_receipt():
     assert state.accepted == []
 
 
-def test_provider_entry_point_is_not_loaded_before_signed_receipt_is_accepted():
-    from ai_kiwoom_gateway.capture.provider_provenance import verify_provider_installation_provenance
+def test_provider_entry_point_is_verified_before_signed_receipt_is_consumed():
     receipt, context, trust, state, *_ = _receipt_fixture()
     ep = _entry_point()
     verify_provider_installation_provenance(
-        ep, policy=POLICY, receipt=receipt, context=context, trust=trust, state=state
+        ep, policy=POLICY, receipt=receipt, context=context, trust=trust,
+        state=state, commit_state=False,
     )
-    assert ep.value == POLICY.entry_point_value
-
+    assert state.accepted == []
 
 def test_loader_rejects_signed_receipt_before_entry_point_enumeration(monkeypatch):
     import ai_kiwoom_gateway.capture.manifest_signing as signing
