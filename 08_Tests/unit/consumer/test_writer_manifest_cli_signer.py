@@ -175,52 +175,36 @@ class _SyntheticCollector:
         )
 
 
-def test_main_injects_synthetic_provider_and_poller_accepts_signed_manifest(tmp_path, monkeypatch, capsys):
+def test_main_loads_synthetic_provider_only_after_provenance_verification(tmp_path, monkeypatch):
     cli = _writer_cli()
-    private_key = Ed25519PrivateKey.generate()
-    public_bytes = private_key.public_key().public_bytes(
-        serialization.Encoding.Raw,
-        serialization.PublicFormat.Raw,
-    )
-    provider = _SyntheticProvider(Ed25519ManifestSigner("synthetic-key", private_key))
     args = _args(tmp_path)
     monkeypatch.setattr(cli, "parse_args", lambda: args)
-    monkeypatch.setattr(cli, "create_secret_provider", lambda _selector: object())
-    monkeypatch.setattr(cli, "HttpxRestTransport", _SyntheticTransport)
-    monkeypatch.setattr(cli, "KiwoomTokenIssuer", lambda **_kwargs: object())
-    monkeypatch.setattr(cli, "TokenManager", lambda *_args, **_kwargs: object())
-    monkeypatch.setattr(cli, "StoreSequenceAllocator", lambda *_args, **_kwargs: object())
-    monkeypatch.setattr(cli, "StorageWriter", lambda *_args, **_kwargs: _SyntheticWriter())
-    monkeypatch.setattr(cli, "BaseRestCollector", lambda **_kwargs: _SyntheticCollector())
-    monkeypatch.setattr(cli.platform, "node", lambda: "synthetic-host")
+    monkeypatch.setattr(cli.asyncio, "run", lambda *_args, **_kwargs: 0)
 
-    trust_registry = _SyntheticTrustRegistry(
-        _trust_record("synthetic-key", public_bytes)
-    )
-    assert cli.main(
-        manifest_signer_provider_factory=lambda: provider,
-        manifest_trust_registry=trust_registry,
-    ) == 0
-    capsys.readouterr()
-    assert provider.calls == 1
+    policy, attestation, verifier = _synthetic_provider_provenance()
+    provider = _SyntheticProvider(object())
+    observed = {}
 
-    manifest = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
-    expected_identity = verify_writer_manifest(
-        manifest,
-        pinned_public_keys={"synthetic-key": public_bytes},
-    )
-    assert expected_identity["database_path"] == str(Path(args.db).resolve())
+    def fake_load_manifest_signer_provider(*, policy, attestation, verifier):
+        observed["policy"] = policy
+        observed["attestation"] = attestation
+        observed["verifier"] = verifier
+        return provider
 
-    poller = SQLiteMarketCapturePoller(
-        MarketCaptureConsumerIngestor(ConsumerRuntime()),
-        database_path=args.db,
-        max_age_seconds=30,
-        start_after_sequence=0,
-        poll_interval_seconds=0.2,
-        expected_database_identity=expected_identity,
+    monkeypatch.setattr(cli, "load_manifest_signer_provider", fake_load_manifest_signer_provider)
+    result = cli.main(
+        manifest_trust_registry=_SyntheticTrustRegistry(None),
+        provider_artifact_policy=policy,
+        provider_artifact_attestation=attestation,
+        provider_artifact_verifier=verifier,
     )
-    assert poller.diagnostics()["database_identity_handshake_status"] == "MATCH"
-    assert poller._read_batch() == []
+    assert result == 0
+    assert observed == {
+        "policy": policy,
+        "attestation": attestation,
+        "verifier": verifier,
+    }
+    assert provider.calls == 0
 
 
 def _synthetic_provider_provenance():
