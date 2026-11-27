@@ -55,3 +55,20 @@
 - Exact local-vs-remote residual diff classified.
 - Separate PR remains draft until independent review.
 - Overall N2-E remains NOT PROVEN until operating key protection/provisioning and separately authorized live Writer–Consumer database identity evidence are completed.
+
+## Implementation status — 2026-11-27
+
+### Added on isolated branch
+- `ManifestTrustRecord`: key_id, Ed25519 algorithm, 32-byte public key, ACTIVE status, timezone-aware validity bounds.
+- `ManifestTrustRegistry.get_record(key_id)` read-only protocol.
+- Writer signer self-check uses a fresh 32-byte random challenge with a domain-separated prefix and verifies it against the independently supplied registry public key.
+- Unknown key, registry failure, revoked/inactive status, invalid validity window, wrong key, and forged 64-byte signature fail closed.
+- CLI `run()` and `main()` require a trust registry; no implicit or environment-loaded trust registry is introduced.
+- Synthetic tests cover valid verification, forged 64-byte signature, inactive/revoked key, unknown key, wrong public key, duplicate Entry Points, non-callable factory, and four output-path modes.
+
+### Current limitation
+- GitHub connector can read/write repository text but cannot execute pytest or py_compile in the user's local Windows environment. No test execution is claimed.
+- Path tests mock SQLite/transport/collector and intercept Manifest writes under tmp_path. They are not proof of real production I/O behavior.
+- Provider distribution provenance (exact distribution/version/hash) is documented as policy but not yet enforced by runtime code.
+- Consumer currently uses its existing pinned-key/revocation interface; adapting Consumer to the richer time-bounded trust record is a separate integration item and must be done before this is considered complete.
+- No production provider, production key, credentials, live API, runtime_data, operational SQLite DB/WAL/SHM, processes, or Actions were accessed.
