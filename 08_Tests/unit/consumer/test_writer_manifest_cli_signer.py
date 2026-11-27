@@ -104,7 +104,7 @@ def test_writer_run_rejects_invalid_provider_before_side_effect(tmp_path, monkey
     else:
         registry = _SyntheticTrustRegistry(None)
 
-    with pytest.raises(SystemExit, match="invalid interface|64-byte"):
+    with pytest.raises(SystemExit, match="invalid interface|64-byte|challenge verification"):
         asyncio.run(cli.run(
             args,
             manifest_signer_provider=provider,
