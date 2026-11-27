@@ -6,17 +6,17 @@ never generates, persists, or discovers signing keys.
 from __future__ import annotations
 
 import base64
-import secrets
 import binascii
+import secrets
 import json
 import os
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from importlib.metadata import entry_points
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Callable, Protocol, cast
-from dataclasses import dataclass
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import (
@@ -67,7 +67,6 @@ class ManifestSignerProvider(Protocol):
 
 
 ManifestSignerProviderFactory = Callable[[], ManifestSignerProvider]
-
 
 
 @dataclass(frozen=True, slots=True)
