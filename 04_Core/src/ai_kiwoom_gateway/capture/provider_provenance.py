@@ -196,10 +196,16 @@ class ProviderInstallationReceiptSource(Protocol):
 
 
 class ProviderInstallationState(Protocol):
-    """Protected monotonic state external to the mutable application package."""
+    """Protected monotonic state external to the mutable application package.
+
+    Implementations must make acceptance a single atomic compare-and-set:
+    accept only when sequence is strictly greater than the stored sequence.
+    """
 
     def highest_sequence(self, issuer_id: str, deployment_id: str) -> int: ...
-    def accept_receipt(self, issuer_id: str, deployment_id: str, sequence: int, receipt_id: str) -> None: ...
+    def accept_if_newer(
+        self, issuer_id: str, deployment_id: str, sequence: int, receipt_id: str
+    ) -> bool: ...
 
 
 class ProviderInstallationReceiptTrust(Protocol):
@@ -331,9 +337,11 @@ def verify_provider_installation_receipt(
             raise ProviderInstallationReceiptError(
                 "receipt sequence is replayed or rolled back"
             )
-        if commit_state:
-            state.accept_receipt(
-                context.issuer_id, context.deployment_id, sequence, str(payload["receipt_id"])
+        if commit_state and not state.accept_if_newer(
+            context.issuer_id, context.deployment_id, sequence, str(payload["receipt_id"])
+        ):
+            raise ProviderInstallationReceiptError(
+                "receipt sequence is replayed or rolled back"
             )
     except ProviderInstallationReceiptError:
         raise
