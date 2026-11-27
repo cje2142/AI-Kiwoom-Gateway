@@ -209,6 +209,28 @@ def test_loader_loads_factory_only_after_provenance_success(monkeypatch):
     ]
 
 
+def test_loader_rejects_provider_with_invalid_interface_without_consuming_receipt(monkeypatch):
+    import ai_kiwoom_gateway.capture.manifest_signing as signing
+
+    context, source, trust, state = _signed_receipt_loader_dependencies()
+    class FakeEntryPoint:
+        group = POLICY.entry_point_group
+        name = POLICY.entry_point_name
+        value = POLICY.entry_point_value
+        dist = _Distribution()
+        def load(self):
+            return lambda: object()
+
+    monkeypatch.setattr(signing, "entry_points", lambda **_kwargs: [FakeEntryPoint()])
+    with pytest.raises(signing.ManifestSignerProviderError, match="invalid interface"):
+        signing.load_manifest_signer_provider(
+            policy=POLICY, installation_context=context, receipt_source=source,
+            receipt_trust=trust, installation_state=state,
+        )
+    assert state.highest == 6
+    assert state.accepted == []
+
+
 def test_loader_rejects_installed_distribution_mismatch_before_load(monkeypatch):
     import ai_kiwoom_gateway.capture.manifest_signing as signing
 
