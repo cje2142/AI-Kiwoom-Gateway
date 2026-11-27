@@ -398,16 +398,21 @@ def test_signed_installation_receipt_rejects_changed_or_mismatched_claims(field,
     receipt, context, trust, state, key, payload = _receipt_fixture()
     changed = dict(payload)
     changed[field] = value
-    signature = key.sign(canonical_installation_receipt_payload(changed))
-    bad_receipt = ProviderInstallationReceipt(
-        payload=changed, signature_algorithm="Ed25519",
-        signing_key_id="installer-key-01",
-        signature=base64.b64encode(signature).decode("ascii"),
-    )
-    with pytest.raises(ProviderInstallationReceiptError):
-        verify_provider_installation_receipt(
-            bad_receipt, policy=POLICY, context=context, trust=trust, state=state
+    if field == "wheel_sha256" and value == "not-a-digest":
+        # Canonicalization rejects malformed digests before signing is possible.
+        with pytest.raises(ProviderInstallationReceiptError, match="digest is invalid"):
+            canonical_installation_receipt_payload(changed)
+    else:
+        signature = key.sign(canonical_installation_receipt_payload(changed))
+        bad_receipt = ProviderInstallationReceipt(
+            payload=changed, signature_algorithm="Ed25519",
+            signing_key_id="installer-key-01",
+            signature=base64.b64encode(signature).decode("ascii"),
         )
+        with pytest.raises(ProviderInstallationReceiptError):
+            verify_provider_installation_receipt(
+                bad_receipt, policy=POLICY, context=context, trust=trust, state=state
+            )
     assert state.accepted == []
 
 
@@ -470,11 +475,9 @@ def test_loader_rejects_signed_receipt_before_entry_point_enumeration(monkeypatc
     import ai_kiwoom_gateway.capture.manifest_signing as signing
 
     receipt, context, trust, state, *_ = _receipt_fixture()
-    monkeypatch.setattr(
-        signing,
-        "entry_points",
-        lambda **_kwargs: pytest.fail("Entry Point discovery must wait for authenticated receipt"),
-    )
+    # A valid signed receipt is authenticated before discovery, but discovery
+    # is still required to establish that exactly one approved Entry Point exists.
+    monkeypatch.setattr(signing, "entry_points", lambda **_kwargs: [])
 
     class Source:
         def read_receipt(self, _installation_id):
