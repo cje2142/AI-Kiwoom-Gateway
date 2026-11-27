@@ -101,8 +101,9 @@ def test_main_fails_closed_when_no_external_provider_is_installed(monkeypatch, t
         ),
     )
     monkeypatch.setattr(cli.asyncio, "run", lambda *_args, **_kwargs: pytest.fail("run must not start"))
+    trust_registry = _SyntheticTrustRegistry(None)
     with pytest.raises(SystemExit, match="exactly one protected Writer"):
-        cli.main()
+        cli.main(manifest_trust_registry=trust_registry)
     assert not Path(_args(tmp_path).db).exists()
 
 
@@ -158,7 +159,13 @@ def test_main_injects_synthetic_provider_and_poller_accepts_signed_manifest(tmp_
     monkeypatch.setattr(cli, "BaseRestCollector", lambda **_kwargs: _SyntheticCollector())
     monkeypatch.setattr(cli.platform, "node", lambda: "synthetic-host")
 
-    assert cli.main(manifest_signer_provider_factory=lambda: provider) == 0
+    trust_registry = _SyntheticTrustRegistry(
+        _trust_record("synthetic-key", public_bytes)
+    )
+    assert cli.main(
+        manifest_signer_provider_factory=lambda: provider,
+        manifest_trust_registry=trust_registry,
+    ) == 0
     capsys.readouterr()
     assert provider.calls == 1
 
