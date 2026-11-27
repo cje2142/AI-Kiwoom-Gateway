@@ -36,6 +36,7 @@ from ai_kiwoom_gateway.capture.provider_provenance import (
     ProviderInstallationState,
     verify_provider_installation_provenance,
     verify_provider_installation_receipt,
+    verify_provider_installation_receipt,
 )
 
 from ai_kiwoom_gateway.storage.sqlite_identity import (
