@@ -346,9 +346,12 @@ def _receipt_fixture():
         def highest_sequence(self, _issuer, _deployment):
             return self.highest
 
-        def accept_receipt(self, issuer, deployment, sequence, receipt_id):
+        def accept_if_newer(self, issuer, deployment, sequence, receipt_id):
+            if sequence <= self.highest:
+                return False
             self.accepted.append((issuer, deployment, sequence, receipt_id))
             self.highest = sequence
+            return True
 
     return receipt, context, Trust(), State(), key, payload
 
