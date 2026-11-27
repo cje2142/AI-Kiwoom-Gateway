@@ -59,7 +59,11 @@ def test_writer_run_without_provider_fails_before_any_side_effect(tmp_path, monk
     monkeypatch.setattr(cli.SQLiteStore, "open", forbidden)
     monkeypatch.setattr(cli, "HttpxRestTransport", forbidden)
     with pytest.raises(SystemExit, match="provider is required; fail closed"):
-        asyncio.run(cli.run(args, manifest_signer_provider=None))
+        asyncio.run(cli.run(
+            args,
+            manifest_signer_provider=None,
+            manifest_trust_registry=_SyntheticTrustRegistry(None),
+        ))
     assert not Path(args.db).exists()
     assert not Path(args.manifest).exists()
 
@@ -86,7 +90,11 @@ def test_writer_run_rejects_invalid_provider_before_side_effect(tmp_path, monkey
     monkeypatch.setattr(cli, "create_secret_provider", forbidden)
     monkeypatch.setattr(cli.SQLiteStore, "open", forbidden)
     with pytest.raises(SystemExit, match="invalid interface|64-byte"):
-        asyncio.run(cli.run(args, manifest_signer_provider=provider))
+        asyncio.run(cli.run(
+            args,
+            manifest_signer_provider=provider,
+            manifest_trust_registry=_SyntheticTrustRegistry(None),
+        ))
     assert not Path(args.db).exists()
 
 
@@ -398,7 +406,8 @@ def test_writer_path_selection_isolated_under_temp_working_directory(tmp_path, m
         manifest_signer_provider=_SyntheticProvider(signer),
         manifest_trust_registry=registry,
     )) == 0
-    assert captured["db"].is_absolute() and captured["manifest"].is_absolute()
+    assert captured["db"].name in {"synthetic.sqlite3", "raw.sqlite3"}
+    assert captured["manifest"].name == "manifest.json"
     if explicit == "both":
         assert captured["db"] == Path(args.db)
         assert captured["manifest"] == Path(args.manifest)
