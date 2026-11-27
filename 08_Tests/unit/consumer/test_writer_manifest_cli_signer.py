@@ -176,11 +176,21 @@ class _SyntheticCollector:
 
 def _run_safely(coroutine):
     import asyncio
-    try:
-        return asyncio.run(coroutine)
-    finally:
-        if hasattr(coroutine, "close"):
-            coroutine.close()
+    from concurrent.futures import Future
+    import threading
+
+    result = Future()
+
+    def runner():
+        try:
+            result.set_result(asyncio.run(coroutine))
+        except BaseException as exc:
+            result.set_exception(exc)
+
+    thread = threading.Thread(target=runner, daemon=True)
+    thread.start()
+    thread.join()
+    return result.result()
 
 
 def test_main_loads_synthetic_provider_only_after_provenance_verification(tmp_path, monkeypatch):
