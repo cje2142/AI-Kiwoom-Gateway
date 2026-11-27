@@ -136,7 +136,8 @@ internal sealed class OpenApiHostForm : Form
 
     private Task<object> RunResearchHistoryProbeOnUiThreadAsync(
         string timeUnit,
-        string timeSearch)
+        string timeSearch,
+        string chartTimeUnit)
     {
         var tcs = new TaskCompletionSource<object>(
             TaskCreationOptions.RunContinuationsAsynchronously);
@@ -157,7 +158,8 @@ internal sealed class OpenApiHostForm : Form
                     api,
                     status.FrontFutureCode!,
                     timeUnit,
-                    timeSearch);
+                    timeSearch,
+                    chartTimeUnit);
                 tcs.TrySetResult(result);
             }
             catch (Exception ex)

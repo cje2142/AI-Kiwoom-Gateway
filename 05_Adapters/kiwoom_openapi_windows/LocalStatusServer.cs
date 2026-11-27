@@ -134,13 +134,21 @@ internal sealed class LocalStatusServer : IAsyncDisposable
         var timeUnit = request.QueryString["time_unit"] ?? "1";
         var timeSearch = request.QueryString["time_search"]
             ?? DateTime.Now.ToString("HHmmss");
+        var chartTimeUnit = request.QueryString["chart_time_unit"] ?? "5";
+        var orderbookUnits = new[] { "00", "1", "5", "10", "15", "30", "0" };
+        var chartUnits = new[] { "1", "3", "5", "10", "15", "30", "60", "120" };
 
-        if (!int.TryParse(timeUnit, out var unit) || unit is < 1 or > 60)
+        if (!orderbookUnits.Contains(timeUnit, StringComparer.Ordinal))
             return new { error = "invalid_time_unit" };
-        if (timeSearch.Length != 6 || !timeSearch.All(char.IsDigit))
+        if (!chartUnits.Contains(chartTimeUnit, StringComparer.Ordinal))
+            return new { error = "invalid_chart_time_unit" };
+        if (timeSearch.Length != 6 || !timeSearch.All(char.IsDigit)
+            || int.Parse(timeSearch.Substring(0, 2)) > 23
+            || int.Parse(timeSearch.Substring(2, 2)) > 59
+            || int.Parse(timeSearch.Substring(4, 2)) > 59)
             return new { error = "invalid_time_search" };
 
-        return await _research.RunAsync(timeUnit, timeSearch);
+        return await _research.RunAsync(timeUnit, timeSearch, chartTimeUnit);
     }
 
     private object QueryRealtimeEvents(HttpListenerRequest request)
