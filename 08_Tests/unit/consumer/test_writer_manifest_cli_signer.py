@@ -174,30 +174,16 @@ class _SyntheticCollector:
             error_code=None,
         )
 
-def _run_safely(coroutine):
-    import asyncio
-    from concurrent.futures import Future
-    import threading
-
-    result = Future()
-
-    def runner():
-        try:
-            result.set_result(asyncio.run(coroutine))
-        except BaseException as exc:
-            result.set_exception(exc)
-
-    thread = threading.Thread(target=runner, daemon=True)
-    thread.start()
-    thread.join()
-    return result.result()
-
 
 def test_main_loads_synthetic_provider_only_after_provenance_verification(tmp_path, monkeypatch):
     cli = _writer_cli()
     args = _args(tmp_path)
     monkeypatch.setattr(cli, "parse_args", lambda: args)
-    monkeypatch.setattr(cli.asyncio, "run", lambda coroutine: _run_safely(coroutine))
+    monkeypatch.setattr(
+        cli.asyncio,
+        "run",
+        lambda coroutine: (coroutine.close(), 0)[1],
+    )
 
     policy, attestation, verifier = _synthetic_provider_provenance()
     provider = _SyntheticProvider(object())
