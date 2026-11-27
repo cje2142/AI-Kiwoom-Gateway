@@ -236,8 +236,6 @@ def test_main_loads_synthetic_provider_only_after_provenance_verification(tmp_pa
     result = cli.main(
         manifest_trust_registry=_SyntheticTrustRegistry(None),
         provider_artifact_policy=policy,
-        provider_artifact_attestation=attestation,
-        provider_artifact_verifier=verifier,
     )
     assert result == 0
     assert observed == {
@@ -304,9 +302,10 @@ def _synthetic_provider_provenance():
     class State:
         def __init__(self): self.highest = 0
         def highest_sequence(self, _issuer, _deployment): return self.highest
-        def accept_receipt(self, _issuer, _deployment, sequence, _receipt_id):
-            if sequence <= self.highest: raise ValueError("rollback")
+        def accept_if_newer(self, _issuer, _deployment, sequence, _receipt_id):
+            if sequence <= self.highest: return False
             self.highest = sequence
+            return True
     class Source:
         def read_receipt(self, _installation_id): return receipt
     return policy, context, Source(), Trust(), State()
@@ -316,10 +315,11 @@ def test_provider_discovery_requires_exactly_one_entry_point(monkeypatch):
     import ai_kiwoom_gateway.capture.manifest_signing as signing
 
     monkeypatch.setattr(signing, "entry_points", lambda **_kwargs: [])
-    policy, attestation, verifier = _synthetic_provider_provenance()
+    policy, context, receipt_source, receipt_trust, installation_state = _synthetic_provider_provenance()
     with pytest.raises(ManifestSignerProviderError, match="exactly one"):
         load_manifest_signer_provider(
-            policy=policy, installation_context=context, receipt_source=receipt_source, receipt_trust=receipt_trust, installation_state=installation_state
+            policy=policy, installation_context=context, receipt_source=receipt_source,
+            receipt_trust=receipt_trust, installation_state=installation_state
         )
 
 
@@ -438,10 +438,11 @@ def test_provider_discovery_rejects_multiple_entry_points(monkeypatch):
     first = FakeEntryPoint()
     second = FakeEntryPoint()
     monkeypatch.setattr(signing, "entry_points", lambda **_kwargs: [first, second])
-    policy, attestation, verifier = _synthetic_provider_provenance()
+    policy, context, receipt_source, receipt_trust, installation_state = _synthetic_provider_provenance()
     with pytest.raises(ManifestSignerProviderError, match="exactly one"):
         load_manifest_signer_provider(
-            policy=policy, attestation=attestation, verifier=verifier
+            policy=policy, installation_context=context, receipt_source=receipt_source,
+            receipt_trust=receipt_trust, installation_state=installation_state
         )
     assert first.load_calls == 0
     assert second.load_calls == 0
@@ -465,9 +466,10 @@ def test_provider_discovery_rejects_non_callable_factory(monkeypatch):
 
     entry_point = FakeEntryPoint()
     monkeypatch.setattr(signing, "entry_points", lambda **_kwargs: [entry_point])
-    policy, attestation, verifier = _synthetic_provider_provenance()
+    policy, context, receipt_source, receipt_trust, installation_state = _synthetic_provider_provenance()
     with pytest.raises(ManifestSignerProviderError, match="could not be created"):
         load_manifest_signer_provider(
-            policy=policy, attestation=attestation, verifier=verifier
+            policy=policy, installation_context=context, receipt_source=receipt_source,
+            receipt_trust=receipt_trust, installation_state=installation_state
         )
     assert entry_point.load_calls == 1
