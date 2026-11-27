@@ -159,12 +159,18 @@ def test_loader_requires_policy_attestation_and_verifier_before_discovery(monkey
         signing.load_manifest_signer_provider()
 
 
+def _signed_receipt_loader_dependencies():
+    receipt, context, trust, state, *_ = _receipt_fixture()
+    class Source:
+        def read_receipt(self, _installation_id):
+            return receipt
+    return context, Source(), trust, state
+
+
 def test_loader_authenticates_before_entry_point_load(monkeypatch):
     import ai_kiwoom_gateway.capture.manifest_signing as signing
 
-    receipt, context, trust, state, *_ = _receipt_fixture()
-    class Source:
-        def read_receipt(self, _installation_id): return receipt
+    context, source, trust, state = _signed_receipt_loader_dependencies()
     class FakeEntryPoint:
         group = POLICY.entry_point_group
         name = POLICY.entry_point_name
@@ -174,98 +180,95 @@ def test_loader_authenticates_before_entry_point_load(monkeypatch):
         def load(self):
             self.load_calls += 1
             return lambda: SimpleNamespace(get_manifest_signer=lambda: object())
-    entry_point = FakeEntryPoint()
-    monkeypatch.setattr(signing, "entry_points", lambda **_kwargs: [entry_point])
-    invalid_trust = type("InvalidTrust", (), {"get_public_key": lambda self, _key_id: b"z" * 32})()
+    ep = FakeEntryPoint()
+    monkeypatch.setattr(signing, "entry_points", lambda **_kwargs: [ep])
+    invalid_trust = type("InvalidTrust", (), {"get_public_key": lambda self, _key: b"z" * 32})()
     with pytest.raises(signing.ManifestSignerProviderError, match="installation provenance"):
         signing.load_manifest_signer_provider(
-            policy=POLICY, installation_context=context, receipt_source=Source(),
+            policy=POLICY, installation_context=context, receipt_source=source,
             receipt_trust=invalid_trust, installation_state=state,
         )
-    assert entry_point.load_calls == 0
+    assert ep.load_calls == 0
     assert state.accepted == []
+
 
 def test_loader_loads_factory_only_after_provenance_success(monkeypatch):
     import ai_kiwoom_gateway.capture.manifest_signing as signing
 
+    context, source, trust, state = _signed_receipt_loader_dependencies()
     provider = SimpleNamespace(get_manifest_signer=lambda: object())
-
     class FakeEntryPoint:
         group = POLICY.entry_point_group
         name = POLICY.entry_point_name
         value = POLICY.entry_point_value
         dist = _Distribution()
         load_calls = 0
-
         def load(self):
             self.load_calls += 1
             return lambda: provider
-
-    entry_point = FakeEntryPoint()
-    monkeypatch.setattr(signing, "entry_points", lambda **_kwargs: [entry_point])
-    verifier = _Verifier(True)
+    ep = FakeEntryPoint()
+    monkeypatch.setattr(signing, "entry_points", lambda **_kwargs: [ep])
     result = signing.load_manifest_signer_provider(
-        policy=POLICY,
-        attestation=ATTESTATION,
-        verifier=verifier,
+        policy=POLICY, installation_context=context, receipt_source=source,
+        receipt_trust=trust, installation_state=state,
     )
     assert result is provider
-    assert verifier.calls == 1
-    assert entry_point.load_calls == 1
+    assert ep.load_calls == 1
+    assert state.highest == 7
+    assert state.accepted == [
+        ("installer-authority-test", "deployment-0001", 7, "receipt-0001")
+    ]
 
 
 def test_loader_rejects_installed_distribution_mismatch_before_load(monkeypatch):
     import ai_kiwoom_gateway.capture.manifest_signing as signing
 
+    context, source, trust, state = _signed_receipt_loader_dependencies()
     class FakeEntryPoint:
         group = POLICY.entry_point_group
         name = POLICY.entry_point_name
         value = POLICY.entry_point_value
         dist = SimpleNamespace(metadata={"Name": "unapproved-provider"}, version="1.4.2")
         load_calls = 0
-
         def load(self):
             self.load_calls += 1
             return lambda: SimpleNamespace(get_manifest_signer=lambda: object())
-
-    entry_point = FakeEntryPoint()
-    monkeypatch.setattr(signing, "entry_points", lambda **_kwargs: [entry_point])
-    verifier = _Verifier()
-    with pytest.raises(signing.ManifestSignerProviderError, match="provenance was rejected"):
+    ep = FakeEntryPoint()
+    monkeypatch.setattr(signing, "entry_points", lambda **_kwargs: [ep])
+    with pytest.raises(signing.ManifestSignerProviderError, match="installation provenance"):
         signing.load_manifest_signer_provider(
-            policy=POLICY,
-            attestation=ATTESTATION,
-            verifier=verifier,
+            policy=POLICY, installation_context=context, receipt_source=source,
+            receipt_trust=trust, installation_state=state,
         )
-    assert verifier.calls == 0
-    assert entry_point.load_calls == 0
+    assert ep.load_calls == 0
+    assert state.accepted == []
 
 
 def test_loader_rejects_multiple_entry_points_without_loading(monkeypatch):
     import ai_kiwoom_gateway.capture.manifest_signing as signing
 
+    context, source, trust, state = _signed_receipt_loader_dependencies()
     class FakeEntryPoint:
         group = POLICY.entry_point_group
         name = POLICY.entry_point_name
         value = POLICY.entry_point_value
         dist = _Distribution()
         load_calls = 0
-
         def load(self):
             self.load_calls += 1
             return lambda: SimpleNamespace(get_manifest_signer=lambda: object())
-
-    first = FakeEntryPoint()
-    second = FakeEntryPoint()
+    first, second = FakeEntryPoint(), FakeEntryPoint()
     monkeypatch.setattr(signing, "entry_points", lambda **_kwargs: [first, second])
     with pytest.raises(signing.ManifestSignerProviderError, match="exactly one"):
         signing.load_manifest_signer_provider(
-            policy=POLICY,
-            attestation=ATTESTATION,
-            verifier=_Verifier(),
+            policy=POLICY, installation_context=context, receipt_source=source,
+            receipt_trust=trust, installation_state=state,
         )
     assert first.load_calls == 0
     assert second.load_calls == 0
+    assert state.accepted == []
+
+
 
 
 from datetime import datetime, timedelta, timezone
