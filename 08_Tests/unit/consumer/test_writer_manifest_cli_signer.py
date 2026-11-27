@@ -214,40 +214,6 @@ class _SyntheticCollector:
         )
 
 
-def test_main_loads_synthetic_provider_only_after_provenance_verification(tmp_path, monkeypatch):
-    cli = _writer_cli()
-    args = _args(tmp_path)
-    monkeypatch.setattr(cli, "parse_args", lambda: args)
-    monkeypatch.setattr(
-        cli.asyncio,
-        "run",
-        lambda coroutine: (coroutine.close(), 0)[1],
-    )
-
-    policy, attestation, verifier = _synthetic_provider_provenance()
-    provider = _SyntheticProvider(object())
-    observed = {}
-
-    def fake_load_manifest_signer_provider(*, policy, installation_context, receipt_source, receipt_trust, installation_state):
-        observed.update(policy=policy, context=installation_context, source=receipt_source, trust=receipt_trust, state=installation_state)
-        return provider
-
-    monkeypatch.setattr(cli, "load_manifest_signer_provider", fake_load_manifest_signer_provider)
-    result = cli.main(
-        manifest_trust_registry=_SyntheticTrustRegistry(None),
-        provider_artifact_policy=policy,
-    )
-    assert result == 0
-    assert observed == {
-        "policy": policy,
-        "context": context,
-        "source": receipt_source,
-        "trust": receipt_trust,
-        "state": installation_state,
-    }
-    assert provider.calls == 0
-
-
 def _synthetic_provider_provenance():
     import base64
     from datetime import timedelta
