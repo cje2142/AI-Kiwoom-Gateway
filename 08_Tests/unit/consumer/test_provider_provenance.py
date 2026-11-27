@@ -144,3 +144,72 @@ def test_provider_provenance_fails_closed_when_verifier_raises():
             attestation=ATTESTATION,
             verifier=BrokenVerifier(),
         )
+
+
+
+def test_loader_requires_policy_attestation_and_verifier_before_discovery(monkeypatch):
+    import ai_kiwoom_gateway.capture.manifest_signing as signing
+
+    monkeypatch.setattr(
+        signing,
+        "entry_points",
+        lambda **_kwargs: pytest.fail("Entry Points must not be enumerated without deployment provenance"),
+    )
+    with pytest.raises(signing.ManifestSignerProviderError, match="policy, attestation, and verifier"):
+        signing.load_manifest_signer_provider()
+
+
+def test_loader_authenticates_before_entry_point_load(monkeypatch):
+    import ai_kiwoom_gateway.capture.manifest_signing as signing
+
+    class FakeEntryPoint:
+        group = POLICY.entry_point_group
+        name = POLICY.entry_point_name
+        value = POLICY.entry_point_value
+        dist = _Distribution()
+        load_calls = 0
+
+        def load(self):
+            self.load_calls += 1
+            return lambda: SimpleNamespace(get_manifest_signer=lambda: object())
+
+    entry_point = FakeEntryPoint()
+    monkeypatch.setattr(signing, "entry_points", lambda **_kwargs: [entry_point])
+    verifier = _Verifier(False)
+    with pytest.raises(signing.ManifestSignerProviderError, match="provenance was rejected"):
+        signing.load_manifest_signer_provider(
+            policy=POLICY,
+            attestation=ATTESTATION,
+            verifier=verifier,
+        )
+    assert verifier.calls == 1
+    assert entry_point.load_calls == 0
+
+
+def test_loader_loads_factory_only_after_provenance_success(monkeypatch):
+    import ai_kiwoom_gateway.capture.manifest_signing as signing
+
+    provider = SimpleNamespace(get_manifest_signer=lambda: object())
+
+    class FakeEntryPoint:
+        group = POLICY.entry_point_group
+        name = POLICY.entry_point_name
+        value = POLICY.entry_point_value
+        dist = _Distribution()
+        load_calls = 0
+
+        def load(self):
+            self.load_calls += 1
+            return lambda: provider
+
+    entry_point = FakeEntryPoint()
+    monkeypatch.setattr(signing, "entry_points", lambda **_kwargs: [entry_point])
+    verifier = _Verifier(True)
+    result = signing.load_manifest_signer_provider(
+        policy=POLICY,
+        attestation=ATTESTATION,
+        verifier=verifier,
+    )
+    assert result is provider
+    assert verifier.calls == 1
+    assert entry_point.load_calls == 1
