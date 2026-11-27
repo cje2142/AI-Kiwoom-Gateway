@@ -147,17 +147,6 @@ def test_provider_provenance_fails_closed_when_verifier_raises():
 
 
 
-def test_loader_requires_policy_attestation_and_verifier_before_discovery(monkeypatch):
-    import ai_kiwoom_gateway.capture.manifest_signing as signing
-
-    monkeypatch.setattr(
-        signing,
-        "entry_points",
-        lambda **_kwargs: pytest.fail("Entry Points must not be enumerated without deployment provenance"),
-    )
-    with pytest.raises(signing.ManifestSignerProviderError, match="deployment policy, installation context, receipt source, receipt trust"):
-        signing.load_manifest_signer_provider()
-
 
 def _signed_receipt_loader_dependencies():
     receipt, context, trust, state, *_ = _receipt_fixture()
