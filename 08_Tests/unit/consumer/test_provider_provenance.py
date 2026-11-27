@@ -267,3 +267,185 @@ def test_loader_rejects_multiple_entry_points_without_loading(monkeypatch):
         )
     assert first.load_calls == 0
     assert second.load_calls == 0
+
+
+from datetime import datetime, timedelta, timezone
+import base64
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from ai_kiwoom_gateway.capture.provider_provenance import (
+    ProviderInstallationContext,
+    ProviderInstallationReceipt,
+    ProviderInstallationReceiptError,
+    canonical_installation_receipt_payload,
+    verify_provider_installation_provenance,
+)
+
+
+def _receipt_fixture():
+    now = datetime.now(timezone.utc)
+    payload = {
+        "schema_version": 1,
+        "issuer_id": "installer-authority-test",
+        "audience": "writer-test-deployment",
+        "issued_at": now.isoformat(),
+        "not_before": (now - timedelta(seconds=5)).isoformat(),
+        "expires_at": (now + timedelta(minutes=10)).isoformat(),
+        "receipt_id": "receipt-0001",
+        "installation_id": "install-0001",
+        "deployment_id": "deployment-0001",
+        "environment_id": "env-test",
+        "distribution_name": POLICY.distribution_name,
+        "distribution_version": POLICY.distribution_version,
+        "wheel_filename": "approved_writer_signer-1.4.2-py3-none-any.whl",
+        "wheel_sha256": "a" * 64,
+        "source_id": "approved-release-channel",
+        "entry_point_group": POLICY.entry_point_group,
+        "entry_point_name": POLICY.entry_point_name,
+        "entry_point_value": POLICY.entry_point_value,
+        "lock_digest_algorithm": "sha256",
+        "dependency_lock_sha256": "b" * 64,
+        "build_id": "build-0001",
+        "build_commit": "c" * 40,
+        "policy_id": "provider-policy",
+        "policy_revision": 3,
+        "sequence": 7,
+    }
+    key = Ed25519PrivateKey.generate()
+    signature = key.sign(canonical_installation_receipt_payload(payload))
+    receipt = ProviderInstallationReceipt(
+        payload=payload,
+        signature_algorithm="Ed25519",
+        signing_key_id="installer-key-01",
+        signature=base64.b64encode(signature).decode("ascii"),
+    )
+    context = ProviderInstallationContext(
+        issuer_id="installer-authority-test",
+        audience="writer-test-deployment",
+        deployment_id="deployment-0001",
+        environment_id="env-test",
+        installation_id="install-0001",
+        policy_id="provider-policy",
+        policy_revision=3,
+        source_id="approved-release-channel",
+        dependency_lock_sha256="b" * 64,
+    )
+    public = key.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw
+    )
+
+    class Trust:
+        def get_public_key(self, key_id):
+            return public if key_id == "installer-key-01" else None
+
+    class State:
+        def __init__(self):
+            self.highest = 6
+            self.accepted = []
+
+        def highest_sequence(self, _issuer, _deployment):
+            return self.highest
+
+        def accept_receipt(self, issuer, deployment, sequence, receipt_id):
+            self.accepted.append((issuer, deployment, sequence, receipt_id))
+            self.highest = sequence
+
+    return receipt, context, Trust(), State(), key, payload
+
+
+def test_signed_installation_receipt_accepts_exact_deployment_binding():
+    from ai_kiwoom_gateway.capture.provider_provenance import verify_provider_installation_receipt
+    receipt, context, trust, state, _key, _payload = _receipt_fixture()
+    verify_provider_installation_receipt(
+        receipt, policy=POLICY, context=context, trust=trust, state=state
+    )
+    assert state.highest == 7
+    assert state.accepted == [
+        ("installer-authority-test", "deployment-0001", 7, "receipt-0001")
+    ]
+
+
+@pytest.mark.parametrize("field,value", [
+    ("audience", "other-deployment"),
+    ("deployment_id", "other-id"),
+    ("environment_id", "other-env"),
+    ("installation_id", "other-install"),
+    ("source_id", "unapproved-source"),
+    ("distribution_version", "9.9"),
+    ("entry_point_value", "evil:factory"),
+    ("dependency_lock_sha256", "d" * 64),
+    ("wheel_sha256", "not-a-digest"),
+])
+def test_signed_installation_receipt_rejects_changed_or_mismatched_claims(field, value):
+    from ai_kiwoom_gateway.capture.provider_provenance import verify_provider_installation_receipt
+    receipt, context, trust, state, key, payload = _receipt_fixture()
+    changed = dict(payload)
+    changed[field] = value
+    signature = key.sign(canonical_installation_receipt_payload(changed))
+    bad_receipt = ProviderInstallationReceipt(
+        payload=changed, signature_algorithm="Ed25519",
+        signing_key_id="installer-key-01",
+        signature=base64.b64encode(signature).decode("ascii"),
+    )
+    with pytest.raises(ProviderInstallationReceiptError):
+        verify_provider_installation_receipt(
+            bad_receipt, policy=POLICY, context=context, trust=trust, state=state
+        )
+    assert state.accepted == []
+
+
+def test_signed_installation_receipt_rejects_tampered_signature():
+    from ai_kiwoom_gateway.capture.provider_provenance import verify_provider_installation_receipt
+    receipt, context, trust, state, _key, _payload = _receipt_fixture()
+    tampered = ProviderInstallationReceipt(
+        payload=receipt.payload, signature_algorithm="Ed25519",
+        signing_key_id="installer-key-01",
+        signature=base64.b64encode(b"x" * 64).decode("ascii"),
+    )
+    with pytest.raises(ProviderInstallationReceiptError, match="signature verification"):
+        verify_provider_installation_receipt(
+            tampered, policy=POLICY, context=context, trust=trust, state=state
+        )
+    assert state.accepted == []
+
+
+def test_signed_installation_receipt_rejects_replay_and_rollback():
+    from ai_kiwoom_gateway.capture.provider_provenance import verify_provider_installation_receipt
+    receipt, context, trust, state, *_ = _receipt_fixture()
+    state.highest = 7
+    with pytest.raises(ProviderInstallationReceiptError, match="replayed or rolled back"):
+        verify_provider_installation_receipt(
+            receipt, policy=POLICY, context=context, trust=trust, state=state
+        )
+    assert state.accepted == []
+
+
+def test_signed_installation_receipt_rejects_expired_receipt():
+    from ai_kiwoom_gateway.capture.provider_provenance import verify_provider_installation_receipt
+    receipt, context, trust, state, _key, payload = _receipt_fixture()
+    expired = dict(payload)
+    expired["issued_at"] = (datetime.now(timezone.utc) - timedelta(hours=3)).isoformat()
+    expired["not_before"] = (datetime.now(timezone.utc) - timedelta(hours=3)).isoformat()
+    expired["expires_at"] = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+    key = _key
+    bad_receipt = ProviderInstallationReceipt(
+        payload=expired, signature_algorithm="Ed25519",
+        signing_key_id="installer-key-01",
+        signature=base64.b64encode(key.sign(canonical_installation_receipt_payload(expired))).decode("ascii"),
+    )
+    with pytest.raises(ProviderInstallationReceiptError, match="stale or outside"):
+        verify_provider_installation_receipt(
+            bad_receipt, policy=POLICY, context=context, trust=trust, state=state
+        )
+    assert state.accepted == []
+
+
+def test_provider_entry_point_is_not_loaded_before_signed_receipt_is_accepted():
+    from ai_kiwoom_gateway.capture.provider_provenance import verify_provider_installation_provenance
+    receipt, context, trust, state, *_ = _receipt_fixture()
+    ep = _entry_point()
+    verify_provider_installation_provenance(
+        ep, policy=POLICY, receipt=receipt, context=context, trust=trust, state=state
+    )
+    assert ep.value == POLICY.entry_point_value
