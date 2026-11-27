@@ -187,9 +187,6 @@ def test_main_loads_synthetic_provider_only_after_provenance_verification(tmp_pa
     cli = _writer_cli()
     args = _args(tmp_path)
     monkeypatch.setattr(cli, "parse_args", lambda: args)
-    async def fake_run(*_args, **_kwargs):
-        return 0
-
     monkeypatch.setattr(cli.asyncio, "run", lambda coroutine: _run_safely(coroutine))
 
     policy, attestation, verifier = _synthetic_provider_provenance()
