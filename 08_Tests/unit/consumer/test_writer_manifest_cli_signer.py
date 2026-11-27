@@ -120,13 +120,25 @@ def test_main_fails_closed_when_no_external_provider_is_installed(monkeypatch, t
         cli,
         "load_manifest_signer_provider",
         lambda **_kwargs: (_ for _ in ()).throw(
-            ManifestSignerProviderError("exactly one protected Writer manifest signer provider must be installed")
+            ManifestSignerProviderError(
+                "exactly one protected Writer manifest signer provider must be installed"
+            )
         ),
     )
-    monkeypatch.setattr(cli.asyncio, "run", lambda *_args, **_kwargs: pytest.fail("run must not start"))
+    monkeypatch.setattr(
+        cli.asyncio,
+        "run",
+        lambda *_args, **_kwargs: pytest.fail("run must not start"),
+    )
     trust_registry = _SyntheticTrustRegistry(None)
+    policy, attestation, verifier = _synthetic_provider_provenance()
     with pytest.raises(SystemExit, match="exactly one protected Writer"):
-        cli.main(manifest_trust_registry=trust_registry)
+        cli.main(
+            manifest_trust_registry=trust_registry,
+            provider_artifact_policy=policy,
+            provider_artifact_attestation=attestation,
+            provider_artifact_verifier=verifier,
+        )
     assert not Path(_args(tmp_path).db).exists()
 
 
