@@ -7,10 +7,17 @@ installer's pre-install wheel digest verification.
 """
 from __future__ import annotations
 
+import base64
+import binascii
+import json
 import re
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from importlib.metadata import EntryPoint
 from typing import Protocol
+
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -136,17 +143,7 @@ def verify_provider_entry_point_provenance(
         ) from exc
 
 
-# Signed installation receipt contract. The receipt signer is distinct from
-# the Writer Manifest signer and is verified against a deployment-provisioned
-# release/provenance public key.
-import base64
-import binascii
-import hashlib
-import json
-from datetime import datetime, timezone
-from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-
+# Signed installation receipt contract. Receipt trust is deployment-owned.
 
 _RECEIPT_FIELDS = frozenset({
     "schema_version", "issuer_id", "audience", "issued_at", "not_before",
