@@ -89,11 +89,26 @@ def test_writer_run_rejects_invalid_provider_before_side_effect(tmp_path, monkey
 
     monkeypatch.setattr(cli, "create_secret_provider", forbidden)
     monkeypatch.setattr(cli.SQLiteStore, "open", forbidden)
+    if getattr(provider, "get_manifest_signer", None) is not None:
+        signer = provider.get_manifest_signer()
+        if getattr(signer, "key_id", None) == "bad-test-key":
+            trusted_public = Ed25519PrivateKey.generate().public_key().public_bytes(
+                serialization.Encoding.Raw,
+                serialization.PublicFormat.Raw,
+            )
+            registry = _SyntheticTrustRegistry(
+                _trust_record("bad-test-key", trusted_public)
+            )
+        else:
+            registry = _SyntheticTrustRegistry(None)
+    else:
+        registry = _SyntheticTrustRegistry(None)
+
     with pytest.raises(SystemExit, match="invalid interface|64-byte"):
         asyncio.run(cli.run(
             args,
             manifest_signer_provider=provider,
-            manifest_trust_registry=_SyntheticTrustRegistry(None),
+            manifest_trust_registry=registry,
         ))
     assert not Path(args.db).exists()
 
