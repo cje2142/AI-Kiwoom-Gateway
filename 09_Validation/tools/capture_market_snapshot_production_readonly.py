@@ -298,6 +298,7 @@ async def run(
 def main(
     *,
     manifest_signer_provider_factory: ManifestSignerProviderFactory | None = None,
+    manifest_trust_registry: ManifestTrustRegistry | None = None,
 ) -> int:
     args = parse_args()
     if not args.ack_read_only_production:
