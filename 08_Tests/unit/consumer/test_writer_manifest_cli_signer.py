@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 import argparse
 import asyncio
 import importlib.util
@@ -14,6 +16,8 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from ai_kiwoom_gateway.capture.manifest_signing import (
     ManifestSignerProviderError,
+    ManifestTrustRecord,
+    resolve_manifest_signer,
     Ed25519ManifestSigner,
     load_manifest_signer_provider,
     verify_writer_manifest,
@@ -182,4 +186,123 @@ def test_provider_discovery_requires_exactly_one_entry_point(monkeypatch):
 
     monkeypatch.setattr(signing, "entry_points", lambda **_kwargs: [])
     with pytest.raises(ManifestSignerProviderError, match="exactly one"):
+        load_manifest_signer_provider()
+
+
+from datetime import datetime, timezone
+from ai_kiwoom_gateway.capture.manifest_signing import (
+    ManifestTrustRecord,
+    resolve_manifest_signer,
+)
+
+class _SyntheticTrustRegistry:
+    def __init__(self, record):
+        self.record = record
+
+    def get_record(self, key_id):
+        if self.record is None or self.record.key_id != key_id:
+            return None
+        return self.record
+
+
+def _trust_record(key_id, public_key, *, status="ACTIVE"):
+    now = datetime.now(timezone.utc)
+    return ManifestTrustRecord(
+        key_id=key_id,
+        algorithm="Ed25519",
+        public_key=public_key,
+        status=status,
+        not_before=now.replace(year=now.year - 1),
+        not_after=now.replace(year=now.year + 1),
+    )
+
+
+def test_provider_self_check_verifies_signature_with_independent_public_key():
+    private = Ed25519PrivateKey.generate()
+    public = private.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw
+    )
+    signer = Ed25519ManifestSigner("synthetic-key", private)
+    resolved = resolve_manifest_signer(
+        _SyntheticProvider(signer),
+        trust_registry=_SyntheticTrustRegistry(_trust_record("synthetic-key", public)),
+    )
+    assert resolved is signer
+
+
+def test_provider_self_check_rejects_forged_64_byte_signature():
+    private = Ed25519PrivateKey.generate()
+    public = private.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw
+    )
+    forged = SimpleNamespace(key_id="synthetic-key", sign=lambda _message: b"x" * 64)
+    with pytest.raises(ManifestSignerProviderError, match="challenge verification"):
+        resolve_manifest_signer(
+            _SyntheticProvider(forged),
+            trust_registry=_SyntheticTrustRegistry(_trust_record("synthetic-key", public)),
+        )
+
+
+@pytest.mark.parametrize("status", ["REVOKED", "INACTIVE"])
+def test_provider_self_check_rejects_non_active_key(status):
+    private = Ed25519PrivateKey.generate()
+    public = private.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw
+    )
+    signer = Ed25519ManifestSigner("synthetic-key", private)
+    with pytest.raises(ManifestSignerProviderError, match="trust policy"):
+        resolve_manifest_signer(
+            _SyntheticProvider(signer),
+            trust_registry=_SyntheticTrustRegistry(
+                _trust_record("synthetic-key", public, status=status)
+            ),
+        )
+
+
+def test_provider_self_check_rejects_unknown_key():
+    private = Ed25519PrivateKey.generate()
+    signer = Ed25519ManifestSigner("unknown-key", private)
+    with pytest.raises(ManifestSignerProviderError, match="not registered"):
+        resolve_manifest_signer(
+            _SyntheticProvider(signer),
+            trust_registry=_SyntheticTrustRegistry(None),
+        )
+
+
+def test_provider_self_check_rejects_untrusted_public_key():
+    private = Ed25519PrivateKey.generate()
+    wrong_public = Ed25519PrivateKey.generate().public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw
+    )
+    signer = Ed25519ManifestSigner("synthetic-key", private)
+    with pytest.raises(ManifestSignerProviderError, match="challenge verification"):
+        resolve_manifest_signer(
+            _SyntheticProvider(signer),
+            trust_registry=_SyntheticTrustRegistry(
+                _trust_record("synthetic-key", wrong_public)
+            ),
+        )
+
+
+def test_provider_discovery_rejects_multiple_entry_points(monkeypatch):
+    import ai_kiwoom_gateway.capture.manifest_signing as signing
+
+    class FakeEntryPoint:
+        def load(self):
+            return lambda: _SyntheticProvider(object())
+
+    monkeypatch.setattr(signing, "entry_points", lambda **_kwargs: [FakeEntryPoint(), FakeEntryPoint()])
+    with pytest.raises(ManifestSignerProviderError, match="exactly one"):
+        load_manifest_signer_provider()
+
+
+def test_provider_discovery_rejects_non_callable_factory(monkeypatch):
+    import ai_kiwoom_gateway.capture.manifest_signing as signing
+
+    class FakeEntryPoint:
+        def load(self):
+            return object()
+
+    monkeypatch.setattr(signing, "entry_points", lambda **_kwargs: [FakeEntryPoint()])
+    with pytest.raises(ManifestSignerProviderError, match="could not be created"):
         load_manifest_signer_provider()
