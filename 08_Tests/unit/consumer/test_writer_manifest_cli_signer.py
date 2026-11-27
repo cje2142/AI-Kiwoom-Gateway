@@ -211,12 +211,45 @@ def test_main_injects_synthetic_provider_and_poller_accepts_signed_manifest(tmp_
     assert poller._read_batch() == []
 
 
+def _synthetic_provider_provenance():
+    from ai_kiwoom_gateway.capture.provider_provenance import (
+        ProviderArtifactAttestation,
+        ProviderArtifactPolicy,
+    )
+
+    policy = ProviderArtifactPolicy(
+        distribution_name="synthetic-provider",
+        distribution_version="1.0.0",
+        entry_point_group="ai_kiwoom_gateway.writer_manifest_signer_provider",
+        entry_point_name="synthetic",
+        entry_point_value="synthetic_provider:create_provider",
+    )
+    attestation = ProviderArtifactAttestation(
+        distribution_name="synthetic-provider",
+        distribution_version="1.0.0",
+        entry_point_group=policy.entry_point_group,
+        entry_point_name=policy.entry_point_name,
+        entry_point_value=policy.entry_point_value,
+        artifact_sha256="a" * 64,
+        source_id="synthetic-source",
+        installation_id="synthetic-installation",
+        policy_revision=1,
+    )
+    class Verifier:
+        def verify(self, _attestation, _policy):
+            return True
+    return policy, attestation, Verifier()
+
+
 def test_provider_discovery_requires_exactly_one_entry_point(monkeypatch):
     import ai_kiwoom_gateway.capture.manifest_signing as signing
 
     monkeypatch.setattr(signing, "entry_points", lambda **_kwargs: [])
+    policy, attestation, verifier = _synthetic_provider_provenance()
     with pytest.raises(ManifestSignerProviderError, match="exactly one"):
-        load_manifest_signer_provider()
+        load_manifest_signer_provider(
+            policy=policy, attestation=attestation, verifier=verifier
+        )
 
 
 from datetime import datetime, timezone
