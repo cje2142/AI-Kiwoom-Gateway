@@ -119,7 +119,7 @@ def test_main_fails_closed_when_no_external_provider_is_installed(monkeypatch, t
     monkeypatch.setattr(
         cli,
         "load_manifest_signer_provider",
-        lambda: (_ for _ in ()).throw(
+        lambda **_kwargs: (_ for _ in ()).throw(
             ManifestSignerProviderError("exactly one protected Writer manifest signer provider must be installed")
         ),
     )
