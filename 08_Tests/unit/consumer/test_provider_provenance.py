@@ -449,3 +449,59 @@ def test_provider_entry_point_is_not_loaded_before_signed_receipt_is_accepted():
         ep, policy=POLICY, receipt=receipt, context=context, trust=trust, state=state
     )
     assert ep.value == POLICY.entry_point_value
+
+
+def test_loader_rejects_signed_receipt_before_entry_point_enumeration(monkeypatch):
+    import ai_kiwoom_gateway.capture.manifest_signing as signing
+
+    receipt, context, trust, state, *_ = _receipt_fixture()
+    monkeypatch.setattr(
+        signing,
+        "entry_points",
+        lambda **_kwargs: pytest.fail("Entry Point discovery must wait for authenticated receipt"),
+    )
+
+    class Source:
+        def read_receipt(self, _installation_id):
+            return receipt
+
+    with pytest.raises(signing.ManifestSignerProviderError, match="exactly one"):
+        signing.load_manifest_signer_provider(
+            policy=POLICY,
+            installation_context=context,
+            receipt_source=Source(),
+            receipt_trust=trust,
+            installation_state=state,
+        )
+    assert state.accepted == []
+
+
+def test_loader_rejects_invalid_receipt_before_entry_point_enumeration(monkeypatch):
+    import ai_kiwoom_gateway.capture.manifest_signing as signing
+
+    receipt, context, trust, state, *_ = _receipt_fixture()
+    invalid = ProviderInstallationReceipt(
+        payload=receipt.payload,
+        signature_algorithm=receipt.signature_algorithm,
+        signing_key_id=receipt.signing_key_id,
+        signature=base64.b64encode(b"z" * 64).decode("ascii"),
+    )
+
+    class Source:
+        def read_receipt(self, _installation_id):
+            return invalid
+
+    monkeypatch.setattr(
+        signing,
+        "entry_points",
+        lambda **_kwargs: pytest.fail("Entry Point discovery must not occur for invalid receipt"),
+    )
+    with pytest.raises(signing.ManifestSignerProviderError, match="installation provenance"):
+        signing.load_manifest_signer_provider(
+            policy=POLICY,
+            installation_context=context,
+            receipt_source=Source(),
+            receipt_trust=trust,
+            installation_state=state,
+        )
+    assert state.accepted == []
