@@ -155,7 +155,7 @@ def test_loader_requires_policy_attestation_and_verifier_before_discovery(monkey
         "entry_points",
         lambda **_kwargs: pytest.fail("Entry Points must not be enumerated without deployment provenance"),
     )
-    with pytest.raises(signing.ManifestSignerProviderError, match="deployment policy, installation context, receipt source, receipt trust")
+    with pytest.raises(signing.ManifestSignerProviderError, match="deployment policy, installation context, receipt source, receipt trust"):
         signing.load_manifest_signer_provider()
 
 
