@@ -155,36 +155,35 @@ def test_loader_requires_policy_attestation_and_verifier_before_discovery(monkey
         "entry_points",
         lambda **_kwargs: pytest.fail("Entry Points must not be enumerated without deployment provenance"),
     )
-    with pytest.raises(signing.ManifestSignerProviderError, match="policy, attestation, and verifier"):
+    with pytest.raises(signing.ManifestSignerProviderError, match="deployment policy, installation context, receipt source, receipt trust")
         signing.load_manifest_signer_provider()
 
 
 def test_loader_authenticates_before_entry_point_load(monkeypatch):
     import ai_kiwoom_gateway.capture.manifest_signing as signing
 
+    receipt, context, trust, state, *_ = _receipt_fixture()
+    class Source:
+        def read_receipt(self, _installation_id): return receipt
     class FakeEntryPoint:
         group = POLICY.entry_point_group
         name = POLICY.entry_point_name
         value = POLICY.entry_point_value
         dist = _Distribution()
         load_calls = 0
-
         def load(self):
             self.load_calls += 1
             return lambda: SimpleNamespace(get_manifest_signer=lambda: object())
-
     entry_point = FakeEntryPoint()
     monkeypatch.setattr(signing, "entry_points", lambda **_kwargs: [entry_point])
-    verifier = _Verifier(False)
-    with pytest.raises(signing.ManifestSignerProviderError, match="provenance was rejected"):
+    invalid_trust = type("InvalidTrust", (), {"get_public_key": lambda self, _key_id: b"z" * 32})()
+    with pytest.raises(signing.ManifestSignerProviderError, match="installation provenance"):
         signing.load_manifest_signer_provider(
-            policy=POLICY,
-            attestation=ATTESTATION,
-            verifier=verifier,
+            policy=POLICY, installation_context=context, receipt_source=Source(),
+            receipt_trust=invalid_trust, installation_state=state,
         )
-    assert verifier.calls == 1
     assert entry_point.load_calls == 0
-
+    assert state.accepted == []
 
 def test_loader_loads_factory_only_after_provenance_success(monkeypatch):
     import ai_kiwoom_gateway.capture.manifest_signing as signing
@@ -290,7 +289,7 @@ def _receipt_fixture():
         "issuer_id": "installer-authority-test",
         "audience": "writer-test-deployment",
         "issued_at": now.isoformat(),
-        "not_before": (now - timedelta(seconds=5)).isoformat(),
+        "not_before": now.isoformat(),
         "expires_at": (now + timedelta(minutes=10)).isoformat(),
         "receipt_id": "receipt-0001",
         "installation_id": "install-0001",
