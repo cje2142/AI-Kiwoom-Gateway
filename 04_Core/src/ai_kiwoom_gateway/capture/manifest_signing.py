@@ -138,6 +138,11 @@ def load_manifest_signer_provider(
             state=installation_state,
             commit_state=False,
         )
+        candidates = list(entry_points(group=MANIFEST_SIGNER_PROVIDER_ENTRY_POINT))
+        if len(candidates) != 1:
+            raise ManifestSignerProviderError(
+                "exactly one protected Writer manifest signer provider must be installed"
+            )
         verify_provider_installation_provenance(
             candidates[0],
             policy=policy,
