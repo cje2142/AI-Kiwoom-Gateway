@@ -1,6 +1,6 @@
 # N2-E Provider Installation Attestation Contract v1
 
-Status: **DESIGN CONTRACT — no installer/backend/root selected or implemented**  
+Status: **DESIGN CONTRACT — no installer/backend/root selected or implemented**
 Date: 2026-11-27
 
 ## 1. Actors and trust separation
