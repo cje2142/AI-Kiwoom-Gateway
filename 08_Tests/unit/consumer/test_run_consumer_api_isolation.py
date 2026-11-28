@@ -333,11 +333,12 @@ def test_success_path_uses_same_context_and_verified_snapshot_and_orders_poller_
         assert path == "synthetic/manifest.json"
         return manifest
 
-    def fake_verify(manifest_arg, *, trust_context, verified_consumer_trust):
+    def fake_verify(manifest_arg, *, trust_context, verified_consumer_trust, expected_database_path):
         nonlocal snapshot
         events.append("manifest_verify")
         assert manifest_arg is manifest
         assert trust_context is context
+        assert Path(expected_database_path) == db_path.resolve()
         snapshot = verified_consumer_trust
         assert isinstance(snapshot, VerifiedConsumerTrustSnapshot)
         return identity
