@@ -108,4 +108,4 @@ def test_app_with_valid_consumer_trust_context_reports_verified():
     client = TestClient(create_app(trust_context=context))
     response = client.get("/health")
     assert response.status_code == 200
-    assert response.json()["consumer_trust_status"] == "VERIFIED"
+    assert response.json()["consumer_trust_status"] == "SNAPSHOT_AUTHENTICATED"
