@@ -66,9 +66,6 @@ class _SyntheticConsumerRevisionState:
     def __init__(self):
         self.highest = 0
 
-    def highest_accepted_revision(self, registry_id: str, audience: str) -> int:
-        return self.highest
-
     def accept_revision(self, registry_id: str, audience: str, revision: int) -> bool:
         if revision <= self.highest:
             return False
