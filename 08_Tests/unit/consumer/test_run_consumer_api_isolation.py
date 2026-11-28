@@ -286,6 +286,14 @@ def test_success_path_uses_same_context_and_verified_snapshot_and_orders_poller_
         serialization.Encoding.Raw, serialization.PublicFormat.Raw
     )
     context = _synthetic_context(writer_public)
+
+    class CountingSource:
+        def read_snapshot(self):
+            events.append("snapshot")
+            return context_snapshot
+
+    context_snapshot = context.snapshot_source.read_snapshot()
+    context.snapshot_source = CountingSource()
     snapshot = None
     manifest = {"synthetic": "manifest"}
 
