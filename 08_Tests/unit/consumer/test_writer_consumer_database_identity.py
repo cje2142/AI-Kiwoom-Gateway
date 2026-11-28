@@ -68,7 +68,7 @@ def test_signature_trust_failure_never_mints_verified_identity(tmp_path: Path):
             revision=1, issued_at=now-timedelta(seconds=1),
             expires_at=now+timedelta(minutes=5), records=(record,),
             signature_algorithm="Ed25519", signing_key_id="consumer-root-test",
-            signature=b"\\x00"*64,
+            signature=b"\x00"*64,
         )
         snapshot = replace(
             unsigned,
