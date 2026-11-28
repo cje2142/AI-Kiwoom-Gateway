@@ -74,15 +74,16 @@ The PR #132 test file already contains synthetic tests for:
 - Temporary output paths and fake Provider/transport/writer/collector.
 
 Acceptance:
-- [ ] Run the PR #132 synthetic Provider trust test at its exact PR #132 Head.
-- [ ] Run the existing PR #133 receipt verifier tests at its exact PR #133 Head only if those tests are present in the current checkout and required for local E3 acceptance.
-- [ ] Confirm test counts and exact commit SHAs.
+- [x] PR #132 test at exact Head `b29a14d001835840cd325d0e37218296395f9a86` initially reported 18 passed / 1 failed due solely to an assertion message-pattern mismatch; the isolated test-only correction is PR #144.
+- [x] Corrected PR #144 exact Head `7a2e7de2c43cb5389dab5fad5a8c889a16d216d5`: `19 passed, 0 failed` for `test_writer_manifest_cli_signer.py`; clean detached worktree; Python 3.12; one non-fatal pytest-asyncio warning.
+- [x] PR #133 exact current Head `c55b5e859e945ab2bebd555b002b4ead157586ef`: `54 passed, 0 failed` across `test_provider_provenance.py` and `test_writer_manifest_cli_signer.py`; clean detached worktree; Python 3.12; one non-fatal pytest-asyncio warning.
+- [x] Confirm exact test counts and commit SHAs; historical PR #132 19-pass at `f8d048de...` and PR #133 54-pass at `01b675...` remain separate older evidence and are not substituted for current results.
 - [ ] Reuse existing PR #133/PR #132 evidence where it is already recorded; do not duplicate tests or run unrelated Writer collection.
 - [ ] Do not allow test fixtures to touch actual Kiwoom credentials, REST, operational DB/WAL/SHM or runtime_data.
 
 Local E3 can prove Provider interface and challenge/trust-record logic plus the synthetic Receipt verifier path where test coverage exists. It cannot prove production key non-exportability, actual package provenance from a controlled installer, real Installer Receipt issuance, or live Provider installation.
 
-**E3 local disposition:** Pending exact local test result at PR #132/PR #133 heads. Production custody/provenance remains NOT CLAIMED.
+**E3 local disposition:** PASS for the bounded synthetic Writer Provider challenge and Installer Receipt/provenance test scope, using PR #144 exact Head for the corrected challenge suite and PR #133 exact Head for the paired provenance/receipt suite. This does not prove an actual controlled Installer, production Trust Registry, Provider installation, package-source authenticity, or production key custody. Those remain NOT CLAIMED / NOT PROVEN.
 
 ## Minimal user-run validation
 
@@ -112,7 +113,7 @@ For each result, record:
 | E2 | Existing fake revision high-water/replay/pre-CAS tests pass | Persistent CAS, cross-process and restart durability |
 | E3 | PR #132 independent-key challenge tests pass; PR #133 receipt tests pass if part of local target | Production HSM/key custody, installer issuance, live package provenance |
 
-Overall local E1–E3 can be marked **LOCAL SYNTHETIC PASS** only when E3's exact local run is recorded and no required focused test is missing. The production/operational N2-E status remains **NOT PROVEN**.
+Overall local E1–E3 synthetic verification is **LOCAL SYNTHETIC PASS** for the explicitly bounded scope: E1 existing PR #135 Consumer Snapshot/Runner coverage, E2 in-memory revision replay/pre-CAS tests, and E3 PR #144 corrected Writer challenge suite plus PR #133 provenance/Receipt suite. This is not production trust acceptance. Durable CAS, actual Installer issuance and authenticated source, production trust roots/registries, key custody, and live Writer–Consumer HANDLE proof remain **NOT PROVEN**.
 
 ## Safety boundaries
 
@@ -129,5 +130,30 @@ Overall local E1–E3 can be marked **LOCAL SYNTHETIC PASS** only when E3's exac
 
 - E1 local synthetic coverage: PASS evidence exists at PR #135 Head `c7a5bfbe72bef3e73e3a4dd2fe792d5ff4981899`.
 - E2 in-memory synthetic anti-replay: existing tests to be reused; durable backend N/A for current local scope.
-- E3 hardened Writer Provider challenge: exact focused local run pending; receipt synthetic coverage to be reused where present.
-- Production E1/E2/E3: NOT CLAIMED / NOT PROVEN.
+- E3 Writer Provider challenge: **19 passed** at PR #144 exact Head `7a2e7de2c43cb5389dab5fad5a8c889a16d216d5`.
+- E3 Provider provenance + installation Receipt synthetic tests: **54 passed** at PR #133 exact Head `c55b5e859e945ab2bebd555b002b4ead157586ef`.
+- PR #132/#133/#134/#135 and `main` remain unmodified by this evidence reconciliation.
+- Local E1–E3 synthetic scope: **PASS**; Production E1/E2/E3: NOT CLAIMED / NOT PROVEN.
+
+## Evidence reconciliation addendum — 2026-11-29
+
+This addendum supersedes only the pending E3 checkboxes and current-status summary above. It does not alter source code or broaden the approved local synthetic scope.
+
+| Evidence | Exact commit | Command scope | Result |
+|---|---|---|---|
+| E1 Consumer Snapshot / Runner | PR #135 `c7a5bfbe72bef3e73e3a4dd2fe792d5ff4981899` | Existing focused Consumer/Runner suite recorded in prior evidence | 49 passed (existing evidence; not rerun) |
+| E2 revision anti-replay | PR #135 `c7a5bfbe72bef3e73e3a4dd2fe792d5ff4981899` | Existing `FakeRevisionState`, replay and pre-CAS coverage within the focused suite | Synthetic in-memory behavior only; no durable backend claimed |
+| E3 Writer Provider challenge | PR #144 `7a2e7de2c43cb5389dab5fad5a8c889a16d216d5` | `python -m pytest -q 08_Tests/unit/consumer/test_writer_manifest_cli_signer.py` | 19 passed, 0 failed; clean detached worktree; Python 3.12; one non-fatal pytest-asyncio warning |
+| E3 provenance + signed installation Receipt | PR #133 `c55b5e859e945ab2bebd555b002b4ead157586ef` | `python -m pytest -q 08_Tests/unit/consumer/test_provider_provenance.py 08_Tests/unit/consumer/test_writer_manifest_cli_signer.py` | 54 passed, 0 failed; clean detached worktree; Python 3.12; one non-fatal pytest-asyncio warning |
+
+The initial PR #132 run at exact Head `b29a14d001835840cd325d0e37218296395f9a86` was 18 passed / 1 failed because an expected exception-message regex omitted the implementation's challenge-verification error text. PR #144 contains the one-line test-only correction and its exact-head 19-pass run. PR #132 Head itself was not changed.
+
+### Remaining non-local / operational blockers
+
+1. Actual controlled Installer must hash wheel bytes before installation and issue an authenticated Receipt; current code validates synthetic Receipt contracts but does not itself prove Installer operation.
+2. Writer Trust Registry and Consumer Snapshot source/Root require actual independently authenticated deployment adapters and approved trust-root material; repository protocols and test fakes are not those adapters.
+3. Protected monotonic revision state needs durable atomic CAS across restart/concurrency; the approved synthetic scope uses in-memory test doubles only.
+4. Production private-key custody/access/rotation/revocation/audit evidence is not available.
+5. Live Writer and Consumer open-handle identity comparison on the approved main SQLite file has not been performed.
+
+No production credentials/keys, Credential Manager, Gateway/Consumer processes, operational DB/WAL/SHM, REST/capture, Collector/Scheduler, accounts/orders or GitHub Actions were accessed. Market Capture remains disabled. Do not rerun the passing local tests without a source SHA change or a specific reason. Do not merge or alter `main`, PR #132–#135, or PR #144 as part of this documentation reconciliation.
