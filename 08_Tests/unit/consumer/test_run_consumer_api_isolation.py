@@ -402,7 +402,7 @@ def test_manifest_failure_prevents_poller_and_app(monkeypatch):
     assert events == ["verify"]
 
 
-def test_db_path_mismatch_prevents_poller_and_app(monkeypatch, tmp_path):
+def test_db_path_mismatch_prevents_revision_cas_poller_and_app(monkeypatch):
     runner = _runner()
     events = []
     writer_private = Ed25519PrivateKey.generate()
@@ -410,11 +410,17 @@ def test_db_path_mismatch_prevents_poller_and_app(monkeypatch, tmp_path):
         serialization.Encoding.Raw, serialization.PublicFormat.Raw
     )
     context = _synthetic_context(writer_public)
-    other_path = tmp_path / "writer.sqlite3"
-    identity = _identity(other_path)
-    monkeypatch.setattr(runner, "verify_writer_manifest", lambda *args, **kwargs: identity)
+    other_path = Path(__file__).resolve().parents[3] / "synthetic" / "wrong-writer.sqlite3"
 
-    with pytest.raises(SystemExit, match="canonical Consumer database path"):
+    def reject_before_cas(*args, **kwargs):
+        events.append(("verify", kwargs.get("expected_database_path")))
+        raise runner.ManifestVerificationError(
+            "Writer manifest database path does not match expected Consumer database path"
+        )
+
+    monkeypatch.setattr(runner, "verify_writer_manifest", reject_before_cas)
+
+    with pytest.raises(SystemExit, match="failed Consumer trust"):
         runner.build_consumer_runtime(
             _args(
                 market_capture_db=CANONICAL_DB_RELATIVE_PATH,
@@ -427,7 +433,9 @@ def test_db_path_mismatch_prevents_poller_and_app(monkeypatch, tmp_path):
             app_factory=lambda *args, **kwargs: events.append("app"),
             poller_factory=lambda *args, **kwargs: events.append("poller"),
         )
-    assert events == []
+    assert events == [
+        ("verify", Path(__file__).resolve().parents[3] / CANONICAL_DB_RELATIVE_PATH)
+    ]
 
 
 def test_main_does_not_call_uvicorn_when_market_capture_context_missing(monkeypatch):
