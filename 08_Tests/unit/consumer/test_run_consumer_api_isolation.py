@@ -393,7 +393,6 @@ def test_main_invokes_uvicorn_for_non_capture_read_only_mode(monkeypatch):
     monkeypatch.setattr(runner, "create_app", lambda runtime, **kwargs: app)
     runner.main(
         argv=["--bind", "127.0.0.1", "--port", "18766"],
-        runtime_factory=FakeRuntime if False else _unavailable_runtime_not_supported,
         app_runner=lambda *args, **kwargs: calls.append((args, kwargs)),
     )
     assert len(calls) == 1
