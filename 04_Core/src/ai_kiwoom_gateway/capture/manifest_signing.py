@@ -412,6 +412,7 @@ def verify_writer_manifest(
     revision_state: Any | None = None,
     trust_context: Any | None = None,
     verified_consumer_trust: Any | None = None,
+    expected_database_path: str | Path | None = None,
 ) -> Any:
     """Verify a Consumer-authenticated Snapshot and Writer Manifest.
 
@@ -480,6 +481,17 @@ def verify_writer_manifest(
 
     payload = {key: value for key, value in manifest.items() if key != SIGNATURE_FIELD}
     identity = _validate_payload(payload)
+    if expected_database_path is not None:
+        writer_path = os.path.normcase(
+            os.fspath(Path(identity["database_path"]).expanduser().resolve(strict=False))
+        )
+        expected_path = os.path.normcase(
+            os.fspath(Path(expected_database_path).expanduser().resolve(strict=False))
+        )
+        if writer_path != expected_path:
+            raise ManifestVerificationError(
+                "Writer manifest database path does not match expected Consumer database path"
+            )
     try:
         commit_consumer_trust_revision(trust_snapshot, revision_state)
     except ConsumerTrustError as exc:
