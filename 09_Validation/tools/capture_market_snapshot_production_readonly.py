@@ -40,6 +40,13 @@ from ai_kiwoom_gateway.capture.provider_provenance import (
     ProviderInstallationReceiptTrust,
     ProviderInstallationState,
 )
+from ai_kiwoom_gateway.capture.provider_provenance import (
+    ProviderArtifactPolicy,
+    ProviderInstallationContext,
+    ProviderInstallationReceiptSource,
+    ProviderInstallationReceiptTrust,
+    ProviderInstallationState,
+)
 from ai_kiwoom_gateway.capture.manifest_signing import (
     ManifestSigner,
     ManifestSignerProvider,
@@ -305,11 +312,11 @@ async def run(
 def main(
     *,
     manifest_trust_registry: ManifestTrustRegistry | None = None,
-    provider_artifact_policy=None,
-    provider_installation_context=None,
-    provider_installation_receipt_source=None,
-    provider_installation_receipt_trust=None,
-    provider_installation_state=None,
+    provider_artifact_policy: ProviderArtifactPolicy | None = None,
+    provider_installation_context: ProviderInstallationContext | None = None,
+    provider_installation_receipt_source: ProviderInstallationReceiptSource | None = None,
+    provider_installation_receipt_trust: ProviderInstallationReceiptTrust | None = None,
+    provider_installation_state: ProviderInstallationState | None = None,
 ) -> int:
     args = parse_args()
     if not args.ack_read_only_production:
