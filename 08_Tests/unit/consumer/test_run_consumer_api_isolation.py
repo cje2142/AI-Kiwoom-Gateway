@@ -390,6 +390,7 @@ def test_main_invokes_uvicorn_for_non_capture_read_only_mode(monkeypatch):
 
     monkeypatch.setattr(runner, "OpenApiFuturesConsumerBridge", FakeBridge)
     monkeypatch.setattr(runner, "OpenApiStockConsumerBridge", FakeBridge)
+    monkeypatch.setattr(runner, "ConsumerRuntime", FakeRuntime)
     monkeypatch.setattr(runner, "create_app", lambda runtime, **kwargs: app)
     runner.main(
         argv=["--bind", "127.0.0.1", "--port", "18766"],
