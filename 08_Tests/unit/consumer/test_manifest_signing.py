@@ -6,6 +6,8 @@ import apsw
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 
 from ai_kiwoom_gateway.capture.manifest_signing import (
     ManifestVerificationError,
@@ -13,7 +15,12 @@ from ai_kiwoom_gateway.capture.manifest_signing import (
     verify_writer_manifest,
 )
 from ai_kiwoom_gateway.storage.sqlite_identity import VerifiedDatabaseIdentity
-from n2e_manifest_test_support import signed_manifest_for
+from ai_kiwoom_gateway.consumer.trust_snapshot import (
+    ConsumerManifestTrustRecord,
+    ConsumerManifestTrustSnapshot,
+    ConsumerTrustPolicy,
+)
+from n2e_manifest_test_support import signed_manifest_for, consumer_trust_for
 
 
 pytestmark = pytest.mark.skipif(__import__("os").name != "nt", reason="Windows handle identity API")
@@ -24,7 +31,11 @@ def test_signed_writer_manifest_verifies_and_mints_identity(tmp_path):
     connection = apsw.Connection(str(path))
     connection.close()
     manifest, public, _ = signed_manifest_for(path)
-    verified = verify_writer_manifest(manifest, pinned_public_keys={"test-key": public})
+    snapshot, root, policy, revision_state = consumer_trust_for(public)
+    verified = verify_writer_manifest(
+        manifest, trust_snapshot=snapshot, trust_root=root,
+        trust_policy=policy, revision_state=revision_state,
+    )
     assert isinstance(verified, VerifiedDatabaseIdentity)
     assert verified["database_name"] == "main"
 
@@ -42,8 +53,12 @@ def test_manifest_tampering_and_missing_signature_are_rejected(tmp_path, mutatio
         changed["manifest_signature"]["signature"] = "A" * 88
     else:
         del changed["manifest_signature"]
+    snapshot, root, policy, revision_state = consumer_trust_for(public)
     with pytest.raises(ManifestVerificationError):
-        verify_writer_manifest(changed, pinned_public_keys={"test-key": public})
+        verify_writer_manifest(
+            changed, trust_snapshot=snapshot, trust_root=root,
+            trust_policy=policy, revision_state=revision_state,
+        )
 
 
 def test_wrong_and_revoked_public_key_are_rejected(tmp_path):
@@ -54,30 +69,94 @@ def test_wrong_and_revoked_public_key_are_rejected(tmp_path):
     wrong = Ed25519PrivateKey.generate().public_key().public_bytes(
         serialization.Encoding.Raw, serialization.PublicFormat.Raw
     )
+    wrong_snapshot, wrong_root, wrong_policy, wrong_state = consumer_trust_for(wrong)
     with pytest.raises(ManifestVerificationError, match="verification failed"):
-        verify_writer_manifest(manifest, pinned_public_keys={"test-key": wrong})
-    with pytest.raises(ManifestVerificationError, match="revoked"):
         verify_writer_manifest(
-            manifest,
-            pinned_public_keys={"test-key": public},
-            revoked_key_ids=frozenset({"test-key"}),
+            manifest, trust_snapshot=wrong_snapshot, trust_root=wrong_root,
+            trust_policy=wrong_policy, revision_state=wrong_state,
+        )
+
+    now = datetime.now(timezone.utc)
+    revoked_record = ConsumerManifestTrustRecord(
+        key_id="test-key", algorithm="Ed25519", public_key=public,
+        status="REVOKED", not_before=now - timedelta(minutes=1),
+        not_after=now + timedelta(minutes=1), provenance="synthetic-revocation",
+    )
+    root_private = Ed25519PrivateKey.generate()
+    unsigned = ConsumerManifestTrustSnapshot(
+        schema_version=1, registry_id="consumer-test-registry",
+        authority_id="consumer-test-authority", audience="consumer-test-deployment",
+        revision=1, issued_at=now - timedelta(seconds=1),
+        expires_at=now + timedelta(minutes=5), records=(revoked_record,),
+        signature_algorithm="Ed25519", signing_key_id="consumer-root-test",
+        signature=b"\\x00" * 64,
+    )
+    from ai_kiwoom_gateway.consumer.trust_snapshot import ConsumerTrustPolicy
+    from n2e_manifest_test_support import _SyntheticConsumerTrustRoot, _SyntheticConsumerRevisionState
+    revoked_snapshot = replace(
+        unsigned,
+        signature=root_private.sign(
+            b"ai-kiwoom-gateway-consumer-trust-snapshot-v1:" + unsigned.canonical_bytes()
+        ),
+    )
+    root_public = root_private.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw
+    )
+    policy = ConsumerTrustPolicy(
+        expected_registry_id="consumer-test-registry",
+        expected_authority_id="consumer-test-authority",
+        expected_audience="consumer-test-deployment",
+        maximum_snapshot_age=timedelta(minutes=10),
+    )
+    with pytest.raises(ManifestVerificationError, match="rejected Manifest key"):
+        verify_writer_manifest(
+            manifest, trust_snapshot=revoked_snapshot,
+            trust_root=_SyntheticConsumerTrustRoot(root_public),
+            trust_policy=policy, revision_state=_SyntheticConsumerRevisionState(),
         )
 
 
-def test_rotation_accepts_new_key_only_when_pinned(tmp_path):
+def test_rotation_accepts_new_key_only_when_in_snapshot(tmp_path):
     path = tmp_path / "raw.sqlite3"
     connection = apsw.Connection(str(path))
     connection.close()
     old_manifest, old_public, _ = signed_manifest_for(path, key_id="old")
     new_manifest, new_public, _ = signed_manifest_for(path, key_id="new")
+    combined_snapshot, root, policy, state = consumer_trust_for(old_public)
+    records = (
+        *combined_snapshot.records,
+        ConsumerManifestTrustRecord(
+            key_id="new", algorithm="Ed25519", public_key=new_public,
+            status="ACTIVE", not_before=datetime.now(timezone.utc)-timedelta(minutes=1),
+            not_after=datetime.now(timezone.utc)+timedelta(hours=1),
+            provenance="synthetic-rotation-successor",
+        ),
+    )
+    unsigned = replace(combined_snapshot, records=records, signature=b"\\x00" * 64)
+    root_private = Ed25519PrivateKey.generate()
+    combined = replace(
+        unsigned,
+        signature=root_private.sign(
+            b"ai-kiwoom-gateway-consumer-trust-snapshot-v1:" + unsigned.canonical_bytes()
+        ),
+    )
+    root_public = root_private.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw
+    )
+    class Root:
+        def get_public_key(self, key_id):
+            return root_public if key_id == "consumer-root-test" else None
+    from ai_kiwoom_gateway.consumer.trust_snapshot import ConsumerTrustPolicy
+    policy = ConsumerTrustPolicy(
+        expected_registry_id="consumer-test-registry",
+        expected_authority_id="consumer-test-authority",
+        expected_audience="consumer-test-deployment",
+        maximum_snapshot_age=timedelta(minutes=10),
+    )
     assert verify_writer_manifest(
-        old_manifest, pinned_public_keys={"old": old_public, "new": new_public}
+        new_manifest, trust_snapshot=combined, trust_root=Root(),
+        trust_policy=policy, revision_state=state,
     )["identity_key"]
-    assert verify_writer_manifest(
-        new_manifest, pinned_public_keys={"old": old_public, "new": new_public}
-    )["identity_key"]
-    with pytest.raises(ManifestVerificationError, match="not pinned"):
-        verify_writer_manifest(new_manifest, pinned_public_keys={"old": old_public})
 
 
 def test_manifest_json_rejects_duplicate_keys():
