@@ -4,9 +4,9 @@ Date: 2026-11-28
 
 ## Status
 
-Implementation-slice proposal on a dedicated branch based on PR #134 Head `738d1ef18f635a0ab5f96c5914c04e6b3fa9a70f`.
+Implementation-slice implementation is in progress on this dedicated branch based on PR #134 Head `738d1ef18f635a0ab5f96c5914c04e6b3fa9a70f`.
 
-This plan defines the production Runner composition boundary and fail-closed behavior. It does not provision or pretend to provision production trust material.
+Code-level Runner composition and synthetic negative-path tests are added below. Owner-run Windows validation is still required. No production trust provider/backend is provisioned.
 
 ## Confirmed runtime path
 
@@ -21,13 +21,13 @@ This plan defines the production Runner composition boundary and fail-closed beh
 
 ### A. Separate trust provider from CLI parsing
 
-Add an explicit, injectable Runner composition interface/factory. It must provide exactly:
+Implemented: `build_consumer_runtime(...)` accepts explicit injectable factories for the Trust Context, runtime, app, poller and Manifest loader. The default Trust Context provider always fails closed. The injection seam is a Python function parameter, not a CLI option or deployment config. It must provide exactly:
 - `ConsumerTrustSnapshotSource`
 - independent `ConsumerTrustRoot`
 - validated `ConsumerTrustPolicy`
 - protected `ConsumerTrustRevisionState`
 
-The Runner composition function should accept a `trust_context_factory` parameter (defaulting to an unavailable provider that raises `ConsumerTrustError`) so unit tests can inject synthetic dependencies without making an ephemeral provider discoverable or usable in the production process. The factory is a Python composition seam, not a CLI flag or ordinary config value. `main()` uses the default unavailable provider unless a separately approved deployment composition supplies one.
+The Runner composition function accepts a `trust_context_factory` parameter, defaulting to an unavailable provider that raises `ConsumerTrustError`. Unit tests inject synthetic dependencies through that function parameter. The factory is not a CLI flag or ordinary config value. `main()` uses the unavailable provider unless separately supplied a deployment composition.
 
 The Runner must not construct a production root from a public mutable JSON file, default key, environment guess, test fixture or repository constant. No production provider/backend ships in this slice unless separately approved and independently validated.
 
@@ -36,18 +36,18 @@ A missing provider is an unavailable trust boundary, not permission to fall back
 ### B. Fail-closed mode behavior
 
 - When `--market-capture-db` is absent, keep the existing localhost read-only API behavior; no Market Capture Poller is created.
-- When `--market-capture-db` is present, require an injected valid ConsumerTrustContext before reading/verifying the Writer Manifest or constructing the Poller.
+- When `--market-capture-db` is present, require an injected valid ConsumerTrustContext before reading/verifying the Writer Manifest or constructing the Poller. Implemented in `build_consumer_runtime()`.
 - Missing provider, invalid provider, Snapshot source outage, invalid Snapshot, unknown/revoked Writer key, invalid Manifest, rejected revision CAS, or DB path mismatch must stop Runner composition before Poller construction and before Uvicorn starts.
-- No silent fallback to `pinned_public_keys` in the N2-E Market Capture path.
+- No silent fallback to `pinned_public_keys` in the N2-E Market Capture path. The legacy CLI key options are retained only to return an explicit migration error.
 - Keep execution disabled, orders unauthorized, localhost-only binding and existing read-only constraints.
 
-### C. Single-context composition and ordering
+### C. Single-context composition and ordering — implemented
 
 For Market Capture startup, the same ConsumerTrustContext instance is supplied to:
 1. `create_app(runtime, trust_context=context)`
 2. `verify_writer_manifest(manifest, trust_context=context)`
 
-For the implementation slice, the Runner obtains one `VerifiedConsumerTrustSnapshot` from `context.read_verified_snapshot()` and passes this verified result into an internal Manifest-verification helper together with the same `ConsumerTrustContext` (for revision state). The public `verify_writer_manifest(..., trust_context=...)` API remains available and continues to read/verify the current Snapshot itself for standalone callers. The internal helper must not reread the Snapshot; it commits the exact already-verified snapshot revision only after Manifest signature and payload validation. The App startup path must accept an optional preverified Snapshot result so health reflects the same Snapshot that authorized the Manifest. Do not advance revision merely because `create_app()` starts.
+The Runner reads one `VerifiedConsumerTrustSnapshot`, then passes the same `ConsumerTrustContext` and verified Snapshot to both `verify_writer_manifest(..., verified_consumer_trust=...)` and `create_app(..., verified_consumer_trust=...)`. The verifier does not reread the Snapshot on this path; it commits that exact Snapshot revision only after Manifest signature and payload validation. App health uses the same verified result. No revision is committed merely because the App starts.
 
 The accepted startup sequence is:
 1. Validate CLI mode and read-only binding.
@@ -71,21 +71,19 @@ No Poller may be created before step 8. No revision CAS may be committed before 
 - Legacy pinned-key verification must not be used for the N2-E Market Capture path. If a migration/compatibility mode is retained temporarily, it must be explicit, clearly labeled non-N2-E, and must not be selected by the production operations configuration by default.
 - Do not change `10_Ops/config/ops_config_v0.1.json` in this slice to enable Market Capture or invent provider names/values.
 
-## Tests required
+## Tests added — owner-run validation pending
 
-All tests use temporary directories, synthetic Snapshot data, ephemeral keys and in-memory fake CAS only. They must not read actual ops runtime paths or connect to a running Gateway/Consumer.
+`08_Tests/unit/consumer/test_run_consumer_api_isolation.py` now contains 11 isolated tests for:
 
-1. No Market Capture request preserves the non-capture read-only app path.
-2. Market Capture request with no Context provider fails before manifest file read, poller construction and Uvicorn startup.
-3. Invalid context factory/provider fails closed.
-4. Snapshot source outage/invalid signature fails closed before Manifest verification.
-5. Manifest signature or safety payload failure does not commit revision CAS.
-6. Revision CAS rejection prevents identity return and poller construction.
-7. Successful synthetic flow passes the exact same context object to app creation and Manifest verification.
-8. Poller construction occurs only after `VerifiedDatabaseIdentity` exists.
-9. DB path mismatch prevents poller construction.
-10. Legacy static pinned-key CLI inputs cannot activate the N2-E Market Capture path.
-11. Uvicorn is never called on any fail-closed path.
+- Market Capture without Context: fail before Manifest file loader, Poller factory and App factory.
+- Invalid provider result and Snapshot source outage.
+- Legacy static pinned-key CLI options rejected for the N2-E Market Capture path.
+- Basic non-capture read-only App composition with no Trust Context.
+- Synthetic success path passes the same Context and exact same Verified Snapshot to Manifest verifier and App; source is read once; Poller created after Manifest acceptance.
+- Manifest failure and DB path mismatch prevent Poller/App creation.
+- `main()` does not invoke Uvicorn on missing Context; ordinary non-capture path invokes injected Uvicorn runner only after successful composition.
+
+All tests use synthetic objects and monkeypatched factories. They do not access actual Ops runtime paths, run Gateway/Consumer processes or open operational DB/WAL/SHM.
 
 ## Not included / operational blockers
 
@@ -98,4 +96,4 @@ All tests use temporary directories, synthetic Snapshot data, ephemeral keys and
 
 ## Acceptance status
 
-This plan is not implementation evidence. Until a production provider and persistent protected revision backend are separately provisioned and proven, Market Capture via N2-E must remain unavailable. PR #134 remains Draft and overall N2-E acceptance remains **NOT PROVEN**.
+Implementation code and synthetic test coverage are present on this branch, but the tests have not yet been run locally by the repository owner. Until a production provider and persistent protected revision backend are separately provisioned and proven, Market Capture via N2-E must remain unavailable. PR #134 remains Draft and overall N2-E acceptance remains **NOT PROVEN**.
