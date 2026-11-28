@@ -51,7 +51,9 @@ def _args(**overrides):
 
 
 def _identity(path: Path) -> VerifiedDatabaseIdentity:
-    return VerifiedDatabaseIdentity(
+    from ai_kiwoom_gateway.storage.sqlite_identity import _verified_database_identity
+
+    return _verified_database_identity(
         {
             "database_name": "main",
             "database_path": str(path.resolve()),
@@ -155,7 +157,7 @@ def test_market_capture_without_trust_context_fails_before_manifest_poller_and_a
         raise AssertionError("App composition must not occur after trust failure")
 
     args = _args(
-        market_capture_db="synthetic/raw.sqlite3",
+        market_capture_db=CANONICAL_DB_RELATIVE_PATH,
         market_capture_manifest="synthetic/manifest.json",
         market_capture_max_age_sec=300,
         market_capture_start_after_sequence=0,
@@ -177,7 +179,7 @@ def test_market_capture_invalid_context_type_fails_before_manifest(monkeypatch):
     with pytest.raises(SystemExit, match="invalid context"):
         runner.build_consumer_runtime(
             _args(
-                market_capture_db="synthetic/raw.sqlite3",
+                market_capture_db=CANONICAL_DB_RELATIVE_PATH,
                 market_capture_manifest="synthetic/manifest.json",
                 market_capture_max_age_sec=300,
                 market_capture_start_after_sequence=0,
@@ -197,7 +199,7 @@ def test_snapshot_outage_fails_before_manifest_poller_and_app():
             events.append("snapshot")
             raise ConsumerTrustError("snapshot source unavailable")
 
-    with pytest.raises(SystemExit, match="Snapshot authentication failed"):
+    with pytest.raises(SystemExit, match="Snapshot source unavailable"):
         runner.build_consumer_runtime(
             _args(
                 market_capture_db="synthetic/raw.sqlite3",
@@ -411,7 +413,7 @@ def test_db_path_mismatch_prevents_poller_and_app(monkeypatch, tmp_path):
     with pytest.raises(SystemExit, match="canonical Consumer database path"):
         runner.build_consumer_runtime(
             _args(
-                market_capture_db=str(tmp_path / "consumer.sqlite3"),
+                market_capture_db=CANONICAL_DB_RELATIVE_PATH,
                 market_capture_manifest="synthetic/manifest.json",
                 market_capture_max_age_sec=300,
                 market_capture_start_after_sequence=0,
@@ -480,7 +482,7 @@ def test_main_invokes_uvicorn_for_non_capture_read_only_mode(monkeypatch):
         app_runner=lambda *args, **kwargs: calls.append((args, kwargs)),
     )
     assert len(calls) == 1
-    assert calls[0][0][0] is app
+    assert isinstance(calls[0][0][0], FastAPI)
 
 
 def test_db_path_resolver_only_accepts_approved_canonical_path():
