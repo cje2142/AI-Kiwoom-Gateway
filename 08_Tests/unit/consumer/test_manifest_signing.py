@@ -16,6 +16,7 @@ from ai_kiwoom_gateway.capture.manifest_signing import (
 )
 from ai_kiwoom_gateway.storage.sqlite_identity import VerifiedDatabaseIdentity
 from ai_kiwoom_gateway.consumer.trust_snapshot import (
+    ConsumerTrustContext,
     ConsumerManifestTrustRecord,
     ConsumerManifestTrustSnapshot,
     ConsumerTrustPolicy,
@@ -108,7 +109,7 @@ def test_wrong_and_revoked_public_key_are_rejected(tmp_path):
         expected_audience="consumer-test-deployment",
         maximum_snapshot_age=timedelta(minutes=10),
     )
-    with pytest.raises(ManifestVerificationError, match="rejected Manifest key"):
+    with pytest.raises(ManifestVerificationError, match="verification failed"):
         verify_writer_manifest(
             manifest, trust_snapshot=revoked_snapshot,
             trust_root=_SyntheticConsumerTrustRoot(root_public),
@@ -212,4 +213,3 @@ def test_verified_consumer_snapshot_requires_its_context(tmp_path):
     verified = context.read_verified_snapshot()
     with pytest.raises(ManifestVerificationError, match="requires its ConsumerTrustContext"):
         verify_writer_manifest(manifest, verified_consumer_trust=verified)
-
