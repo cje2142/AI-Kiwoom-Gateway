@@ -210,3 +210,54 @@ Revisit trigger:
 ```
 
 Until populated with ChatGPT's technical recommendation, the User's explicit final decision and a traceable evidence/approval reference, each item remains **BLOCKED / UNDECIDED**.
+
+
+## 11. Project Lead technical recommendations — D1 review
+
+Review basis: the existing Provider Installation Attestation Contract v1, Installer Receipt Issuance & Deployment Trust Architecture v1, Writer Trust Registry contract, Consumer Trust Lifecycle contract, current Writer verifier implementation, and the user's established repository safety constraints.
+
+These are **ChatGPT's technical recommendations only**. They are not deployment selections or User approvals. Vendor/product names and live deployment values are intentionally omitted. Every D1 row remains **BLOCKED** until the User explicitly approves a recommendation and required evidence exists.
+
+| ID | ChatGPT technical recommendation | Main reason / required proof | User decision |
+|---|---|---|---|
+| D1-01 | Keep the current Windows 11 environment as the first candidate for a bounded local prototype only. Separate the Installer process from Writer runtime with a dedicated least-privilege process identity and isolated staging/install directory. Do not choose a production hosting model yet. | Existing project environment is Windows 11, but no production service boundary, isolation design or operational owner evidence has been approved. | BLOCKED — User approval required |
+| D1-02 | Use a versioned, reviewed Installer release with a narrowly scoped install identity. Separate artifact read, install, receipt signing request and receipt storage permissions. Do not use GitHub Actions as an installer by default. | Prevents one mutable workflow or runtime process from becoming the full supply-chain authority. | BLOCKED — User approval required |
+| D1-03 | Require immutable, version-addressed wheel and lock artifacts from an explicitly approved source. No floating/latest package resolution in the install transaction. | The verifier requires exact pre-install bytes and source binding; the source itself remains unselected. | BLOCKED — User approval required |
+| D1-04 | Separate release provenance from installation receipt issuance. Verify signed release metadata against an independently provisioned public root before install. Prefer a standardized provenance statement and signed artifact metadata, but do not choose a specific format/authority until reviewed. | A receipt cannot turn an unverified package into an approved release. | BLOCKED — User approval required |
+| D1-05 | Use a fully pinned, platform-specific dependency lock. Define the digest over exact canonical lock bytes and bind platform/Python ABI and dependency closure. | Avoids a digest that ambiguously represents different environments. | BLOCKED — User approval required |
+| D1-06 | Hash the exact staged wheel before install, then install from the same immutable staged object or re-hash immediately before use. Quarantine on any mismatch; no receipt. | Closes the verification-to-use substitution gap. | BLOCKED — User approval required |
+| D1-07 | Use a dedicated Receipt issuer that accepts only structured, validated Installer evidence and policy-bound claims. Writer and Provider must not have receipt-issuance capability. | Prevents the runtime or Provider package from self-attesting its own installation. | BLOCKED — User approval required |
+| D1-08 | Require a protected, non-exportable signing operation for the Receipt key. Keep it distinct from release, Writer Manifest and trust-snapshot signing roles. Do not generate or provision a production key during this D1 step. | Limits private-key exposure and prevents cross-role signing authority. | BLOCKED — User approval required |
+| D1-09 | Require immutable/append-only receipt records, atomic publication and read-after-write verification. No Writer update/delete permission. | A signed receipt must remain retrievable as the exact issued statement. | BLOCKED — User approval required |
+| D1-10 | Expose exact installation-ID lookup through an authenticated, deployment-scoped read-only adapter. No ambient credential fallback, list-all endpoint or Writer mutation endpoint. | Minimizes runtime authority and cross-deployment receipt disclosure. | BLOCKED — User approval required |
+| D1-11 | Obtain deployment, environment and installation IDs from a deployment-controlled source outside the Provider package. Bind each ID to a unique lifecycle and installed target. | Package metadata or Provider-supplied values cannot be the identity trust root. | BLOCKED — User approval required |
+| D1-12 | Use a durable transactional sequence allocator and atomic compare-and-set acceptance, keyed by issuer/deployment. Protect receipt-ID uniqueness and recovery from stale backups. | An in-memory check followed by a separate write is not sufficient anti-replay control. | BLOCKED — User approval required |
+| D1-13 | Define timezone-aware UTC issuance/not-before/expiry plus a maximum receipt age, bounded clock skew and trusted time source. Reject stale/future/expired data; never extend validity on outage. | Makes freshness behavior deterministic and fail-closed. Actual numeric limits remain for approval. | BLOCKED — User approval required |
+| D1-14 | Provision the Receipt verification root independently from application code and Provider package. Publish authenticated key status, validity and revocation; successor keys must be trusted before bounded overlap/cutover. | Receipt signatures are only meaningful when their verification root has independent integrity. | BLOCKED — User approval required |
+| D1-15 | Keep the Writer Manifest trust registry separate from the Receipt trust root. Writer receives read-only, audience-bound signed snapshots and protected revision anti-rollback state. | Receipt authenticity and Manifest signer authorization are different trust questions. | BLOCKED — User approval required |
+| D1-16 | Keep Consumer trust authority and snapshot independent from Writer. Consumer alone decides Manifest acceptance after its trust lifecycle, payload validation and physical SQLite identity checks. | Writer challenge/receipt success must never mint Consumer trust. | BLOCKED — User approval required |
+| D1-17 | Preserve a minimal tamper-evident evidence record for each install and receipt state transition: artifact/lock digests, source, build identity, installer identity, policy revision, deployment IDs, receipt ID/sequence/key ID and outcome. Never log secrets or key handles. | Enables later offline review without exposing signing authority. Retention/access duration remains undecided. | BLOCKED — User approval required |
+| D1-18 | Define revocation as a signed higher-revision state update with a measurable propagation target. Offline/stale trust data fails closed after a bounded freshness period. Include emergency deny and recovery evidence. | Prevents indefinite acceptance of a compromised issuer or stale trust snapshot. | BLOCKED — User approval required |
+| D1-19 | Roll back failed installation by restoring the previous known-good deployment artifact, but never delete issued receipt/audit history or decrease sequence/revision high-water marks. Replacement uses a new installation ID and higher sequence. | Runtime rollback must not become trust-state rollback. | BLOCKED — User approval required |
+| D1-20 | Require the User's explicit bounded authorization before any production key, credential, running process, operational database or production capture is touched. ChatGPT performs the technical evidence review and reports the result; the User makes the final acceptance decision. | Keeps the two-person project authority explicit and separates design approval from operational permission. | BLOCKED — User approval required |
+
+### 11.1 Mandatory engineering invariants recommended for acceptance
+
+The following are recommended as non-negotiable implementation invariants, not vendor choices:
+
+1. No Provider import/load or factory invocation before signed receipt authentication, deployment binding and installed Entry Point metadata validation.
+2. No receipt issuance before pre-install wheel digest, release authorization, lock digest and post-install checks all pass.
+3. No Writer-side receipt write/issue/revoke/delete capability.
+4. No receipt sequence acceptance without one atomic, durable compare-and-set operation.
+5. No Consumer trust inheritance from Writer, Installer, Receipt issuer or Provider.
+6. Every negative test must prove that the protected Provider factory was not called and no Writer collection/credential/SQLite/HTTP side effect started.
+7. Missing, unavailable, stale, revoked, ambiguous or mismatched trust input fails closed.
+8. Production private keys are never exported to application files, environment variables, ordinary configuration, logs or Provider package.
+
+### 11.2 D1 technical conclusion
+
+ChatGPT recommends proceeding with **a Windows-local, test-only Installer prototype** as the smallest next engineering step, after the User explicitly approves that limited scope. This recommendation does not select the production deployment platform, installer authority, package source, signing service, receipt store, key custody provider or production identity source.
+
+The current D1 review therefore produces technical recommendations for all 20 items, but **zero approved deployment decisions**. All 20 items and the D1 gate remain **BLOCKED / UNDECIDED** pending explicit User approval and evidence.
+
+No production Installer, key, Receipt, trust adapter or operational integration is authorized by this recommendation.
