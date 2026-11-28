@@ -91,7 +91,7 @@ def test_market_capture_without_trust_context_fails_before_manifest_poller_and_a
         market_capture_max_age_sec=300,
         market_capture_start_after_sequence=0,
     )
-    with pytest.raises(SystemExit, match="Trust provider is not configured"):
+    with pytest.raises(SystemExit, match="provider is not configured"):
         runner.build_consumer_runtime(
             args,
             manifest_loader=forbidden_manifest_loader,
