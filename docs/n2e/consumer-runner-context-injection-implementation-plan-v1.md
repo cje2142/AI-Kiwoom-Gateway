@@ -45,7 +45,7 @@ For Market Capture startup, the same ConsumerTrustContext instance is supplied t
 1. `create_app(runtime, trust_context=context)`
 2. `verify_writer_manifest(manifest, trust_context=context)`
 
-The Runner should authenticate one Snapshot for app health and one fresh read for Manifest verification only if the lifecycle contract deliberately permits two source reads. Prefer designing an explicit verified-context snapshot result passed between startup composition and Manifest verification to avoid time-of-check/time-of-use inconsistency, but preserve the current Manifest verifier's rule that revision CAS is committed only after Manifest signature and payload validation. Do not advance revision merely because `create_app()` starts.
+For the implementation slice, the Runner obtains one `VerifiedConsumerTrustSnapshot` from `context.read_verified_snapshot()` and passes this verified result into an internal Manifest-verification helper together with the same `ConsumerTrustContext` (for revision state). The public `verify_writer_manifest(..., trust_context=...)` API remains available and continues to read/verify the current Snapshot itself for standalone callers. The internal helper must not reread the Snapshot; it commits the exact already-verified snapshot revision only after Manifest signature and payload validation. The App startup path must accept an optional preverified Snapshot result so health reflects the same Snapshot that authorized the Manifest. Do not advance revision merely because `create_app()` starts.
 
 The accepted startup sequence is:
 1. Validate CLI mode and read-only binding.
