@@ -213,3 +213,27 @@ def test_verified_consumer_snapshot_requires_its_context(tmp_path):
     verified = context.read_verified_snapshot()
     with pytest.raises(ManifestVerificationError, match="Consumer trust snapshot rejected Manifest key"):
         verify_writer_manifest(manifest, verified_consumer_trust=verified)
+
+
+def test_database_path_mismatch_rejected_before_revision_cas(tmp_path):
+    path = tmp_path / "raw.sqlite3"
+    connection = apsw.Connection(str(path))
+    connection.close()
+    manifest, public, _ = signed_manifest_for(path)
+    snapshot, root, policy, revision_state = consumer_trust_for(public)
+
+    with pytest.raises(
+        ManifestVerificationError,
+        match="database path does not match expected Consumer database path",
+    ):
+        verify_writer_manifest(
+            manifest,
+            trust_snapshot=snapshot,
+            trust_root=root,
+            trust_policy=policy,
+            revision_state=revision_state,
+            expected_database_path=tmp_path / "different.sqlite3",
+        )
+
+    assert revision_state.highest == 0
+
