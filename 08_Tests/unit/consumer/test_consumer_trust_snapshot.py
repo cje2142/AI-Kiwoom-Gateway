@@ -70,7 +70,9 @@ def _fixture(now: datetime | None = None):
         signing_key_id="consumer-root-test",
         signature=b"\x00" * 64,
     )
-    signature = root.sign(unsigned.canonical_bytes())
+    signature = root.sign(
+        b"ai-kiwoom-gateway-consumer-trust-snapshot-v1:" + unsigned.canonical_bytes()
+    )
     snapshot = replace(unsigned, signature=signature)
     policy = ConsumerTrustPolicy(
         expected_registry_id="consumer-registry-test",
