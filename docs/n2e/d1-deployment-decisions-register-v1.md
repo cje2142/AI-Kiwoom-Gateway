@@ -6,11 +6,20 @@ Branch: `docs/n2e-d1-deployment-decisions-20261127`
 Design parent: `bb11cf7e6048872ea0902f1d049ae3275e3b0b3d`  
 Scope: Decision record only. No production deployment choices, credentials, keys, endpoints, or operational configuration are created here.
 
-## 1. Purpose and decision rule
+## 1. Project authority and decision rule
 
-This register converts the Installer/Receipt deployment architecture into an owner-approved decision process. It is not an implementation plan that presumes a particular platform or vendor.
+This project has exactly two project-level authorities:
 
-**No decision is approved by this document.** Every entry begins as `BLOCKED / UNDECIDED`. An entry may move to `APPROVED` only when the named decision owner records the selected option, rationale, evidence, approval reference and date. If an owner or evidence is unknown, the entry remains blocked.
+1. **ChatGPT — Project Lead:** responsible for investigation, technical assessment, architecture, implementation proposals, validation, risk identification, prioritization and execution within the approved scope.
+2. **User — Final Decision Authority:** sole final approver for project direction, material policy/deployment choices, production authorization, and acceptance of project-level risk.
+
+There are no assumed department heads, external project owners, platform owners, security officers or other internal approvers in this project. Role names below identify the subject-matter decision area, not additional people or approval authorities. External vendors or service providers may supply evidence or operate a component, but do not acquire project decision authority.
+
+ChatGPT may make and record technical recommendations as Project Lead. A recommendation does not become a project decision until the User approves it. ChatGPT must not represent an external vendor's documentation, technical availability, repository state or its own recommendation as User approval.
+
+This register converts the Installer/Receipt deployment architecture into a two-authority decision process. It is not an implementation plan that presumes a particular platform or vendor.
+
+**No deployment option is approved by this document.** Every deployment decision remains `BLOCKED / UNDECIDED` until ChatGPT has assessed and recommended a specific option, the User has explicitly approved it, and the approval is recorded with its rationale and evidence reference. If any of these elements is missing, the entry remains blocked.
 
 Values in examples, synthetic tests, earlier branches, local paths, GitHub repository settings or installed packages are not production decisions.
 
@@ -33,7 +42,9 @@ Use this exact record for each decision:
 
 - Decision ID:
 - Status:
-- Decision owner / approving authority:
+- Technical recommendation (ChatGPT / Project Lead):
+- Final decision (User / Final Decision Authority):
+- User approval reference and date:
 - Selected option:
 - Rejected alternatives:
 - Rationale and threat addressed:
@@ -49,30 +60,30 @@ Do not include credentials, private-key bytes, secret handles, access tokens, or
 
 ## 4. D1 decision inventory
 
-All rows below are currently **BLOCKED / UNDECIDED**.
+All rows below are currently **BLOCKED / UNDECIDED**. ChatGPT is responsible for the technical assessment and recommendation for every row; the User is the sole final approver.
 
-| ID | Decision area | Required owner | Information required for decision | Current status |
+| ID | Decision area | Technical lead | Final approver | Information required for decision | Current status |
 |---|---|---|---|---|
-| D1-01 | Deployment execution platform and isolation boundary | Deployment/platform owner | Windows service, managed host, container or other approved boundary; process identity, isolation, patching and lifecycle | BLOCKED |
-| D1-02 | Installer ownership and release authority | Software supply-chain owner | Authorized installer principal, code approval, versioning, signing, separation of duties and update authority | BLOCKED |
-| D1-03 | Artifact source and immutability | Package/release owner | Exact source class, source authentication, immutable artifact/version addressing, retention and mirror policy | BLOCKED |
-| D1-04 | Release provenance format and root | Build/release security owner | Signed metadata/provenance format, trusted issuer, independent public root, validity and revocation process | BLOCKED |
-| D1-05 | Dependency lock and environment identity | Build/platform owner | Lock format, digest input bytes, dependency closure, platform markers, resolver prohibition and reproducibility requirements | BLOCKED |
-| D1-06 | Pre-install staging and TOCTOU protection | Installer owner | Download/staging boundary, digest-before-install method, file immutability/re-hash, quarantine and cleanup evidence | BLOCKED |
-| D1-07 | Receipt issuer authority and signing boundary | Security/key-custody owner | Issuer identity, claims policy, signing API, signer authorization and separation from Provider/Writer keys | BLOCKED |
-| D1-08 | Receipt signing key custody | Security/key-custody owner | Protected key boundary, access approval, non-exportability, audit, backup/recovery, rotation and revocation | BLOCKED |
-| D1-09 | Receipt store and immutability semantics | Platform/data owner | Append-only or equivalent guarantee, atomic write, read-after-write, durability, retention, backup and deletion controls | BLOCKED |
-| D1-10 | Writer read-only Receipt adapter | Writer deployment owner | Workload identity, per-deployment authorization, transport integrity, exact lookup, bounded response and outage behavior | BLOCKED |
-| D1-11 | Deployment/environment/installation identity source | Deployment identity owner | Authoritative issuer for each ID, lifecycle, uniqueness, tamper resistance and binding to actual runtime | BLOCKED |
-| D1-12 | Receipt sequence and anti-rollback state | State/security owner | Atomic compare-and-set, unique receipt ID enforcement, durable high-water mark, concurrency, failover, restore and recovery authority | BLOCKED |
-| D1-13 | Time, validity and freshness policy | Security/policy owner | Trusted time source, receipt lifetime, maximum age, not-before semantics and clock-skew bound | BLOCKED |
-| D1-14 | Receipt trust-root publication and rotation | Trust authority owner | Out-of-band Writer root provisioning, authenticated key status, bounded overlap, revocation and emergency update | BLOCKED |
-| D1-15 | Writer Manifest trust registry source | Writer security owner | Independently authenticated registry snapshot source/root/audience/revision/state and read-only adapter | BLOCKED |
-| D1-16 | Consumer trust authority and source | Consumer security owner | Independent Consumer root, audience, snapshot source, anti-rollback/freshness and revocation; no Writer trust inheritance | BLOCKED |
-| D1-17 | Audit evidence ownership and retention | Audit/compliance owner | Required evidence set, tamper-evidence, access, retention, review cadence and export process | BLOCKED |
-| D1-18 | Incident response and revocation SLA | Security operations owner | Detection, emergency denial, propagation target, offline behavior, recovery and post-incident review | BLOCKED |
-| D1-19 | Rollback and recovery procedure | Release/platform/security owners | Failed installation rollback, replacement receipt, preservation of history and monotonic state; approvals | BLOCKED |
-| D1-20 | Acceptance authority and operational authorization | N2-E system owner | Who may authorize bounded deployment evidence collection and who approves each acceptance gate | BLOCKED |
+| D1-01 | Deployment execution platform and isolation boundary | ChatGPT | User | Windows service, managed host, container or other approved boundary; process identity, isolation, patching and lifecycle | BLOCKED |
+| D1-02 | Installer ownership and release authority | ChatGPT | User | Authorized installer principal, code approval, versioning, signing, separation of duties and update authority | BLOCKED |
+| D1-03 | Artifact source and immutability | ChatGPT | User | Exact source class, source authentication, immutable artifact/version addressing, retention and mirror policy | BLOCKED |
+| D1-04 | Release provenance format and root | ChatGPT | User | Signed metadata/provenance format, trusted issuer, independent public root, validity and revocation process | BLOCKED |
+| D1-05 | Dependency lock and environment identity | ChatGPT | User | Lock format, digest input bytes, dependency closure, platform markers, resolver prohibition and reproducibility requirements | BLOCKED |
+| D1-06 | Pre-install staging and TOCTOU protection | ChatGPT | User | Download/staging boundary, digest-before-install method, file immutability/re-hash, quarantine and cleanup evidence | BLOCKED |
+| D1-07 | Receipt issuer authority and signing boundary | ChatGPT | User | Issuer identity, claims policy, signing API, signer authorization and separation from Provider/Writer keys | BLOCKED |
+| D1-08 | Receipt signing key custody | ChatGPT | User | Protected key boundary, access approval, non-exportability, audit, backup/recovery, rotation and revocation | BLOCKED |
+| D1-09 | Receipt store and immutability semantics | ChatGPT | User | Append-only or equivalent guarantee, atomic write, read-after-write, durability, retention, backup and deletion controls | BLOCKED |
+| D1-10 | Writer read-only Receipt adapter | ChatGPT | User | Workload identity, per-deployment authorization, transport integrity, exact lookup, bounded response and outage behavior | BLOCKED |
+| D1-11 | Deployment/environment/installation identity source | ChatGPT | User | Authoritative issuer for each ID, lifecycle, uniqueness, tamper resistance and binding to actual runtime | BLOCKED |
+| D1-12 | Receipt sequence and anti-rollback state | ChatGPT | User | Atomic compare-and-set, unique receipt ID enforcement, durable high-water mark, concurrency, failover, restore and recovery authority | BLOCKED |
+| D1-13 | Time, validity and freshness policy | ChatGPT | User | Trusted time source, receipt lifetime, maximum age, not-before semantics and clock-skew bound | BLOCKED |
+| D1-14 | Receipt trust-root publication and rotation | ChatGPT | User | Out-of-band Writer root provisioning, authenticated key status, bounded overlap, revocation and emergency update | BLOCKED |
+| D1-15 | Writer Manifest trust registry source | ChatGPT | User | Independently authenticated registry snapshot source/root/audience/revision/state and read-only adapter | BLOCKED |
+| D1-16 | Consumer trust authority and source | ChatGPT | User | Independent Consumer root, audience, snapshot source, anti-rollback/freshness and revocation; no Writer trust inheritance | BLOCKED |
+| D1-17 | Audit evidence ownership and retention | ChatGPT | User | Required evidence set, tamper-evidence, access, retention, review cadence and export process | BLOCKED |
+| D1-18 | Incident response and revocation SLA | ChatGPT | User | Detection, emergency denial, propagation target, offline behavior, recovery and post-incident review | BLOCKED |
+| D1-19 | Rollback and recovery procedure | ChatGPT | User | Failed installation rollback, replacement receipt, preservation of history and monotonic state; approvals | BLOCKED |
+| D1-20 | Acceptance authority and operational authorization | ChatGPT | User | Who may authorize bounded deployment evidence collection and who approves each acceptance gate | BLOCKED |
 
 ## 5. Non-negotiable constraints
 
@@ -141,14 +152,14 @@ Required before operational evidence collection:
 
 ## 7. Decision workflow
 
-1. Assign an owner for each D1 ID; an unassigned item remains BLOCKED.
-2. Owner supplies candidate options and threat-model rationale. No option is presumed preferred by this register.
-3. Security and operational stakeholders review separation of duties, failure behavior and evidence availability.
-4. Record an explicit approval/change-control reference and date.
-5. Update only the relevant decision row and its full decision record. Preserve rejected alternatives and prior revisions.
-6. Re-evaluate downstream gates when a decision changes.
-7. Only after D1-01 through D1-14 are approved may the team propose a bounded Installer/Receipt integration implementation plan. D1-15/16 remain independent trust workstreams; D1-17 through D1-20 are required before their corresponding operational acceptance.
-8. Production provisioning or access still requires separate explicit authorization; a D1 approval alone is not permission to access live keys, credentials, processes or databases.
+1. ChatGPT assesses each D1 item and records a bounded technical recommendation with alternatives, risks and evidence.
+2. ChatGPT reports only decisions that require the User's final choice; unknown vendor or deployment facts remain explicitly unresolved.
+3. The User approves, rejects or defers the recommendation. Silence, prior preferences, tool availability or a synthetic pass are not approval.
+4. ChatGPT records the User's explicit decision, date and traceable approval reference. Until then the item remains BLOCKED.
+5. ChatGPT maintains the decision history and updates only the affected record; rejected alternatives and prior revisions are preserved.
+6. ChatGPT re-evaluates downstream gates when a decision changes.
+7. Only after D1-01 through D1-14 have been recommended and explicitly approved by the User may the team proceed with a bounded Installer/Receipt integration plan. D1-15/16 remain separate trust workstreams; D1-17 through D1-20 are required for their corresponding operational acceptance.
+8. Production provisioning or access still requires the User's separate explicit authorization. A D1 design approval alone is not permission to access live keys, credentials, processes or databases.
 
 ## 8. Current gate result
 
@@ -198,4 +209,4 @@ Dependencies:
 Revisit trigger:
 ```
 
-Until populated with an authenticated owner decision and evidence reference, each item remains **BLOCKED / UNDECIDED**.
+Until populated with ChatGPT's technical recommendation, the User's explicit final decision and a traceable evidence/approval reference, each item remains **BLOCKED / UNDECIDED**.
