@@ -188,10 +188,17 @@ def test_snapshot_outage_fails_before_manifest_poller_and_app():
     )
     context = _synthetic_context(writer_public)
 
-    class BrokenContext(ConsumerTrustContext):
-        def read_verified_snapshot(self):
+    class BrokenSource:
+        def read_snapshot(self):
             events.append("snapshot")
-            raise ConsumerTrustError("snapshot source unavailable")
+            raise RuntimeError("snapshot source unavailable")
+
+    writer_private = Ed25519PrivateKey.generate()
+    writer_public = writer_private.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw
+    )
+    context = _synthetic_context(writer_public)
+    context.snapshot_source = BrokenSource()
 
     with pytest.raises(SystemExit, match="Snapshot source unavailable"):
         runner.build_consumer_runtime(
