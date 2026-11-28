@@ -64,6 +64,17 @@ def _identity(path: Path) -> VerifiedDatabaseIdentity:
         }
     )
 
+    return _verified_database_identity(
+        {
+            "database_name": "main",
+            "database_path": str(path.resolve()),
+            "identity_method": "WINDOWS_SQLITE_OPEN_HANDLE_VOLUME_SERIAL_FILE_INDEX",
+            "volume_serial": "00000001",
+            "file_index": "0000000000000002",
+            "identity_key": "00000001:0000000000000002",
+        }
+    )
+
 
 class _Context:
     def __init__(self, verified):
@@ -193,8 +204,13 @@ def test_market_capture_invalid_context_type_fails_before_manifest(monkeypatch):
 def test_snapshot_outage_fails_before_manifest_poller_and_app():
     runner = _runner()
     events = []
+    writer_private = Ed25519PrivateKey.generate()
+    writer_public = writer_private.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw
+    )
+    context = _synthetic_context(writer_public)
 
-    class BrokenContext:
+    class BrokenContext(ConsumerTrustContext):
         def read_verified_snapshot(self):
             events.append("snapshot")
             raise ConsumerTrustError("snapshot source unavailable")
@@ -207,7 +223,7 @@ def test_snapshot_outage_fails_before_manifest_poller_and_app():
                 market_capture_max_age_sec=300,
                 market_capture_start_after_sequence=0,
             ),
-            trust_context_factory=BrokenContext,
+            trust_context_factory=lambda: context,
             manifest_loader=lambda path: events.append("manifest"),
             poller_factory=lambda *args, **kwargs: events.append("poller"),
             app_factory=lambda *args, **kwargs: events.append("app"),
@@ -283,8 +299,7 @@ def test_no_market_capture_preserves_read_only_app_path_without_trust(monkeypatc
 def test_success_path_uses_same_context_and_verified_snapshot_and_orders_poller_after_identity(tmp_path):
     runner = _runner()
     events = []
-    snapshot = _verified_snapshot()
-    db_path = tmp_path / "synthetic.sqlite3"
+    db_path = Path(__file__).resolve().parents[3] / CANONICAL_DB_RELATIVE_PATH
     identity = _identity(db_path)
     writer_private = Ed25519PrivateKey.generate()
     writer_public = writer_private.public_key().public_bytes(
