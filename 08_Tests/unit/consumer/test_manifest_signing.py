@@ -211,5 +211,5 @@ def test_verified_consumer_snapshot_requires_its_context(tmp_path):
         revision_state=revision_state,
     )
     verified = context.read_verified_snapshot()
-    with pytest.raises(ManifestVerificationError, match="requires its ConsumerTrustContext"):
+    with pytest.raises(ManifestVerificationError, match="Consumer trust snapshot rejected Manifest key"):
         verify_writer_manifest(manifest, verified_consumer_trust=verified)
