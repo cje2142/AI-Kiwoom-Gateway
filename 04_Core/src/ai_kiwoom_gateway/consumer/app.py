@@ -29,14 +29,6 @@ def create_app(
         raise TypeError("trust_context must be a ConsumerTrustContext")
     app_trust_context = trust_context
     app_trust_error: str | None = None
-    if app_trust_context is not None:
-        try:
-            app.state.verified_consumer_trust = app_trust_context.read_verified_snapshot()
-        except ConsumerTrustError as exc:
-            app_trust_error = type(exc).__name__
-    else:
-        app_trust_error = "ConsumerTrustContextRequired"
-
     app = FastAPI(
         title="AI Kiwoom Gateway Consumer API",
         version=API_VERSION,
@@ -48,6 +40,13 @@ def create_app(
     )
     app.state.consumer_runtime = consumer
     app.state.consumer_trust_context = app_trust_context
+    if app_trust_context is not None:
+        try:
+            app.state.verified_consumer_trust = app_trust_context.read_verified_snapshot()
+        except ConsumerTrustError as exc:
+            app_trust_error = type(exc).__name__
+    else:
+        app_trust_error = "ConsumerTrustContextRequired"
     app.state.consumer_trust_status = (
         "VERIFIED" if hasattr(app.state, "verified_consumer_trust") else "UNAVAILABLE"
     )
