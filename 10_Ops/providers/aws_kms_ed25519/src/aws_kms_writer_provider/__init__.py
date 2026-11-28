@@ -8,10 +8,10 @@ from .provider import (
     AwsKmsInstallationReceiptIssuer,
     S3InstallationReceiptSource,
     DynamoDbInstallationState,
-    ConsumerReceiptAdapters,
+    WriterReceiptVerificationAdapters,
     create_writer_manifest_trust_registry,
     create_installer_receipt_issuer,
-    create_consumer_receipt_adapters,
+    create_writer_receipt_verification_adapters,
 )
 
 __all__ = [
@@ -22,8 +22,8 @@ __all__ = [
     "AwsKmsInstallationReceiptIssuer",
     "S3InstallationReceiptSource",
     "DynamoDbInstallationState",
-    "ConsumerReceiptAdapters",
+    "WriterReceiptVerificationAdapters",
     "create_writer_manifest_trust_registry",
     "create_installer_receipt_issuer",
-    "create_consumer_receipt_adapters",
+    "create_writer_receipt_verification_adapters",
 ]
