@@ -103,15 +103,14 @@ class ConsumerTrustSnapshotSource(Protocol):
 class ConsumerTrustRevisionState(Protocol):
     """Protected monotonic state; production implementation is owner supplied."""
 
-    def highest_accepted_revision(self, registry_id: str, audience: str) -> int: ...
-
     def accept_revision(
         self, registry_id: str, audience: str, revision: int
     ) -> bool:
         """Atomically accept only a revision higher than the persisted high-water mark.
 
-        Implementations must provide compare-and-set semantics under concurrency.
-        A False result means replay, rollback, or concurrent advancement.
+        This single operation MUST compare and advance in one transaction or CAS.
+        Implementations must reject duplicate/lower revisions and concurrent stale
+        writers. A False result means replay, rollback, or concurrent advancement.
         """
         ...
 
@@ -275,9 +274,8 @@ def verify_consumer_trust_snapshot(
             raise ConsumerTrustError("Consumer trust snapshot contains an invalid key record")
         records[record.key_id] = record
 
-    # Revision persistence is deliberately not changed during snapshot parsing
-    # or authentication. The caller commits it atomically only after the full
-    # Manifest signature, payload, and physical SQLite identity checks succeed.
+    # Validation is pure: parsing and authenticating a snapshot never changes
+    # persistent revision state. The caller commits only after Manifest checks.
     return records
 
 
@@ -285,18 +283,11 @@ def commit_consumer_trust_revision(
     snapshot: ConsumerManifestTrustSnapshot,
     revision_state: ConsumerTrustRevisionState,
 ) -> None:
-    """Commit an authenticated snapshot revision after complete Manifest acceptance.
+    """Atomically commit an authenticated snapshot revision after Manifest acceptance.
 
-    The revision backend must implement one atomic compare-and-set operation.
-    It must reject duplicate, lower, or concurrently superseded revisions.
+    The backend operation must compare against and advance the persisted high-water
+    mark atomically, rejecting replay, rollback and concurrent stale writers.
     """
-    highest = revision_state.highest_accepted_revision(
-        snapshot.registry_id, snapshot.audience
-    )
-    if isinstance(highest, bool) or not isinstance(highest, int) or highest < 0:
-        raise ConsumerTrustError("Consumer trust revision state is invalid")
-    if snapshot.revision <= highest:
-        raise ConsumerTrustError("Consumer trust snapshot revision rollback or replay")
     if not revision_state.accept_revision(
         snapshot.registry_id, snapshot.audience, snapshot.revision
     ):
