@@ -399,7 +399,11 @@ def test_manifest_failure_prevents_poller_and_app(monkeypatch):
 def test_db_path_mismatch_prevents_poller_and_app(monkeypatch, tmp_path):
     runner = _runner()
     events = []
-    context = _Context(_verified_snapshot())
+    writer_private = Ed25519PrivateKey.generate()
+    writer_public = writer_private.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw
+    )
+    context = _synthetic_context(writer_public)
     other_path = tmp_path / "writer.sqlite3"
     identity = _identity(other_path)
     monkeypatch.setattr(runner, "verify_writer_manifest", lambda *args, **kwargs: identity)
