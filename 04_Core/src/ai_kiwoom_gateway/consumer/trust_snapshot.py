@@ -294,7 +294,9 @@ def commit_consumer_trust_revision(
     if not revision_state.accept_revision(
         snapshot.registry_id, snapshot.audience, snapshot.revision
     ):
-        raise ConsumerTrustError("Consumer trust snapshot revision was not committed")
+        raise ConsumerTrustError(
+            "Consumer trust snapshot revision rollback, replay, or concurrent stale revision"
+        )
 
 
 def resolve_consumer_manifest_key(
