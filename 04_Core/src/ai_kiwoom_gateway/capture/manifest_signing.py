@@ -459,9 +459,8 @@ def verify_writer_manifest(
 
     payload = {key: value for key, value in manifest.items() if key != SIGNATURE_FIELD}
     identity = _validate_payload(payload)
-    verified_identity = _verified_database_identity(identity)
     try:
         commit_consumer_trust_revision(trust_snapshot, revision_state)
     except ConsumerTrustError as exc:
         raise ManifestVerificationError("Consumer trust snapshot revision rejected") from exc
-    return verified_identity
+    return _verified_database_identity(identity)
