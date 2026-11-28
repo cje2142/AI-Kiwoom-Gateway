@@ -284,7 +284,7 @@ def _utc_env(name: str) -> datetime:
 
 
 @dataclass(frozen=True, slots=True)
-class ConsumerReceiptAdapters:
+class WriterReceiptVerificationAdapters:
     receipt_source: S3InstallationReceiptSource
     receipt_trust: AwsKmsReceiptTrust
     installation_state: DynamoDbInstallationState
@@ -321,13 +321,13 @@ def create_installer_receipt_issuer() -> AwsKmsInstallationReceiptIssuer:
     )
 
 
-def create_consumer_receipt_adapters() -> ConsumerReceiptAdapters:
-    """Construct read/verify/CAS adapters for Consumer; no signing capability."""
+def create_writer_receipt_verification_adapters() -> WriterReceiptVerificationAdapters:
+    """Construct Writer-side Receipt read/verify/CAS adapters; no Receipt-signing capability."""
     import boto3
 
     kms = boto3.client("kms")
     s3 = boto3.client("s3")
-    return ConsumerReceiptAdapters(
+    return WriterReceiptVerificationAdapters(
         receipt_source=S3InstallationReceiptSource(
             s3_client=s3,
             bucket=os.environ["GW_N2E_RECEIPT_BUCKET"].strip(),
