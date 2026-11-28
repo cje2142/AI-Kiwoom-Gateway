@@ -53,6 +53,16 @@ def _args(**overrides):
 def _identity(path: Path) -> VerifiedDatabaseIdentity:
     from ai_kiwoom_gateway.storage.sqlite_identity import _verified_database_identity
 
+    return _verified_database_identity(
+        {
+            "database_name": "main",
+            "database_path": str(path.resolve()),
+            "identity_method": "WINDOWS_SQLITE_OPEN_HANDLE_VOLUME_SERIAL_FILE_INDEX",
+            "volume_serial": "00000001",
+            "file_index": "0000000000000002",
+            "identity_key": "00000001:0000000000000002",
+        }
+    )
 
 def _synthetic_context(writer_public: bytes) -> ConsumerTrustContext:
     now = datetime.now(timezone.utc)
