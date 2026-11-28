@@ -68,7 +68,8 @@ repository or in this package configuration.
    bucket policy, SSE-KMS default encryption, and approved retention/Object Lock.
 4. Give Writer only kms:DescribeKey, kms:GetPublicKey and kms:Sign on the Manifest key, plus kms:DescribeKey/kms:GetPublicKey on the Receipt key, S3 GetObject for Receipt objects, and DynamoDB GetItem/UpdateItem for the sequence CAS. Give Installer kms:DescribeKey/kms:GetPublicKey/kms:Sign only on the Receipt key and S3 PutObject only on the Receipt prefix. No role receives both signing keys. The Provider checks Enabled state, SIGN_VERIFY usage, Ed25519 key spec, signing algorithm, and out-of-band public-key fingerprint. Set key status variables from the approved lifecycle record.
 5. Create a DynamoDB table with String partition key state_id and point-in-time
-   recovery. Restrict write access to the Installer identity.
+   recovery. Restrict sequence-state reads and conditional updates to the Writer
+   identity; Installer does not receive sequence-state permissions.
 6. Pin the exact Provider wheel name, version, and SHA-256 in the deployment
    policy; authenticate its existing v1 Receipt before Entry Point loading.
 7. Deploy the Consumer trust snapshot through its own independently trusted
