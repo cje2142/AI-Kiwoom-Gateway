@@ -17,7 +17,10 @@ from typing import Protocol
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-from .manifest_signing import ManifestVerificationError, _unique_object
+from ai_kiwoom_gateway.capture.manifest_signing import (
+    ManifestVerificationError,
+    _unique_object,
+)
 
 
 class ConsumerTrustError(ValueError):
