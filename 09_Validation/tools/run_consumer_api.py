@@ -98,47 +98,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def _load_expected_database_identity(
-    manifest_path: str | Path,
-    *,
-    expected_database_path: str | Path | None = None,
-    trust_context: ConsumerTrustContext | None = None,
-    verified_consumer_trust: VerifiedConsumerTrustSnapshot | None = None,
-) -> VerifiedDatabaseIdentity:
-    """Load and verify a Writer Manifest using Consumer-owned trust only.
-
-    The optional verified Snapshot is created once by the Runner and reused
-    for App health plus Manifest key resolution. Revision CAS is committed
-    only after Manifest signature and payload validation.
-    """
-    if trust_context is None or verified_consumer_trust is None:
-        raise SystemExit(
-            "N2-E Consumer Trust Context and authenticated Snapshot are required"
-        )
-    try:
-        manifest = load_manifest_json(Path(manifest_path).read_text(encoding="utf-8"))
-        identity = verify_writer_manifest(
-            manifest,
-            trust_context=trust_context,
-            verified_consumer_trust=verified_consumer_trust,
-        )
-    except (OSError, ManifestVerificationError) as exc:
-        raise SystemExit(
-            "market capture Writer manifest failed Consumer trust, signature or schema verification"
-        ) from exc
-    if expected_database_path is not None:
-        writer_path = os.path.normcase(
-            os.fspath(Path(identity["database_path"]).expanduser().resolve(strict=False))
-        )
-        consumer_path = os.path.normcase(
-            os.fspath(Path(expected_database_path).expanduser().resolve(strict=False))
-        )
-        if writer_path != consumer_path:
-            raise SystemExit(
-                "Writer manifest database path does not match canonical Consumer database path"
-            )
-    return identity
-
 def build_consumer_runtime(
     args: argparse.Namespace,
     *,
