@@ -12,6 +12,7 @@ import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from types import MappingProxyType
 from typing import Protocol
 
 from cryptography.exceptions import InvalidSignature
@@ -103,6 +104,48 @@ class ConsumerTrustSnapshotSource(Protocol):
     def read_snapshot(self) -> ConsumerManifestTrustSnapshot: ...
 
 
+class ConsumerTrustContext:
+    """Fully injected Consumer verification dependencies for one runtime boundary."""
+
+    def __init__(
+        self,
+        *,
+        snapshot_source: ConsumerTrustSnapshotSource,
+        trust_root: ConsumerTrustRoot,
+        policy: ConsumerTrustPolicy,
+        revision_state: "ConsumerTrustRevisionState",
+    ) -> None:
+        if not callable(getattr(snapshot_source, "read_snapshot", None)):
+            raise ConsumerTrustError("Consumer trust snapshot source is unavailable")
+        if not callable(getattr(trust_root, "get_public_key", None)):
+            raise ConsumerTrustError("Consumer trust root is unavailable")
+        if not callable(getattr(revision_state, "accept_revision", None)):
+            raise ConsumerTrustError("Consumer trust revision state is unavailable")
+        validate_consumer_trust_policy(policy)
+        self.snapshot_source = snapshot_source
+        self.trust_root = trust_root
+        self.policy = policy
+        self.revision_state = revision_state
+
+    def read_verified_snapshot(self) -> "VerifiedConsumerTrustSnapshot":
+        try:
+            raw = self.snapshot_source.read_snapshot()
+        except Exception as exc:
+            raise ConsumerTrustError("Consumer trust snapshot source read failed") from exc
+        if not isinstance(raw, ConsumerManifestTrustSnapshot):
+            raise ConsumerTrustError("Consumer trust source returned an invalid snapshot type")
+        records = verify_consumer_trust_snapshot(
+            raw, trust_root=self.trust_root, policy=self.policy
+        )
+        return VerifiedConsumerTrustSnapshot(raw, records)
+
+
+@dataclass(frozen=True, slots=True)
+class VerifiedConsumerTrustSnapshot:
+    snapshot: ConsumerManifestTrustSnapshot
+    records: Mapping[str, ConsumerManifestTrustRecord]
+
+
 class ConsumerTrustRevisionState(Protocol):
     """Protected monotonic state; production implementation is owner supplied."""
 
@@ -127,7 +170,31 @@ class ConsumerTrustPolicy:
     maximum_clock_skew: timedelta = timedelta(seconds=60)
 
 
+def _require_identifier(value: object, field: str) -> str:
+    if not isinstance(value, str) or not value or value != value.strip():
+        raise ConsumerTrustError(f"{field} must be a non-empty canonical string")
+    if len(value) > 256 or any(ord(ch) < 0x20 for ch in value):
+        raise ConsumerTrustError(f"{field} is malformed")
+    return value
+
+
+def validate_consumer_trust_policy(policy: ConsumerTrustPolicy) -> None:
+    if not isinstance(policy, ConsumerTrustPolicy):
+        raise ConsumerTrustError("Consumer trust policy has an invalid type")
+    _require_identifier(policy.expected_registry_id, "expected_registry_id")
+    _require_identifier(policy.expected_authority_id, "expected_authority_id")
+    _require_identifier(policy.expected_audience, "expected_audience")
+    for field, value in (
+        ("maximum_snapshot_age", policy.maximum_snapshot_age),
+        ("maximum_clock_skew", policy.maximum_clock_skew),
+    ):
+        if not isinstance(value, timedelta) or value <= timedelta(0):
+            raise ConsumerTrustError(f"{field} must be a positive duration")
+
+
 def _timestamp(value: datetime) -> str:
+    if not isinstance(value, datetime):
+        raise ConsumerTrustError("trust timestamps must be datetime values")
     if value.tzinfo is None or value.utcoffset() is None:
         raise ConsumerTrustError("trust timestamps must be timezone-aware")
     return value.astimezone(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
@@ -140,6 +207,8 @@ def _require_positive_revision(value: object) -> int:
 
 
 def parse_consumer_trust_snapshot(raw: str) -> ConsumerManifestTrustSnapshot:
+    if not isinstance(raw, str) or not raw:
+        raise ConsumerTrustError("Consumer trust snapshot must be non-empty text")
     try:
         value = json.loads(raw, object_pairs_hook=_unique_object)
     except (json.JSONDecodeError, UnicodeError, ManifestVerificationError) as exc:
@@ -158,6 +227,20 @@ def parse_consumer_trust_snapshot(raw: str) -> ConsumerManifestTrustSnapshot:
     records_raw = value["records"]
     if not isinstance(records_raw, list):
         raise ConsumerTrustError("Consumer trust snapshot records must be an array")
+    if (
+        isinstance(value["schema_version"], bool)
+        or not isinstance(value["schema_version"], int)
+        or isinstance(value["revision"], bool)
+        or not isinstance(value["revision"], int)
+    ):
+        raise ConsumerTrustError("Consumer trust snapshot integer fields are invalid")
+    for field in ("registry_id", "authority_id", "audience"):
+        _require_identifier(value[field], field)
+    _require_identifier(envelope["algorithm"], "signature.algorithm")
+    _require_identifier(envelope["key_id"], "signature.key_id")
+    if not isinstance(envelope["value"], str):
+        raise ConsumerTrustError("Consumer trust snapshot signature value must be text")
+
     records: list[ConsumerManifestTrustRecord] = []
     for item in records_raw:
         if not isinstance(item, dict) or set(item) != {
@@ -166,6 +249,14 @@ def parse_consumer_trust_snapshot(raw: str) -> ConsumerManifestTrustSnapshot:
             "revocation_reference",
         }:
             raise ConsumerTrustError("Consumer trust record fields are invalid")
+        for field in ("key_id", "algorithm", "status", "provenance"):
+            _require_identifier(item[field], f"record.{field}")
+        for field in ("predecessor_key_id", "successor_key_id", "revocation_reference"):
+            optional_value = item[field]
+            if optional_value is not None:
+                _require_identifier(optional_value, f"record.{field}")
+        if not isinstance(item["public_key"], str):
+            raise ConsumerTrustError("Consumer trust public key must be base64 text")
         try:
             public_key = base64.b64decode(item["public_key"], validate=True)
         except (binascii.Error, TypeError) as exc:
@@ -222,13 +313,26 @@ def verify_consumer_trust_snapshot(
     policy: ConsumerTrustPolicy,
     now: datetime | None = None,
 ) -> Mapping[str, ConsumerManifestTrustRecord]:
+    if not isinstance(snapshot, ConsumerManifestTrustSnapshot):
+        raise ConsumerTrustError("Consumer trust snapshot has an invalid type")
+    validate_consumer_trust_policy(policy)
     current = now or datetime.now(timezone.utc)
-    if current.tzinfo is None or current.utcoffset() is None:
+    if not isinstance(current, datetime) or current.tzinfo is None or current.utcoffset() is None:
         raise ConsumerTrustError("verification time must be timezone-aware")
     current = current.astimezone(timezone.utc)
+    if isinstance(snapshot.schema_version, bool) or not isinstance(snapshot.schema_version, int):
+        raise ConsumerTrustError("Consumer trust snapshot schema version must be an integer")
     if snapshot.schema_version != 1:
         raise ConsumerTrustError("unsupported Consumer trust snapshot schema")
     _require_positive_revision(snapshot.revision)
+    for field in ("registry_id", "authority_id", "audience"):
+        _require_identifier(getattr(snapshot, field), field)
+    if not isinstance(snapshot.records, tuple):
+        raise ConsumerTrustError("Consumer trust snapshot records must be an immutable tuple")
+    if not isinstance(snapshot.issued_at, datetime) or not isinstance(snapshot.expires_at, datetime):
+        raise ConsumerTrustError("Consumer trust snapshot timestamps have invalid types")
+    if not isinstance(snapshot.signature, bytes):
+        raise ConsumerTrustError("Consumer trust snapshot signature must be bytes")
     if (
         snapshot.registry_id != policy.expected_registry_id
         or snapshot.authority_id != policy.expected_authority_id
@@ -262,6 +366,21 @@ def verify_consumer_trust_snapshot(
 
     records: dict[str, ConsumerManifestTrustRecord] = {}
     for record in snapshot.records:
+        if not isinstance(record, ConsumerManifestTrustRecord):
+            raise ConsumerTrustError("Consumer trust snapshot record has an invalid type")
+        if not isinstance(record.not_before, datetime) or not isinstance(record.not_after, datetime):
+            raise ConsumerTrustError("Consumer trust record validity timestamps have invalid types")
+        if (
+            record.not_before.tzinfo is None or record.not_before.utcoffset() is None
+            or record.not_after.tzinfo is None or record.not_after.utcoffset() is None
+        ):
+            raise ConsumerTrustError("Consumer trust record validity timestamps must be timezone-aware")
+        for field in ("key_id", "algorithm", "status", "provenance"):
+            _require_identifier(getattr(record, field), f"record.{field}")
+        for field in ("predecessor_key_id", "successor_key_id", "revocation_reference"):
+            value = getattr(record, field)
+            if value is not None:
+                _require_identifier(value, f"record.{field}")
         if (
             not isinstance(record.key_id, str)
             or not record.key_id.strip()
@@ -279,7 +398,7 @@ def verify_consumer_trust_snapshot(
 
     # Validation is pure: parsing and authenticating a snapshot never changes
     # persistent revision state. The caller commits only after Manifest checks.
-    return records
+    return MappingProxyType(records)
 
 
 def commit_consumer_trust_revision(
@@ -305,8 +424,9 @@ def resolve_consumer_manifest_key(
     *,
     now: datetime | None = None,
 ) -> bytes:
+    _require_identifier(key_id, "Manifest key_id")
     current = now or datetime.now(timezone.utc)
-    if current.tzinfo is None or current.utcoffset() is None:
+    if not isinstance(current, datetime) or current.tzinfo is None or current.utcoffset() is None:
         raise ConsumerTrustError("verification time must be timezone-aware")
     record = records.get(key_id)
     if record is None:
