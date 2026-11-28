@@ -101,17 +101,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def _load_expected_database_identity(
     manifest_path: str | Path,
     *,
-    pinned_public_keys: Mapping[str, bytes] | None = None,
-    revoked_key_ids: frozenset[str] = frozenset(),
     expected_database_path: str | Path | None = None,
     trust_context: ConsumerTrustContext | None = None,
     verified_consumer_trust: VerifiedConsumerTrustSnapshot | None = None,
 ) -> VerifiedDatabaseIdentity:
     """Load and verify a Writer Manifest using Consumer-owned trust only.
 
-    The optional verified snapshot is produced once by the Runner and reused
-    for app status plus Manifest key resolution. Revision CAS remains inside
-    verify_writer_manifest and therefore happens only after Manifest checks.
+    The optional verified Snapshot is created once by the Runner and reused
+    for App health plus Manifest key resolution. Revision CAS is committed
+    only after Manifest signature and payload validation.
     """
     if trust_context is None or verified_consumer_trust is None:
         raise SystemExit(
@@ -140,7 +138,6 @@ def _load_expected_database_identity(
                 "Writer manifest database path does not match canonical Consumer database path"
             )
     return identity
-
 
 def build_consumer_runtime(
     args: argparse.Namespace,
