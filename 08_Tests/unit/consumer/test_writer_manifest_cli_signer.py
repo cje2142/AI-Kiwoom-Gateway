@@ -144,6 +144,8 @@ def test_main_fails_closed_when_no_external_provider_is_installed(monkeypatch, t
 
 
 def test_main_loads_synthetic_provider_only_after_provenance_verification(tmp_path, monkeypatch):
+    import ai_kiwoom_gateway.capture.manifest_signing as signing
+
     cli = _writer_cli()
     args = _args(tmp_path)
     monkeypatch.setattr(cli, "parse_args", lambda: args)
@@ -153,18 +155,29 @@ def test_main_loads_synthetic_provider_only_after_provenance_verification(tmp_pa
 
     policy, context, receipt_source, receipt_trust, installation_state = _synthetic_provider_provenance()
     provider = _SyntheticProvider(object())
-    observed = {}
+    loaded = {"factory": 0, "load": 0}
 
-    def fake_load_manifest_signer_provider(
-        *, policy, installation_context, receipt_source, receipt_trust, installation_state
-    ):
-        observed.update(
-            policy=policy, context=installation_context, source=receipt_source,
-            trust=receipt_trust, state=installation_state,
+    class FakeEntryPoint:
+        group = policy.entry_point_group
+        name = policy.entry_point_name
+        value = policy.entry_point_value
+        dist = SimpleNamespace(
+            metadata={"Name": policy.distribution_name},
+            version=policy.distribution_version,
         )
-        return provider
 
-    monkeypatch.setattr(cli, "load_manifest_signer_provider", fake_load_manifest_signer_provider)
+        def load(self):
+            loaded["load"] += 1
+            return self.factory
+
+        @staticmethod
+        def factory():
+            loaded["factory"] += 1
+            return provider
+
+    entry_point = FakeEntryPoint()
+    monkeypatch.setattr(signing, "entry_points", lambda **_kwargs: [entry_point])
+
     result = cli.main(
         manifest_trust_registry=_SyntheticTrustRegistry(None),
         provider_artifact_policy=policy,
@@ -174,11 +187,40 @@ def test_main_loads_synthetic_provider_only_after_provenance_verification(tmp_pa
         provider_installation_state=installation_state,
     )
     assert result == 0
-    assert observed == {
-        "policy": policy, "context": context, "source": receipt_source,
-        "trust": receipt_trust, "state": installation_state,
-    }
+    assert loaded == {"factory": 1, "load": 1}
     assert provider.calls == 0
+    assert installation_state.highest == 1
+
+
+def test_main_rejects_invalid_installation_receipt_before_provider_load(tmp_path, monkeypatch):
+    import ai_kiwoom_gateway.capture.manifest_signing as signing
+    from ai_kiwoom_gateway.capture.provider_provenance import ProviderInstallationReceipt
+
+    cli = _writer_cli()
+    monkeypatch.setattr(cli, "parse_args", lambda: _args(tmp_path))
+    policy, context, receipt_source, receipt_trust, installation_state = _synthetic_provider_provenance()
+    receipt = receipt_source.read_receipt(context.installation_id)
+    receipt_source.read_receipt = lambda _installation_id: ProviderInstallationReceipt(
+        payload=receipt.payload,
+        signature_algorithm="Ed25519",
+        signing_key_id=receipt.signing_key_id,
+        signature="eA==" * 20,
+    )
+    monkeypatch.setattr(
+        signing, "entry_points",
+        lambda **_kwargs: pytest.fail("Entry Point discovery must not occur before receipt authentication"),
+    )
+    with pytest.raises(SystemExit, match="installation provenance"):
+        cli.main(
+            manifest_trust_registry=_SyntheticTrustRegistry(None),
+            provider_artifact_policy=policy,
+            provider_installation_context=context,
+            provider_installation_receipt_source=receipt_source,
+            provider_installation_receipt_trust=receipt_trust,
+            provider_installation_state=installation_state,
+        )
+    assert installation_state.highest == 0
+    assert not Path(_args(tmp_path).db).exists()
 
 
 class _SyntheticProvider:
