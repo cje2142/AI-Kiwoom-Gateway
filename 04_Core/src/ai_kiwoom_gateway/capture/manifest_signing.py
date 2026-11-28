@@ -411,11 +411,13 @@ def verify_writer_manifest(
     trust_policy: Any | None = None,
     revision_state: Any | None = None,
     trust_context: Any | None = None,
+    verified_consumer_trust: Any | None = None,
 ) -> Any:
-    """Verify a Consumer-authenticated trust snapshot and Manifest before minting identity.
+    """Verify a Consumer-authenticated trust snapshot and Manifest.
 
-    This is the sole verification/minting path. The Consumer must not fall back
-    to static key maps or a Writer-owned registry in production.
+    A Runner may pass an already authenticated VerifiedConsumerTrustSnapshot
+    to bind App health and Manifest authorization to the exact same Snapshot.
+    Revision CAS still commits only after Manifest signature and payload checks.
     """
     if not isinstance(manifest, Mapping):
         raise ManifestVerificationError("manifest must be an object")
@@ -430,11 +432,11 @@ def verify_writer_manifest(
     if not isinstance(key_id, str) or not key_id.strip():
         raise ManifestVerificationError("manifest signing key is missing")
 
-    # Import lazily to avoid a module import cycle. The Consumer trust context
-    # reads and authenticates one authoritative snapshot per Manifest check.
+    # Import lazily to avoid a module import cycle.
     from ai_kiwoom_gateway.consumer.trust_snapshot import (
         ConsumerTrustContext,
         ConsumerTrustError,
+        VerifiedConsumerTrustSnapshot,
         commit_consumer_trust_revision,
         resolve_consumer_manifest_key,
         verify_consumer_trust_snapshot,
@@ -444,11 +446,20 @@ def verify_writer_manifest(
         if trust_context is not None:
             if not isinstance(trust_context, ConsumerTrustContext):
                 raise ConsumerTrustError("Consumer trust context has an invalid type")
-            verified_context = trust_context.read_verified_snapshot()
+            if verified_consumer_trust is None:
+                verified_context = trust_context.read_verified_snapshot()
+            else:
+                if not isinstance(verified_consumer_trust, VerifiedConsumerTrustSnapshot):
+                    raise ConsumerTrustError("verified Consumer trust snapshot has an invalid type")
+                verified_context = verified_consumer_trust
+                if not isinstance(verified_context.snapshot, type(trust_snapshot)) and trust_snapshot is not None:
+                    raise ConsumerTrustError("verified Consumer trust snapshot does not match supplied snapshot")
             trust_snapshot = verified_context.snapshot
             records = verified_context.records
             revision_state = trust_context.revision_state
         else:
+            if verified_consumer_trust is not None:
+                raise ConsumerTrustError("verified Consumer trust snapshot requires its ConsumerTrustContext")
             if trust_snapshot is None or trust_root is None or trust_policy is None or revision_state is None:
                 raise ConsumerTrustError("complete Consumer trust dependencies are required")
             records = verify_consumer_trust_snapshot(
@@ -456,17 +467,17 @@ def verify_writer_manifest(
                 trust_root=trust_root,
                 policy=trust_policy,
             )
-        public_bytes = resolve_consumer_manifest_key(key_id, records)
     except ConsumerTrustError as exc:
         raise ManifestVerificationError("Consumer trust snapshot rejected Manifest key") from exc
 
     try:
+        public_bytes = resolve_consumer_manifest_key(key_id, records)
         signature = base64.b64decode(envelope["signature"], validate=True)
         if len(signature) != 64 or len(public_bytes) != 32:
             raise ValueError("invalid key or signature length")
         public_key = Ed25519PublicKey.from_public_bytes(public_bytes)
         public_key.verify(signature, _canonical_payload(manifest))
-    except (binascii.Error, ValueError, InvalidSignature) as exc:
+    except (ConsumerTrustError, binascii.Error, ValueError, InvalidSignature) as exc:
         raise ManifestVerificationError("manifest signature verification failed") from exc
 
     payload = {key: value for key, value in manifest.items() if key != SIGNATURE_FIELD}
