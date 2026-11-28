@@ -43,13 +43,13 @@ def create_app(
     if app_trust_context is not None:
         try:
             app.state.verified_consumer_trust = app_trust_context.read_verified_snapshot()
+            app.state.consumer_trust_status = "VERIFIED"
         except ConsumerTrustError as exc:
             app_trust_error = type(exc).__name__
+            app.state.consumer_trust_status = "UNAVAILABLE"
     else:
         app_trust_error = "ConsumerTrustContextRequired"
-    app.state.consumer_trust_status = (
-        "VERIFIED" if hasattr(app.state, "verified_consumer_trust") else "UNAVAILABLE"
-    )
+        app.state.consumer_trust_status = "UNAVAILABLE"
     app.state.consumer_trust_error = app_trust_error
 
     @app.get("/health")
