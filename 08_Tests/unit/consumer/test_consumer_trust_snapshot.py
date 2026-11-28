@@ -119,7 +119,7 @@ def test_consumer_snapshot_rejects_revision_rollback_and_replay():
         snapshot, trust_root=root, policy=policy, now=now
     )
     commit_consumer_trust_revision(snapshot, state)
-    with pytest.raises(ConsumerTrustError, match="rollback or replay"):
+    with pytest.raises(ConsumerTrustError, match="rollback, replay"):
         commit_consumer_trust_revision(snapshot, state)
 
 
@@ -156,5 +156,5 @@ def test_consumer_snapshot_revision_is_committed_only_after_full_acceptance():
     assert state.highest == 0
     commit_consumer_trust_revision(snapshot, state)
     assert state.highest == 1
-    with pytest.raises(ConsumerTrustError, match="rollback or replay"):
+    with pytest.raises(ConsumerTrustError, match="rollback, replay"):
         commit_consumer_trust_revision(snapshot, state)
