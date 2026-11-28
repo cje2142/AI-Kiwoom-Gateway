@@ -413,11 +413,12 @@ def verify_writer_manifest(
     trust_context: Any | None = None,
     verified_consumer_trust: Any | None = None,
 ) -> Any:
-    """Verify a Consumer-authenticated trust snapshot and Manifest.
+    """Verify a Consumer-authenticated Snapshot and Writer Manifest.
 
-    A Runner may pass an already authenticated VerifiedConsumerTrustSnapshot
-    to bind App health and Manifest authorization to the exact same Snapshot.
-    Revision CAS still commits only after Manifest signature and payload checks.
+    ``verified_consumer_trust`` lets the Runner bind app health and Manifest
+    authorization to one exact authenticated Snapshot. The supplied result is
+    accepted only alongside its owning ConsumerTrustContext. Revision CAS
+    remains after Manifest signature and payload validation.
     """
     if not isinstance(manifest, Mapping):
         raise ManifestVerificationError("manifest must be an object")
@@ -432,7 +433,6 @@ def verify_writer_manifest(
     if not isinstance(key_id, str) or not key_id.strip():
         raise ManifestVerificationError("manifest signing key is missing")
 
-    # Import lazily to avoid a module import cycle.
     from ai_kiwoom_gateway.consumer.trust_snapshot import (
         ConsumerTrustContext,
         ConsumerTrustError,
@@ -452,8 +452,6 @@ def verify_writer_manifest(
                 if not isinstance(verified_consumer_trust, VerifiedConsumerTrustSnapshot):
                     raise ConsumerTrustError("verified Consumer trust snapshot has an invalid type")
                 verified_context = verified_consumer_trust
-                if not isinstance(verified_context.snapshot, type(trust_snapshot)) and trust_snapshot is not None:
-                    raise ConsumerTrustError("verified Consumer trust snapshot does not match supplied snapshot")
             trust_snapshot = verified_context.snapshot
             records = verified_context.records
             revision_state = trust_context.revision_state
