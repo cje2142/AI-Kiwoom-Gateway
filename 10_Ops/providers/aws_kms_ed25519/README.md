@@ -26,8 +26,8 @@ measured and shown to remain within this limit.
 - Writer Trust Registry: AwsKmsTrustRegistry
 - Receipt issuer: AwsKmsInstallationReceiptIssuer
 - Receipt source: S3InstallationReceiptSource
-- Receipt trust: AwsKmsReceiptTrust
-- Monotonic Receipt state: DynamoDbInstallationState
+- Receipt trust in Writer startup: AwsKmsReceiptTrust
+- Monotonic Receipt state in Writer startup: DynamoDbInstallationState
 
 The Receipt issuer signs the existing canonical v1 payload with a separate KMS
 key and writes the signed object to S3 with If-None-Match=* to prevent overwrite.
@@ -66,7 +66,7 @@ repository or in this package configuration.
    Ed25519 form, calculate SHA-256, and verify each fingerprint out of band.
 3. Create an S3 bucket with Block Public Access, versioning, restrictive TLS-only
    bucket policy, SSE-KMS default encryption, and approved retention/Object Lock.
-4. Grant the relevant workload identities only kms:DescribeKey and kms:GetPublicKey for verification, or kms:Sign for their designated signing key. The Provider checks Enabled state, SIGN_VERIFY usage, Ed25519 key spec, signing algorithm, and out-of-band public-key fingerprint before signing or trusting a key. Set the key status variables from the approved lifecycle record.
+4. Give Writer only kms:DescribeKey, kms:GetPublicKey and kms:Sign on the Manifest key, plus kms:DescribeKey/kms:GetPublicKey on the Receipt key, S3 GetObject for Receipt objects, and DynamoDB GetItem/UpdateItem for the sequence CAS. Give Installer kms:DescribeKey/kms:GetPublicKey/kms:Sign only on the Receipt key and S3 PutObject only on the Receipt prefix. No role receives both signing keys. The Provider checks Enabled state, SIGN_VERIFY usage, Ed25519 key spec, signing algorithm, and out-of-band public-key fingerprint. Set key status variables from the approved lifecycle record.
 5. Create a DynamoDB table with String partition key state_id and point-in-time
    recovery. Restrict write access to the Installer identity.
 6. Pin the exact Provider wheel name, version, and SHA-256 in the deployment
