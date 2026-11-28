@@ -6,7 +6,7 @@ Date: 2026-11-28
 
 Implementation slice is complete for this dedicated branch based on PR #134 Head `738d1ef18f635a0ab5f96c5914c04e6b3fa9a70f`.
 
-Owner-run isolated Windows validation passed at Head `4aa800092febfedd58597d174f0c900a92b21a3a`: Python compile passed; the focused three-file pytest set reported 23 passed, 0 failed; and `git diff --check` passed. This result applies only to that exact Head. The later expected-DB-path-before-CAS change at current Head `c33852d77bd5633523032f18ab0528015babc379` still requires owner-run local validation. All validation is limited to synthetic/local tests. No production trust provider/backend is provisioned.
+Owner-run isolated Windows validation passed at Head `09e899fe18ce7872d9a4c0339956d4a0c1aaa23e`: Python compile passed; the focused three-file pytest set reported 24 passed, 0 failed, 5 non-fatal warnings; `git diff --check` passed; and the isolated worktree was clean. This result applies only to that exact Head. A subsequent cleanup commit removing an unused legacy verifier helper is present at the current branch Head and requires a fresh owner-run compile, focused pytest and diff-check. All validation remains synthetic/local. No production trust provider/backend is provisioned.
 
 ## Confirmed runtime path
 
@@ -71,7 +71,7 @@ No Poller may be constructed before the Manifest is accepted and a `VerifiedData
 - Legacy pinned-key verification must not be used for the N2-E Market Capture path. If a migration/compatibility mode is retained temporarily, it must be explicit, clearly labeled non-N2-E, and must not be selected by the production operations configuration by default.
 - Do not change `10_Ops/config/ops_config_v0.1.json` in this slice to enable Market Capture or invent provider names/values.
 
-## Tests added — synthetic coverage present; current Head validation pending
+## Tests added — synthetic coverage present; last owner-run Head passed
 
 `08_Tests/unit/consumer/test_run_consumer_api_isolation.py` now contains 11 isolated tests, and `08_Tests/unit/consumer/test_manifest_signing.py` includes Snapshot reuse/binding coverage plus the expected-DB-path-before-CAS test. The runner isolation file has 11 tests and the Manifest signing file has 8 tests, for the following focused coverage:
 
@@ -95,6 +95,38 @@ All tests use synthetic objects and monkeypatched factories. They do not access 
 - No actual running Gateway/Consumer, open Writer/Consumer handles, operational DB/WAL/SHM, REST, live capture, Collector/Scheduler, account or order operations.
 - No GitHub Actions, merge, PR #133 or main modification.
 
-## Acceptance status
+## Final code review and operational proof status
 
-Implementation code and synthetic test coverage are present. Owner-run focused validation passed at earlier Head `4aa800092febfedd58597d174f0c900a92b21a3a`; the current Head `c33852d77bd5633523032f18ab0528015babc379` has not yet been locally revalidated. This does not prove production readiness. Until a production provider, independent Trust Root, real Snapshot source, protected persistent revision/CAS backend, signing-key custody and actual Writer–Consumer physical DB-handle identity are separately provisioned and proven, Market Capture via N2-E must remain unavailable. PR #135 remains Draft; PR #134 remains Draft; overall N2-E production acceptance remains **NOT PROVEN**.
+### Code-level review — reviewed, limited to the changed integration slice
+
+- Runner fails closed by default because `_unavailable_trust_context_factory()` has no production provider configured.
+- Market Capture rejects legacy pinned Writer key arguments; requires a `ConsumerTrustContext`; authenticates one Snapshot; verifies the signed Writer Manifest and canonical DB path before revision CAS; then builds the App and Poller with the same Context/Snapshot and verified identity.
+- The obsolete `_load_expected_database_identity()` helper, which retained a second post-CAS path check, was removed because it had no call sites. The verifier is the single DB-path enforcement point.
+- `create_app()` reports trust state through `/health` and disables Market Capture diagnostics when the trust state or Poller is unavailable. The ordinary read-only Consumer API endpoints remain available without global authentication; this slice does not claim they are globally protected by the N2-E Snapshot.
+- The Poller opens the DB with SQLite read-only/URI flags and `PRAGMA query_only=ON`; it compares the physical identity obtained from its own SQLite main-file HANDLE with the signed Writer identity, and checks identity again on each read connection. The source-level path is reviewed, but no production Writer/Consumer HANDLE pair was opened or proven in this work.
+
+### Owner-run validation
+
+Latest completed owner-run Windows validation: Head `09e899fe18ce7872d9a4c0339956d4a0c1aaa23e`; py_compile PASS; focused pytest 24 passed / 0 failed (5 non-fatal warnings); diff-check PASS; worktree clean. The subsequent cleanup commit removing the unused helper has not yet been owner-run. The current branch Head must be revalidated before treating the final PR state as locally validated.
+
+### N2-E operational proof register
+
+| Evidence item | Current state | Required acceptance evidence |
+|---|---|---|
+| Runner trust-context composition and fail-closed default | Implemented; synthetic tests passed at `09e899f` | Re-run focused tests at current Head; inspect approved deployment wiring |
+| Consumer Trust Snapshot source | Contract only; no production source | Read-only source, availability/rotation behavior, provenance and recovery evidence |
+| Independent Trust Root | Contract only; no production root | Out-of-band root provisioning, immutable identity, rotation/revocation control and custody record |
+| Trust Policy values | Synthetic policy only | Approved registry/authority/audience, max age and clock-skew values with owner approval |
+| Persistent anti-rollback revision CAS | Protocol only; test fakes are in-memory | Durable protected backend proving atomic monotonic compare-and-advance across restart/concurrency/rollback cases |
+| Writer signing-key custody | Not proven | Private-key protection, access control, rotation/revocation and audit evidence; no private key in repository |
+| Signed Writer Manifest | Synthetic signature tests only | Real Writer-generated signed Manifest with trusted key lifecycle and verified provenance |
+| Canonical DB path binding | Code-level path equality and negative test | Deployment path/alias/symlink semantics and approved canonical path confirmed |
+| Physical Writer–Consumer SQLite identity | HANDLE comparison implemented in Poller/identity layer; no production pair tested | Independent Writer and Consumer open-handle observations match on Windows volume serial + file index; repeat across connection lifecycle/restart |
+| Read-only DB access | Read-only flags and query_only in source | Runtime proof no writes, no WAL/SHM mutation outside explicitly approved read behavior |
+| Market Capture source freshness and lineage | Synthetic tests / existing validation gates only | Real source-time semantics, received_at freshness, payload hash/size and lineage verified with captured evidence |
+| End-to-end operational capture | Not run | Approved production-like run with provider, root, durable CAS, signed Manifest and physical handle match; no trading execution |
+| REST / Collector / Scheduler / order side effects | Not exercised in this slice | Separate scope-specific authorization and evidence; not required to claim this slice's implementation-only status |
+
+### Acceptance status
+
+The code-level Runner injection slice is implemented and its focused synthetic tests passed at the previously validated Head. The current cleanup Head still awaits owner-run revalidation. Production N2-E acceptance remains **NOT PROVEN**. Market Capture must remain unavailable until the missing trust source/root/policy, durable revision CAS, key custody and real Writer–Consumer physical DB-handle evidence are independently provided and reviewed. PR #135 remains Draft; PR #134 remains Draft; no merge or main change is part of this work.
