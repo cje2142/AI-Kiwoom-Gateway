@@ -1,70 +1,90 @@
 # N2-E Consumer Trust Lifecycle — implementation slice
 
+Date: 2026-11-28
+
 ## Scope
 
-This isolated branch implements the first Consumer trust-snapshot integration slice against the existing N2-E design. It does not select or provision a production trust root, registry, persistence backend, deployment identity or monotonic-state implementation.
+This Draft branch implements a synthetic-verifiable Consumer trust boundary and startup composition hook. It does not provision production trust material or prove production deployment integration.
 
-## Integrated code path
+## Implemented on this branch
 
-- `consumer/trust_snapshot.py`
-  - Typed Consumer-owned trust record and signed-snapshot models.
-  - Canonical JSON payload generation and duplicate JSON-key rejection.
-  - Ed25519 snapshot signature verification against an injected independent trust-root interface.
-  - Fixed domain separator: `ai-kiwoom-gateway-consumer-trust-snapshot-v1:`.
-  - Registry/authority/audience binding; UTC issuance/expiry and maximum-age checks.
-  - Duplicate key ID, key size, algorithm, status and validity-window validation.
-  - Atomic revision-state contract: one compare-and-set operation; no separate high-water read.
-  - Exact Manifest key lookup requiring ACTIVE Ed25519 key and current validity interval.
-- `capture/manifest_signing.py`
-  - The sole `verify_writer_manifest()` path now requires a Consumer-signed trust snapshot, independent root, policy and revision-state adapter.
-  - No static pinned-key fallback remains in this verification path.
-  - Snapshot and signing-key checks precede Manifest signature verification.
-  - Manifest signature and safety payload validation precede revision commit.
-  - Failed revision CAS prevents `VerifiedDatabaseIdentity` from being returned or minted.
-- Tests migrated to signed Consumer snapshots; positive, tampering, wrong/revoked key, key rotation, revision replay and physical DB identity cases retained.
+### Consumer trust snapshot and model validation
 
-## Call-path inventory boundary
+- Canonical JSON encoding, duplicate JSON-key rejection and domain-separated Ed25519 Snapshot signature verification.
+- Registry, authority, audience, issuance/expiry, maximum age and clock-skew validation.
+- Exact type/range validation for directly constructed Snapshot fields, record timestamps, key bytes, identifiers and policy durations.
+- Duplicate key ID, Ed25519 algorithm, ACTIVE/INACTIVE/REVOKED state and validity-window checks.
+- Validated record mappings are exposed read-only.
+- Revision persistence uses one injected atomic `accept_revision(registry_id, audience, revision)` CAS call. Replay, rollback or stale concurrent updates fail closed.
 
-Repository source scan covered operational Core and Validation Python paths plus the Consumer unit-test call sites. The direct verification callers are the test fixture helper and the Consumer Manifest/physical identity tests. The scan found one `_verified_database_identity()` minting site, inside `verify_writer_manifest()`. This is a scoped repository inventory, not proof about external or untracked deployment packages.
+### Application and Manifest wiring
 
-`ConsumerTrustSnapshotSource` remains a deployment composition interface and is not yet wired into Consumer application startup. The verifier currently accepts an already-read typed snapshot. No production trust root or persistent revision backend is implemented.
+- `ConsumerTrustContext` requires an injected Snapshot source, independent Trust Root, policy and revision-state adapter.
+- Context reads one typed Snapshot, authenticates it and exposes the verified Snapshot/records to its caller.
+- `consumer/app.py:create_app(..., trust_context=...)` accepts that context at startup and reports `VERIFIED` or `UNAVAILABLE` in health.
+- Missing/invalid Consumer trust context keeps the Market Capture diagnostic/ingest capability disabled.
+- `verify_writer_manifest(..., trust_context=...)` can use the context to authenticate the Snapshot and gets the matching revision-state adapter before accepting a Writer Manifest.
+- Existing direct synthetic dependency injection remains for focused verifier tests; no production default/static-pin fallback was introduced.
+- Existing poller still requires `VerifiedDatabaseIdentity` and performs physical SQLite main-file HANDLE comparison at initial open and each reopened batch connection.
 
-## Windows owner-run verification
+## Test coverage added/retained
 
-Run from a clean PowerShell session at the repository root, on the PR head checkout:
+- Consumer Snapshot signature/domain prefix, registry/authority/audience, freshness, key validity and duplicate JSON.
+- Direct dataclass type failures and invalid policy durations/identifiers.
+- Snapshot source read, typed result, missing trust root/revision-state and read failure.
+- Consumer app startup without trust context reports UNAVAILABLE and disables Market Capture ingest diagnostics.
+- Consumer app startup with synthetic signed context reports VERIFIED.
+- Manifest positive/tampering/wrong key/revoked key/rotation and no identity on trust failure.
+- Revision replay and CAS rejection.
+- Same/different physical SQLite file, missing identity and read-only WAL regression tests.
+
+## Deployment gates not completed
+
+1. The production startup/hosting composition has not been identified and wired to a real authenticated `ConsumerTrustSnapshotSource`; the repository app factory hook is present, but no production caller supplies it.
+2. No production Trust Root identifier/public key, registry, authority, audience, key issuance/rotation/revocation process or protected distribution mechanism has been provisioned.
+3. No durable protected revision-state adapter exists. Only the synthetic in-memory adapter is tested. The production adapter must provide atomic compare-and-set, crash durability, access control, backup/restore rollback protection and audit evidence.
+4. No production signing private key was accessed or validated for HSM/TPM/OS-keystore custody. No key export, production signature or signing operation was performed.
+5. Physical SQLite identity code and synthetic Windows tests are present, but no live Writer process and Consumer process were opened against the authorized production DB. No production DB/WAL/SHM was accessed.
+6. The poller receives a verified identity and then checks its actual SQLite HANDLE. This verifies the consumer-side opened file against the signed Writer identity; it does not alone prove an independently observed live Writer handle in the production runtime.
+
+These are owner/deployment acceptance gates. Do not fill in production values with test keys, environment guesses, ordinary mutable config files or local databases.
+
+## Windows owner-run validation
+
+Run in a separate PR verification worktree on the exact latest PR Head:
 
 ```powershell
 $ErrorActionPreference = 'Stop'
 $env:PYTHONPATH = '04_Core/src'
 
-# Confirm the exact branch and commit before testing.
-git status --short --branch
 git rev-parse HEAD
+git status --short --branch
 
-# Compile the Consumer trust, Manifest verification and related test modules.
 python -m py_compile `
   04_Core/src/ai_kiwoom_gateway/consumer/trust_snapshot.py `
+  04_Core/src/ai_kiwoom_gateway/consumer/app.py `
   04_Core/src/ai_kiwoom_gateway/capture/manifest_signing.py `
   08_Tests/unit/consumer/n2e_manifest_test_support.py `
   08_Tests/unit/consumer/test_consumer_trust_snapshot.py `
+  08_Tests/unit/consumer/test_consumer_app_trust_startup.py `
   08_Tests/unit/consumer/test_manifest_signing.py `
   08_Tests/unit/consumer/test_writer_consumer_database_identity.py
 
-# Run the focused N2-E Consumer trust and physical identity tests.
 python -m pytest -q `
   08_Tests/unit/consumer/test_consumer_trust_snapshot.py `
+  08_Tests/unit/consumer/test_consumer_app_trust_startup.py `
   08_Tests/unit/consumer/test_manifest_signing.py `
   08_Tests/unit/consumer/test_writer_consumer_database_identity.py
 
-# Check whitespace against the PR base, not origin/main.
-git diff --check codex/n2e-provider-installer-writer-integration-20261128...HEAD
+git fetch origin codex/n2e-provider-installer-writer-integration-20261128
+git diff --check origin/codex/n2e-provider-installer-writer-integration-20261128...HEAD
 ```
 
-Expected environment: Python with project dependencies including APSW and cryptography installed. `test_manifest_signing.py` is Windows-handle-specific; run on Windows. Record the exact HEAD SHA and complete command output. Do not treat this PR as validated until these commands pass on the submitted HEAD.
+The Manifest/physical identity tests use Windows SQLite handle identity. The test output must be recorded against the exact PR Head SHA. Do not infer success from an unconditional `Write-Host`; check pytest exit code and final pass/fail count.
 
-## Preserved safety boundaries
+## Safety boundaries
 
-- No change to Writer-side trust registry or PR #133.
-- No change to SQLite physical open-handle identity recheck in the poller.
-- No production keys, credentials, Gateway/Consumer process, operational database/WAL/SHM, `runtime_data`, live capture, REST, orders, or Actions accessed.
-- Overall N2-E remains **NOT PROVEN**.
+- PR #133 and `main` are not modified.
+- No GitHub Actions run.
+- No production private keys, credentials, Gateway/Consumer process, operational database/WAL/SHM, `runtime_data`, REST, live capture, Collector/Scheduler, account or order operation.
+- Overall N2-E acceptance remains **NOT PROVEN**.
