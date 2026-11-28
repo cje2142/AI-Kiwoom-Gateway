@@ -12,10 +12,10 @@ Code-level Runner composition and synthetic negative-path tests are added below.
 
 1. `10_Ops/config/ops_config_v0.1.json` selects `09_Validation/tools/run_consumer_api.py`.
 2. `10_Ops/scripts/restart_consumer.ps1` resolves and starts that runner.
-3. `run_consumer_api.py:main()` parses CLI args and composes bridges, the FastAPI app and optional Market Capture poller.
-4. The current Runner calls `create_app(runtime)`; it does not pass a ConsumerTrustContext.
-5. The current optional Market Capture path loads legacy pinned Writer public keys and calls `verify_writer_manifest(..., pinned_public_keys=...)`.
-6. PR #134 adds `ConsumerTrustContext` support to `create_app()` and `verify_writer_manifest()`, but no production Runner passes it.
+3. `run_consumer_api.py:main()` parses CLI args and calls `build_consumer_runtime()` before invoking Uvicorn.
+4. `build_consumer_runtime()` obtains a ConsumerTrustContext through the injectable factory only when Market Capture is requested.
+5. The default factory is intentionally unavailable and fails before Manifest loading, App creation, Poller construction or Uvicorn startup.
+6. An injected Context authenticates one Snapshot; the same Context and Verified Snapshot are passed to Manifest verification and App creation. Legacy pinned-key arguments are explicitly rejected for this N2-E path.
 
 ## Implementation boundary
 
@@ -44,8 +44,8 @@ A missing provider is an unavailable trust boundary, not permission to fall back
 ### C. Single-context composition and ordering — implemented
 
 For Market Capture startup, the same ConsumerTrustContext instance is supplied to:
-1. `create_app(runtime, trust_context=context)`
-2. `verify_writer_manifest(manifest, trust_context=context)`
+1. `create_app(runtime, trust_context=context, verified_consumer_trust=verified_snapshot)`
+2. `verify_writer_manifest(manifest, trust_context=context, verified_consumer_trust=verified_snapshot)`
 
 The Runner reads one `VerifiedConsumerTrustSnapshot`, then passes the same `ConsumerTrustContext` and verified Snapshot to both `verify_writer_manifest(..., verified_consumer_trust=...)` and `create_app(..., verified_consumer_trust=...)`. The verifier does not reread the Snapshot on this path; it commits that exact Snapshot revision only after Manifest signature and payload validation. App health uses the same verified result. No revision is committed merely because the App starts.
 
@@ -73,7 +73,7 @@ No Poller may be created before step 8. No revision CAS may be committed before 
 
 ## Tests added — owner-run validation pending
 
-`08_Tests/unit/consumer/test_run_consumer_api_isolation.py` now contains 11 isolated tests for:
+`08_Tests/unit/consumer/test_run_consumer_api_isolation.py` now contains 11 isolated tests, and `08_Tests/unit/consumer/test_manifest_signing.py` adds 2 Snapshot reuse/binding tests for a total of 13 relevant new/expanded cases, for:
 
 - Market Capture without Context: fail before Manifest file loader, Poller factory and App factory.
 - Invalid provider result and Snapshot source outage.
@@ -81,6 +81,7 @@ No Poller may be created before step 8. No revision CAS may be committed before 
 - Basic non-capture read-only App composition with no Trust Context.
 - Synthetic success path passes the same Context and exact same Verified Snapshot to Manifest verifier and App; source is read once; Poller created after Manifest acceptance.
 - Manifest failure and DB path mismatch prevent Poller/App creation.
+- Manifest verifier reuses the already verified Snapshot without a second source read, requires the owning Context, and keeps CAS after Manifest payload validation.
 - `main()` does not invoke Uvicorn on missing Context; ordinary non-capture path invokes injected Uvicorn runner only after successful composition.
 
 All tests use synthetic objects and monkeypatched factories. They do not access actual Ops runtime paths, run Gateway/Consumer processes or open operational DB/WAL/SHM.
