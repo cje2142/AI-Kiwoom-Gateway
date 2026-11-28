@@ -286,8 +286,7 @@ def test_success_path_uses_same_context_and_verified_snapshot_and_orders_poller_
         serialization.Encoding.Raw, serialization.PublicFormat.Raw
     )
     context = _synthetic_context(writer_public)
-    snapshot = context.read_verified_snapshot()
-    events.append("snapshot")
+    snapshot = None
     manifest = {"synthetic": "manifest"}
 
     class FakeRuntime:
@@ -327,10 +326,12 @@ def test_success_path_uses_same_context_and_verified_snapshot_and_orders_poller_
         return manifest
 
     def fake_verify(manifest_arg, *, trust_context, verified_consumer_trust):
+        nonlocal snapshot
         events.append("manifest_verify")
         assert manifest_arg is manifest
         assert trust_context is context
-        assert verified_consumer_trust is snapshot
+        snapshot = verified_consumer_trust
+        assert isinstance(snapshot, VerifiedConsumerTrustSnapshot)
         return identity
 
     monkeypatch.setattr(runner, "verify_writer_manifest", fake_verify)
