@@ -523,3 +523,129 @@ def test_loader_rejects_invalid_receipt_before_entry_point_enumeration(monkeypat
             installation_state=state,
         )
     assert state.accepted == []
+
+
+def test_prepare_provider_installation_hashes_real_wheel_and_hands_payload_to_issuer(tmp_path):
+    import base64
+    from datetime import timedelta, timezone
+    from hashlib import sha256
+    from zipfile import ZIP_DEFLATED, ZipFile
+    from ai_kiwoom_gateway.capture.provider_provenance import (
+        ProviderInstallationContext, ProviderInstallationReceipt,
+        ProviderInstallationRequest, prepare_provider_installation,
+    )
+
+    wheel = tmp_path / "approved_writer_signer-1.4.2-py3-none-any.whl"
+    with ZipFile(wheel, "w", ZIP_DEFLATED) as archive:
+        archive.writestr(
+            "approved_writer_signer-1.4.2.dist-info/METADATA",
+            "Metadata-Version: 2.1\nName: approved-writer-signer\nVersion: 1.4.2\n\n",
+        )
+        archive.writestr(
+            "approved_writer_signer-1.4.2.dist-info/WHEEL",
+            "Wheel-Version: 1.0\nGenerator: setuptools\nRoot-Is-Purelib: true\nTag: py3-none-any\n",
+        )
+    now = datetime.now(timezone.utc)
+    context = ProviderInstallationContext(
+        issuer_id="issuer-test", audience="writer-test", deployment_id="deploy-test",
+        environment_id="env-test", installation_id="install-test", policy_id="policy-test",
+        policy_revision=2, source_id="approved-source", dependency_lock_sha256="b" * 64,
+    )
+    request = ProviderInstallationRequest(
+        issuer_id=context.issuer_id, audience=context.audience,
+        issued_at=now.isoformat(), not_before=now.isoformat(),
+        expires_at=(now + timedelta(minutes=15)).isoformat(),
+        receipt_id="receipt-test", installation_id=context.installation_id,
+        deployment_id=context.deployment_id, environment_id=context.environment_id,
+        source_id=context.source_id, dependency_lock_sha256=context.dependency_lock_sha256,
+        build_id="build-test", build_commit="d" * 40, policy_id=context.policy_id,
+        policy_revision=context.policy_revision, sequence=3,
+    )
+    class Issuer:
+        payload = None
+        def issue(self, payload):
+            self.payload = payload
+            return ProviderInstallationReceipt(
+                payload=payload, signature_algorithm="Ed25519",
+                signing_key_id="external-key-1", signature=base64.b64encode(b"x" * 64).decode(),
+            )
+    issuer = Issuer()
+    prepared = prepare_provider_installation(
+        wheel, policy=POLICY, context=context, request=request, issuer=issuer
+    )
+    expected_hash = sha256(wheel.read_bytes()).hexdigest()
+    assert prepared.wheel_sha256 == expected_hash
+    assert issuer.payload["wheel_sha256"] == expected_hash
+    assert issuer.payload["wheel_filename"] == wheel.name
+    assert prepared.receipt.payload == issuer.payload
+
+
+def test_prepare_provider_installation_rejects_wrong_wheel_before_issuer(tmp_path):
+    from zipfile import ZipFile
+    from ai_kiwoom_gateway.capture.provider_provenance import (
+        ProviderInstallationContext, ProviderInstallationRequest,
+        prepare_provider_installation,
+    )
+    wheel = tmp_path / "wrong-1.4.2-py3-none-any.whl"
+    with ZipFile(wheel, "w") as archive:
+        archive.writestr("wrong-1.4.2.dist-info/METADATA",
+                         "Metadata-Version: 2.1\nName: wrong\nVersion: 1.4.2\n")
+        archive.writestr("wrong-1.4.2.dist-info/WHEEL", "Wheel-Version: 1.0\n")
+    now = datetime.now(timezone.utc)
+    context = ProviderInstallationContext(
+        issuer_id="i", audience="a", deployment_id="d", environment_id="e",
+        installation_id="n", policy_id="p", policy_revision=1, source_id="s",
+        dependency_lock_sha256="b" * 64,
+    )
+    request = ProviderInstallationRequest(
+        issuer_id="i", audience="a", issued_at=now.isoformat(),
+        not_before=now.isoformat(), expires_at=(now + timedelta(minutes=5)).isoformat(),
+        receipt_id="r", installation_id="n", deployment_id="d", environment_id="e",
+        source_id="s", dependency_lock_sha256="b" * 64, build_id="b",
+        build_commit="c" * 40, policy_id="p", policy_revision=1, sequence=1,
+    )
+    class Issuer:
+        calls = 0
+        def issue(self, _payload): self.calls += 1
+    issuer = Issuer()
+    with pytest.raises(ProviderProvenanceError, match="filename"):
+        prepare_provider_installation(wheel, policy=POLICY, context=context,
+                                      request=request, issuer=issuer)
+    assert issuer.calls == 0
+
+
+def test_prepare_provider_installation_rejects_context_mismatch_before_issuer(tmp_path):
+    from datetime import timedelta, timezone
+    from zipfile import ZipFile
+    from ai_kiwoom_gateway.capture.provider_provenance import (
+        ProviderInstallationContext, ProviderInstallationRequest,
+        ProviderInstallationReceiptError, prepare_provider_installation,
+    )
+    wheel = tmp_path / "approved_writer_signer-1.4.2-py3-none-any.whl"
+    with ZipFile(wheel, "w") as archive:
+        archive.writestr("approved_writer_signer-1.4.2.dist-info/METADATA",
+                         "Metadata-Version: 2.1\nName: approved-writer-signer\nVersion: 1.4.2\n")
+        archive.writestr("approved_writer_signer-1.4.2.dist-info/WHEEL", "Wheel-Version: 1.0\n")
+    now = datetime.now(timezone.utc)
+    context = ProviderInstallationContext(
+        issuer_id="issuer", audience="audience", deployment_id="deployment",
+        environment_id="environment", installation_id="installation",
+        policy_id="policy", policy_revision=1, source_id="source",
+        dependency_lock_sha256="b" * 64,
+    )
+    request = ProviderInstallationRequest(
+        issuer_id="wrong-issuer", audience="audience", issued_at=now.isoformat(),
+        not_before=now.isoformat(), expires_at=(now + timedelta(minutes=5)).isoformat(),
+        receipt_id="receipt", installation_id="installation",
+        deployment_id="deployment", environment_id="environment", source_id="source",
+        dependency_lock_sha256="b" * 64, build_id="build", build_commit="c" * 40,
+        policy_id="policy", policy_revision=1, sequence=1,
+    )
+    class Issuer:
+        calls = 0
+        def issue(self, _payload): self.calls += 1
+    issuer = Issuer()
+    with pytest.raises(ProviderInstallationReceiptError, match="issuer_id"):
+        prepare_provider_installation(wheel, policy=POLICY, context=context,
+                                      request=request, issuer=issuer)
+    assert issuer.calls == 0
