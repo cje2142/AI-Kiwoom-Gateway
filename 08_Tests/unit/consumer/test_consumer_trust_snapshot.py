@@ -8,6 +8,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from ai_kiwoom_gateway.consumer.trust_snapshot import (
+    commit_consumer_trust_revision,
     ConsumerManifestTrustRecord,
     ConsumerManifestTrustSnapshot,
     ConsumerTrustError,
@@ -86,10 +87,10 @@ def _fixture(now: datetime | None = None):
 def test_valid_consumer_snapshot_authenticates_and_resolves_active_manifest_key():
     now, snapshot, root, state, policy, record = _fixture()
     records = verify_consumer_trust_snapshot(
-        snapshot, trust_root=root, revision_state=state, policy=policy, now=now
+        snapshot, trust_root=root, policy=policy, now=now
     )
     assert resolve_consumer_manifest_key(record.key_id, records, now=now) == record.public_key
-    assert state.highest == 1
+    assert state.highest == 0
 
 
 @pytest.mark.parametrize(
@@ -109,19 +110,18 @@ def test_consumer_snapshot_invalid_claim_or_signature_fails_closed(mutation):
     changed = replace(snapshot, **mutation)
     with pytest.raises(ConsumerTrustError):
         verify_consumer_trust_snapshot(
-            changed, trust_root=root, revision_state=state, policy=policy, now=now
+            changed, trust_root=root, policy=policy, now=now
         )
 
 
 def test_consumer_snapshot_rejects_revision_rollback_and_replay():
     now, snapshot, root, state, policy, _ = _fixture()
     verify_consumer_trust_snapshot(
-        snapshot, trust_root=root, revision_state=state, policy=policy, now=now
+        snapshot, trust_root=root, policy=policy, now=now
     )
+    commit_consumer_trust_revision(snapshot, state)
     with pytest.raises(ConsumerTrustError, match="rollback or replay"):
-        verify_consumer_trust_snapshot(
-            snapshot, trust_root=root, revision_state=state, policy=policy, now=now
-        )
+        commit_consumer_trust_revision(snapshot, state)
 
 
 @pytest.mark.parametrize("status", ["INACTIVE", "REVOKED"])
@@ -146,3 +146,16 @@ def test_consumer_manifest_key_validity_is_enforced():
 def test_consumer_snapshot_parser_rejects_duplicate_json_keys():
     with pytest.raises(ConsumerTrustError, match="JSON is invalid"):
         parse_consumer_trust_snapshot('{"schema_version":1,"schema_version":1}')
+
+
+def test_consumer_snapshot_revision_is_committed_only_after_full_acceptance():
+    now, snapshot, root, state, policy, _ = _fixture()
+    records = verify_consumer_trust_snapshot(
+        snapshot, trust_root=root, policy=policy, now=now
+    )
+    assert records
+    assert state.highest == 0
+    commit_consumer_trust_revision(snapshot, state)
+    assert state.highest == 1
+    with pytest.raises(ConsumerTrustError, match="rollback or replay"):
+        commit_consumer_trust_revision(snapshot, state)
