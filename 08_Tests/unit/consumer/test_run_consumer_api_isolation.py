@@ -195,7 +195,7 @@ def test_snapshot_outage_fails_before_manifest_poller_and_app():
     context = _synthetic_context(writer_public)
     context.snapshot_source = BrokenSource()
 
-    with pytest.raises(SystemExit, match="Snapshot source unavailable"):
+    with pytest.raises(SystemExit, match="snapshot source read failed"):
         runner.build_consumer_runtime(
             _args(
                 market_capture_db=CANONICAL_DB_RELATIVE_PATH,
@@ -276,7 +276,7 @@ def test_no_market_capture_preserves_read_only_app_path_without_trust(monkeypatc
     assert app.state.market_capture_ingestor is None
 
 
-def test_success_path_uses_same_context_and_verified_snapshot_and_orders_poller_after_identity(tmp_path):
+def test_success_path_uses_same_context_and_verified_snapshot_and_orders_poller_after_identity(monkeypatch, tmp_path):
     runner = _runner()
     events = []
     db_path = Path(__file__).resolve().parents[3] / CANONICAL_DB_RELATIVE_PATH
