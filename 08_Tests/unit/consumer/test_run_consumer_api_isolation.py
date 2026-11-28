@@ -69,7 +69,7 @@ def _synthetic_context(writer_public: bytes) -> ConsumerTrustContext:
     now = datetime.now(timezone.utc)
     root_private = Ed25519PrivateKey.generate()
     record = ConsumerManifestTrustRecord(
-        key_id="synthetic-writer",
+        key_id="test-key",
         algorithm="Ed25519",
         public_key=writer_public,
         status="ACTIVE",
@@ -88,7 +88,7 @@ def _synthetic_context(writer_public: bytes) -> ConsumerTrustContext:
         records=(record,),
         signature_algorithm="Ed25519",
         signing_key_id="synthetic-runner-root",
-        signature=b"\\x00" * 64,
+        signature=b"\x00" * 64,
     )
     signed = replace(
         unsigned,
