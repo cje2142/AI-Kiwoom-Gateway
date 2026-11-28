@@ -79,26 +79,53 @@ repository or in this package configuration.
 
 ## Windows owner-run synthetic validation and Wheel build
 
-Run from the repository root in a temporary virtual environment. These commands
-do not require AWS credentials or make AWS API calls; unit tests use local fakes.
+The Provider exists only on this PR branch. First fetch this exact branch in a
+separate worktree; do not run these commands in the PR #146
+`AI-Kiwoom-Gateway-INSTALLER-VERIFY` worktree.
+
+From the Gateway repository's parent directory:
+
+```powershell
+$RepoRoot = "D:\\chatgpr\\AI-Kiwoom-Gateway-AWS-KMS-VERIFY"
+git fetch origin codex/n2e-aws-kms-ed25519-provider-20261129
+git worktree add --detach $RepoRoot origin/codex/n2e-aws-kms-ed25519-provider-20261129
+```
+
+Then run from the new worktree:
 
 ```powershell
 $RepoRoot = (Get-Location).Path
+$ProviderDir = Join-Path $RepoRoot "10_Ops\\providers\\aws_kms_ed25519"
 $Venv = Join-Path $env:TEMP "n2e-aws-kms-provider-venv"
 py -3.12 -m venv $Venv
-$Python = Join-Path $Venv "Scripts\python.exe"
+$Python = Join-Path $Venv "Scripts\\python.exe"
 
+# Gateway dependency is installed as editable from this exact worktree.
 & $Python -m pip install -e $RepoRoot --no-deps
-& $Python -m pip install -e "$RepoRoot\10_Ops\providers\aws_kms_ed25519[test]"
-& $Python -m pytest "$RepoRoot\10_Ops\providers\aws_kms_ed25519\tests" -q
 
-$WheelDir = Join-Path $env:TEMP "n2e-aws-kms-provider-wheel"
-New-Item -ItemType Directory -Force -Path $WheelDir | Out-Null
-& $Python -m pip wheel --no-deps --wheel-dir $WheelDir "$RepoRoot\10_Ops\providers\aws_kms_ed25519"
-Get-ChildItem $WheelDir -Filter "*.whl" | Get-FileHash -Algorithm SHA256
+# Move into the Provider project so pip resolves the optional test extra.
+Push-Location $ProviderDir
+try {
+    & $Python -m pip install -e ".[test]"
+    if ($LASTEXITCODE -ne 0) { throw "Provider test dependency installation failed" }
+
+    & $Python -m pytest ".\\tests" -q
+    if ($LASTEXITCODE -ne 0) { throw "Provider synthetic unit tests failed" }
+
+    $WheelDir = Join-Path $env:TEMP "n2e-aws-kms-provider-wheel"
+    New-Item -ItemType Directory -Force -Path $WheelDir | Out-Null
+    & $Python -m pip wheel --no-deps --wheel-dir $WheelDir .
+    if ($LASTEXITCODE -ne 0) { throw "Provider Wheel build failed" }
+
+    Get-ChildItem $WheelDir -Filter "*.whl" | Get-FileHash -Algorithm SHA256
+}
+finally {
+    Pop-Location
+}
 ```
 
-Do not install the produced wheel into Writer/Consumer runtime during this
+These tests use local fakes and do not require AWS credentials or make AWS API
+calls. Do not install the produced wheel into Writer/Consumer runtime during this
 validation. Record test output, exact wheel filename and SHA-256, then verify
 them against the signed deployment policy/Receipt process before any use.
 
