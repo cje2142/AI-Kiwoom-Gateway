@@ -369,7 +369,11 @@ def test_success_path_uses_same_context_and_verified_snapshot_and_orders_poller_
 def test_manifest_failure_prevents_poller_and_app(monkeypatch):
     runner = _runner()
     events = []
-    context = _synthetic_context(Ed25519PrivateKey.generate().public_key().public_bytes(\n        serialization.Encoding.Raw, serialization.PublicFormat.Raw\n    ))
+    writer_private = Ed25519PrivateKey.generate()
+    writer_public = writer_private.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw
+    )
+    context = _synthetic_context(writer_public)
 
     def fail_verify(*args, **kwargs):
         events.append("verify")
