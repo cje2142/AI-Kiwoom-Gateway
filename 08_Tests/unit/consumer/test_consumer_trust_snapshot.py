@@ -17,6 +17,7 @@ from ai_kiwoom_gateway.consumer.trust_snapshot import (
     resolve_consumer_manifest_key,
     verify_consumer_trust_snapshot,
     validate_consumer_trust_policy,
+    ConsumerTrustContext,
 )
 
 
@@ -26,6 +27,16 @@ class FakeTrustRoot:
 
     def get_public_key(self, key_id: str) -> bytes | None:
         return self.public_key if key_id == "consumer-root-test" else None
+
+
+class FakeSnapshotSource:
+    def __init__(self, snapshot):
+        self.snapshot = snapshot
+        self.reads = 0
+
+    def read_snapshot(self):
+        self.reads += 1
+        return self.snapshot
 
 
 class FakeRevisionState:
@@ -194,3 +205,70 @@ def test_invalid_consumer_trust_policy_fails_closed(policy_change):
     with pytest.raises(ConsumerTrustError):
         validate_consumer_trust_policy(changed)
 
+
+
+def test_consumer_trust_context_reads_and_verifies_snapshot_once():
+    now, snapshot, root, state, policy, _ = _fixture()
+    source = FakeSnapshotSource(snapshot)
+    context = ConsumerTrustContext(
+        snapshot_source=source,
+        trust_root=root,
+        policy=policy,
+        revision_state=state,
+    )
+    verified = context.read_verified_snapshot()
+    assert source.reads == 1
+    assert verified.snapshot is snapshot
+    assert "writer-key-01" in verified.records
+
+
+def test_consumer_trust_context_fails_closed_when_source_is_unavailable():
+    now, snapshot, root, state, policy, _ = _fixture()
+
+    class BrokenSource:
+        def read_snapshot(self):
+            raise OSError("offline")
+
+    context = ConsumerTrustContext(
+        snapshot_source=BrokenSource(),
+        trust_root=root,
+        policy=policy,
+        revision_state=state,
+    )
+    with pytest.raises(ConsumerTrustError, match="source read failed"):
+        context.read_verified_snapshot()
+
+
+def test_consumer_trust_context_rejects_unverified_snapshot_type():
+    now, snapshot, root, state, policy, _ = _fixture()
+
+    class WrongSource:
+        def read_snapshot(self):
+            return {"snapshot": "not-typed"}
+
+    context = ConsumerTrustContext(
+        snapshot_source=WrongSource(),
+        trust_root=root,
+        policy=policy,
+        revision_state=state,
+    )
+    with pytest.raises(ConsumerTrustError, match="invalid snapshot type"):
+        context.read_verified_snapshot()
+
+
+def test_consumer_trust_context_rejects_missing_root_or_revision_state():
+    now, snapshot, root, state, policy, _ = _fixture()
+    with pytest.raises(ConsumerTrustError, match="trust root is unavailable"):
+        ConsumerTrustContext(
+            snapshot_source=FakeSnapshotSource(snapshot),
+            trust_root=object(),
+            policy=policy,
+            revision_state=state,
+        )
+    with pytest.raises(ConsumerTrustError, match="revision state is unavailable"):
+        ConsumerTrustContext(
+            snapshot_source=FakeSnapshotSource(snapshot),
+            trust_root=root,
+            policy=policy,
+            revision_state=object(),
+        )
