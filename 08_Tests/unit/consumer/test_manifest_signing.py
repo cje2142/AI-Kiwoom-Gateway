@@ -162,3 +162,54 @@ def test_rotation_accepts_new_key_only_when_in_snapshot(tmp_path):
 def test_manifest_json_rejects_duplicate_keys():
     with pytest.raises(ManifestVerificationError, match="duplicate"):
         load_manifest_json('{"status":"safe","status":"forged"}')
+
+
+def test_verified_consumer_snapshot_is_reused_without_second_source_read(tmp_path):
+    path = tmp_path / "raw.sqlite3"
+    connection = apsw.Connection(str(path))
+    connection.close()
+    manifest, public, _ = signed_manifest_for(path)
+    snapshot, root, policy, revision_state = consumer_trust_for(public)
+    source = type("Source", (), {"read_snapshot": lambda self: snapshot})()
+    context = ConsumerTrustContext(
+        snapshot_source=source,
+        trust_root=root,
+        policy=policy,
+        revision_state=revision_state,
+    )
+    verified = context.read_verified_snapshot()
+    reads = 1
+
+    class CountingSource:
+        def read_snapshot(self):
+            nonlocal reads
+            reads += 1
+            return snapshot
+
+    context.snapshot_source = CountingSource()
+    identity = verify_writer_manifest(
+        manifest,
+        trust_context=context,
+        verified_consumer_trust=verified,
+    )
+    assert isinstance(identity, VerifiedDatabaseIdentity)
+    assert reads == 1
+    assert revision_state.highest == snapshot.revision
+
+
+def test_verified_consumer_snapshot_requires_its_context(tmp_path):
+    path = tmp_path / "raw.sqlite3"
+    connection = apsw.Connection(str(path))
+    connection.close()
+    manifest, public, _ = signed_manifest_for(path)
+    snapshot, root, policy, revision_state = consumer_trust_for(public)
+    context = ConsumerTrustContext(
+        snapshot_source=type("Source", (), {"read_snapshot": lambda self: snapshot})(),
+        trust_root=root,
+        policy=policy,
+        revision_state=revision_state,
+    )
+    verified = context.read_verified_snapshot()
+    with pytest.raises(ManifestVerificationError, match="requires its ConsumerTrustContext"):
+        verify_writer_manifest(manifest, verified_consumer_trust=verified)
+
