@@ -89,7 +89,7 @@ def test_wrong_and_revoked_public_key_are_rejected(tmp_path):
         revision=1, issued_at=now - timedelta(seconds=1),
         expires_at=now + timedelta(minutes=5), records=(revoked_record,),
         signature_algorithm="Ed25519", signing_key_id="consumer-root-test",
-        signature=b"\\x00" * 64,
+        signature=b"\x00" * 64,
     )
     from ai_kiwoom_gateway.consumer.trust_snapshot import ConsumerTrustPolicy
     from n2e_manifest_test_support import _SyntheticConsumerTrustRoot, _SyntheticConsumerRevisionState
@@ -132,7 +132,7 @@ def test_rotation_accepts_new_key_only_when_in_snapshot(tmp_path):
             provenance="synthetic-rotation-successor",
         ),
     )
-    unsigned = replace(combined_snapshot, records=records, signature=b"\\x00" * 64)
+    unsigned = replace(combined_snapshot, records=records, signature=b"\x00" * 64)
     root_private = Ed25519PrivateKey.generate()
     combined = replace(
         unsigned,
