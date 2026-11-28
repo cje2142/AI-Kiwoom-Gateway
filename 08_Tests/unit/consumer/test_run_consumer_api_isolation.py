@@ -54,17 +54,6 @@ def _identity(path: Path) -> VerifiedDatabaseIdentity:
     from ai_kiwoom_gateway.storage.sqlite_identity import _verified_database_identity
 
 
-class _Context:
-    def __init__(self, verified):
-        self.verified = verified
-        self.revision_state = object()
-        self.read_count = 0
-
-    def read_verified_snapshot(self):
-        self.read_count += 1
-        return self.verified
-
-
 def _synthetic_context(writer_public: bytes) -> ConsumerTrustContext:
     now = datetime.now(timezone.utc)
     root_private = Ed25519PrivateKey.generate()
@@ -123,10 +112,6 @@ def _synthetic_context(writer_public: bytes) -> ConsumerTrustContext:
         ),
         revision_state=RevisionState(),
     )
-
-
-def _verified_snapshot():
-    return VerifiedConsumerTrustSnapshot(snapshot=object(), records={})
 
 
 def test_market_capture_without_trust_context_fails_before_manifest_poller_and_app(monkeypatch):
