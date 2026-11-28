@@ -202,7 +202,7 @@ def test_snapshot_outage_fails_before_manifest_poller_and_app():
     with pytest.raises(SystemExit, match="Snapshot source unavailable"):
         runner.build_consumer_runtime(
             _args(
-                market_capture_db="synthetic/raw.sqlite3",
+                market_capture_db=CANONICAL_DB_RELATIVE_PATH,
                 market_capture_manifest="synthetic/manifest.json",
                 market_capture_max_age_sec=300,
                 market_capture_start_after_sequence=0,
@@ -222,7 +222,7 @@ def test_legacy_pinned_key_arguments_cannot_activate_n2e_market_capture():
     with pytest.raises(SystemExit, match="legacy pinned Writer keys cannot authorize"):
         runner.build_consumer_runtime(
             _args(
-                market_capture_db="synthetic/raw.sqlite3",
+                market_capture_db=CANONICAL_DB_RELATIVE_PATH,
                 market_capture_manifest="synthetic/manifest.json",
                 market_capture_manifest_trusted_key=["legacy=synthetic.pub"],
                 market_capture_max_age_sec=300,
@@ -346,7 +346,7 @@ def test_success_path_uses_same_context_and_verified_snapshot_and_orders_poller_
         return object()
 
     args = _args(
-        market_capture_db=str(db_path),
+        market_capture_db=CANONICAL_DB_RELATIVE_PATH,
         market_capture_manifest="synthetic/manifest.json",
         market_capture_max_age_sec=300,
         market_capture_start_after_sequence=0,
@@ -385,7 +385,7 @@ def test_manifest_failure_prevents_poller_and_app(monkeypatch):
     with pytest.raises(SystemExit, match="failed Consumer trust"):
         runner.build_consumer_runtime(
             _args(
-                market_capture_db="synthetic/raw.sqlite3",
+                market_capture_db=CANONICAL_DB_RELATIVE_PATH,
                 market_capture_manifest="synthetic/manifest.json",
                 market_capture_max_age_sec=300,
                 market_capture_start_after_sequence=0,
@@ -482,7 +482,8 @@ def test_main_invokes_uvicorn_for_non_capture_read_only_mode(monkeypatch):
         app_runner=lambda *args, **kwargs: calls.append((args, kwargs)),
     )
     assert len(calls) == 1
-    assert isinstance(calls[0][0][0], FastAPI)
+    assert calls[0][1]["host"] == "127.0.0.1"
+    assert calls[0][1]["port"] == 18766
 
 
 def test_db_path_resolver_only_accepts_approved_canonical_path():
