@@ -27,6 +27,8 @@ Add an explicit, injectable Runner composition interface/factory. It must provid
 - validated `ConsumerTrustPolicy`
 - protected `ConsumerTrustRevisionState`
 
+The Runner composition function should accept a `trust_context_factory` parameter (defaulting to an unavailable provider that raises `ConsumerTrustError`) so unit tests can inject synthetic dependencies without making an ephemeral provider discoverable or usable in the production process. The factory is a Python composition seam, not a CLI flag or ordinary config value. `main()` uses the default unavailable provider unless a separately approved deployment composition supplies one.
+
 The Runner must not construct a production root from a public mutable JSON file, default key, environment guess, test fixture or repository constant. No production provider/backend ships in this slice unless separately approved and independently validated.
 
 A missing provider is an unavailable trust boundary, not permission to fall back to the old static pinned-key trust path.
