@@ -236,4 +236,3 @@ def test_database_path_mismatch_rejected_before_revision_cas(tmp_path):
         )
 
     assert revision_state.highest == 0
-
