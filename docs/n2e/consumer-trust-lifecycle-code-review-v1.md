@@ -53,3 +53,45 @@ Protocols are injection points; no production root, source or persistent monoton
 ## Review disposition
 
 **CODE SLICE: PARTIAL / NOT READY FOR PRODUCTION INTEGRATION.** Continue with R1–R4 on this isolated branch and owner-run synthetic Windows validation before requesting review.
+
+## Call-path inventory and integration addendum (2026-11-28)
+
+### Repository paths checked on this branch
+
+- `04_Core/src/ai_kiwoom_gateway/capture/manifest_signing.py`: only production implementation of `verify_writer_manifest()`; its verification function is the only repository location found that calls `_verified_database_identity()`.
+- `04_Core/src/ai_kiwoom_gateway/storage/sqlite_identity.py`: `_verified_database_identity()` is guarded by a module-private token; `VerifiedDatabaseIdentity` cannot be directly constructed by ordinary callers.
+- `04_Core/src/ai_kiwoom_gateway/consumer/market_rest_bridge.py`: `SQLiteMarketCapturePoller` accepts only `VerifiedDatabaseIdentity`; checks the opened Consumer SQLite main-file HANDLE at schema validation and every batch connection reopen. Physical identity comparison remains unchanged.
+- `08_Tests/unit/consumer/n2e_manifest_test_support.py`: synthetic Writer Manifest helper was the non-test fixture path invoking verification.
+- `08_Tests/unit/consumer/test_manifest_signing.py`: direct signature success, tampering, revoked/wrong key and rotation tests.
+- `08_Tests/unit/consumer/test_writer_consumer_database_identity.py`: identity token, physical-handle same-file/mismatch and WAL read-only tests.
+- `09_Validation/tools/capture_market_snapshot_production_readonly.py`: Writer capture CLI; not a Consumer Manifest verification caller and not modified.
+
+A source scan of the operational Core and Validation Python paths found no other direct `verify_writer_manifest()` caller or alternate `_verified_database_identity()` minting site. Test calls are confined to the listed Consumer test/helper paths. This is a scoped source inventory, not proof that external or untracked deployment packages have no callers.
+
+### Integrated call order
+
+1. Consumer receives a typed signed `ConsumerManifestTrustSnapshot`, independent trust root, audience/age policy and revision-state adapter.
+2. Snapshot signature, registry/authority/audience, time bounds, record fields and duplicate IDs are validated.
+3. Exact Manifest key ID is resolved from the Consumer snapshot; only ACTIVE Ed25519 keys in their validity interval are accepted.
+4. Canonical Manifest bytes and Ed25519 signature are verified.
+5. Signed payload safety fields and Writer database identity are validated.
+6. Only then is `VerifiedDatabaseIdentity` created.
+7. After identity creation, snapshot revision is committed through the injected anti-rollback state interface. Backend must provide atomic compare-and-set; failure rejects the verification result.
+8. Poller retains independent physical open-handle identity checks, including every reopened connection.
+
+### Updated test coverage
+
+- Consumer Manifest positive verification now uses a signed Consumer snapshot.
+- Invalid Manifest payload/signature is rejected under the new trust input.
+- Wrong public key and REVOKED key are rejected.
+- Rotation is accepted only when the successor key is present in the authenticated Consumer snapshot.
+- Added test proving a revoked key cannot produce `VerifiedDatabaseIdentity`.
+- Existing same-file, different-file, missing-identity and WAL read-only tests remain.
+
+### Integration limitations
+
+- `ConsumerTrustSnapshotSource` is a deployment composition interface; this patch's verifier currently receives an already-read typed snapshot.
+- Trust-root and revision-state adapters are injected interfaces; no production values or backends are selected.
+- The monotonic state contract requires atomic CAS, but no persistent production implementation exists.
+- Consumer application startup composition is not connected to a production trust source.
+- Owner-run Windows compile, pytest and PR-base diff-check are still required; GitHub Actions were not used.
