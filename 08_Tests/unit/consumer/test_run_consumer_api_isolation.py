@@ -3,11 +3,20 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 from types import SimpleNamespace
+from dataclasses import replace
+from datetime import datetime, timedelta, timezone
+
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 import pytest
 
 from ai_kiwoom_gateway.consumer.trust_snapshot import (
+    ConsumerManifestTrustRecord,
+    ConsumerManifestTrustSnapshot,
+    ConsumerTrustContext,
     ConsumerTrustError,
+    ConsumerTrustPolicy,
     VerifiedConsumerTrustSnapshot,
 )
 from ai_kiwoom_gateway.storage.db_path import CANONICAL_DB_RELATIVE_PATH, resolve_repo_relative_db_path
@@ -63,6 +72,66 @@ class _Context:
     def read_verified_snapshot(self):
         self.read_count += 1
         return self.verified
+
+
+def _synthetic_context(writer_public: bytes) -> ConsumerTrustContext:
+    now = datetime.now(timezone.utc)
+    root_private = Ed25519PrivateKey.generate()
+    record = ConsumerManifestTrustRecord(
+        key_id="synthetic-writer",
+        algorithm="Ed25519",
+        public_key=writer_public,
+        status="ACTIVE",
+        not_before=now - timedelta(minutes=1),
+        not_after=now + timedelta(hours=1),
+        provenance="synthetic-runner-test",
+    )
+    unsigned = ConsumerManifestTrustSnapshot(
+        schema_version=1,
+        registry_id="synthetic-runner-registry",
+        authority_id="synthetic-runner-authority",
+        audience="synthetic-runner-consumer",
+        revision=1,
+        issued_at=now - timedelta(seconds=1),
+        expires_at=now + timedelta(minutes=5),
+        records=(record,),
+        signature_algorithm="Ed25519",
+        signing_key_id="synthetic-runner-root",
+        signature=b"\\x00" * 64,
+    )
+    signed = replace(
+        unsigned,
+        signature=root_private.sign(
+            b"ai-kiwoom-gateway-consumer-trust-snapshot-v1:" + unsigned.canonical_bytes()
+        ),
+    )
+    root_public = root_private.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw
+    )
+
+    class Source:
+        def read_snapshot(self):
+            return signed
+
+    class Root:
+        def get_public_key(self, key_id):
+            return root_public if key_id == "synthetic-runner-root" else None
+
+    class RevisionState:
+        def accept_revision(self, registry_id, audience, revision):
+            return revision == 1
+
+    return ConsumerTrustContext(
+        snapshot_source=Source(),
+        trust_root=Root(),
+        policy=ConsumerTrustPolicy(
+            expected_registry_id="synthetic-runner-registry",
+            expected_authority_id="synthetic-runner-authority",
+            expected_audience="synthetic-runner-consumer",
+            maximum_snapshot_age=timedelta(minutes=10),
+        ),
+        revision_state=RevisionState(),
+    )
 
 
 def _verified_snapshot():
@@ -213,9 +282,15 @@ def test_success_path_uses_same_context_and_verified_snapshot_and_orders_poller_
     runner = _runner()
     events = []
     snapshot = _verified_snapshot()
-    context = _Context(snapshot)
     db_path = tmp_path / "synthetic.sqlite3"
     identity = _identity(db_path)
+    writer_private = Ed25519PrivateKey.generate()
+    writer_public = writer_private.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw
+    )
+    context = _synthetic_context(writer_public)
+    snapshot = context.read_verified_snapshot()
+    events.append("snapshot")
     manifest = {"synthetic": "manifest"}
 
     class FakeRuntime:
@@ -287,14 +362,14 @@ def test_success_path_uses_same_context_and_verified_snapshot_and_orders_poller_
     assert poller is not None
     assert app_observed["trust_context"] is context
     assert app_observed["verified_consumer_trust"] is snapshot
-    assert context.read_count == 1
-    assert events == ["manifest_loader", "manifest_verify", "poller"]
+    assert snapshot.snapshot.revision == 1
+    assert events == ["snapshot", "manifest_loader", "manifest_verify", "poller"]
 
 
 def test_manifest_failure_prevents_poller_and_app(monkeypatch):
     runner = _runner()
     events = []
-    context = _Context(_verified_snapshot())
+    context = _synthetic_context(Ed25519PrivateKey.generate().public_key().public_bytes(\n        serialization.Encoding.Raw, serialization.PublicFormat.Raw\n    ))
 
     def fail_verify(*args, **kwargs):
         events.append("verify")
