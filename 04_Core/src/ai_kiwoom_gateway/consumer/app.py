@@ -43,7 +43,7 @@ def create_app(
     if app_trust_context is not None:
         try:
             app.state.verified_consumer_trust = app_trust_context.read_verified_snapshot()
-            app.state.consumer_trust_status = "VERIFIED"
+            app.state.consumer_trust_status = "SNAPSHOT_AUTHENTICATED"
         except ConsumerTrustError as exc:
             app_trust_error = type(exc).__name__
             app.state.consumer_trust_status = "UNAVAILABLE"
@@ -81,11 +81,11 @@ def create_app(
                 "production_requests_enabled": False,
                 "reason": (
                     "consumer_trust_unavailable"
-                    if app.state.consumer_trust_status != "VERIFIED"
+                    if app.state.consumer_trust_status != "SNAPSHOT_AUTHENTICATED"
                     else "market_capture_db_not_configured"
                 ),
             }
-        if app.state.consumer_trust_status != "VERIFIED":
+        if app.state.consumer_trust_status != "SNAPSHOT_AUTHENTICATED":
             return {
                 "status": "DISABLED",
                 "read_only": True,
