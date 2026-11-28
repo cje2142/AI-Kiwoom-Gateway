@@ -4,7 +4,6 @@ import base64
 import hashlib
 import io
 from datetime import datetime, timezone
-from types import SimpleNamespace
 
 import pytest
 from cryptography.hazmat.primitives import serialization
@@ -105,22 +104,32 @@ def test_trust_registry_returns_raw_public_key_for_only_pinned_id():
 
 
 def test_dynamodb_state_uses_conditional_sequence_update():
+    class ConditionalCheckFailed(Exception):
+        def __init__(self):
+            self.response = {"Error": {"Code": "ConditionalCheckFailedException"}}
+
     class Table:
         def __init__(self):
             self.item = {}
+
         def get_item(self, **_kwargs):
             return {"Item": self.item}
+
         def update_item(self, **kwargs):
             sequence = kwargs["ExpressionAttributeValues"][":sequence"]
             if self.item.get("highest_sequence", 0) >= sequence:
-                raise SimpleNamespace(response={"Error": {"Code": "ConditionalCheckFailedException"}})
-            self.item = {"highest_sequence": sequence}
+                raise ConditionalCheckFailed()
+            self.item = {
+                "highest_sequence": sequence,
+                "receipt_id": kwargs["ExpressionAttributeValues"][":receipt_id"],
+            }
+
     table = Table()
     state = DynamoDbInstallationState(table=table)
     assert state.highest_sequence("issuer", "deployment") == 0
     assert state.accept_if_newer("issuer", "deployment", 1, "receipt-1")
     assert not state.accept_if_newer("issuer", "deployment", 1, "receipt-2")
-
+    assert state.highest_sequence("issuer", "deployment") == 1
 
 
 def test_receipt_issuer_signs_and_publishes_existing_v1_payload_once():
@@ -128,7 +137,6 @@ def test_receipt_issuer_signs_and_publishes_existing_v1_payload_once():
         canonical_installation_receipt_payload,
     )
     from aws_kms_writer_provider.provider import (
-        AwsKmsInstallationReceiptIssuer,
         S3InstallationReceiptSource,
     )
 
@@ -182,7 +190,6 @@ def test_receipt_issuer_signs_and_publishes_existing_v1_payload_once():
     assert source.read_receipt("install-01") == receipt
     with pytest.raises(AwsKmsProviderError, match="durably published"):
         issuer.issue(payload)
-
 
 
 def test_receipt_key_trust_returns_no_key_when_revoked():
