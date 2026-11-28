@@ -190,7 +190,7 @@ def build_consumer_runtime(
         try:
             verified_consumer_trust = context.read_verified_snapshot()
         except ConsumerTrustError as exc:
-            raise SystemExit("Consumer Trust Snapshot authentication failed") from exc
+            raise SystemExit(f"Consumer Trust Snapshot authentication failed: {exc}") from exc
 
         repo_root = Path(__file__).resolve().parents[2]
         market_capture_db_path = resolve_repo_relative_db_path(
