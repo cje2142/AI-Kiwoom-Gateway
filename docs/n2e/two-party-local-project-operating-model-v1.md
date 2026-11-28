@@ -1,0 +1,118 @@
+# N2-E Project Operating Model — Two-Party, Owner-Operated Local Evidence
+
+Date: 2026-11-28  
+Project: `cje2142/AI-Kiwoom-Gateway`  
+Decision: **Two-party project — User (final approver/operator) + ChatGPT (Project Lead/technical implementer and reviewer)**
+
+## 1. Governance model
+
+This is a personal project. There is no separate deployment manager, security administrator, trust authority team, platform team or Writer operations team assumed by this plan.
+
+Roles:
+- **User:** project owner, environment owner, final approver. Performs the local commands and any machine-bound steps that require access to the user's Windows computer. Explicitly authorizes sensitive operations by scope.
+- **ChatGPT:** Project Lead. Owns architecture proposals, repository changes, code review, test design, evidence format, analysis of user-supplied local outputs, risk assessment and status reconciliation. Executes GitHub repository operations only within the approved scope and available connector capabilities.
+
+The phrase "owner-provided evidence" means the User supplies outputs from their own local environment. It does not imply an absent third-party team.
+
+## 2. Working agreement
+
+1. Work in small, necessary steps. Reuse existing PR #125/#126/#132/#133/#134/#135 code and historical test results. No duplicate tests, providers, trust verifiers, or documentation sets.
+2. ChatGPT reads the repository and creates isolated draft changes/PRs. The User reviews and approves project direction. Do not merge or change `main` unless the User explicitly directs it.
+3. The User runs only the local commands that require the Windows machine, then pastes sanitized output. ChatGPT interprets the result, checks it against the source/commit, records evidence and determines pass/fail.
+4. GitHub operations must not be presented as local machine execution. ChatGPT cannot read files, processes, Windows handles or local credential stores unless an authorized local tool specifically exposes them. Where no such access exists, User-run output is the evidence path.
+5. No invented "administrator"/"owner team" dependencies. For a personal project, the User is the deployment and platform authority. When evidence depends on a third-party cloud/HSM/storage provider, use that provider's own non-secret attestation or local proof, not a fictional project administrator.
+6. Keep the evidence repository clean: only sanitized metadata, fingerprints, digests, test reports and references. Never commit private keys, passwords, API tokens, secret values, credential-store exports, operational DB contents, raw secret handles or unredacted logs.
+
+## 3. Trust design adapted to a local personal project
+
+### E1 — Consumer Root and Snapshot source
+
+Use a **separate Consumer-specific Root** with local-only development/test provisioning:
+- Generate only an ephemeral/test Ed25519 signer key in a local isolated test fixture or explicitly designated local test tool.
+- The private test key remains outside Git and outside production runtime; do not serialize it into the repository or logs.
+- Compute a SHA-256 fingerprint from the raw 32-byte public key. The User can run the local command and provide the fingerprint output; ChatGPT checks format and records its test scope.
+- For a local-only Snapshot source, prefer a read-only local fixture/source adapter for tests. The source returns a signed Snapshot and safe metadata; the Root resolver supplies the public Root independently. Root and Snapshot source remain separate interfaces.
+- Run existing Snapshot verifier tests and only add a narrowly required integration test if an actual uncovered failure exists. Do not claim a local fixture is a production trust anchor.
+
+E1 local acceptance can prove interface composition, signature checks, policy/freshness/claims rejection and fail-closed behavior in the local test environment. It cannot prove a production trust chain.
+
+### E2 — Durable revision state / CAS
+
+First decide whether this personal project requires durable cross-process anti-rollback for local runs. Do not silently introduce JSON/SQLite simply because no external platform team exists.
+- If the approved scope remains unit/synthetic testing, the existing in-memory fake is sufficient only for tests; E2 operational durability remains N/A for that scope.
+- If local multi-process/restart durability is required, ChatGPT proposes one narrowly scoped local design with file/OS ACL, atomic compare-and-advance, crash consistency and recovery tests. The User approves that design before implementation.
+- A local-only backend must be explicitly labeled non-production and must not be represented as a protected production CAS service.
+- Do not use the operational Market Capture database as the revision store.
+
+### E3 — Writer signer, Provider and installation provenance
+
+Separate production key custody from local development validation:
+- For local synthetic testing, use ephemeral Ed25519 test keys generated by tests, fake signer providers, synthetic trust records and temporary directories.
+- Validate the existing Provider interface, challenge verification, exact artifact/version/digest policy and Installer Receipt verifier using synthetic artifacts/receipts.
+- Record provider package name, version, wheel SHA-256, lockfile digest and test report when these can be reproduced locally.
+- Never use the user's production Kiwoom/API credentials or any real signing key for these tests.
+- Production non-exportable key custody is a separate future acceptance goal. In a two-party local project, the User can attest to the chosen local OS/HSM boundary and supply sanitized local command output; ChatGPT reviews it. Do not claim cryptographic non-exportability from a software assertion alone.
+
+## 4. Evidence collection workflow for two people
+
+| Step | User | ChatGPT |
+|---|---|---|
+| Plan | Approves local scope and any sensitive operation boundary | Proposes minimum implementation/test |
+| Prepare | Provides local tool/OS details when needed | Reads existing code, reuses tests, prepares safe command |
+| Execute | Runs local command on own Windows machine | Does not claim execution; waits for supplied output |
+| Review | Supplies sanitized output only | Checks exact SHA, command, pass/fail, warnings and limits |
+| Record | Confirms the evidence belongs to the stated local run | Records evidence reference in an isolated branch/PR |
+| Accept | Makes final project decision | Recommends PASS/BLOCKED with reasons |
+
+Each evidence record must identify:
+- exact repository and commit SHA;
+- local OS/Python/tool versions where relevant;
+- exact command;
+- pass/fail/skip and warning counts;
+- worktree cleanliness where source integrity matters;
+- scope (synthetic/local/production);
+- what the result does not prove.
+
+## 5. Revised gate labels
+
+Do not mix local project validation with production acceptance.
+
+| Gate | Local project status target | Production status |
+|---|---|---|
+| E1 Root/Snapshot | LOCAL PASS using separate ephemeral test Root + local signed Snapshot source | NOT CLAIMED |
+| E2 CAS | LOCAL TEST PASS with in-memory fake; durable local CAS only if explicitly required | NOT CLAIMED |
+| E3 Writer key/provider/receipt | LOCAL SYNTHETIC PASS using ephemeral keys/fakes/test artifacts | NOT CLAIMED |
+
+The overall personal-project N2-E work can be marked **LOCAL DESIGN / SYNTHETIC VALIDATION COMPLETE** if the user-approved local acceptance criteria pass. Do not call this "production N2-E accepted".
+
+## 6. Security and approval boundaries
+
+The user's latest design approval is limited to local design:
+- environment = `local`;
+- Root = `separate`;
+- approval = `design`.
+
+It does not automatically authorize real production key reads, Credential Manager access, REST/API credential use, operational Gateway/Consumer actions, operational DB/WAL/SHM access, live capture, Collector/Scheduler, account/order activity, or GitHub Actions.
+
+If local test keys are needed, they must be newly generated ephemeral test material, not found by scanning user credential stores or reusing production secrets.
+
+For a later production path, the User must separately approve the exact resources/actions. Until then, preserve fail-closed defaults and keep Market Capture disabled.
+
+## 7. Next minimal implementation sequence
+
+1. Reconcile this two-party operating model with the E1–E3 evidence intake. No new provider/backend yet.
+2. Complete local E1 using ephemeral test Root + local signed Snapshot source, reusing the existing verifier. Add only the minimum missing test if current suites do not already cover the path.
+3. Decide whether E2 durable local CAS is actually required. Keep in-memory fixture if synthetic-only scope is sufficient.
+4. Complete E3 local synthetic evidence using existing PR #126/#132/#133 contracts; verify exact artifact metadata without reading production credentials.
+5. Record local gate results separately from all production blockers.
+6. Do not touch E4/live handles until separately approved and local/operational prerequisites are defined.
+
+## 8. Status
+
+This document changes project governance/design for the personal two-party model only. It does not itself implement Root, Snapshot source, CAS or Provider code.
+
+**Project ownership:** User + ChatGPT only.  
+**Production key/secret access:** not authorized.  
+**Market Capture:** disabled.  
+**main / PR #133–#135:** unchanged by this document.  
+**N2-E production acceptance:** NOT PROVEN.
