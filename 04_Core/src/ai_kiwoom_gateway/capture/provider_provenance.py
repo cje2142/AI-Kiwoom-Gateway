@@ -8,6 +8,7 @@ installer's pre-install wheel digest verification.
 from __future__ import annotations
 
 import base64
+import hashlib
 import binascii
 import json
 import re
@@ -26,6 +27,27 @@ _DISTRIBUTION_RE = re.compile(r"[-_.]+")
 
 class ProviderProvenanceError(RuntimeError):
     """Provider package provenance could not be authenticated."""
+
+
+def sha256_artifact_file(path: str | "Path") -> str:
+    """Hash the exact staged artifact bytes in bounded chunks before installation.
+
+    The caller owns staging, trust policy, installation and receipt signing.
+    This helper performs no installation, key access, signing or persistence.
+    """
+    from pathlib import Path
+
+    artifact_path = Path(path)
+    if not artifact_path.is_file():
+        raise ProviderProvenanceError("staged Provider artifact does not exist")
+    digest = hashlib.sha256()
+    try:
+        with artifact_path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+    except OSError as exc:
+        raise ProviderProvenanceError("cannot read staged Provider artifact") from exc
+    return digest.hexdigest()
 
 
 def canonical_distribution_name(value: str) -> str:
