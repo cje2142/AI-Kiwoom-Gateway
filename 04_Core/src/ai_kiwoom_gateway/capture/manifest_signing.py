@@ -406,10 +406,17 @@ def sign_writer_manifest(
 def verify_writer_manifest(
     manifest: Mapping[str, Any],
     *,
-    pinned_public_keys: Mapping[str, bytes],
-    revoked_key_ids: frozenset[str] = frozenset(),
+    trust_snapshot: Any | None = None,
+    trust_root: Any | None = None,
+    trust_policy: Any | None = None,
+    revision_state: Any | None = None,
+    trust_context: Any | None = None,
 ) -> Any:
-    """Verify exact payload bytes against pinned Ed25519 keys, then mint identity."""
+    """Verify a Consumer-authenticated trust snapshot and Manifest before minting identity.
+
+    This is the sole verification/minting path. The Consumer must not fall back
+    to static key maps or a Writer-owned registry in production.
+    """
     if not isinstance(manifest, Mapping):
         raise ManifestVerificationError("manifest must be an object")
     envelope = manifest.get(SIGNATURE_FIELD)
@@ -419,12 +426,40 @@ def verify_writer_manifest(
         raise ManifestVerificationError("unsupported manifest signature algorithm")
     if not isinstance(envelope.get("signature"), str):
         raise ManifestVerificationError("manifest signature encoding is invalid")
-    key_id = envelope["key_id"]
-    if not isinstance(key_id, str) or not key_id or key_id in revoked_key_ids:
-        raise ManifestVerificationError("manifest signing key is missing or revoked")
-    public_bytes = pinned_public_keys.get(key_id)
-    if not isinstance(public_bytes, bytes):
-        raise ManifestVerificationError("manifest signing key is not pinned")
+    key_id = envelope.get("key_id")
+    if not isinstance(key_id, str) or not key_id.strip():
+        raise ManifestVerificationError("manifest signing key is missing")
+
+    # Import lazily to avoid a module import cycle. The Consumer trust context
+    # reads and authenticates one authoritative snapshot per Manifest check.
+    from ai_kiwoom_gateway.consumer.trust_snapshot import (
+        ConsumerTrustContext,
+        ConsumerTrustError,
+        commit_consumer_trust_revision,
+        resolve_consumer_manifest_key,
+        verify_consumer_trust_snapshot,
+    )
+
+    try:
+        if trust_context is not None:
+            if not isinstance(trust_context, ConsumerTrustContext):
+                raise ConsumerTrustError("Consumer trust context has an invalid type")
+            verified_context = trust_context.read_verified_snapshot()
+            trust_snapshot = verified_context.snapshot
+            records = verified_context.records
+            revision_state = trust_context.revision_state
+        else:
+            if trust_snapshot is None or trust_root is None or trust_policy is None or revision_state is None:
+                raise ConsumerTrustError("complete Consumer trust dependencies are required")
+            records = verify_consumer_trust_snapshot(
+                trust_snapshot,
+                trust_root=trust_root,
+                policy=trust_policy,
+            )
+        public_bytes = resolve_consumer_manifest_key(key_id, records)
+    except ConsumerTrustError as exc:
+        raise ManifestVerificationError("Consumer trust snapshot rejected Manifest key") from exc
+
     try:
         signature = base64.b64decode(envelope["signature"], validate=True)
         if len(signature) != 64 or len(public_bytes) != 32:
@@ -433,6 +468,11 @@ def verify_writer_manifest(
         public_key.verify(signature, _canonical_payload(manifest))
     except (binascii.Error, ValueError, InvalidSignature) as exc:
         raise ManifestVerificationError("manifest signature verification failed") from exc
+
     payload = {key: value for key, value in manifest.items() if key != SIGNATURE_FIELD}
     identity = _validate_payload(payload)
+    try:
+        commit_consumer_trust_revision(trust_snapshot, revision_state)
+    except ConsumerTrustError as exc:
+        raise ManifestVerificationError("Consumer trust snapshot revision rejected") from exc
     return _verified_database_identity(identity)

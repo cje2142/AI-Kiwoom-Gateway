@@ -10,6 +10,10 @@ from ai_kiwoom_gateway.consumer.runtime import (
     ConsumerRuntime,
     normalize_consumer_symbol,
 )
+from ai_kiwoom_gateway.consumer.trust_snapshot import (
+    ConsumerTrustContext,
+    ConsumerTrustError,
+)
 
 
 API_VERSION = "0.1"
@@ -17,9 +21,14 @@ API_VERSION = "0.1"
 
 def create_app(
     runtime: ConsumerRuntime | None = None,
+    *,
+    trust_context: ConsumerTrustContext | None = None,
 ) -> FastAPI:
     consumer = runtime or ConsumerRuntime()
-
+    if trust_context is not None and not isinstance(trust_context, ConsumerTrustContext):
+        raise TypeError("trust_context must be a ConsumerTrustContext")
+    app_trust_context = trust_context
+    app_trust_error: str | None = None
     app = FastAPI(
         title="AI Kiwoom Gateway Consumer API",
         version=API_VERSION,
@@ -30,6 +39,18 @@ def create_app(
         ),
     )
     app.state.consumer_runtime = consumer
+    app.state.consumer_trust_context = app_trust_context
+    if app_trust_context is not None:
+        try:
+            app.state.verified_consumer_trust = app_trust_context.read_verified_snapshot()
+            app.state.consumer_trust_status = "SNAPSHOT_AUTHENTICATED"
+        except ConsumerTrustError as exc:
+            app_trust_error = type(exc).__name__
+            app.state.consumer_trust_status = "UNAVAILABLE"
+    else:
+        app_trust_error = "ConsumerTrustContextRequired"
+        app.state.consumer_trust_status = "UNAVAILABLE"
+    app.state.consumer_trust_error = app_trust_error
 
     @app.get("/health")
     async def health() -> dict:
@@ -40,6 +61,8 @@ def create_app(
             "execution_enabled": False,
             "raw_market_stream_exposed": False,
             "feature_usage_class": "RESEARCH",
+            "consumer_trust_status": app.state.consumer_trust_status,
+            "consumer_trust_required": True,
         }
 
     @app.get("/v1/capabilities")
@@ -56,7 +79,19 @@ def create_app(
                 "read_only": True,
                 "execution_enabled": False,
                 "production_requests_enabled": False,
-                "reason": "market_capture_db_not_configured",
+                "reason": (
+                    "consumer_trust_unavailable"
+                    if app.state.consumer_trust_status != "SNAPSHOT_AUTHENTICATED"
+                    else "market_capture_db_not_configured"
+                ),
+            }
+        if app.state.consumer_trust_status != "SNAPSHOT_AUTHENTICATED":
+            return {
+                "status": "DISABLED",
+                "read_only": True,
+                "execution_enabled": False,
+                "production_requests_enabled": False,
+                "reason": "consumer_trust_unavailable",
             }
         return {
             "status": "READ_ONLY_CAPTURE_INGEST_ENABLED",
