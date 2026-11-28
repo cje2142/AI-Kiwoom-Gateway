@@ -19,40 +19,6 @@ from ai_kiwoom_gateway.consumer.trust_snapshot import (
     validate_consumer_trust_policy,
 )
 
-@pytest.mark.parametrize(
-    "mutation",
-    [
-        {"schema_version": True},
-        {"registry_id": 17},
-        {"audience": ""},
-        {"signature": "not-bytes"},
-        {"records": []},
-        {"issued_at": "not-a-datetime"},
-    ],
-)
-def test_direct_snapshot_model_rejects_invalid_scalar_types(mutation):
-    now, snapshot, root, state, policy, _ = _fixture()
-    changed = replace(snapshot, **mutation)
-    with pytest.raises(ConsumerTrustError):
-        verify_consumer_trust_snapshot(changed, trust_root=root, policy=policy, now=now)
-
-
-@pytest.mark.parametrize(
-    "policy_change",
-    [
-        {"maximum_snapshot_age": timedelta(0)},
-        {"maximum_snapshot_age": timedelta(seconds=-1)},
-        {"maximum_clock_skew": timedelta(0)},
-        {"expected_audience": ""},
-    ],
-)
-def test_invalid_consumer_trust_policy_fails_closed(policy_change):
-    now, snapshot, root, state, policy, _ = _fixture()
-    changed = replace(policy, **policy_change)
-    with pytest.raises(ConsumerTrustError):
-        validate_consumer_trust_policy(changed)
-
-
 
 class FakeTrustRoot:
     def __init__(self, public_key: bytes):
@@ -193,3 +159,38 @@ def test_consumer_snapshot_revision_is_committed_only_after_full_acceptance():
     assert state.highest == 1
     with pytest.raises(ConsumerTrustError, match="rollback, replay"):
         commit_consumer_trust_revision(snapshot, state)
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        {"schema_version": True},
+        {"registry_id": 17},
+        {"audience": ""},
+        {"signature": "not-bytes"},
+        {"records": []},
+        {"issued_at": "not-a-datetime"},
+    ],
+)
+def test_direct_snapshot_model_rejects_invalid_scalar_types(mutation):
+    now, snapshot, root, state, policy, _ = _fixture()
+    changed = replace(snapshot, **mutation)
+    with pytest.raises(ConsumerTrustError):
+        verify_consumer_trust_snapshot(changed, trust_root=root, policy=policy, now=now)
+
+
+@pytest.mark.parametrize(
+    "policy_change",
+    [
+        {"maximum_snapshot_age": timedelta(0)},
+        {"maximum_snapshot_age": timedelta(seconds=-1)},
+        {"maximum_clock_skew": timedelta(0)},
+        {"expected_audience": ""},
+    ],
+)
+def test_invalid_consumer_trust_policy_fails_closed(policy_change):
+    now, snapshot, root, state, policy, _ = _fixture()
+    changed = replace(policy, **policy_change)
+    with pytest.raises(ConsumerTrustError):
+        validate_consumer_trust_policy(changed)
+
