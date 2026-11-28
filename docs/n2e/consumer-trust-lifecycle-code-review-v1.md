@@ -29,7 +29,7 @@ Date: 2026-11-28
 
 ### P1 — Production startup caller not yet wired
 
-The FastAPI factory has an explicit injection point and synthetic startup tests. The production hosting/CLI composition that invokes `create_app()` has not been identified and updated to supply the real ConsumerTrustContext. Therefore production startup is NOT wired.
+The FastAPI factory has an explicit injection point and synthetic startup tests. The production hosting/CLI composition that invokes `create_app()` has not been identified and updated to supply the real ConsumerTrustContext. The app factory hook and synthetic tests exist, but the deployment caller remains NOT wired.
 
 ### P2 — Trust Root / lifecycle authority absent
 
