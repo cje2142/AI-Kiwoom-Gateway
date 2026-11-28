@@ -1,8 +1,8 @@
 # N2-E Provider Provenance — Code Review
 
-Date: 2026-11-27  
-Reviewed branch: `codex/n2e-provider-provenance-20261127`  
-Reviewed commit: `dec483418bdc018cff5285ec71b6696366e77be9`  
+Date: 2026-11-27
+Reviewed branch: `codex/n2e-provider-provenance-20261127`
+Reviewed commit: `dec483418bdc018cff5285ec71b6696366e77be9`
 Base: `b29a14d001835840cd325d0e37218296395f9a86`
 
 ## Review conclusion
