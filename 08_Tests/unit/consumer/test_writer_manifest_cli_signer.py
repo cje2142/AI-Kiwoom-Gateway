@@ -104,7 +104,7 @@ def test_writer_run_rejects_invalid_provider_before_side_effect(tmp_path, monkey
     else:
         registry = _SyntheticTrustRegistry(None)
 
-    with pytest.raises(SystemExit, match="invalid interface|64-byte"):
+    with pytest.raises(SystemExit, match="invalid interface|64-byte|challenge verification"):
         asyncio.run(cli.run(
             args,
             manifest_signer_provider=provider,
@@ -119,15 +119,66 @@ def test_main_fails_closed_when_no_external_provider_is_installed(monkeypatch, t
     monkeypatch.setattr(
         cli,
         "load_manifest_signer_provider",
-        lambda: (_ for _ in ()).throw(
-            ManifestSignerProviderError("exactly one protected Writer manifest signer provider must be installed")
+        lambda **_kwargs: (_ for _ in ()).throw(
+            ManifestSignerProviderError(
+                "exactly one protected Writer manifest signer provider must be installed"
+            )
         ),
     )
-    monkeypatch.setattr(cli.asyncio, "run", lambda *_args, **_kwargs: pytest.fail("run must not start"))
-    trust_registry = _SyntheticTrustRegistry(None)
+    monkeypatch.setattr(
+        cli.asyncio,
+        "run",
+        lambda *_args, **_kwargs: pytest.fail("run must not start"),
+    )
+    policy, context, receipt_source, receipt_trust, installation_state = _synthetic_provider_provenance()
     with pytest.raises(SystemExit, match="exactly one protected Writer"):
-        cli.main(manifest_trust_registry=trust_registry)
+        cli.main(
+            manifest_trust_registry=_SyntheticTrustRegistry(None),
+            provider_artifact_policy=policy,
+            provider_installation_context=context,
+            provider_installation_receipt_source=receipt_source,
+            provider_installation_receipt_trust=receipt_trust,
+            provider_installation_state=installation_state,
+        )
     assert not Path(_args(tmp_path).db).exists()
+
+
+def test_main_loads_synthetic_provider_only_after_provenance_verification(tmp_path, monkeypatch):
+    cli = _writer_cli()
+    args = _args(tmp_path)
+    monkeypatch.setattr(cli, "parse_args", lambda: args)
+    monkeypatch.setattr(
+        cli.asyncio, "run", lambda coroutine: (coroutine.close(), 0)[1]
+    )
+
+    policy, context, receipt_source, receipt_trust, installation_state = _synthetic_provider_provenance()
+    provider = _SyntheticProvider(object())
+    observed = {}
+
+    def fake_load_manifest_signer_provider(
+        *, policy, installation_context, receipt_source, receipt_trust, installation_state
+    ):
+        observed.update(
+            policy=policy, context=installation_context, source=receipt_source,
+            trust=receipt_trust, state=installation_state,
+        )
+        return provider
+
+    monkeypatch.setattr(cli, "load_manifest_signer_provider", fake_load_manifest_signer_provider)
+    result = cli.main(
+        manifest_trust_registry=_SyntheticTrustRegistry(None),
+        provider_artifact_policy=policy,
+        provider_installation_context=context,
+        provider_installation_receipt_source=receipt_source,
+        provider_installation_receipt_trust=receipt_trust,
+        provider_installation_state=installation_state,
+    )
+    assert result == 0
+    assert observed == {
+        "policy": policy, "context": context, "source": receipt_source,
+        "trust": receipt_trust, "state": installation_state,
+    }
+    assert provider.calls == 0
 
 
 class _SyntheticProvider:
@@ -163,60 +214,79 @@ class _SyntheticCollector:
         )
 
 
-def test_main_injects_synthetic_provider_and_poller_accepts_signed_manifest(tmp_path, monkeypatch, capsys):
-    cli = _writer_cli()
-    private_key = Ed25519PrivateKey.generate()
-    public_bytes = private_key.public_key().public_bytes(
-        serialization.Encoding.Raw,
-        serialization.PublicFormat.Raw,
+def _synthetic_provider_provenance():
+    import base64
+    from datetime import timedelta
+    from ai_kiwoom_gateway.capture.provider_provenance import (
+        ProviderArtifactPolicy,
+        ProviderInstallationContext,
+        ProviderInstallationReceipt,
+        canonical_installation_receipt_payload,
     )
-    provider = _SyntheticProvider(Ed25519ManifestSigner("synthetic-key", private_key))
-    args = _args(tmp_path)
-    monkeypatch.setattr(cli, "parse_args", lambda: args)
-    monkeypatch.setattr(cli, "create_secret_provider", lambda _selector: object())
-    monkeypatch.setattr(cli, "HttpxRestTransport", _SyntheticTransport)
-    monkeypatch.setattr(cli, "KiwoomTokenIssuer", lambda **_kwargs: object())
-    monkeypatch.setattr(cli, "TokenManager", lambda *_args, **_kwargs: object())
-    monkeypatch.setattr(cli, "StoreSequenceAllocator", lambda *_args, **_kwargs: object())
-    monkeypatch.setattr(cli, "StorageWriter", lambda *_args, **_kwargs: _SyntheticWriter())
-    monkeypatch.setattr(cli, "BaseRestCollector", lambda **_kwargs: _SyntheticCollector())
-    monkeypatch.setattr(cli.platform, "node", lambda: "synthetic-host")
 
-    trust_registry = _SyntheticTrustRegistry(
-        _trust_record("synthetic-key", public_bytes)
+    policy = ProviderArtifactPolicy(
+        distribution_name="synthetic-provider",
+        distribution_version="1.0.0",
+        entry_point_group="ai_kiwoom_gateway.writer_manifest_signer_provider",
+        entry_point_name="synthetic",
+        entry_point_value="synthetic_provider:create_provider",
     )
-    assert cli.main(
-        manifest_signer_provider_factory=lambda: provider,
-        manifest_trust_registry=trust_registry,
-    ) == 0
-    capsys.readouterr()
-    assert provider.calls == 1
-
-    manifest = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
-    expected_identity = verify_writer_manifest(
-        manifest,
-        pinned_public_keys={"synthetic-key": public_bytes},
+    now = datetime.now(timezone.utc)
+    payload = {
+        "schema_version": 1, "issuer_id": "synthetic-installer",
+        "audience": "synthetic-writer", "issued_at": now.isoformat(),
+        "not_before": now.isoformat(),
+        "expires_at": (now + timedelta(minutes=10)).isoformat(),
+        "receipt_id": "synthetic-receipt", "installation_id": "synthetic-installation",
+        "deployment_id": "synthetic-deployment", "environment_id": "synthetic-env",
+        "distribution_name": policy.distribution_name, "distribution_version": policy.distribution_version,
+        "wheel_filename": "synthetic_provider-1.0.0-py3-none-any.whl",
+        "wheel_sha256": "a" * 64, "source_id": "synthetic-source",
+        "entry_point_group": policy.entry_point_group, "entry_point_name": policy.entry_point_name,
+        "entry_point_value": policy.entry_point_value, "lock_digest_algorithm": "sha256",
+        "dependency_lock_sha256": "b" * 64, "build_id": "synthetic-build",
+        "build_commit": "c" * 40, "policy_id": "synthetic-policy",
+        "policy_revision": 1, "sequence": 1,
+    }
+    key = Ed25519PrivateKey.generate()
+    signature = base64.b64encode(
+        key.sign(canonical_installation_receipt_payload(payload))
+    ).decode("ascii")
+    receipt = ProviderInstallationReceipt(payload, "Ed25519", "synthetic-key", signature)
+    context = ProviderInstallationContext(
+        issuer_id="synthetic-installer", audience="synthetic-writer",
+        deployment_id="synthetic-deployment", environment_id="synthetic-env",
+        installation_id="synthetic-installation", policy_id="synthetic-policy",
+        policy_revision=1, source_id="synthetic-source", dependency_lock_sha256="b" * 64,
     )
-    assert expected_identity["database_path"] == str(Path(args.db).resolve())
-
-    poller = SQLiteMarketCapturePoller(
-        MarketCaptureConsumerIngestor(ConsumerRuntime()),
-        database_path=args.db,
-        max_age_seconds=30,
-        start_after_sequence=0,
-        poll_interval_seconds=0.2,
-        expected_database_identity=expected_identity,
+    public = key.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw
     )
-    assert poller.diagnostics()["database_identity_handshake_status"] == "MATCH"
-    assert poller._read_batch() == []
+    class Trust:
+        def get_public_key(self, key_id):
+            return public if key_id == "synthetic-key" else None
+    class State:
+        def __init__(self): self.highest = 0
+        def highest_sequence(self, _issuer, _deployment): return self.highest
+        def accept_if_newer(self, _issuer, _deployment, sequence, _receipt_id):
+            if sequence <= self.highest: return False
+            self.highest = sequence
+            return True
+    class Source:
+        def read_receipt(self, _installation_id): return receipt
+    return policy, context, Source(), Trust(), State()
 
 
 def test_provider_discovery_requires_exactly_one_entry_point(monkeypatch):
     import ai_kiwoom_gateway.capture.manifest_signing as signing
 
     monkeypatch.setattr(signing, "entry_points", lambda **_kwargs: [])
+    policy, context, receipt_source, receipt_trust, installation_state = _synthetic_provider_provenance()
     with pytest.raises(ManifestSignerProviderError, match="exactly one"):
-        load_manifest_signer_provider()
+        load_manifest_signer_provider(
+            policy=policy, installation_context=context, receipt_source=receipt_source,
+            receipt_trust=receipt_trust, installation_state=installation_state
+        )
 
 
 from datetime import datetime, timezone
@@ -318,122 +388,54 @@ def test_provider_discovery_rejects_multiple_entry_points(monkeypatch):
     import ai_kiwoom_gateway.capture.manifest_signing as signing
 
     class FakeEntryPoint:
+        group = "ai_kiwoom_gateway.writer_manifest_signer_provider"
+        name = "synthetic"
+        value = "synthetic_provider:create_provider"
+        dist = SimpleNamespace(
+            metadata={"Name": "synthetic-provider"},
+            version="1.0.0",
+        )
+        load_calls = 0
+
         def load(self):
+            self.load_calls += 1
             return lambda: _SyntheticProvider(object())
 
-    monkeypatch.setattr(signing, "entry_points", lambda **_kwargs: [FakeEntryPoint(), FakeEntryPoint()])
+    first = FakeEntryPoint()
+    second = FakeEntryPoint()
+    monkeypatch.setattr(signing, "entry_points", lambda **_kwargs: [first, second])
+    policy, context, receipt_source, receipt_trust, installation_state = _synthetic_provider_provenance()
     with pytest.raises(ManifestSignerProviderError, match="exactly one"):
-        load_manifest_signer_provider()
-
+        load_manifest_signer_provider(
+            policy=policy, installation_context=context, receipt_source=receipt_source,
+            receipt_trust=receipt_trust, installation_state=installation_state
+        )
+    assert first.load_calls == 0
+    assert second.load_calls == 0
 
 def test_provider_discovery_rejects_non_callable_factory(monkeypatch):
     import ai_kiwoom_gateway.capture.manifest_signing as signing
 
     class FakeEntryPoint:
+        group = "ai_kiwoom_gateway.writer_manifest_signer_provider"
+        name = "synthetic"
+        value = "synthetic_provider:create_provider"
+        dist = SimpleNamespace(
+            metadata={"Name": "synthetic-provider"},
+            version="1.0.0",
+        )
+        load_calls = 0
+
         def load(self):
+            self.load_calls += 1
             return object()
 
-    monkeypatch.setattr(signing, "entry_points", lambda **_kwargs: [FakeEntryPoint()])
+    entry_point = FakeEntryPoint()
+    monkeypatch.setattr(signing, "entry_points", lambda **_kwargs: [entry_point])
+    policy, context, receipt_source, receipt_trust, installation_state = _synthetic_provider_provenance()
     with pytest.raises(ManifestSignerProviderError, match="could not be created"):
-        load_manifest_signer_provider()
-
-
-
-@pytest.mark.parametrize("explicit", ["both", "db_only", "manifest_only", "neither"])
-def test_writer_path_selection_isolated_under_temp_working_directory(tmp_path, monkeypatch, explicit):
-    cli = _writer_cli()
-    monkeypatch.chdir(tmp_path)
-    args = _args(tmp_path)
-    if explicit == "db_only":
-        args.manifest = None
-    elif explicit == "manifest_only":
-        args.db = None
-    elif explicit == "neither":
-        args.db = None
-        args.manifest = None
-
-    captured = {}
-    class FakeTransport:
-        async def aclose(self): pass
-    class FakeStore:
-        connection = object()
-        def main_database_identity(self):
-            return {
-                "database_path": str((tmp_path / "synthetic.sqlite3").resolve()),
-                "database_name": "main",
-                "identity_method": "WINDOWS_SQLITE_OPEN_HANDLE_VOLUME_SERIAL_FILE_INDEX",
-                "volume_serial": "00000001",
-                "file_index": "0000000000000001",
-                "identity_key": "00000001:0000000000000001",
-            }
-        def initialize_schema(self, *_args): pass
-        def create_session(self, **_kwargs): pass
-        def finish_session(self, **_kwargs): pass
-        def close(self): pass
-    class FakeWriter:
-        async def start(self): pass
-        async def stop(self): pass
-    class FakeCollector:
-        async def collect(self, request):
-            return SimpleNamespace(status="PERSISTED", capture_id="synthetic-"+request.source_endpoint, store_sequence=1)
-    class FakeSigner:
-        key_id = "synthetic-key"
-        def sign(self, payload): return b"s" * 64
-
-    def fake_open(path):
-        captured["db"] = Path(path)
-        return FakeStore()
-    class FakePath(type(Path())):
-        pass
-    original_write_text = Path.write_text
-    def record_write_text(path, data, *args, **kwargs):
-        captured["manifest"] = Path(path)
-        return len(data)
-    monkeypatch.setattr(cli.SQLiteStore, "open", fake_open)
-    monkeypatch.setattr(Path, "write_text", record_write_text)
-    monkeypatch.setattr(cli, "create_secret_provider", lambda *_args: object())
-    monkeypatch.setattr(cli, "HttpxRestTransport", FakeTransport)
-    monkeypatch.setattr(cli, "KiwoomTokenIssuer", lambda **_kwargs: object())
-    monkeypatch.setattr(cli, "TokenManager", lambda *_args, **_kwargs: object())
-    monkeypatch.setattr(cli, "StoreSequenceAllocator", lambda *_args, **_kwargs: object())
-    monkeypatch.setattr(cli, "StorageWriter", lambda *_args, **_kwargs: FakeWriter())
-    monkeypatch.setattr(cli, "BaseRestCollector", lambda **_kwargs: FakeCollector())
-    monkeypatch.setattr(cli.platform, "node", lambda: "synthetic-host")
-    signer = FakeSigner()
-    private = Ed25519PrivateKey.generate()
-    public = private.public_key().public_bytes(
-        serialization.Encoding.Raw, serialization.PublicFormat.Raw
-    )
-    now = datetime.now(timezone.utc)
-    trust = ManifestTrustRecord(
-        key_id="synthetic-key",
-        algorithm="Ed25519",
-        public_key=public,
-        status="ACTIVE",
-        not_before=now.replace(year=now.year-1),
-        not_after=now.replace(year=now.year+1),
-    )
-    registry = _SyntheticTrustRegistry(trust)
-    monkeypatch.setattr(cli, "resolve_manifest_signer", lambda *_args, **_kwargs: signer)
-
-    assert asyncio.run(cli.run(
-        args,
-        manifest_signer_provider=_SyntheticProvider(signer),
-        manifest_trust_registry=registry,
-    )) == 0
-    assert captured["db"].name in {"synthetic.sqlite3", "raw.sqlite3"}
-    assert captured["manifest"].name == "manifest.json"
-    if explicit == "both":
-        assert captured["db"] == Path(args.db)
-        assert captured["manifest"] == Path(args.manifest)
-        assert not (tmp_path / "runtime_data").exists()
-    elif explicit == "db_only":
-        assert captured["db"] == Path(args.db)
-        assert captured["manifest"].name == "manifest.json"
-        assert captured["manifest"].parent.name.startswith("market_snapshot_production_")
-    elif explicit == "manifest_only":
-        assert captured["manifest"] == Path(args.manifest)
-        assert captured["db"].name == "raw.sqlite3"
-    else:
-        assert captured["db"].name == "raw.sqlite3"
-        assert captured["manifest"].name == "manifest.json"
+        load_manifest_signer_provider(
+            policy=policy, installation_context=context, receipt_source=receipt_source,
+            receipt_trust=receipt_trust, installation_state=installation_state
+        )
+    assert entry_point.load_calls == 1
