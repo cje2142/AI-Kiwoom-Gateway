@@ -105,8 +105,8 @@ These are project safety constraints, not unresolved vendor selections:
 ### D1-01 to D1-06 — platform, installer and artifact supply chain
 
 Required before any production Installer integration:
-- Platform architecture and threat model approved by platform/security owners.
-- Installer principal and exact approved installer release identity.
+- ChatGPT's technical recommendation and the User's explicit approval of the platform architecture and threat model.
+- ChatGPT's recommendation for the installer principal and exact installer release identity, followed by the User's explicit approval.
 - Artifact source authentication and immutable object/version reference.
 - Release signing/provenance policy and independently provisioned verification root.
 - Dependency lock digest definition including exact canonical bytes and platform-specific closure.
@@ -144,11 +144,11 @@ Required before signer lifecycle acceptance:
 ### D1-17 to D1-20 — audit, incident handling and acceptance
 
 Required before operational evidence collection:
-- Evidence owner and immutable audit reference scheme.
+- ChatGPT's recommended evidence collection and immutable audit reference scheme, explicitly approved by the User.
 - Revocation propagation and offline fail-closed policy.
 - Recovery procedure that does not lower sequence/revision high-water marks or erase history.
 - Written bounded authorization defining exact systems, time window, observers and allowed read-only operations.
-- Named acceptance authority and independent review record.
+- The User's explicit acceptance decision and the recorded technical review performed by ChatGPT.
 
 ## 7. Decision workflow
 
@@ -195,8 +195,8 @@ Add one subsection per decision only after the responsible owner supplies eviden
 ```text
 ### D1-XX — <decision title>
 Status: APPROVED | REJECTED | BLOCKED
-Decision owner:
-Approving authority:
+Technical recommendation: ChatGPT / Project Lead
+Final decision authority: User
 Selected option:
 Alternatives considered:
 Rationale / threat addressed:
