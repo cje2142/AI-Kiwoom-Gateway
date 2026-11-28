@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 import copy
+from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 
 import apsw
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from dataclasses import replace
-from datetime import datetime, timedelta, timezone
 
 from ai_kiwoom_gateway.capture.manifest_signing import (
     ManifestVerificationError,
@@ -16,6 +16,7 @@ from ai_kiwoom_gateway.capture.manifest_signing import (
 )
 from ai_kiwoom_gateway.storage.sqlite_identity import VerifiedDatabaseIdentity
 from ai_kiwoom_gateway.consumer.trust_snapshot import (
+    ConsumerTrustContext,
     ConsumerManifestTrustRecord,
     ConsumerManifestTrustSnapshot,
     ConsumerTrustPolicy,
@@ -108,7 +109,7 @@ def test_wrong_and_revoked_public_key_are_rejected(tmp_path):
         expected_audience="consumer-test-deployment",
         maximum_snapshot_age=timedelta(minutes=10),
     )
-    with pytest.raises(ManifestVerificationError, match="rejected Manifest key"):
+    with pytest.raises(ManifestVerificationError, match="verification failed"):
         verify_writer_manifest(
             manifest, trust_snapshot=revoked_snapshot,
             trust_root=_SyntheticConsumerTrustRoot(root_public),
@@ -162,3 +163,76 @@ def test_rotation_accepts_new_key_only_when_in_snapshot(tmp_path):
 def test_manifest_json_rejects_duplicate_keys():
     with pytest.raises(ManifestVerificationError, match="duplicate"):
         load_manifest_json('{"status":"safe","status":"forged"}')
+
+
+def test_verified_consumer_snapshot_is_reused_without_second_source_read(tmp_path):
+    path = tmp_path / "raw.sqlite3"
+    connection = apsw.Connection(str(path))
+    connection.close()
+    manifest, public, _ = signed_manifest_for(path)
+    snapshot, root, policy, revision_state = consumer_trust_for(public)
+    source = type("Source", (), {"read_snapshot": lambda self: snapshot})()
+    context = ConsumerTrustContext(
+        snapshot_source=source,
+        trust_root=root,
+        policy=policy,
+        revision_state=revision_state,
+    )
+    verified = context.read_verified_snapshot()
+    reads = 1
+
+    class CountingSource:
+        def read_snapshot(self):
+            nonlocal reads
+            reads += 1
+            return snapshot
+
+    context.snapshot_source = CountingSource()
+    identity = verify_writer_manifest(
+        manifest,
+        trust_context=context,
+        verified_consumer_trust=verified,
+    )
+    assert isinstance(identity, VerifiedDatabaseIdentity)
+    assert reads == 1
+    assert revision_state.highest == snapshot.revision
+
+
+def test_verified_consumer_snapshot_requires_its_context(tmp_path):
+    path = tmp_path / "raw.sqlite3"
+    connection = apsw.Connection(str(path))
+    connection.close()
+    manifest, public, _ = signed_manifest_for(path)
+    snapshot, root, policy, revision_state = consumer_trust_for(public)
+    context = ConsumerTrustContext(
+        snapshot_source=type("Source", (), {"read_snapshot": lambda self: snapshot})(),
+        trust_root=root,
+        policy=policy,
+        revision_state=revision_state,
+    )
+    verified = context.read_verified_snapshot()
+    with pytest.raises(ManifestVerificationError, match="Consumer trust snapshot rejected Manifest key"):
+        verify_writer_manifest(manifest, verified_consumer_trust=verified)
+
+
+def test_database_path_mismatch_rejected_before_revision_cas(tmp_path):
+    path = tmp_path / "raw.sqlite3"
+    connection = apsw.Connection(str(path))
+    connection.close()
+    manifest, public, _ = signed_manifest_for(path)
+    snapshot, root, policy, revision_state = consumer_trust_for(public)
+
+    with pytest.raises(
+        ManifestVerificationError,
+        match="database path does not match expected Consumer database path",
+    ):
+        verify_writer_manifest(
+            manifest,
+            trust_snapshot=snapshot,
+            trust_root=root,
+            trust_policy=policy,
+            revision_state=revision_state,
+            expected_database_path=tmp_path / "different.sqlite3",
+        )
+
+    assert revision_state.highest == 0

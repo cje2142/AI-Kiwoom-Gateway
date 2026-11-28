@@ -4,8 +4,9 @@ from __future__ import annotations
 import argparse
 import asyncio
 import os
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
+from typing import Any
 
 import uvicorn
 from fastapi import FastAPI
@@ -18,6 +19,11 @@ from ai_kiwoom_gateway.consumer.market_rest_bridge import (
 from ai_kiwoom_gateway.consumer.openapi_futures_bridge import OpenApiFuturesConsumerBridge
 from ai_kiwoom_gateway.consumer.openapi_stock_bridge import OpenApiStockConsumerBridge
 from ai_kiwoom_gateway.consumer.runtime import ConsumerRuntime
+from ai_kiwoom_gateway.consumer.trust_snapshot import (
+    ConsumerTrustContext,
+    ConsumerTrustError,
+    VerifiedConsumerTrustSnapshot,
+)
 from ai_kiwoom_gateway.capture.manifest_signing import (
     ManifestVerificationError,
     load_manifest_json,
@@ -27,7 +33,17 @@ from ai_kiwoom_gateway.storage.sqlite_identity import VerifiedDatabaseIdentity
 from ai_kiwoom_gateway.storage.db_path import resolve_repo_relative_db_path
 
 
-def parse_args() -> argparse.Namespace:
+TrustContextFactory = Callable[[], ConsumerTrustContext]
+
+
+def _unavailable_trust_context_factory() -> ConsumerTrustContext:
+    """Default production seam: no provider is configured in this repository."""
+    raise ConsumerTrustError(
+        "N2-E Consumer Trust provider is not configured; Market Capture is unavailable"
+    )
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--bind", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=18766)
@@ -42,19 +58,21 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="Required signed Writer manifest containing expected SQLite physical identity.",
     )
+    # These legacy options are retained only to emit an explicit fail-closed
+    # migration error. They never supply N2-E trust.
     parser.add_argument(
         "--market-capture-manifest-trusted-key",
         action="append",
         default=[],
         metavar="KEY_ID=PATH",
-        help="Pinned raw 32-byte Ed25519 public-key file; repeat for key rotation overlap.",
+        help=argparse.SUPPRESS,
     )
     parser.add_argument(
         "--market-capture-manifest-revoked-key",
         action="append",
         default=[],
         metavar="KEY_ID",
-        help="Reject manifests signed by a revoked Writer key id.",
+        help=argparse.SUPPRESS,
     )
     parser.add_argument(
         "--market-capture-max-age-sec",
@@ -77,100 +95,103 @@ def parse_args() -> argparse.Namespace:
         default=1.0,
         help="Read-only capture poll interval (minimum 0.2 seconds).",
     )
-    return parser.parse_args()
+    return parser.parse_args(argv)
 
 
-def _load_expected_database_identity(
-    manifest_path: str | Path,
+def build_consumer_runtime(
+    args: argparse.Namespace,
     *,
-    pinned_public_keys: Mapping[str, bytes],
-    revoked_key_ids: frozenset[str] = frozenset(),
-    expected_database_path: str | Path | None = None,
-) -> VerifiedDatabaseIdentity:
-    try:
-        manifest = load_manifest_json(Path(manifest_path).read_text(encoding="utf-8"))
-        identity = verify_writer_manifest(
-            manifest,
-            pinned_public_keys=pinned_public_keys,
-            revoked_key_ids=revoked_key_ids,
-        )
-    except (OSError, ManifestVerificationError) as exc:
-        raise SystemExit("market capture Writer manifest failed signature or schema verification") from exc
-    if expected_database_path is not None:
-        writer_path = os.path.normcase(os.fspath(Path(identity["database_path"]).expanduser().resolve(strict=False)))
-        consumer_path = os.path.normcase(os.fspath(Path(expected_database_path).expanduser().resolve(strict=False)))
-        if writer_path != consumer_path:
-            raise SystemExit("Writer manifest database path does not match canonical Consumer database path")
-    return identity
+    trust_context_factory: TrustContextFactory = _unavailable_trust_context_factory,
+    runtime_factory: Callable[[], ConsumerRuntime] = ConsumerRuntime,
+    app_factory: Callable[..., FastAPI] = create_app,
+    poller_factory: Callable[..., SQLiteMarketCapturePoller] = SQLiteMarketCapturePoller,
+    manifest_loader: Callable[[str], Mapping[str, Any]] | None = None,
+) -> tuple[FastAPI, Any, Any, SQLiteMarketCapturePoller | None]:
+    """Compose the Consumer app; dependency factories are test-only injection seams.
 
-
-def _load_pinned_manifest_public_keys(specifications: list[str]) -> dict[str, bytes]:
-    keys: dict[str, bytes] = {}
-    for item in specifications:
-        key_id, separator, path = item.partition("=")
-        if not separator or not key_id.strip() or not path.strip() or key_id in keys:
-            raise SystemExit("manifest trusted-key entries must be unique KEY_ID=PATH values")
-        try:
-            key = Path(path).read_bytes()
-        except OSError as exc:
-            raise SystemExit("manifest trusted public key is unreadable") from exc
-        if len(key) != 32:
-            raise SystemExit("manifest Ed25519 public key must be exactly 32 raw bytes")
-        keys[key_id] = key
-    return keys
-
-
-def main() -> int:
-    args = parse_args()
-    if args.bind not in {"127.0.0.1", "localhost"}:
-        raise SystemExit(
-            "Consumer API v0.1 is localhost-only; use 127.0.0.1 or localhost"
-        )
-    if not 1024 <= args.port <= 65535:
-        raise SystemExit("port must be between 1024 and 65535")
-    if args.market_capture_db:
+    On the Market Capture path, trust is resolved before Manifest access and
+    before a poller can be constructed. The public CLI defaults to an
+    unavailable provider until a separately approved deployment composition
+    installs a real provider.
+    """
+    market_capture_requested = bool(args.market_capture_db)
+    if market_capture_requested:
         if args.market_capture_max_age_sec is None or args.market_capture_max_age_sec <= 0:
             raise SystemExit(
                 "--market-capture-max-age-sec must be positive with --market-capture-db"
             )
-        if args.market_capture_start_after_sequence is None or args.market_capture_start_after_sequence < 0:
+        if (
+            args.market_capture_start_after_sequence is None
+            or args.market_capture_start_after_sequence < 0
+        ):
             raise SystemExit(
                 "--market-capture-start-after-sequence must be non-negative with --market-capture-db"
             )
         if args.market_capture_poll_sec < 0.2:
             raise SystemExit("--market-capture-poll-sec must be at least 0.2")
-    elif (
-        args.market_capture_max_age_sec is not None
-        or args.market_capture_start_after_sequence is not None
-        or args.market_capture_manifest is not None
-        or args.market_capture_manifest_trusted_key
-        or args.market_capture_manifest_revoked_key
-    ):
-        raise SystemExit(
-            "--market-capture-max-age-sec and --market-capture-start-after-sequence "
-            "require --market-capture-db"
-        )
-
-    market_capture_db_path = None
-    if args.market_capture_db:
-        repo_root = Path(__file__).resolve().parents[2]
-        market_capture_db_path = resolve_repo_relative_db_path(repo_root, args.market_capture_db)
         if not args.market_capture_manifest:
             raise SystemExit("--market-capture-manifest is required with --market-capture-db")
-        if not args.market_capture_manifest_trusted_key:
-            raise SystemExit("at least one pinned Writer manifest public key is required")
-        pinned_keys = _load_pinned_manifest_public_keys(args.market_capture_manifest_trusted_key)
-        expected_database_identity = _load_expected_database_identity(
-            args.market_capture_manifest,
-            pinned_public_keys=pinned_keys,
-            revoked_key_ids=frozenset(args.market_capture_manifest_revoked_key),
-            expected_database_path=market_capture_db_path,
-        )
-    else:
-        expected_database_identity = None
+        if args.market_capture_manifest_trusted_key or args.market_capture_manifest_revoked_key:
+            raise SystemExit(
+                "legacy pinned Writer keys cannot authorize N2-E Market Capture; "
+                "configure an approved ConsumerTrustContext provider"
+            )
 
-    runtime = ConsumerRuntime()
-    app = create_app(runtime)
+        try:
+            context = trust_context_factory()
+        except ConsumerTrustError as exc:
+            raise SystemExit(str(exc)) from exc
+        except Exception as exc:
+            raise SystemExit("Consumer Trust Context provider failed closed") from exc
+        if not isinstance(context, ConsumerTrustContext):
+            raise SystemExit("Consumer Trust Context provider returned an invalid context")
+
+        try:
+            verified_consumer_trust = context.read_verified_snapshot()
+        except ConsumerTrustError as exc:
+            raise SystemExit(f"Consumer Trust Snapshot authentication failed: {exc}") from exc
+
+        repo_root = Path(__file__).resolve().parents[2]
+        market_capture_db_path = resolve_repo_relative_db_path(
+            repo_root, args.market_capture_db
+        )
+        loader = manifest_loader or (
+            lambda path: load_manifest_json(Path(path).read_text(encoding="utf-8"))
+        )
+        try:
+            manifest = loader(args.market_capture_manifest)
+            identity = verify_writer_manifest(
+                manifest,
+                trust_context=context,
+                verified_consumer_trust=verified_consumer_trust,
+                expected_database_path=market_capture_db_path,
+            )
+        except (OSError, ManifestVerificationError, ConsumerTrustError) as exc:
+            raise SystemExit(
+                "market capture Writer manifest failed Consumer trust, signature or schema verification"
+            ) from exc
+    else:
+        if (
+            args.market_capture_max_age_sec is not None
+            or args.market_capture_start_after_sequence is not None
+            or args.market_capture_manifest is not None
+            or args.market_capture_manifest_trusted_key
+            or args.market_capture_manifest_revoked_key
+        ):
+            raise SystemExit(
+                "Market Capture manifest, age and sequence options require --market-capture-db"
+            )
+        context = None
+        verified_consumer_trust = None
+        market_capture_db_path = None
+        identity = None
+
+    runtime = runtime_factory()
+    app = app_factory(
+        runtime,
+        trust_context=context,
+        verified_consumer_trust=verified_consumer_trust,
+    )
     bridge = OpenApiFuturesConsumerBridge(
         runtime,
         adapter_base_url=args.adapter_base_url,
@@ -179,19 +200,19 @@ def main() -> int:
         runtime,
         adapter_base_url=args.adapter_base_url,
     )
-    market_poller = None
-    if args.market_capture_db:
-        market_ingestor = MarketCaptureConsumerIngestor(runtime)
-        market_poller = SQLiteMarketCapturePoller(
-            market_ingestor,
+    poller = None
+    if market_capture_requested:
+        ingestor = MarketCaptureConsumerIngestor(runtime)
+        poller = poller_factory(
+            ingestor,
             database_path=market_capture_db_path,
             max_age_seconds=args.market_capture_max_age_sec,
             start_after_sequence=args.market_capture_start_after_sequence,
             poll_interval_seconds=args.market_capture_poll_sec,
-            expected_database_identity=expected_database_identity,
+            expected_database_identity=identity,
         )
-        app.state.market_capture_ingestor = market_ingestor
-        app.state.market_capture_poller = market_poller
+        app.state.market_capture_ingestor = ingestor
+        app.state.market_capture_poller = poller
     else:
         app.state.market_capture_ingestor = None
         app.state.market_capture_poller = None
@@ -200,8 +221,8 @@ def main() -> int:
     async def _start_bridge() -> None:
         app.state.openapi_futures_bridge_task = asyncio.create_task(bridge.run())
         app.state.openapi_stock_bridge_task = asyncio.create_task(stock_bridge.run())
-        if market_poller is not None:
-            app.state.market_capture_poller_task = asyncio.create_task(market_poller.run())
+        if poller is not None:
+            app.state.market_capture_poller_task = asyncio.create_task(poller.run())
 
     @app.on_event("shutdown")
     async def _stop_bridge() -> None:
@@ -209,8 +230,8 @@ def main() -> int:
         stock_bridge.stop()
         futures_task = getattr(app.state, "openapi_futures_bridge_task", None)
         stock_task = getattr(app.state, "openapi_stock_bridge_task", None)
-        if market_poller is not None:
-            market_poller.stop()
+        if poller is not None:
+            poller.stop()
         market_task = getattr(app.state, "market_capture_poller_task", None)
         if futures_task is not None:
             await futures_task
@@ -219,12 +240,25 @@ def main() -> int:
         if market_task is not None:
             await market_task
 
-    uvicorn.run(
-        app,
-        host=args.bind,
-        port=args.port,
-        log_level="info",
+    return app, bridge, stock_bridge, poller
+
+
+def main(
+    *,
+    argv: list[str] | None = None,
+    trust_context_factory: TrustContextFactory = _unavailable_trust_context_factory,
+    app_runner: Callable[..., Any] = uvicorn.run,
+) -> int:
+    args = parse_args(argv)
+    if args.bind not in {"127.0.0.1", "localhost"}:
+        raise SystemExit("Consumer API v0.1 is localhost-only; use 127.0.0.1 or localhost")
+    if not 1024 <= args.port <= 65535:
+        raise SystemExit("port must be between 1024 and 65535")
+    app, _, _, _ = build_consumer_runtime(
+        args,
+        trust_context_factory=trust_context_factory,
     )
+    app_runner(app, host=args.bind, port=args.port, log_level="info")
     return 0
 
 

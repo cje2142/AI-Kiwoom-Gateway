@@ -23,12 +23,15 @@ def create_app(
     runtime: ConsumerRuntime | None = None,
     *,
     trust_context: ConsumerTrustContext | None = None,
+    verified_consumer_trust: object | None = None,
 ) -> FastAPI:
     consumer = runtime or ConsumerRuntime()
     if trust_context is not None and not isinstance(trust_context, ConsumerTrustContext):
         raise TypeError("trust_context must be a ConsumerTrustContext")
     app_trust_context = trust_context
     app_trust_error: str | None = None
+    if verified_consumer_trust is not None and trust_context is None:
+        raise TypeError("verified_consumer_trust requires a ConsumerTrustContext")
     app = FastAPI(
         title="AI Kiwoom Gateway Consumer API",
         version=API_VERSION,
@@ -42,7 +45,12 @@ def create_app(
     app.state.consumer_trust_context = app_trust_context
     if app_trust_context is not None:
         try:
-            app.state.verified_consumer_trust = app_trust_context.read_verified_snapshot()
+            if verified_consumer_trust is None:
+                verified_consumer_trust = app_trust_context.read_verified_snapshot()
+            from ai_kiwoom_gateway.consumer.trust_snapshot import VerifiedConsumerTrustSnapshot
+            if not isinstance(verified_consumer_trust, VerifiedConsumerTrustSnapshot):
+                raise ConsumerTrustError("verified Consumer trust snapshot has an invalid type")
+            app.state.verified_consumer_trust = verified_consumer_trust
             app.state.consumer_trust_status = "SNAPSHOT_AUTHENTICATED"
         except ConsumerTrustError as exc:
             app_trust_error = type(exc).__name__
