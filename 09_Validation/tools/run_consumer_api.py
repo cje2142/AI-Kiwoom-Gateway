@@ -205,21 +205,12 @@ def build_consumer_runtime(
                 manifest,
                 trust_context=context,
                 verified_consumer_trust=verified_consumer_trust,
+                expected_database_path=market_capture_db_path,
             )
         except (OSError, ManifestVerificationError, ConsumerTrustError) as exc:
             raise SystemExit(
                 "market capture Writer manifest failed Consumer trust, signature or schema verification"
             ) from exc
-        writer_path = os.path.normcase(
-            os.fspath(Path(identity["database_path"]).expanduser().resolve(strict=False))
-        )
-        consumer_path = os.path.normcase(
-            os.fspath(Path(market_capture_db_path).expanduser().resolve(strict=False))
-        )
-        if writer_path != consumer_path:
-            raise SystemExit(
-                "Writer manifest database path does not match canonical Consumer database path"
-            )
     else:
         if (
             args.market_capture_max_age_sec is not None
