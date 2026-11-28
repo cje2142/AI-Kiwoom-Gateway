@@ -4,9 +4,9 @@ Date: 2026-11-28
 
 ## Status
 
-Implementation-slice implementation is in progress on this dedicated branch based on PR #134 Head `738d1ef18f635a0ab5f96c5914c04e6b3fa9a70f`.
+Implementation slice is complete for this dedicated branch based on PR #134 Head `738d1ef18f635a0ab5f96c5914c04e6b3fa9a70f`.
 
-Code-level Runner composition and synthetic negative-path tests are added below. Owner-run Windows validation is still required. No production trust provider/backend is provisioned.
+Owner-run isolated Windows validation passed at Head `4aa800092febfedd58597d174f0c900a92b21a3a`: Python compile passed; the focused three-file pytest set reported 23 passed, 0 failed; and `git diff --check` passed. The validation is limited to synthetic/local tests. No production trust provider/backend is provisioned.
 
 ## Confirmed runtime path
 
@@ -49,20 +49,20 @@ For Market Capture startup, the same ConsumerTrustContext instance is supplied t
 
 The Runner reads one `VerifiedConsumerTrustSnapshot`, then passes the same `ConsumerTrustContext` and verified Snapshot to both `verify_writer_manifest(..., verified_consumer_trust=...)` and `create_app(..., verified_consumer_trust=...)`. The verifier does not reread the Snapshot on this path; it commits that exact Snapshot revision only after Manifest signature and payload validation. App health uses the same verified result. No revision is committed merely because the App starts.
 
-The accepted startup sequence is:
-1. Validate CLI mode and read-only binding.
-2. Obtain the injected trust provider/context; otherwise fail.
-3. Read and authenticate signed Snapshot.
-4. Load the requested Writer Manifest.
-5. Resolve active Writer key from authenticated Snapshot.
-6. Verify Manifest signature and payload/path invariants.
-7. Atomically commit Snapshot revision (CAS).
-8. Obtain `VerifiedDatabaseIdentity`.
-9. Construct `SQLiteMarketCapturePoller`, which verifies the physical Consumer SQLite HANDLE.
-10. Create/serve the app with trust status and poller state.
-11. Start Uvicorn.
+The implemented Runner composition sequence is:
+1. Validate CLI mode, required Market Capture options and localhost-only binding.
+2. Obtain the injected Trust Context; otherwise fail closed.
+3. Read and authenticate one signed Consumer Snapshot.
+4. Resolve the approved repository-relative DB path lexically (no DB open).
+5. Load the Writer Manifest.
+6. Verify the Manifest signature and payload invariants using the same Context and already-verified Snapshot.
+7. Commit the Snapshot revision with CAS only after signature and payload validation; mint `VerifiedDatabaseIdentity`.
+8. Compare the verified Writer Manifest DB path with the canonical Consumer DB path.
+9. Construct the runtime and App, passing the same Context and Snapshot.
+10. Construct `SQLiteMarketCapturePoller` with the verified identity; its startup poll verifies the physical Consumer SQLite HANDLE.
+11. Return the completed composition; `main()` invokes Uvicorn only after this succeeds.
 
-No Poller may be created before step 8. No revision CAS may be committed before step 6.
+No Poller may be constructed before the Manifest is accepted and a `VerifiedDatabaseIdentity` exists. A path mismatch stops composition before App/Poller creation, although the current verifier has already committed the Snapshot revision at step 7. No revision CAS is committed before Manifest signature and payload validation.
 
 ## Compatibility policy
 
@@ -71,7 +71,7 @@ No Poller may be created before step 8. No revision CAS may be committed before 
 - Legacy pinned-key verification must not be used for the N2-E Market Capture path. If a migration/compatibility mode is retained temporarily, it must be explicit, clearly labeled non-N2-E, and must not be selected by the production operations configuration by default.
 - Do not change `10_Ops/config/ops_config_v0.1.json` in this slice to enable Market Capture or invent provider names/values.
 
-## Tests added — owner-run validation pending
+## Tests added — owner-run focused validation passed
 
 `08_Tests/unit/consumer/test_run_consumer_api_isolation.py` now contains 11 isolated tests, and `08_Tests/unit/consumer/test_manifest_signing.py` adds 2 Snapshot reuse/binding tests for a total of 13 relevant new/expanded cases, for:
 
@@ -97,4 +97,4 @@ All tests use synthetic objects and monkeypatched factories. They do not access 
 
 ## Acceptance status
 
-Implementation code and synthetic test coverage are present on this branch, but the tests have not yet been run locally by the repository owner. Until a production provider and persistent protected revision backend are separately provisioned and proven, Market Capture via N2-E must remain unavailable. PR #134 remains Draft and overall N2-E acceptance remains **NOT PROVEN**.
+Implementation code and synthetic test coverage are present, and the owner-run focused validation passed at the exact Head recorded above. This does not prove production readiness. Until a production provider, independent Trust Root, real Snapshot source, protected persistent revision/CAS backend, signing-key custody and actual Writer–Consumer physical DB-handle identity are separately provisioned and proven, Market Capture via N2-E must remain unavailable. PR #135 remains Draft; PR #134 remains Draft; overall N2-E production acceptance remains **NOT PROVEN**.
