@@ -107,7 +107,13 @@ class ConsumerTrustRevisionState(Protocol):
 
     def accept_revision(
         self, registry_id: str, audience: str, revision: int
-    ) -> bool: ...
+    ) -> bool:
+        """Atomically accept only a revision higher than the persisted high-water mark.
+
+        Implementations must provide compare-and-set semantics under concurrency.
+        A False result means replay, rollback, or concurrent advancement.
+        """
+        ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -211,7 +217,6 @@ def verify_consumer_trust_snapshot(
     snapshot: ConsumerManifestTrustSnapshot,
     *,
     trust_root: ConsumerTrustRoot,
-    revision_state: ConsumerTrustRevisionState,
     policy: ConsumerTrustPolicy,
     now: datetime | None = None,
 ) -> Mapping[str, ConsumerManifestTrustRecord]:
@@ -247,7 +252,8 @@ def verify_consumer_trust_snapshot(
         raise ConsumerTrustError("Consumer trust snapshot signing root is unavailable")
     try:
         Ed25519PublicKey.from_public_bytes(root_key).verify(
-            snapshot.signature, snapshot.canonical_bytes()
+            snapshot.signature,
+            b"ai-kiwoom-gateway-consumer-trust-snapshot-v1:" + snapshot.canonical_bytes(),
         )
     except (InvalidSignature, ValueError) as exc:
         raise ConsumerTrustError("Consumer trust snapshot signature verification failed") from exc
@@ -269,6 +275,21 @@ def verify_consumer_trust_snapshot(
             raise ConsumerTrustError("Consumer trust snapshot contains an invalid key record")
         records[record.key_id] = record
 
+    # Revision persistence is deliberately not changed during snapshot parsing
+    # or authentication. The caller commits it atomically only after the full
+    # Manifest signature, payload, and physical SQLite identity checks succeed.
+    return records
+
+
+def commit_consumer_trust_revision(
+    snapshot: ConsumerManifestTrustSnapshot,
+    revision_state: ConsumerTrustRevisionState,
+) -> None:
+    """Commit an authenticated snapshot revision after complete Manifest acceptance.
+
+    The revision backend must implement one atomic compare-and-set operation.
+    It must reject duplicate, lower, or concurrently superseded revisions.
+    """
     highest = revision_state.highest_accepted_revision(
         snapshot.registry_id, snapshot.audience
     )
@@ -280,7 +301,6 @@ def verify_consumer_trust_snapshot(
         snapshot.registry_id, snapshot.audience, snapshot.revision
     ):
         raise ConsumerTrustError("Consumer trust snapshot revision was not committed")
-    return records
 
 
 def resolve_consumer_manifest_key(
