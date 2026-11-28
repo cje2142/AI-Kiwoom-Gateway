@@ -99,7 +99,7 @@ def consumer_trust_for(public_bytes: bytes):
         records=(record,),
         signature_algorithm="Ed25519",
         signing_key_id="consumer-root-test",
-        signature=b"\\x00" * 64,
+        signature=b"\x00" * 64,
     )
     signature = root.sign(
         b"ai-kiwoom-gateway-consumer-trust-snapshot-v1:" + unsigned.canonical_bytes()
