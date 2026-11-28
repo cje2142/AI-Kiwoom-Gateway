@@ -166,7 +166,7 @@ Required before operational evidence collection:
 | Gate | Result | Reason |
 |---|---|---|
 | D0 architecture document | DESIGN WRITTEN | Architecture is documented; owner review/approval is not recorded here |
-| D1 deployment decisions | **BLOCKED** | No owner-approved selections or evidence supplied |
+| D1 deployment decisions | **BLOCKED — TECHNICAL REVIEW COMPLETE / USER DECISION PENDING** | ChatGPT technical recommendations recorded for D1-01 through D1-20; User has not explicitly approved any deployment selection |
 | D2 synthetic Installer prototype | BLOCKED pending scoped design review | May use test-only artifacts/keys only after a bounded prototype scope is separately recorded |
 | D3 Receipt issuer prototype | BLOCKED pending issuer/key-interface decision | No issuer authority or claims boundary approved |
 | D4 immutable Receipt publication | BLOCKED | No store semantics/backend selected |
