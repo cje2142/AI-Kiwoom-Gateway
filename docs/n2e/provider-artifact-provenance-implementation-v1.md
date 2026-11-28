@@ -1,49 +1,67 @@
 # Provider Artifact Provenance — implementation boundary
 
-## Implemented contract
+## Implemented on integration branch
 
-The isolated Provider-provenance branch introduces a typed policy, installer
-attestation, verifier protocol, and fail-closed validation function.
+The existing Installation Verifier candidate has been carried forward without
+recreating its typed contracts. The Writer integration now:
 
-The validation function checks, before any Entry Point is loaded:
+- Requires a deployment-owned ProviderArtifactPolicy.
+- Requires a runtime-observed ProviderInstallationContext.
+- Requires an authenticated read-only ProviderInstallationReceiptSource.
+- Requires a separately provisioned ProviderInstallationReceiptTrust.
+- Requires external monotonic ProviderInstallationState.
+- Authenticates and validates the signed installation receipt before enumerating
+  the Writer signer Entry Point.
+- Checks the installed Entry Point owner, distribution, version and target
+  against the receipt and policy before calling EntryPoint.load().
+- Calls the Provider factory only after those checks pass.
+- Commits the receipt sequence only after the factory and Provider interface
+  have passed validation.
+- Leaves the independent Writer ManifestTrustRegistry challenge check in place
+  before credential, transport, SQLite or collection setup.
 
-- Exact Entry Point group, name, and target value.
-- Exact canonicalized distribution name and exact installed version.
-- Matching identity fields in the installer attestation.
-- A lowercase 64-character SHA-256 digest.
-- Non-empty source and installation identifiers.
-- A positive integer policy revision (booleans are rejected).
-- Successful authentication by an externally supplied verifier.
+The Writer production-readonly CLI now has explicit typed parameters for the
+installation policy, context, receipt source, receipt-signing trust and
+anti-rollback state. There are no implicit environment/config trust roots or
+default production adapters.
 
-Distribution-name comparison follows the PEP 503 normalization pattern. Version
-comparison is exact string equality against the deployment policy.
+## Synthetic integration coverage
 
-## Critical trust boundary
+The Writer CLI test now exercises the actual load_manifest_signer_provider()
+implementation with a fake Entry Point, ephemeral Ed25519 receipt key and
+synthetic monotonic state. It asserts the factory is reached only after the
+receipt has been authenticated, and that the receipt sequence is consumed only
+after the Provider interface is accepted.
 
-Installed Python metadata is not a wheel integrity proof. A deployment-owned
-installer must verify the wheel SHA-256 before installation and issue an
-authenticated attestation containing that digest, source identity, installation
-identity, and policy revision. The runtime verifier must authenticate that
-statement against a trust root provisioned independently of the Provider package.
+A negative integration test supplies an invalid receipt and asserts that
+Entry Point discovery does not occur, state is not advanced, and no database
+path is created.
 
-The runtime code intentionally does not invent a signing root, deployment
-identity, allowed package version, artifact digest, package source, or installer.
-It also does not inspect private keys or production credentials.
+## Remaining deployment boundary — NOT IMPLEMENTED / NOT PROVEN
 
-## Integration still required
+The repository does not supply or select:
 
-The current `load_manifest_signer_provider()` path has not yet been rewired to
-require the policy, attestation, and verifier or to call
-`verify_provider_entry_point_provenance()` before `EntryPoint.load()`.
+- The production Installer that hashes the original Wheel bytes before install.
+- The artifact/release signature verification and approved package source.
+- The actual signed Installer Receipt issuer and protected signing key.
+- The immutable or append-only Receipt store and read-only runtime adapter.
+- The independently provisioned Receipt signing public-key root.
+- The deployment-owned runtime identity and dependency-lock digest source.
+- The protected monotonic sequence storage backend.
+- A concrete Writer Manifest Trust Registry deployment adapter.
 
-This branch therefore contains the typed verification contract and synthetic
-unit tests, but is not yet an enforced runtime gate. Do not treat this step as
-complete until integration tests demonstrate that an invalid/missing attestation
-prevents `EntryPoint.load()` and provider factory invocation.
+The code verifies a signed receipt and binds its claims to the externally
+provided runtime context. It does not make an untrusted receipt authentic, and
+it does not turn an invented synthetic receipt into production provenance.
 
 ## Validation status
 
-Synthetic tests are authored but have not yet been executed in a local Windows
-environment. No GitHub Actions were run. No live Provider package was installed
-or loaded. No production credentials, signing keys, running Gateway/Consumer
-processes, operational SQLite files, or capture operations were accessed.
+Remote GitHub source and exact changed-file scope were inspected. Local Windows
+pytest/py_compile and diff checks have not been executed in this integration
+turn. GitHub Actions were not used. No real Provider package, installer,
+credential, signing key, Gateway/Consumer process, operational DB/WAL/SHM,
+REST API, or capture operation was accessed.
+
+Do not mark Provider Provenance or overall N2-E operational acceptance PASS
+until owner-run synthetic tests pass at the exact integration HEAD and the
+separate deployment provenance requirements are evidenced.
