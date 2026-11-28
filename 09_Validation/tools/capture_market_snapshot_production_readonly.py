@@ -33,6 +33,20 @@ from ai_kiwoom_gateway.collectors.rest.ka10051 import build_ka10051_request
 from ai_kiwoom_gateway.collectors.rest.ka20001 import build_ka20001_request
 from ai_kiwoom_gateway.collectors.rest.ka90005 import build_ka90005_request
 from ai_kiwoom_gateway.errors import EndpointNotAllowedError
+from ai_kiwoom_gateway.capture.provider_provenance import (
+    ProviderArtifactPolicy,
+    ProviderInstallationContext,
+    ProviderInstallationReceiptSource,
+    ProviderInstallationReceiptTrust,
+    ProviderInstallationState,
+)
+from ai_kiwoom_gateway.capture.provider_provenance import (
+    ProviderArtifactPolicy,
+    ProviderInstallationContext,
+    ProviderInstallationReceiptSource,
+    ProviderInstallationReceiptTrust,
+    ProviderInstallationState,
+)
 from ai_kiwoom_gateway.capture.manifest_signing import (
     ManifestSigner,
     ManifestSignerProvider,
@@ -297,17 +311,26 @@ async def run(
 
 def main(
     *,
-    manifest_signer_provider_factory: ManifestSignerProviderFactory | None = None,
     manifest_trust_registry: ManifestTrustRegistry | None = None,
+    provider_artifact_policy: ProviderArtifactPolicy | None = None,
+    provider_installation_context: ProviderInstallationContext | None = None,
+    provider_installation_receipt_source: ProviderInstallationReceiptSource | None = None,
+    provider_installation_receipt_trust: ProviderInstallationReceiptTrust | None = None,
+    provider_installation_state: ProviderInstallationState | None = None,
 ) -> int:
     args = parse_args()
     if not args.ack_read_only_production:
         raise SystemExit("production validation requires --ack-read-only-production")
     if manifest_trust_registry is None:
         raise SystemExit("independent Writer Manifest trust registry is required; fail closed")
-    factory = manifest_signer_provider_factory or load_manifest_signer_provider
     try:
-        provider = factory()
+        provider = load_manifest_signer_provider(
+            policy=provider_artifact_policy,
+            installation_context=provider_installation_context,
+            receipt_source=provider_installation_receipt_source,
+            receipt_trust=provider_installation_receipt_trust,
+            installation_state=provider_installation_state,
+        )
     except ManifestSignerProviderError as exc:
         raise SystemExit(str(exc)) from exc
     return asyncio.run(

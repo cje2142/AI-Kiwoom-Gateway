@@ -24,6 +24,20 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
     Ed25519PublicKey,
 )
 
+from ai_kiwoom_gateway.capture.provider_provenance import (
+    ProviderArtifactAttestation,
+    ProviderArtifactAttestationVerifier,
+    ProviderArtifactPolicy,
+    ProviderProvenanceError,
+    ProviderInstallationContext,
+    ProviderInstallationReceipt,
+    ProviderInstallationReceiptSource,
+    ProviderInstallationReceiptTrust,
+    ProviderInstallationState,
+    verify_provider_installation_provenance,
+    verify_provider_installation_receipt,
+)
+
 from ai_kiwoom_gateway.storage.sqlite_identity import (
     WINDOWS_HANDLE_IDENTITY_METHOD,
     _verified_database_identity,
@@ -94,23 +108,60 @@ class ManifestSignerProviderError(RuntimeError):
 MANIFEST_SIGNER_PROVIDER_ENTRY_POINT = "ai_kiwoom_gateway.writer_manifest_signer_provider"
 
 
-def load_manifest_signer_provider() -> ManifestSignerProvider:
-    """Instantiate the single externally installed protected-key provider.
+def load_manifest_signer_provider(
+    *,
+    policy: ProviderArtifactPolicy | None = None,
+    installation_context: ProviderInstallationContext | None = None,
+    receipt_source: ProviderInstallationReceiptSource | None = None,
+    receipt_trust: ProviderInstallationReceiptTrust | None = None,
+    installation_state: ProviderInstallationState | None = None,
+) -> ManifestSignerProvider:
+    """Load the one Writer signer Provider only after signed receipt verification.
 
-    Provider packages register a zero-argument factory through Python package
-    metadata. This project does not load private keys from source, environment,
-    command-line arguments, or ordinary configuration files.
+    Trust roots, authenticated receipt source and monotonic state are all
+    deployment-owned. This function supplies no default backend or trust root.
     """
-    candidates = list(entry_points(group=MANIFEST_SIGNER_PROVIDER_ENTRY_POINT))
-    if len(candidates) != 1:
+    if any(value is None for value in (
+        policy, installation_context, receipt_source, receipt_trust, installation_state
+    )):
         raise ManifestSignerProviderError(
-            "exactly one protected Writer manifest signer provider must be installed"
+            "deployment policy, installation context, receipt source, receipt trust, "
+            "and monotonic installation state are required; fail closed"
         )
     try:
+        receipt = receipt_source.read_receipt(installation_context.installation_id)
+        verify_provider_installation_receipt(
+            receipt,
+            policy=policy,
+            context=installation_context,
+            trust=receipt_trust,
+            state=installation_state,
+            commit_state=False,
+        )
+        candidates = list(entry_points(group=MANIFEST_SIGNER_PROVIDER_ENTRY_POINT))
+        if len(candidates) != 1:
+            raise ManifestSignerProviderError(
+                "exactly one protected Writer manifest signer provider must be installed"
+            )
+        verify_provider_installation_provenance(
+            candidates[0],
+            policy=policy,
+            receipt=receipt,
+            context=installation_context,
+            trust=receipt_trust,
+            state=installation_state,
+            commit_state=False,
+        )
         factory = candidates[0].load()
         if not callable(factory):
             raise TypeError("provider entry point is not a factory")
         provider = factory()
+    except ManifestSignerProviderError:
+        raise
+    except ProviderProvenanceError as exc:
+        raise ManifestSignerProviderError(
+            "protected Writer manifest provider installation provenance was rejected"
+        ) from exc
     except Exception as exc:
         raise ManifestSignerProviderError(
             "protected Writer manifest signer provider could not be created"
@@ -119,6 +170,21 @@ def load_manifest_signer_provider() -> ManifestSignerProvider:
         raise ManifestSignerProviderError(
             "protected Writer manifest signer provider has an invalid interface"
         )
+    try:
+        # Consume the one-time monotonic receipt only after the Entry Point,
+        # factory, and returned provider interface have passed validation.
+        verify_provider_installation_receipt(
+            receipt,
+            policy=policy,
+            context=installation_context,
+            trust=receipt_trust,
+            state=installation_state,
+            commit_state=True,
+        )
+    except ProviderProvenanceError as exc:
+        raise ManifestSignerProviderError(
+            "protected Writer manifest installation receipt could not be consumed"
+        ) from exc
     return cast(ManifestSignerProvider, provider)
 
 
