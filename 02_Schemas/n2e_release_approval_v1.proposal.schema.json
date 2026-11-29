@@ -20,8 +20,7 @@
     "policy",
     "entry_point",
     "target",
-    "channel",
-    "signature"
+    "channel"
   ],
   "properties": {
     "schema": {
@@ -239,7 +238,7 @@
       "minLength": 1,
       "maxLength": 64
     },
-    "signature": {
+    "envelope": {
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -249,9 +248,7 @@
       ],
       "properties": {
         "algorithm": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 64
+          "const": "Ed25519"
         },
         "key_id": {
           "type": "string",
