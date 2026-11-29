@@ -632,7 +632,7 @@ def test_prepare_provider_installation_rejects_context_mismatch_before_issuer(tm
         archive.writestr("approved_writer_signer-1.4.2.dist-info/WHEEL", "Wheel-Version: 1.0\n")
         archive.writestr(
             "approved_writer_signer-1.4.2.dist-info/entry_points.txt",
-            "[ai_kiwoom_gateway.writer_manifest_signer_provider]\\napproved = approved_signer:create_provider\\n",
+            "[ai_kiwoom_gateway.writer_manifest_signer_provider]\napproved = approved_signer:create_provider\n",
         )
     now = datetime.now(timezone.utc)
     context = ProviderInstallationContext(
@@ -663,11 +663,11 @@ def test_prepare_provider_installation_rejects_context_mismatch_before_issuer(tm
     ("entry_points_text", "expected_error"),
     [
         (None, "exactly one METADATA, WHEEL and entry_points.txt"),
-        ("[other.group]\\napproved = approved_signer:create_provider\\n",
+        ("[other.group]\napproved = approved_signer:create_provider\n",
          "Entry Point declaration does not match"),
-        ("[ai_kiwoom_gateway.writer_manifest_signer_provider]\\napproved = wrong:factory\\n",
+        ("[ai_kiwoom_gateway.writer_manifest_signer_provider]\napproved = wrong:factory\n",
          "Entry Point declaration does not match"),
-        ("[ai_kiwoom_gateway.writer_manifest_signer_provider]\\napproved = approved_signer:create_provider\\napproved = evil:factory\\n",
+        ("[ai_kiwoom_gateway.writer_manifest_signer_provider]\napproved = approved_signer:create_provider\napproved = evil:factory\n",
          "could not be inspected"),
     ],
 )
@@ -686,11 +686,11 @@ def test_prepare_provider_installation_rejects_missing_or_invalid_wheel_entry_po
     with ZipFile(wheel, "w") as archive:
         archive.writestr(
             "approved_writer_signer-1.4.2.dist-info/METADATA",
-            "Metadata-Version: 2.1\\nName: approved-writer-signer\\nVersion: 1.4.2\\n",
+            "Metadata-Version: 2.1\nName: approved-writer-signer\nVersion: 1.4.2\n",
         )
         archive.writestr(
             "approved_writer_signer-1.4.2.dist-info/WHEEL",
-            "Wheel-Version: 1.0\\nGenerator: setuptools\\nRoot-Is-Purelib: true\\nTag: py3-none-any\\n",
+            "Wheel-Version: 1.0\nGenerator: setuptools\nRoot-Is-Purelib: true\nTag: py3-none-any\n",
         )
         if entry_points_text is not None:
             archive.writestr(
