@@ -99,8 +99,14 @@ class AwsKmsWriterManifestProvider:
 
     def __init__(self, *, kms_client: Any, logical_key_id: str, kms_key_id: str,
                  expected_public_key_sha256: str) -> None:
-        if not _ID.fullmatch(logical_key_id or ""):
+        if not isinstance(logical_key_id, str) or not _ID.fullmatch(logical_key_id):
             raise ValueError("logical Writer key ID is invalid")
+        if not isinstance(kms_key_id, str) or not kms_key_id.strip():
+            raise ValueError("Writer manifest KMS key ARN/ID is required")
+        if not isinstance(expected_public_key_sha256, str) or not _SHA256.fullmatch(
+            expected_public_key_sha256
+        ):
+            raise ValueError("Writer manifest public-key fingerprint is invalid")
         self._kms = kms_client
         self._logical_id = logical_key_id
         self._key_arn = kms_key_id
