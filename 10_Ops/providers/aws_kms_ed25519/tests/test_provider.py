@@ -390,7 +390,8 @@ def test_writer_composition_builds_complete_dependency_bundle_without_aws(monkey
 
     bundle = module.create_writer_composition()
 
-    assert bundle.manifest_signer_provider_factory is module.create_provider
+    from aws_kms_writer_provider.factory import create_provider
+    assert bundle.manifest_signer_provider_factory is create_provider
     assert isinstance(bundle.manifest_trust_registry, module.AwsKmsTrustRegistry)
     assert isinstance(bundle.receipt_adapters, module.WriterReceiptVerificationAdapters)
     assert isinstance(bundle.receipt_adapters.receipt_source, module.S3InstallationReceiptSource)
