@@ -43,6 +43,7 @@ class FakeKms:
         self.der = self.private.public_key().public_bytes(
             serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
         )
+        self.sign_requests = []
 
     def describe_key(self, **_kwargs):
         return {"KeyMetadata": {
@@ -61,6 +62,7 @@ class FakeKms:
     def sign(self, **kwargs):
         assert kwargs["MessageType"] == "RAW"
         assert kwargs["SigningAlgorithm"] == "ED25519_SHA_512"
+        self.sign_requests.append(dict(kwargs))
         return {"Signature": self.private.sign(kwargs["Message"])}
 
 
@@ -447,3 +449,236 @@ def test_writer_composition_delegates_provider_loading_and_signer_resolution(mon
 
     assert bundle.resolve_manifest_signer("provider") == "signer"
     assert calls["resolve"] == ("provider", registry)
+
+
+def _writer_composition_integration_fixture(monkeypatch, *, tamper_receipt=False):
+    """Build the real composition/loader/resolver chain entirely with local doubles."""
+    from datetime import timedelta
+    from types import SimpleNamespace
+
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    from ai_kiwoom_gateway.capture.provider_provenance import (
+        ProviderArtifactPolicy,
+        ProviderInstallationContext,
+        ProviderInstallationReceipt,
+        canonical_installation_receipt_payload,
+    )
+    from aws_kms_writer_provider import provider as provider_module
+
+    now = datetime.now(timezone.utc)
+    receipt_private = Ed25519PrivateKey.generate()
+    receipt_public = receipt_private.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw
+    )
+
+    manifest_kms = FakeKms()
+    manifest_fingerprint = hashlib.sha256(manifest_kms.raw).hexdigest()
+
+    policy = ProviderArtifactPolicy(
+        distribution_name="ai-kiwoom-gateway-aws-kms-provider",
+        distribution_version="0.1.0",
+        entry_point_group="ai_kiwoom_gateway.writer_manifest_signer_provider",
+        entry_point_name="aws-kms",
+        entry_point_value="aws_kms_writer_provider.factory:create_provider",
+    )
+    context = ProviderInstallationContext(
+        issuer_id="installer-authority",
+        audience="writer-production-contract-test",
+        deployment_id="writer-deployment",
+        environment_id="offline-test",
+        installation_id="writer-installation-001",
+        policy_id="aws-kms-provider-policy",
+        policy_revision=2,
+        source_id="approved-build-channel",
+        dependency_lock_sha256="b" * 64,
+    )
+
+    payload = {
+        "schema_version": 1,
+        "issuer_id": context.issuer_id,
+        "audience": context.audience,
+        "issued_at": (now - timedelta(seconds=5)).isoformat(),
+        "not_before": now.isoformat(),
+        "expires_at": (now + timedelta(minutes=20)).isoformat(),
+        "receipt_id": "writer-receipt-001",
+        "installation_id": context.installation_id,
+        "deployment_id": context.deployment_id,
+        "environment_id": context.environment_id,
+        "distribution_name": policy.distribution_name,
+        "distribution_version": policy.distribution_version,
+        "wheel_filename": "ai_kiwoom_gateway_aws_kms_provider-0.1.0-py3-none-any.whl",
+        "wheel_sha256": "a" * 64,
+        "source_id": context.source_id,
+        "entry_point_group": policy.entry_point_group,
+        "entry_point_name": policy.entry_point_name,
+        "entry_point_value": policy.entry_point_value,
+        "lock_digest_algorithm": "sha256",
+        "dependency_lock_sha256": context.dependency_lock_sha256,
+        "build_id": "build-writer-integration",
+        "build_commit": "c" * 40,
+        "policy_id": context.policy_id,
+        "policy_revision": context.policy_revision,
+        "sequence": 1,
+    }
+    canonical = canonical_installation_receipt_payload(payload)
+    signature = receipt_private.sign(canonical)
+    if tamper_receipt:
+        signature = b"x" * 64
+
+    receipt = ProviderInstallationReceipt(
+        payload=payload,
+        signature_algorithm="Ed25519",
+        signing_key_id="installer-receipt-key",
+        signature=base64.b64encode(signature).decode("ascii"),
+    )
+
+    class ReceiptSource:
+        def read_receipt(self, installation_id):
+            assert installation_id == context.installation_id
+            return receipt
+
+    class ReceiptTrust:
+        def get_public_key(self, key_id):
+            return receipt_public if key_id == "installer-receipt-key" else None
+
+    class InstallationState:
+        def __init__(self):
+            self.highest = 0
+            self.accepted = []
+
+        def highest_sequence(self, issuer_id, deployment_id):
+            assert (issuer_id, deployment_id) == (
+                context.issuer_id, context.deployment_id
+            )
+            return self.highest
+
+        def accept_if_newer(self, issuer_id, deployment_id, sequence, receipt_id):
+            if sequence <= self.highest:
+                return False
+            self.highest = sequence
+            self.accepted.append((issuer_id, deployment_id, sequence, receipt_id))
+            return True
+
+    class ManifestTrustRegistry:
+        def get_record(self, key_id):
+            assert key_id == "manifest-writer-key"
+            from ai_kiwoom_gateway.capture.manifest_signing import ManifestTrustRecord
+            return ManifestTrustRecord(
+                key_id=key_id,
+                algorithm="Ed25519",
+                public_key=manifest_kms.raw,
+                status="ACTIVE",
+                not_before=now - timedelta(days=1),
+                not_after=now + timedelta(days=30),
+            )
+
+    adapters = provider_module.WriterReceiptVerificationAdapters(
+        receipt_source=ReceiptSource(),
+        receipt_trust=ReceiptTrust(),
+        installation_state=InstallationState(),
+    )
+    composition = provider_module.WriterComposition(
+        manifest_signer_provider_factory=object(),
+        manifest_trust_registry=ManifestTrustRegistry(),
+        receipt_adapters=adapters,
+    )
+
+    # Make the real Entry Point factory's boto3 dependency local and observable.
+    calls = []
+    class FakeBoto3:
+        def client(self, service):
+            calls.append(("client", service))
+            assert service == "kms"
+            return manifest_kms
+
+    fake_boto3 = SimpleNamespace(client=FakeBoto3().client)
+    import aws_kms_writer_provider.factory as factory_module
+    monkeypatch.setattr(factory_module, "boto3", fake_boto3)
+
+    class FakeDistribution:
+        metadata = {"Name": policy.distribution_name}
+        version = policy.distribution_version
+
+    class FakeEntryPoint:
+        group = policy.entry_point_group
+        name = policy.entry_point_name
+        value = policy.entry_point_value
+        dist = FakeDistribution()
+
+        def __init__(self):
+            self.load_calls = 0
+
+        def load(self):
+            self.load_calls += 1
+            from aws_kms_writer_provider.factory import create_provider
+            return create_provider
+
+    entry_point = FakeEntryPoint()
+    import ai_kiwoom_gateway.capture.manifest_signing as signing_module
+    monkeypatch.setattr(
+        signing_module,
+        "entry_points",
+        lambda **kwargs: [entry_point] if kwargs.get("group") == policy.entry_point_group else [],
+    )
+
+    env = {
+        "GW_N2E_MANIFEST_KEY_ID": "manifest-writer-key",
+        "GW_N2E_MANIFEST_KMS_KEY_ARN": "arn:aws:kms:local:000000000000:key/manifest",
+        "GW_N2E_MANIFEST_PUBLIC_KEY_SHA256": manifest_fingerprint,
+    }
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+
+    return SimpleNamespace(
+        composition=composition,
+        policy=policy,
+        context=context,
+        state=adapters.installation_state,
+        entry_point=entry_point,
+        manifest_kms=manifest_kms,
+        receipt_payload=payload,
+        boto_calls=calls,
+    )
+
+
+def test_writer_composition_full_loader_and_manifest_challenge_flow(monkeypatch):
+    """Exercise Composition → Receipt gate → Entry Point factory → trust challenge."""
+    fixture = _writer_composition_integration_fixture(monkeypatch)
+    composition = fixture.composition
+
+    provider = composition.load_manifest_signer_provider(
+        policy=fixture.policy,
+        installation_context=fixture.context,
+    )
+
+    assert fixture.entry_point.load_calls == 1
+    assert fixture.state.highest == 1
+    assert fixture.state.accepted == [
+        ("installer-authority", "writer-deployment", 1, "writer-receipt-001")
+    ]
+    assert fixture.boto_calls == [("client", "kms")]
+
+    signer = composition.resolve_manifest_signer(provider)
+    assert signer.key_id == "manifest-writer-key"
+    assert len([entry for entry in fixture.manifest_kms.sign_requests]) == 1
+
+
+def test_writer_composition_invalid_receipt_stops_before_entry_point_and_state(monkeypatch):
+    """An invalid Receipt must fail closed before loading code or consuming sequence."""
+    from ai_kiwoom_gateway.capture.manifest_signing import ManifestSignerProviderError
+
+    fixture = _writer_composition_integration_fixture(
+        monkeypatch, tamper_receipt=True
+    )
+
+    with pytest.raises(ManifestSignerProviderError, match="installation provenance"):
+        fixture.composition.load_manifest_signer_provider(
+            policy=fixture.policy,
+            installation_context=fixture.context,
+        )
+
+    assert fixture.entry_point.load_calls == 0
+    assert fixture.state.highest == 0
+    assert fixture.state.accepted == []
