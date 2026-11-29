@@ -1,0 +1,22 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"urn:n2e:proposal:root-rotation:v1",
+  "title":"N2-E Trust Root Rotation v1 — DESIGN PROPOSAL / NOT PRODUCTION APPROVED",
+  "type":"object","additionalProperties":false,
+  "required":["schema","rotation_id","old_root_id","new_root_id","new_root_public_key","new_root_fingerprint_sha256","bundle_sequence_floor","effective_at","overlap_until","old_root_signature","new_root_possession_signature","recovery_approvals"],
+  "properties":{
+    "schema":{"const":"n2e.root-rotation.v1"},
+    "rotation_id":{"type":"string","minLength":1,"maxLength":128},
+    "old_root_id":{"type":"string","minLength":1,"maxLength":128},
+    "new_root_id":{"type":"string","minLength":1,"maxLength":128},
+    "new_root_public_key":{"type":"string","minLength":1,"maxLength":512},
+    "new_root_fingerprint_sha256":{"type":"string","pattern":"^[0-9a-f]{64}$"},
+    "bundle_sequence_floor":{"type":"integer","minimum":1},
+    "effective_at":{"type":"string","format":"date-time"},
+    "overlap_until":{"type":"string","format":"date-time"},
+    "old_root_signature":{"$ref":"#/$defs/signature"},
+    "new_root_possession_signature":{"$ref":"#/$defs/signature"},
+    "recovery_approvals":{"type":"array","minItems":2,"uniqueItems":true,"items":{"type":"string","minLength":1,"maxLength":128}}
+  },
+  "$defs":{"signature":{"type":"object","additionalProperties":false,"required":["algorithm","key_id","value"],"properties":{"algorithm":{"const":"Ed25519"},"key_id":{"type":"string","minLength":1},"value":{"type":"string","pattern":"^[A-Za-z0-9_-]+={0,2}$"}}}}
+}
