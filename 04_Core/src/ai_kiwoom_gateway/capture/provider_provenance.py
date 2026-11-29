@@ -8,6 +8,8 @@ installer's pre-install wheel digest verification.
 from __future__ import annotations
 
 import base64
+import configparser
+import hashlib
 import binascii
 import json
 import re
@@ -26,6 +28,27 @@ _DISTRIBUTION_RE = re.compile(r"[-_.]+")
 
 class ProviderProvenanceError(RuntimeError):
     """Provider package provenance could not be authenticated."""
+
+
+def sha256_artifact_file(path: str | "Path") -> str:
+    """Hash the exact staged artifact bytes in bounded chunks before installation.
+
+    The caller owns staging, trust policy, installation and receipt signing.
+    This helper performs no installation, key access, signing or persistence.
+    """
+    from pathlib import Path
+
+    artifact_path = Path(path)
+    if not artifact_path.is_file():
+        raise ProviderProvenanceError("staged Provider artifact does not exist")
+    digest = hashlib.sha256()
+    try:
+        with artifact_path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+    except OSError as exc:
+        raise ProviderProvenanceError("cannot read staged Provider artifact") from exc
+    return digest.hexdigest()
 
 
 def canonical_distribution_name(value: str) -> str:
@@ -373,4 +396,228 @@ def verify_provider_installation_provenance(
     verify_provider_installation_receipt(
         receipt, policy=policy, context=context, trust=trust, state=state,
         now=now, commit_state=commit_state,
+    )
+
+
+# Controlled Installer hand-off. Receipt authority and deployment state are
+# deliberately supplied by the deployment owner, never constructed here.
+from email.parser import Parser
+from pathlib import Path
+from zipfile import BadZipFile, ZipFile
+
+
+@dataclass(frozen=True, slots=True)
+class ProviderInstallationRequest:
+    """Deployment-owned Receipt fields supplied after release/policy verification."""
+
+    issuer_id: str
+    audience: str
+    issued_at: str
+    not_before: str
+    expires_at: str
+    receipt_id: str
+    installation_id: str
+    deployment_id: str
+    environment_id: str
+    source_id: str
+    dependency_lock_sha256: str
+    build_id: str
+    build_commit: str
+    policy_id: str
+    policy_revision: int
+    sequence: int
+
+
+class ProviderInstallationReceiptIssuer(Protocol):
+    """Protected deployment authority: signs and publishes a canonical receipt."""
+
+    def issue(self, payload: dict[str, object]) -> ProviderInstallationReceipt: ...
+
+
+@dataclass(frozen=True, slots=True)
+class PreparedProviderInstallation:
+    """Verified original Wheel digest and the signed Receipt returned by authority."""
+
+    wheel_path: Path
+    wheel_filename: str
+    wheel_sha256: str
+    distribution_name: str
+    distribution_version: str
+    receipt: ProviderInstallationReceipt
+
+
+def _inspect_provider_wheel(
+    wheel_path: Path, *, policy: ProviderArtifactPolicy
+) -> tuple[str, str]:
+    """Check Wheel filename and embedded metadata against the exact policy."""
+    filename = wheel_path.name
+    if not filename.endswith(".whl"):
+        raise ProviderProvenanceError("Provider artifact must be a .whl file")
+    try:
+        from packaging.utils import parse_wheel_filename
+
+        filename_name, filename_version, _build, _tags = parse_wheel_filename(filename)
+        if canonical_distribution_name(str(filename_name)) != canonical_distribution_name(
+            policy.distribution_name
+        ) or str(filename_version) != policy.distribution_version:
+            raise ProviderProvenanceError("Wheel filename does not match Provider policy")
+        with ZipFile(wheel_path) as archive:
+            metadata_names = [
+                name for name in archive.namelist()
+                if name.endswith(".dist-info/METADATA") and name.count("/") == 1
+            ]
+            wheel_metadata_names = [
+                name for name in archive.namelist()
+                if name.endswith(".dist-info/WHEEL") and name.count("/") == 1
+            ]
+            entry_points_names = [
+                name for name in archive.namelist()
+                if name.endswith(".dist-info/entry_points.txt") and name.count("/") == 1
+            ]
+            if (
+                len(metadata_names) != 1
+                or len(wheel_metadata_names) != 1
+                or len(entry_points_names) != 1
+            ):
+                raise ProviderProvenanceError(
+                    "Wheel must contain exactly one METADATA, WHEEL and entry_points.txt file"
+                )
+            dist_info_roots = {
+                name.split("/", 1)[0]
+                for name in metadata_names + wheel_metadata_names + entry_points_names
+            }
+            if len(dist_info_roots) != 1:
+                raise ProviderProvenanceError(
+                    "Wheel metadata files must belong to the same dist-info directory"
+                )
+            metadata = Parser().parsestr(archive.read(metadata_names[0]).decode("utf-8"))
+            if (
+                canonical_distribution_name(metadata.get("Name", ""))
+                != canonical_distribution_name(policy.distribution_name)
+                or metadata.get("Version") != policy.distribution_version
+            ):
+                raise ProviderProvenanceError("Wheel embedded metadata does not match Provider policy")
+            wheel_metadata = Parser().parsestr(
+                archive.read(wheel_metadata_names[0]).decode("utf-8")
+            )
+            if wheel_metadata.get("Wheel-Version") is None:
+                raise ProviderProvenanceError("Wheel metadata is incomplete")
+
+            entry_points = configparser.ConfigParser(interpolation=None, strict=True)
+            entry_points.optionxform = str
+            entry_points.read_string(
+                archive.read(entry_points_names[0]).decode("utf-8")
+            )
+            if (
+                not entry_points.has_section(policy.entry_point_group)
+                or not entry_points.has_option(
+                    policy.entry_point_group, policy.entry_point_name
+                )
+                or entry_points.get(
+                    policy.entry_point_group, policy.entry_point_name, raw=True
+                ).strip() != policy.entry_point_value
+            ):
+                raise ProviderProvenanceError(
+                    "Wheel Entry Point declaration does not match Provider policy"
+                )
+    except ProviderProvenanceError:
+        raise
+    except (OSError, BadZipFile, UnicodeError, KeyError, ValueError, configparser.Error) as exc:
+        raise ProviderProvenanceError("Provider Wheel could not be inspected") from exc
+    return policy.distribution_name, policy.distribution_version
+
+
+def prepare_provider_installation(
+    wheel_path: str | Path,
+    *,
+    policy: ProviderArtifactPolicy,
+    context: ProviderInstallationContext,
+    request: ProviderInstallationRequest,
+    issuer: ProviderInstallationReceiptIssuer,
+) -> PreparedProviderInstallation:
+    """Hash a real staged Wheel, bind it to v1 Receipt fields, and hand off to issuer.
+
+    The caller must stage the exact approved Wheel and independently verify its
+    release signature, approved source, signed policy and dependency lock first.
+    This function does not download or install packages and owns no keys, trust
+    roots or storage. The injected issuer must sign with an externally protected
+    key and publish through deployment-owned storage.
+    """
+    if issuer is None or not callable(getattr(issuer, "issue", None)):
+        raise ProviderInstallationReceiptError("deployment Receipt issuer is required")
+    artifact = Path(wheel_path)
+    if not artifact.is_file():
+        raise ProviderInstallationReceiptError("staged Provider Wheel does not exist")
+
+    distribution_name, distribution_version = _inspect_provider_wheel(
+        artifact, policy=policy
+    )
+    wheel_sha256 = sha256_artifact_file(artifact)
+    bindings = {
+        "issuer_id": (request.issuer_id, context.issuer_id),
+        "audience": (request.audience, context.audience),
+        "installation_id": (request.installation_id, context.installation_id),
+        "deployment_id": (request.deployment_id, context.deployment_id),
+        "environment_id": (request.environment_id, context.environment_id),
+        "source_id": (request.source_id, context.source_id),
+        "policy_id": (request.policy_id, context.policy_id),
+        "policy_revision": (request.policy_revision, context.policy_revision),
+        "dependency_lock_sha256": (
+            request.dependency_lock_sha256, context.dependency_lock_sha256
+        ),
+    }
+    for field, (provided, expected) in bindings.items():
+        if provided != expected:
+            raise ProviderInstallationReceiptError(
+                f"Installer request does not match deployment context: {field}"
+            )
+
+    payload: dict[str, object] = {
+        "schema_version": 1,
+        "issuer_id": request.issuer_id,
+        "audience": request.audience,
+        "issued_at": request.issued_at,
+        "not_before": request.not_before,
+        "expires_at": request.expires_at,
+        "receipt_id": request.receipt_id,
+        "installation_id": request.installation_id,
+        "deployment_id": request.deployment_id,
+        "environment_id": request.environment_id,
+        "distribution_name": distribution_name,
+        "distribution_version": distribution_version,
+        "wheel_filename": artifact.name,
+        "wheel_sha256": wheel_sha256,
+        "source_id": request.source_id,
+        "entry_point_group": policy.entry_point_group,
+        "entry_point_name": policy.entry_point_name,
+        "entry_point_value": policy.entry_point_value,
+        "lock_digest_algorithm": "sha256",
+        "dependency_lock_sha256": request.dependency_lock_sha256,
+        "build_id": request.build_id,
+        "build_commit": request.build_commit,
+        "policy_id": request.policy_id,
+        "policy_revision": request.policy_revision,
+        "sequence": request.sequence,
+    }
+    canonical_installation_receipt_payload(payload)
+    receipt = issuer.issue(payload)
+    if not isinstance(receipt, ProviderInstallationReceipt):
+        raise ProviderInstallationReceiptError("deployment issuer returned an invalid Receipt")
+    if receipt.payload != payload:
+        raise ProviderInstallationReceiptError("issued Receipt payload differs from staged Wheel")
+    if (
+        receipt.signature_algorithm != "Ed25519"
+        or not isinstance(receipt.signing_key_id, str)
+        or not receipt.signing_key_id.strip()
+        or not isinstance(receipt.signature, str)
+        or not receipt.signature.strip()
+    ):
+        raise ProviderInstallationReceiptError("deployment issuer returned an invalid signature envelope")
+    return PreparedProviderInstallation(
+        wheel_path=artifact,
+        wheel_filename=artifact.name,
+        wheel_sha256=wheel_sha256,
+        distribution_name=distribution_name,
+        distribution_version=distribution_version,
+        receipt=receipt,
     )
