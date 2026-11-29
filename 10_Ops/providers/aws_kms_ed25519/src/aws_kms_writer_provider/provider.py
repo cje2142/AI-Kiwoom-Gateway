@@ -435,7 +435,7 @@ class WriterComposition:
     """Explicit Writer-side dependency bundle; construction does not start a runtime."""
 
     manifest_signer_provider_factory: Any
-    manifest_trust_registry: AwsKmsTrustRegistry
+    manifest_trust_registry: Any
     receipt_adapters: WriterReceiptVerificationAdapters
 
     def load_manifest_signer_provider(self, *, policy: Any, installation_context: Any):
@@ -460,18 +460,24 @@ class WriterComposition:
         )
 
 
-def create_writer_composition() -> WriterComposition:
-    """Compose the existing Writer signer, trust and Receipt verification adapters.
+def create_writer_composition(
+    *,
+    manifest_trust_registry: Any | None = None,
+    receipt_adapters: WriterReceiptVerificationAdapters | None = None,
+) -> WriterComposition:
+    """Build the existing Writer dependencies, allowing isolated offline injection.
 
-    This is a construction-only helper. It does not install a Provider, start a
-    Writer/Consumer runtime, access an operational database, or perform signing.
-    Runtime callers must pass the returned dependencies explicitly into the
-    existing manifest_signing APIs. Deployment IAM separation remains external.
+    When adapters are omitted, the deployment AWS adapters are constructed.
+    This function never provisions resources or retrieves static credentials.
     """
     from .factory import create_provider
 
+    if manifest_trust_registry is None:
+        manifest_trust_registry = create_writer_manifest_trust_registry()
+    if receipt_adapters is None:
+        receipt_adapters = create_writer_receipt_verification_adapters()
     return WriterComposition(
         manifest_signer_provider_factory=create_provider,
-        manifest_trust_registry=create_writer_manifest_trust_registry(),
-        receipt_adapters=create_writer_receipt_verification_adapters(),
+        manifest_trust_registry=manifest_trust_registry,
+        receipt_adapters=receipt_adapters,
     )

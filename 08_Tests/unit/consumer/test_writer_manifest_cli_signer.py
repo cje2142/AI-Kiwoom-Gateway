@@ -481,3 +481,51 @@ def test_provider_discovery_rejects_non_callable_factory(monkeypatch):
             receipt_trust=receipt_trust, installation_state=installation_state
         )
     assert entry_point.load_calls == 1
+
+
+def test_main_uses_injected_writer_composition_before_starting_run(monkeypatch, tmp_path):
+    cli = _writer_cli()
+    args = _args(tmp_path)
+    monkeypatch.setattr(cli, "parse_args", lambda: args)
+    called = {}
+    provider = _SyntheticProvider(object())
+    trust_registry = _SyntheticTrustRegistry(None)
+
+    class Composition:
+        manifest_trust_registry = trust_registry
+
+        def load_manifest_signer_provider(self, *, policy, installation_context):
+            called["policy"] = policy
+            called["context"] = installation_context
+            return provider
+
+    def fake_run(coroutine):
+        coroutine.close()
+        called["run"] = True
+        return 0
+
+    monkeypatch.setattr(cli.asyncio, "run", fake_run)
+    policy, context, _source, _receipt_trust, _state = _synthetic_provider_provenance()
+    result = cli.main(
+        composition=Composition(),
+        provider_artifact_policy=policy,
+        provider_installation_context=context,
+    )
+
+    assert result == 0
+    assert called == {"policy": policy, "context": context, "run": True}
+    assert provider.calls == 0
+
+
+def test_main_fails_closed_when_deployment_context_is_missing(monkeypatch, tmp_path):
+    cli = _writer_cli()
+    monkeypatch.setattr(cli, "parse_args", lambda: _args(tmp_path))
+    monkeypatch.setattr(
+        cli, "create_writer_composition",
+        lambda: pytest.fail("Composition must not initialize without deployment context"),
+    )
+    with pytest.raises(SystemExit, match="deployment Provider policy"):
+        cli.main(composition=SimpleNamespace(
+            manifest_trust_registry=_SyntheticTrustRegistry(None)
+        ))
+    assert not Path(_args(tmp_path).db).exists()
