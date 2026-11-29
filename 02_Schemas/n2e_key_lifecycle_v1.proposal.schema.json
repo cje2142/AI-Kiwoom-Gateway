@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:n2e:proposal:key-lifecycle:v1",
+  "title": "N2-E Key Lifecycle Record v1 (proposal) — NOT PRODUCTION APPROVED",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "key_id",
+    "purpose",
+    "algorithm",
+    "public_key_sha256",
+    "status",
+    "not_before",
+    "not_after",
+    "issuer_id",
+    "allowed_operations"
+  ],
+  "properties": {
+    "key_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "purpose": {
+      "enum": [
+        "RELEASE_APPROVAL",
+        "INSTALLATION_RECEIPT",
+        "WRITER_MANIFEST",
+        "TRUST_ROOT"
+      ]
+    },
+    "algorithm": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "public_key_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "status": {
+      "enum": [
+        "PENDING_PROVISION",
+        "ACTIVE",
+        "SUSPENDED",
+        "REVOKED",
+        "RETIRED"
+      ]
+    },
+    "not_before": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "not_after": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "issuer_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "allowed_operations": {
+      "type": "array",
+      "uniqueItems": true,
+      "minItems": 1,
+      "items": {
+        "enum": [
+          "SIGN_RELEASE_APPROVAL",
+          "SIGN_INSTALLATION_RECEIPT",
+          "SIGN_WRITER_MANIFEST",
+          "VERIFY_ONLY",
+          "ROTATE_TRUST"
+        ]
+      }
+    },
+    "predecessor_key_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 128
+    },
+    "successor_key_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 128
+    },
+    "revoked_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "reason_ref": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 256
+    }
+  }
+}
