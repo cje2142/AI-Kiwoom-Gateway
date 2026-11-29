@@ -547,7 +547,7 @@ def test_prepare_provider_installation_hashes_real_wheel_and_hands_payload_to_is
         )
         archive.writestr(
             "approved_writer_signer-1.4.2.dist-info/entry_points.txt",
-            "[ai_kiwoom_gateway.writer_manifest_signer_provider]\\napproved = approved_signer:create_provider\\n",
+            "[ai_kiwoom_gateway.writer_manifest_signer_provider]\napproved = approved_signer:create_provider\n",
         )
     now = datetime.now(timezone.utc)
     context = ProviderInstallationContext(
