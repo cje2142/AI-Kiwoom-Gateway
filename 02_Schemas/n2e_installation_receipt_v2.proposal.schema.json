@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.invalid/n2e/installation-receipt-v2.json",
+  "title": "N2-E Installation Receipt v2 (proposal)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema","receipt_id","issuer_id","issued_at","approval","artifact","installation","inventory","policy","signature"],
+  "properties": {
+    "schema": { "const": "n2e.installation-receipt.v2" },
+    "receipt_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "issuer_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "issued_at": { "type": "string", "format": "date-time" },
+    "approval": { "type": "object", "additionalProperties": false, "required": ["approval_id","ras_sha256","release_sequence"], "properties": {
+      "approval_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+      "ras_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+      "release_sequence": { "type": "integer", "minimum": 1 }
+    }},
+    "artifact": { "type": "object", "additionalProperties": false, "required": ["package_name","package_version","wheel_sha256","wheel_size","dependency_lock_sha256"], "properties": {
+      "package_name": { "type": "string", "minLength": 1, "maxLength": 200 },
+      "package_version": { "type": "string", "minLength": 1, "maxLength": 128 },
+      "wheel_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+      "wheel_size": { "type": "integer", "minimum": 1 },
+      "dependency_lock_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+    }},
+    "installation": { "type": "object", "additionalProperties": false, "required": ["installation_id","target_id","target_context_sha256","install_sequence","toolchain_sha256"], "properties": {
+      "installation_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+      "target_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+      "target_context_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+      "install_sequence": { "type": "integer", "minimum": 1 },
+      "toolchain_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+    }},
+    "inventory": { "type": "object", "additionalProperties": false, "required": ["schema","sha256","file_count","total_bytes","entry_point"], "properties": {
+      "schema": { "const": "n2e.installed-inventory.v1" },
+      "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+      "file_count": { "type": "integer", "minimum": 1 },
+      "total_bytes": { "type": "integer", "minimum": 1 },
+      "entry_point": { "type": "object", "additionalProperties": false, "required": ["group","name","value"], "properties": {
+        "group": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "value": { "type": "string", "minLength": 1 }
+      }}
+    }},
+    "policy": { "type": "object", "additionalProperties": false, "required": ["policy_id","revision","sha256"], "properties": {
+      "policy_id": { "type": "string", "minLength": 1 },
+      "revision": { "type": "integer", "minimum": 1 },
+      "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+    }},
+    "signature": { "type": "object", "additionalProperties": false, "required": ["algorithm","key_id","value"], "properties": {
+      "algorithm": { "type": "string", "minLength": 1 },
+      "key_id": { "type": "string", "minLength": 1 },
+      "value": { "type": "string", "pattern": "^[A-Za-z0-9_-]+={0,2}$" }
+    }}
+  }
+}
