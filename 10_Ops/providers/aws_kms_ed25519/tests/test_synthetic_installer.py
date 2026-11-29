@@ -24,17 +24,15 @@ _INSTALLER_SPEC = importlib.util.spec_from_file_location("n2e_synthetic_installe
 if _INSTALLER_SPEC is None or _INSTALLER_SPEC.loader is None:
     raise ImportError(f"cannot load synthetic installer module from {_INSTALLER_PATH}")
 _INSTALLER_MODULE = importlib.util.module_from_spec(_INSTALLER_SPEC)
+# dataclasses resolves the module through sys.modules while creating slotted classes.
+import sys
+sys.modules[_INSTALLER_SPEC.name] = _INSTALLER_MODULE
 _INSTALLER_SPEC.loader.exec_module(_INSTALLER_MODULE)
 
 FakeReleaseApprovalVerifier = _INSTALLER_MODULE.FakeReleaseApprovalVerifier
 LocalSyntheticInstaller = _INSTALLER_MODULE.LocalSyntheticInstaller
 SyntheticInstallerError = _INSTALLER_MODULE.SyntheticInstallerError
 SyntheticInstallerRequest = _INSTALLER_MODULE.SyntheticInstallerRequest
-    FakeReleaseApprovalVerifier,
-    LocalSyntheticInstaller,
-    SyntheticInstallerError,
-    SyntheticInstallerRequest,
-)
 
 
 class FakeKms:
