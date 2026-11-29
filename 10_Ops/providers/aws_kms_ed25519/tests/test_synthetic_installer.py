@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zipfile import ZipFile
@@ -267,3 +268,15 @@ def test_refuses_staging_root_outside_temp_directory(tmp_path, monkeypatch):
             receipt_issuer=object(),
             staging_root=Path("C:/n2e-not-temp"),
         )
+
+
+def test_rejects_receipt_build_claim_mismatch_before_issuer(tmp_path, monkeypatch):
+    installer, request, receipt_request, kms, s3, wheel = setup_installer(tmp_path, monkeypatch)
+    bad_receipt_request = replace(receipt_request, build_commit="d" * 40)
+
+    with pytest.raises(SyntheticInstallerError, match="claims differ"):
+        installer.prepare(request, receipt_request=bad_receipt_request)
+
+    assert kms.calls == []
+    assert s3.puts == []
+    assert not (tmp_path / "dedicated-staging").exists()
