@@ -13,11 +13,8 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from ai_kiwoom_gateway.capture.provider_provenance import (
     ProviderArtifactPolicy,
     ProviderInstallationContext,
-    ProviderInstallationReceipt,
     ProviderInstallationRequest,
-    canonical_installation_receipt_payload,
 )
-from aws_kms_writer_provider.provider import AwsKmsInstallationReceiptIssuer
 
 from n2e_synthetic_installer import (
     FakeReleaseApprovalVerifier,
@@ -226,7 +223,47 @@ def test_rejects_preexisting_transaction_directory(tmp_path, monkeypatch):
     (staging_root / "n2e-synthetic-installer-transaction-001").mkdir(parents=True)
     with pytest.raises(SyntheticInstallerError, match="already exists"):
         installer.prepare(request, receipt_request=receipt_request)
-    # Receipt issue occurs before staging path collision check in this prototype.
-    # Ensure no artifact bytes are overwritten.
+    # Refusing a pre-existing transaction occurs before Receipt signing.
+    assert kms.calls == []
+    assert s3.puts == []
     assert wheel.exists()
     assert not list((staging_root / "n2e-synthetic-installer-transaction-001").iterdir())
+
+
+def test_refuses_staging_root_outside_temp_directory(tmp_path, monkeypatch):
+    wheel = make_wheel(tmp_path)
+    kms = FakeKms()
+    s3 = FakeS3()
+
+    class FakeBoto3:
+        def client(self, service):
+            return kms if service == "kms" else s3
+
+    monkeypatch.setitem(__import__("sys").modules, "boto3", FakeBoto3())
+    monkeypatch.setenv("GW_N2E_RECEIPT_KMS_KEY_ARN", "synthetic")
+    monkeypatch.setenv("GW_N2E_RECEIPT_KEY_ID", "synthetic-key")
+    monkeypatch.setenv("GW_N2E_RECEIPT_PUBLIC_KEY_SHA256", hashlib.sha256(kms.raw).hexdigest())
+    monkeypatch.setenv("GW_N2E_RECEIPT_BUCKET", "synthetic-only")
+    monkeypatch.setenv("GW_N2E_RECEIPT_PREFIX", "offline")
+    monkeypatch.setenv("GW_N2E_RECEIPT_KEY_STATUS", "ACTIVE")
+
+    policy = ProviderArtifactPolicy(
+        distribution_name="ai-kiwoom-gateway-aws-kms-provider",
+        distribution_version="0.1.0",
+        entry_point_group="ai_kiwoom_gateway.writer_manifest_signer_provider",
+        entry_point_name="aws-kms",
+        entry_point_value="aws_kms_writer_provider.factory:create_provider",
+    )
+    context = ProviderInstallationContext(
+        issuer_id="i", audience="a", deployment_id="d", environment_id="e",
+        installation_id="x", policy_id="p", policy_revision=1,
+        source_id="s", dependency_lock_sha256="b" * 64,
+    )
+    with pytest.raises(SyntheticInstallerError, match="temp directory"):
+        LocalSyntheticInstaller(
+            policy=policy,
+            context=context,
+            release_verifier=FakeReleaseApprovalVerifier(),
+            receipt_issuer=object(),
+            staging_root=Path("C:/n2e-not-temp"),
+        )
