@@ -118,19 +118,11 @@ def test_main_fails_closed_when_no_external_provider_is_installed(monkeypatch, t
     monkeypatch.setattr(cli, "parse_args", lambda: _args(tmp_path))
     monkeypatch.setattr(
         cli,
-        "create_writer_composition",
-        lambda: SimpleNamespace(
-            manifest_trust_registry=_SyntheticTrustRegistry(None),
-            receipt_adapters=SimpleNamespace(
-                receipt_source=object(),
-                receipt_trust=object(),
-                installation_state=object(),
-            ),
-            load_manifest_signer_provider=lambda **_kwargs: (_ for _ in ()).throw(
-                ManifestSignerProviderError(
-                    "exactly one protected Writer manifest signer provider must be installed"
-                )
-            ),
+        "load_manifest_signer_provider",
+        lambda **_kwargs: (_ for _ in ()).throw(
+            ManifestSignerProviderError(
+                "exactly one protected Writer manifest signer provider must be installed"
+            )
         ),
     )
     monkeypatch.setattr(
@@ -138,29 +130,14 @@ def test_main_fails_closed_when_no_external_provider_is_installed(monkeypatch, t
         "run",
         lambda *_args, **_kwargs: pytest.fail("run must not start"),
     )
-    policy, context, receipt_source, receipt_trust, installation_state = _synthetic_provider_provenance()
     with pytest.raises(SystemExit, match="exactly one protected Writer"):
-        class Composition:
-            manifest_trust_registry = _SyntheticTrustRegistry(None)
-            receipt_adapters = SimpleNamespace(
-                receipt_source=receipt_source,
-                receipt_trust=receipt_trust,
-                installation_state=installation_state,
-            )
-
-            def load_manifest_signer_provider(self, *, policy, installation_context):
-                return load_manifest_signer_provider(
-                    policy=policy,
-                    installation_context=installation_context,
-                    receipt_source=receipt_source,
-                    receipt_trust=receipt_trust,
-                    installation_state=installation_state,
-                )
-
         cli.main(
-            composition=Composition(),
-            provider_artifact_policy=policy,
-            provider_installation_context=context,
+            manifest_trust_registry=_SyntheticTrustRegistry(None),
+            provider_artifact_policy=object(),
+            provider_installation_context=object(),
+            provider_installation_receipt_source=object(),
+            provider_installation_receipt_trust=object(),
+            provider_installation_state=object(),
         )
     assert not Path(_args(tmp_path).db).exists()
 
@@ -567,10 +544,8 @@ def test_main_fails_closed_when_deployment_context_is_missing(monkeypatch, tmp_p
         cli, "create_writer_composition",
         lambda: pytest.fail("Composition must not initialize without deployment context"),
     )
-    with pytest.raises(SystemExit, match="deployment Provider policy"):
-        cli.main(composition=SimpleNamespace(
-            manifest_trust_registry=_SyntheticTrustRegistry(None)
-        ))
+    with pytest.raises(SystemExit, match="independent Writer Manifest trust registry"):
+        cli.main()
     assert not Path(_args(tmp_path).db).exists()
 
 
@@ -583,7 +558,7 @@ def test_main_fails_closed_for_incomplete_writer_composition(monkeypatch, tmp_pa
         manifest_trust_registry = None
         receipt_adapters = None
 
-    with pytest.raises(SystemExit, match="Composition trust and Receipt adapters are incomplete"):
+    with pytest.raises(SystemExit, match="Writer Composition policy, context, trust and Receipt adapters are required"):
         cli.main(
             composition=IncompleteComposition(),
             provider_artifact_policy=policy,
@@ -592,28 +567,25 @@ def test_main_fails_closed_for_incomplete_writer_composition(monkeypatch, tmp_pa
     assert not Path(_args(tmp_path).db).exists()
 
 
-def test_create_writer_composition_supports_offline_dependency_injection(monkeypatch):
+def test_create_writer_composition_constructs_existing_adapters(monkeypatch):
     from aws_kms_writer_provider import provider as provider_module
 
+    trust_registry = object()
     receipt_adapters = provider_module.WriterReceiptVerificationAdapters(
         receipt_source=object(),
         receipt_trust=object(),
         installation_state=object(),
     )
-    trust_registry = object()
-
-    def forbidden(*_args, **_kwargs):
-        raise AssertionError("offline dependency injection must not construct AWS adapters")
-
+    calls = []
     monkeypatch.setattr(
-        provider_module, "create_writer_manifest_trust_registry", forbidden
+        provider_module, "create_writer_manifest_trust_registry",
+        lambda: (calls.append("trust"), trust_registry)[1],
     )
     monkeypatch.setattr(
-        provider_module, "create_writer_receipt_verification_adapters", forbidden
+        provider_module, "create_writer_receipt_verification_adapters",
+        lambda: (calls.append("receipt"), receipt_adapters)[1],
     )
-    bundle = provider_module.create_writer_composition(
-        manifest_trust_registry=trust_registry,
-        receipt_adapters=receipt_adapters,
-    )
+    bundle = provider_module.create_writer_composition()
     assert bundle.manifest_trust_registry is trust_registry
     assert bundle.receipt_adapters is receipt_adapters
+    assert calls == ["trust", "receipt"]
