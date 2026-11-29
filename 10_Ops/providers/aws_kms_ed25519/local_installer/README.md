@@ -46,7 +46,6 @@ Set-StrictMode -Version Latest
 $SourceRepo = 'D:\\chatgpr\\AI-Kiwoom-Gateway-N2E-STARTUP-VERIFY'
 $Worktree = 'D:\\chatgpr\\AI-Kiwoom-Gateway-SYNTHETIC-INSTALLER-VERIFY-2'
 $Branch = 'codex/n2e-local-synthetic-installer-20261129'
-$ExpectedHead = '6ea5c0f3d055f3ed76cf17ee64991b5495bbf615'
 $Base = 'f1816d11399f16662f728abecc6a188fdd84ea17'
 
 if (-not (Test-Path (Join-Path $SourceRepo '.git'))) {
@@ -59,6 +58,64 @@ if (Test-Path $Worktree) {
 Set-Location $SourceRepo
 git fetch origin $Branch
 if ($LASTEXITCODE -ne 0) { throw 'GIT_FETCH_FAILED' }
+$ExpectedHead = (git rev-parse "origin/$Branch").Trim()
+if ($ExpectedHead -notmatch '^[0-9a-f]{40}if ($LASTEXITCODE -ne 0) { throw 'WORKTREE_CREATE_FAILED' }
+
+Set-Location $Worktree
+$Head = (git rev-parse HEAD).Trim()
+Write-Host "HEAD: $Head"
+if ($Head -ne $ExpectedHead) { throw "UNEXPECTED_HEAD: $Head" }
+
+$Python = Join-Path $env:TEMP 'n2e-provider-wheel-isolated-verify\\.venv\\Scripts\\python.exe'
+if (-not (Test-Path $Python)) { throw "ISOLATED_PYTHON_NOT_FOUND: $Python" }
+
+$Provider = Join-Path $Worktree '10_Ops\\providers\\aws_kms_ed25519'
+$Core = Join-Path $Worktree '04_Core\\src'
+$Tests = Join-Path $Provider 'tests'
+$env:PYTHONPATH = "$Worktree;$Provider\\src;$Core"
+$env:PYTHONDONTWRITEBYTECODE = '1'
+
+git diff --check "$Base..$Head"
+if ($LASTEXITCODE -ne 0) { throw 'DIFF_CHECK_FAILED' }
+
+& $Python -m py_compile `
+    "$Provider\\local_installer\\n2e_synthetic_installer.py" `
+    "$Tests\\test_synthetic_installer.py"
+if ($LASTEXITCODE -ne 0) { throw 'PYTHON_COMPILE_FAILED' }
+
+& $Python -m pytest "$Tests\\test_synthetic_installer.py" -q -p no:cacheprovider
+if ($LASTEXITCODE -ne 0) { throw 'SYNTHETIC_INSTALLER_TESTS_FAILED' }
+
+& $Python -m pytest "$Tests" -q -p no:cacheprovider
+if ($LASTEXITCODE -ne 0) { throw 'PROVIDER_REGRESSION_TESTS_FAILED' }
+
+Write-Host "`nSYNTHETIC_INSTALLER_VALIDATION: PASS"
+Write-Host "VALIDATED_HEAD: $Head"
+```
+
+Report the actual focused and Provider-suite totals. Do not infer test totals from expected counts. If the isolated Python executable is blocked or a dependency is missing, report that separately; do not install packages into the production environment or access operational services.
+
+## Explicit limits
+
+- This prototype **does not install** a package and is not a production Installer.
+- No `pip install`, subprocess, Entry Point loading, Wheel extraction or Provider execution.
+- No authentic release signature, signed policy, dependency-lock provenance, approved source registry or independent release root is implemented. The verifier must be supplied by a trusted caller; the included fake verifier is not cryptographic.
+- It does not guarantee staging-directory immutability against a privileged actor after return.
+- Receipt signing and storage are local fake KMS/S3 adapters only; no read-after-write durability or immutable storage guarantee.
+- It does not provision/use production keys, credentials, IAM, AWS services, production identities, Writer/Consumer/Gateway processes, operational database/WAL/SHM, REST/OAuth/TR, Collector/Scheduler, accounts or orders.
+- It creates files only under the explicitly supplied temp staging root.
+- The output is a preparation receipt, not proof of installation and must not be consumed by production Writer.
+
+## Governance
+
+- Separate branch from PR #148 exact HEAD `f1816d11399f16662f728abecc6a188fdd84ea17`.
+- Does not edit or retarget PR #152 or #153.
+- No `main` changes, PR merges, GitHub Actions, production installs or operational acceptance.
+- Draft/Open until owner-run focused and full Provider tests pass.
+
+`SYNTHETIC_INSTALLER: IMPORT_FIX_COMMITTED_PENDING_OWNER_VALIDATION`
+) { throw 'REMOTE_HEAD_RESOLUTION_FAILED' }
+Write-Host "EXPECTED_REMOTE_HEAD: $ExpectedHead"
 
 git worktree add --detach $Worktree "origin/$Branch"
 if ($LASTEXITCODE -ne 0) { throw 'WORKTREE_CREATE_FAILED' }
