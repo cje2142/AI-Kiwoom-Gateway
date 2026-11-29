@@ -20,3 +20,7 @@ package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+# Reproducible Wheel builds require SOURCE_DATE_EPOCH in the build environment.
+# The owner-run build command sets it explicitly to a fixed UTC epoch; do not
+# rely on the wall clock for ZIP member timestamps.
