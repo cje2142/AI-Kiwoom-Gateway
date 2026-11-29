@@ -451,8 +451,6 @@ def test_writer_composition_delegates_provider_loading_and_signer_resolution(mon
 
 def _writer_composition_integration_fixture(monkeypatch, *, tamper_receipt=False):
     """Build the real composition/loader/resolver chain entirely with local doubles."""
-    import json
-    import sys
     from datetime import timedelta
     from types import SimpleNamespace
 
@@ -472,7 +470,6 @@ def _writer_composition_integration_fixture(monkeypatch, *, tamper_receipt=False
     receipt_public = receipt_private.public_key().public_bytes(
         serialization.Encoding.Raw, serialization.PublicFormat.Raw
     )
-    receipt_fingerprint = hashlib.sha256(receipt_public).hexdigest()
 
     manifest_kms = FakeKms()
     manifest_fingerprint = hashlib.sha256(manifest_kms.raw).hexdigest()
@@ -594,8 +591,9 @@ def _writer_composition_integration_fixture(monkeypatch, *, tamper_receipt=False
             assert service == "kms"
             return manifest_kms
 
-    import boto3
-    monkeypatch.setattr(boto3, "client", FakeBoto3().client)
+    import sys
+    fake_boto3 = SimpleNamespace(client=FakeBoto3().client)
+    monkeypatch.setitem(sys.modules, "boto3", fake_boto3)
 
     class FakeDistribution:
         metadata = {"Name": policy.distribution_name}
@@ -645,8 +643,6 @@ def _writer_composition_integration_fixture(monkeypatch, *, tamper_receipt=False
 
 def test_writer_composition_full_loader_and_manifest_challenge_flow(monkeypatch):
     """Exercise Composition → Receipt gate → Entry Point factory → trust challenge."""
-    import boto3
-
     fixture = _writer_composition_integration_fixture(monkeypatch)
     composition = fixture.composition
 
@@ -664,7 +660,7 @@ def test_writer_composition_full_loader_and_manifest_challenge_flow(monkeypatch)
 
     signer = composition.resolve_manifest_signer(provider)
     assert signer.key_id == "manifest-writer-key"
-    assert fixture.manifest_kms.sign_calls == 1
+    assert len([entry for entry in fixture.manifest_kms.sign_requests]) == 1
 
 
 def test_writer_composition_invalid_receipt_stops_before_entry_point_and_state(monkeypatch):
