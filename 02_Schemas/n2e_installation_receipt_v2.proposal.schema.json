@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:openai-local-placeholder:n2e:installation-receipt:v2:proposal",
-  "title": "N2-E Installation Receipt v2 (proposal)",
+  "$id": "urn:n2e:proposal:installation-receipt:v2",
+  "title": "N2-E Installation Receipt v2 (proposal) — NOT PRODUCTION APPROVED",
   "type": "object",
   "additionalProperties": false,
   "required": [
