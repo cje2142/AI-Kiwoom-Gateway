@@ -291,3 +291,79 @@ The following are open decisions and MUST NOT be inferred:
 No production implementation, provisioning, cloud API, key creation, runtime access, install, or deployment is authorized by this design document.
 
 `N2E_RELEASE_TRUST_CONTRACT: DESIGN_PROPOSAL_NOT_PRODUCTION_APPROVED`
+
+
+## 14. Recommended baseline decisions for owner confirmation (2026-11-29)
+
+The following are recommended model-level defaults. They are not proof that a trust root, key, cloud resource, or production identity exists. They do not authorize provisioning. They become accepted design decisions only after owner acknowledgement.
+
+### R-01 — Release trust root: offline root + signed online trust bundle
+
+**Recommended default:** Use a two-tier model. Keep one offline root signing authority for trust-bundle authorization and recovery. Use a separate online Release Approval signing key under a dedicated release authority identity for day-to-day RAS signing. The Installer ships with an independently pinned offline-root public-key fingerprint; it verifies a signed trust bundle before accepting release keys or policy keys. The offline root MUST NOT sign routine release approvals or installation Receipts.
+
+- Root custody: encrypted offline backup copies, two-person authorization for root signing/recovery, documented custody/recovery log, and tested restore procedure. Two distinct authorized custodians are the recommended minimum; actual people, locations, physical media and quorum process remain owner decisions.
+- Trust bundle: versioned, canonical and root-signed; contains purpose-bound public keys, status, validity, predecessor/successor, revocation metadata, and monotonically increasing trust-bundle sequence.
+- Bootstrap: embed only the root public key/fingerprint in Installer/Writer trust bootstrap through a separately reviewed source change. Never bootstrap trust by downloading a key and trusting the fingerprint from the same channel.
+- Root rotation: publish a root-signed bundle authorizing the successor root; verify through the pre-pinned old root and an independent owner-controlled fingerprint ceremony before transition. Preserve historical public material.
+- If custody quorum or trust-bundle sequence cannot be verified, the affected installation is BLOCKED.
+
+**Why:** This separates offline recovery authority from routine release signing and avoids relying on an online cloud account as the sole root of trust.
+
+### R-02 — Key custody and purpose matrix
+
+**Recommended default:** Keep four distinct cryptographic purposes and identities: (a) offline Trust Root, (b) Release Approval signer, (c) Installation Receipt signer, and (d) existing Writer Manifest signer. Default to non-exportable hardware/service-managed asymmetric keys for online signers only after the selected provider demonstrates compatible pure-Ed25519 semantics. Otherwise evaluate an isolated signing host/HSM only after a separate threat review. Private key bytes MUST NOT be stored in the Python package, environment variables, Windows Credential Manager, source repository, or local SQLite.
+
+| Purpose | Identity | Permission | Denied permission |
+|---|---|---|---|
+| Trust Root | Offline ceremony identity | Sign trust bundles / emergency root transition | Routine online service signing |
+| Release Approval | Release authority identity | Sign RAS only | Receipt or Manifest signing; key administration |
+| Installation Receipt | Installer workload identity | Sign IR only after measured install evidence | Release approval, Manifest signing, trust-root administration |
+| Writer Manifest | Writer workload identity | Sign existing Writer Manifest only | Release/Receipt signing and key administration |
+| Verifier | Installer/Writer read-only identity | Read public trust metadata and verify | Any signing or key-admin operation |
+
+- Key IDs are immutable and purpose-scoped; never reuse an ID after revoke/retire.
+- Provisioning/admin identity is separate from signing workload identities.
+- Rotation: create successor, verify fingerprint out of band, publish signed trust bundle with bounded overlap, switch issuer, then retire predecessor. Retain old public keys and signature audit metadata for historical verification.
+- Revocation: reject new RAS/IR immediately for a revoked key. For installed artifacts, default to BLOCK on a revoked Receipt key until a replacement Receipt or explicit incident disposition is issued; no silent grandfathering.
+- Compromise-time semantics, emergency revocation authority and root recovery quorum are mandatory before production activation.
+
+**Algorithm recommendation:** Keep the provider-neutral Ed25519 verifier interface for now. Existing Provider documentation describes AWS KMS Ed25519 RAW signing, but AWS KMS is not selected or approved. A candidate provider must pass known-answer tests for exact canonical bytes, signature compatibility, key spec/algorithm, region support and maximum payload size. No Ed25519ph/prehash substitution.
+
+### R-03 — Receipt v2 and v1 coexistence
+
+**Recommended default:** Freeze v1 as an immutable preparation/provenance Receipt. Do not add installation claims to v1 and do not let v1 satisfy the production installed-provider gate. Introduce a separate `n2e.installation-receipt.v2` for actual installation attestations.
+
+Receipt v2 MUST bind at least:
+- RAS canonical payload digest, approval_id, release_sequence, release issuer and trust-bundle sequence;
+- exact Wheel filename, byte size, SHA-256, package name/version and dependency-lock digest;
+- source revision, build identity and build provenance digest;
+- policy ID/revision/digest and exact Entry Point tuple;
+- installation_id, non-secret target_id, target-context digest, Python implementation/version/ABI/platform;
+- installer/toolchain digest and transaction ID;
+- installed inventory schema/digest/file count/total bytes and inventory generation time;
+- install_sequence scoped to installation_id + target_id;
+- issued_at, not_before, expires_at, Receipt issuer_id, Receipt key ID, algorithm and signature.
+
+Canonicalization recommendation: UTF-8 JSON, sorted keys, compact separators, no floats, no NaN/Infinity, duplicate object keys rejected by parser, exact schema allowlist and version; signature covers canonical payload bytes only. The inventory itself is canonicalized and hashed before its digest is placed in the Receipt.
+
+**Schema gap — mandatory before freeze:** the current proposal Receipt v2 JSON Schema is only a minimal structural skeleton. It does not carry every field listed above (including trust-bundle sequence, source/build, toolchain digest, validity interval, installer transaction, inventory generation time and full target constraints). Its `$id` still uses the placeholder `schemas.example.invalid`. Keep it as a proposal until the owner approves a schema namespace and the full field set is aligned.
+
+**Writer verification order:** strict schema/canonicalization → trust bundle/root sequence → Receipt purpose/key status and signature → RAS signature/reference and release sequence → policy and target context → atomic install-sequence compare-and-set → independent installed-file inventory → distribution metadata/Entry Point equality → only then EntryPoint.load() → interface and challenge-response. A failed inventory check MUST NOT import or execute the Provider.
+
+Coexistence: existing v1 consumers keep their current v1 verifier and semantics during a controlled migration. A production target must select one explicit policy: v1 may be accepted only as historical/preparation evidence, never as installed-artifact assurance; v2 is required for the new production install gate. No fallback from failed v2 to v1.
+
+### R-04 — Installed artifact integrity and Windows target
+
+**Recommended default:** Measure the complete distribution-owned file set installed from the approved Wheel, then compare it independently at Writer startup before import. The Wheel digest alone does not prove the imported files.
+
+- Installation root must be an explicitly configured, dedicated Python environment. Prefer a versioned/isolated environment or dedicated venv with restrictive ACLs and controlled interpreter path; avoid shared mutable global site-packages. Exact installation technology remains open pending Windows validation.
+- Inventory v1 contains regular files only; reject symlinks, junctions, reparse points, alternate data streams, UNC/drive escape, path traversal, case-fold collisions, device names and normalized path duplicates.
+- Normalize relative paths to `/`, reject absolute paths and `..`, sort by normalized UTF-8 byte sequence, include file size and SHA-256, and include package-owned `.dist-info` files and Entry Point metadata. Define exclusions only through a signed policy; no implicit ignores for RECORD, direct_url.json, .pyc, or generated files.
+- Inventory only the exact files owned by the target distribution; define collision ownership and reject another distribution overwriting those paths. Runtime verification hashes actual bytes rather than trusting RECORD values.
+- Protect install root ACLs: only Installer/admin principal can write during install; Writer runtime can read but not write. Re-check file identity and content immediately before import. If same-user malicious replacement cannot be ruled out, fail the threat model or use a stronger OS isolation boundary.
+- Reduce TOCTOU risk by verifying/loading from an immutable or versioned install directory, switching an atomic pointer only after verification, and ensuring Writer imports from that exact directory. Do not allow mutable paths or sys.path injection between inventory verification and EntryPoint.load().
+- Receipt is signed only after post-install inventory completes. If files cannot be enumerated or hashed, the state is INDETERMINATE and Writer blocks.
+
+### Approval boundaries
+
+These defaults may be adopted as design recommendations, but they do not approve production provisioning. Before creating any key/resource, the owner must separately approve actual root custodian arrangement, provider/region, identity principal, IAM policy, storage backend/retention, Windows install target and recovery process. Until then, all production gates remain BLOCKED.
