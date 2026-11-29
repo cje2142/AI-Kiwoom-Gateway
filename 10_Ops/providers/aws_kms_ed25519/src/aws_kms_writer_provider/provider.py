@@ -1,0 +1,348 @@
+"""AWS KMS Ed25519 and S3/DynamoDB adapters for the existing N2-E interfaces.
+
+No key, AWS resource, IAM policy, credential, trust root, or runtime state is
+created here. AWS credentials are resolved only by the AWS SDK default chain.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import os
+import re
+from dataclasses import dataclass
+from decimal import Decimal
+from datetime import datetime, timezone
+from typing import Any
+
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+from ai_kiwoom_gateway.capture.manifest_signing import ManifestTrustRecord
+from ai_kiwoom_gateway.capture.provider_provenance import (
+    ProviderInstallationReceipt,
+    canonical_installation_receipt_payload,
+)
+
+_KEY_SPEC = "ECC_NIST_EDWARDS25519"
+_SIGN_ALGORITHM = "ED25519_SHA_512"
+_MAX_RAW_MESSAGE_BYTES = 4096
+_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+
+
+class AwsKmsProviderError(RuntimeError):
+    """AWS KMS signer or deployment Receipt adapter failed closed."""
+
+
+def _public_key(kms: Any, key_arn: str, fingerprint: str) -> bytes:
+    if not isinstance(fingerprint, str) or not _SHA256.fullmatch(fingerprint):
+        raise AwsKmsProviderError("out-of-band Ed25519 public-key fingerprint is required")
+    try:
+        metadata = kms.describe_key(KeyId=key_arn).get("KeyMetadata", {})
+        if (
+            metadata.get("KeySpec") != _KEY_SPEC
+            or metadata.get("KeyUsage") != "SIGN_VERIFY"
+            or metadata.get("KeyState") != "Enabled"
+        ):
+            raise AwsKmsProviderError("KMS key must be enabled ECC_NIST_EDWARDS25519 SIGN_VERIFY")
+        result = kms.get_public_key(KeyId=key_arn)
+        if result.get("KeySpec") != _KEY_SPEC or _SIGN_ALGORITHM not in result.get("SigningAlgorithms", []):
+            raise AwsKmsProviderError("KMS key is not configured for Ed25519 signing")
+        der = result.get("PublicKey")
+        if not isinstance(der, (bytes, bytearray)):
+            raise AwsKmsProviderError("KMS returned no public key")
+        key = serialization.load_der_public_key(bytes(der))
+        if not isinstance(key, Ed25519PublicKey):
+            raise AwsKmsProviderError("KMS public key is not Ed25519")
+        raw = key.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+        if hashlib.sha256(raw).hexdigest() != fingerprint:
+            raise AwsKmsProviderError("KMS public-key fingerprint mismatch")
+        return raw
+    except AwsKmsProviderError:
+        raise
+    except Exception as exc:
+        raise AwsKmsProviderError("KMS public-key verification failed") from exc
+
+
+@dataclass(frozen=True, slots=True)
+class AwsKmsEd25519Signer:
+    """ManifestSigner-compatible object; private-key bytes never enter Python."""
+
+    kms: Any
+    key_id: str
+    key_arn: str
+
+    def sign(self, payload: bytes) -> bytes:
+        if not isinstance(payload, bytes):
+            raise TypeError("Ed25519 payload must be bytes")
+        if not payload or len(payload) > _MAX_RAW_MESSAGE_BYTES:
+            raise AwsKmsProviderError("AWS KMS Ed25519 RAW message must be 1..4096 bytes")
+        try:
+            result = self.kms.sign(
+                KeyId=self.key_arn,
+                Message=payload,
+                MessageType="RAW",
+                SigningAlgorithm=_SIGN_ALGORITHM,
+            )
+            signature = result.get("Signature")
+        except Exception as exc:
+            raise AwsKmsProviderError("KMS Ed25519 signing failed") from exc
+        if not isinstance(signature, (bytes, bytearray)) or len(signature) != 64:
+            raise AwsKmsProviderError("KMS returned an invalid Ed25519 signature")
+        return bytes(signature)
+
+
+class AwsKmsWriterManifestProvider:
+    """Existing Writer Entry Point contract backed by a pinned KMS key."""
+
+    def __init__(self, *, kms_client: Any, logical_key_id: str, kms_key_id: str,
+                 expected_public_key_sha256: str) -> None:
+        if not _ID.fullmatch(logical_key_id or ""):
+            raise ValueError("logical Writer key ID is invalid")
+        self._kms = kms_client
+        self._logical_id = logical_key_id
+        self._key_arn = kms_key_id
+        self._fingerprint = expected_public_key_sha256
+
+    def get_manifest_signer(self) -> AwsKmsEd25519Signer:
+        _public_key(self._kms, self._key_arn, self._fingerprint)
+        return AwsKmsEd25519Signer(self._kms, self._logical_id, self._key_arn)
+
+
+class AwsKmsTrustRegistry:
+    """Read-only Writer trust registry backed by an out-of-band public-key pin."""
+
+    def __init__(self, *, kms_client: Any, logical_key_id: str, kms_key_id: str,
+                 fingerprint: str, not_before: datetime, not_after: datetime,
+                 status: str) -> None:
+        if status not in {"ACTIVE", "INACTIVE", "REVOKED"}:
+            raise ValueError("Writer manifest key status is invalid")
+        self._kms, self._id, self._arn = kms_client, logical_key_id, kms_key_id
+        self._fingerprint, self._before, self._after = fingerprint, not_before, not_after
+        self._status = status
+
+    def get_record(self, key_id: str) -> ManifestTrustRecord | None:
+        if key_id != self._id:
+            return None
+        return ManifestTrustRecord(
+            key_id=self._id,
+            algorithm="Ed25519",
+            public_key=_public_key(self._kms, self._arn, self._fingerprint),
+            status=self._status,
+            not_before=self._before,
+            not_after=self._after,
+        )
+
+
+class AwsKmsReceiptTrust:
+    """Out-of-band pinned public key for validating installation Receipts."""
+
+    def __init__(self, *, kms_client: Any, key_id: str, kms_key_id: str,
+                 fingerprint: str, status: str) -> None:
+        if status not in {"ACTIVE", "INACTIVE", "REVOKED"}:
+            raise ValueError("Receipt key status is invalid")
+        self._kms, self._id, self._arn = kms_client, key_id, kms_key_id
+        self._fingerprint, self._status = fingerprint, status
+
+    def get_public_key(self, key_id: str) -> bytes | None:
+        if key_id != self._id or self._status != "ACTIVE":
+            return None
+        return _public_key(self._kms, self._arn, self._fingerprint)
+
+
+class AwsKmsInstallationReceiptIssuer:
+    """Sign the existing v1 Receipt payload and publish it once to S3."""
+
+    def __init__(self, *, kms_client: Any, s3_client: Any, kms_key_id: str,
+                 logical_key_id: str, fingerprint: str, bucket: str, prefix: str,
+                 status: str) -> None:
+        if status != "ACTIVE":
+            raise AwsKmsProviderError("Receipt signing is disabled unless the key status is ACTIVE")
+        self._kms, self._s3, self._arn = kms_client, s3_client, kms_key_id
+        self._id, self._fingerprint = logical_key_id, fingerprint
+        self._bucket, self._prefix = bucket, prefix.strip("/")
+
+    def issue(self, payload: dict[str, object]) -> ProviderInstallationReceipt:
+        canonical = canonical_installation_receipt_payload(payload)
+        if not canonical or len(canonical) > _MAX_RAW_MESSAGE_BYTES:
+            raise AwsKmsProviderError("AWS KMS Receipt payload must be 1..4096 canonical bytes")
+        _public_key(self._kms, self._arn, self._fingerprint)
+        installation_id = str(payload["installation_id"])
+        if not _ID.fullmatch(installation_id or ""):
+            raise AwsKmsProviderError("Receipt installation ID is invalid")
+        try:
+            signed = self._kms.sign(
+                KeyId=self._arn, Message=canonical, MessageType="RAW",
+                SigningAlgorithm=_SIGN_ALGORITHM,
+            )
+            signature = signed.get("Signature")
+            if not isinstance(signature, (bytes, bytearray)) or len(signature) != 64:
+                raise AwsKmsProviderError("KMS returned an invalid Receipt signature")
+            receipt = ProviderInstallationReceipt(
+                payload=payload,
+                signature_algorithm="Ed25519",
+                signing_key_id=self._id,
+                signature=base64.b64encode(bytes(signature)).decode("ascii"),
+            )
+            key = f"{self._prefix}/{installation_id}.json" if self._prefix else f"{installation_id}.json"
+            body = json.dumps({
+                "payload": receipt.payload,
+                "signature_algorithm": receipt.signature_algorithm,
+                "signing_key_id": receipt.signing_key_id,
+                "signature": receipt.signature,
+            }, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+            self._s3.put_object(
+                Bucket=self._bucket, Key=key, Body=body, ContentType="application/json",
+                ServerSideEncryption="aws:kms", IfNoneMatch="*",
+            )
+            return receipt
+        except AwsKmsProviderError:
+            raise
+        except Exception as exc:
+            raise AwsKmsProviderError("signed Receipt was not durably published") from exc
+
+
+class S3InstallationReceiptSource:
+    """Read-only source for the immutable S3 Receipt objects."""
+
+    def __init__(self, *, s3_client: Any, bucket: str, prefix: str) -> None:
+        self._s3, self._bucket, self._prefix = s3_client, bucket, prefix.strip("/")
+
+    def read_receipt(self, installation_id: str) -> ProviderInstallationReceipt:
+        if not _ID.fullmatch(installation_id or ""):
+            raise AwsKmsProviderError("Receipt installation ID is invalid")
+        key = f"{self._prefix}/{installation_id}.json" if self._prefix else f"{installation_id}.json"
+        try:
+            response = self._s3.get_object(Bucket=self._bucket, Key=key)
+            value = json.loads(response["Body"].read())
+            return ProviderInstallationReceipt(
+                payload=value["payload"], signature_algorithm=value["signature_algorithm"],
+                signing_key_id=value["signing_key_id"], signature=value["signature"],
+            )
+        except Exception as exc:
+            raise AwsKmsProviderError("authenticated installation Receipt is unavailable") from exc
+
+
+class DynamoDbInstallationState:
+    """Atomic monotonic Receipt sequence; table partition key is state_id (String)."""
+
+    def __init__(self, *, table: Any) -> None:
+        self._table = table
+
+    @staticmethod
+    def _state_id(issuer: str, deployment: str) -> str:
+        if not _ID.fullmatch(issuer or "") or not _ID.fullmatch(deployment or ""):
+            raise AwsKmsProviderError("Receipt issuer/deployment identity is invalid")
+        return f"{issuer}#{deployment}"
+
+    def highest_sequence(self, issuer_id: str, deployment_id: str) -> int:
+        try:
+            item = self._table.get_item(
+                Key={"state_id": self._state_id(issuer_id, deployment_id)},
+                ConsistentRead=True,
+            ).get("Item") or {}
+            value = item.get("highest_sequence", 0)
+            if isinstance(value, bool) or not isinstance(value, (int, Decimal)) or value < 0:
+                raise AwsKmsProviderError("DynamoDB sequence state is malformed")
+            integer_value = int(value)
+            if value != integer_value:
+                raise AwsKmsProviderError("DynamoDB sequence state is not integral")
+            return integer_value
+        except AwsKmsProviderError:
+            raise
+        except Exception as exc:
+            raise AwsKmsProviderError("DynamoDB sequence read failed") from exc
+
+    def accept_if_newer(self, issuer_id: str, deployment_id: str,
+                        sequence: int, receipt_id: str) -> bool:
+        if isinstance(sequence, bool) or not isinstance(sequence, int) or sequence < 1:
+            raise AwsKmsProviderError("Receipt sequence must be positive")
+        if not _ID.fullmatch(receipt_id or ""):
+            raise AwsKmsProviderError("Receipt ID is invalid")
+        try:
+            self._table.update_item(
+                Key={"state_id": self._state_id(issuer_id, deployment_id)},
+                UpdateExpression="SET highest_sequence = :sequence, receipt_id = :receipt_id",
+                ConditionExpression="attribute_not_exists(highest_sequence) OR highest_sequence < :sequence",
+                ExpressionAttributeValues={":sequence": sequence, ":receipt_id": receipt_id},
+            )
+            return True
+        except Exception as exc:
+            code = getattr(exc, "response", {}).get("Error", {}).get("Code")
+            if code == "ConditionalCheckFailedException":
+                return False
+            raise AwsKmsProviderError("DynamoDB sequence compare-and-set failed") from exc
+
+
+def _utc_env(name: str) -> datetime:
+    value = datetime.fromisoformat(os.environ[name].strip().replace("Z", "+00:00"))
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise RuntimeError(f"{name} must be timezone-aware")
+    return value.astimezone(timezone.utc)
+
+
+@dataclass(frozen=True, slots=True)
+class WriterReceiptVerificationAdapters:
+    receipt_source: S3InstallationReceiptSource
+    receipt_trust: AwsKmsReceiptTrust
+    installation_state: DynamoDbInstallationState
+
+
+def create_writer_manifest_trust_registry() -> AwsKmsTrustRegistry:
+    """Construct only the Writer trust lookup; requires KMS GetPublicKey, not Sign."""
+    import boto3
+
+    return AwsKmsTrustRegistry(
+        kms_client=boto3.client("kms"),
+        logical_key_id=os.environ["GW_N2E_MANIFEST_KEY_ID"].strip(),
+        kms_key_id=os.environ["GW_N2E_MANIFEST_KMS_KEY_ARN"].strip(),
+        fingerprint=os.environ["GW_N2E_MANIFEST_PUBLIC_KEY_SHA256"].strip().lower(),
+        not_before=_utc_env("GW_N2E_MANIFEST_NOT_BEFORE"),
+        not_after=_utc_env("GW_N2E_MANIFEST_NOT_AFTER"),
+        status=os.environ["GW_N2E_MANIFEST_KEY_STATUS"].strip().upper(),
+    )
+
+
+def create_installer_receipt_issuer() -> AwsKmsInstallationReceiptIssuer:
+    """Construct only the Installer Receipt issuer; it cannot sign Writer manifests."""
+    import boto3
+
+    return AwsKmsInstallationReceiptIssuer(
+        kms_client=boto3.client("kms"),
+        s3_client=boto3.client("s3"),
+        kms_key_id=os.environ["GW_N2E_RECEIPT_KMS_KEY_ARN"].strip(),
+        logical_key_id=os.environ["GW_N2E_RECEIPT_KEY_ID"].strip(),
+        fingerprint=os.environ["GW_N2E_RECEIPT_PUBLIC_KEY_SHA256"].strip().lower(),
+        bucket=os.environ["GW_N2E_RECEIPT_BUCKET"].strip(),
+        prefix=os.environ.get("GW_N2E_RECEIPT_PREFIX", "provider-installation-receipts"),
+        status=os.environ["GW_N2E_RECEIPT_KEY_STATUS"].strip().upper(),
+    )
+
+
+def create_writer_receipt_verification_adapters() -> WriterReceiptVerificationAdapters:
+    """Construct Writer-side Receipt read/verify/CAS adapters; no Receipt-signing capability."""
+    import boto3
+
+    kms = boto3.client("kms")
+    s3 = boto3.client("s3")
+    return WriterReceiptVerificationAdapters(
+        receipt_source=S3InstallationReceiptSource(
+            s3_client=s3,
+            bucket=os.environ["GW_N2E_RECEIPT_BUCKET"].strip(),
+            prefix=os.environ.get("GW_N2E_RECEIPT_PREFIX", "provider-installation-receipts"),
+        ),
+        receipt_trust=AwsKmsReceiptTrust(
+            kms_client=kms,
+            key_id=os.environ["GW_N2E_RECEIPT_KEY_ID"].strip(),
+            kms_key_id=os.environ["GW_N2E_RECEIPT_KMS_KEY_ARN"].strip(),
+            fingerprint=os.environ["GW_N2E_RECEIPT_PUBLIC_KEY_SHA256"].strip().lower(),
+            status=os.environ["GW_N2E_RECEIPT_KEY_STATUS"].strip().upper(),
+        ),
+        installation_state=DynamoDbInstallationState(
+            table=boto3.resource("dynamodb").Table(
+                os.environ["GW_N2E_RECEIPT_STATE_TABLE"].strip()
+            )
+        ),
+    )
