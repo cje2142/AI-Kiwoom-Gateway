@@ -8,6 +8,7 @@ installer's pre-install wheel digest verification.
 from __future__ import annotations
 
 import base64
+import configparser
 import hashlib
 import binascii
 import json
@@ -469,8 +470,26 @@ def _inspect_provider_wheel(
                 name for name in archive.namelist()
                 if name.endswith(".dist-info/WHEEL") and name.count("/") == 1
             ]
-            if len(metadata_names) != 1 or len(wheel_metadata_names) != 1:
-                raise ProviderProvenanceError("Wheel must contain one METADATA and one WHEEL file")
+            entry_points_names = [
+                name for name in archive.namelist()
+                if name.endswith(".dist-info/entry_points.txt") and name.count("/") == 1
+            ]
+            if (
+                len(metadata_names) != 1
+                or len(wheel_metadata_names) != 1
+                or len(entry_points_names) != 1
+            ):
+                raise ProviderProvenanceError(
+                    "Wheel must contain exactly one METADATA, WHEEL and entry_points.txt file"
+                )
+            dist_info_roots = {
+                name.split("/", 1)[0]
+                for name in metadata_names + wheel_metadata_names + entry_points_names
+            }
+            if len(dist_info_roots) != 1:
+                raise ProviderProvenanceError(
+                    "Wheel metadata files must belong to the same dist-info directory"
+                )
             metadata = Parser().parsestr(archive.read(metadata_names[0]).decode("utf-8"))
             if (
                 canonical_distribution_name(metadata.get("Name", ""))
@@ -483,9 +502,27 @@ def _inspect_provider_wheel(
             )
             if wheel_metadata.get("Wheel-Version") is None:
                 raise ProviderProvenanceError("Wheel metadata is incomplete")
+
+            entry_points = configparser.ConfigParser(interpolation=None, strict=True)
+            entry_points.optionxform = str
+            entry_points.read_string(
+                archive.read(entry_points_names[0]).decode("utf-8")
+            )
+            if (
+                not entry_points.has_section(policy.entry_point_group)
+                or not entry_points.has_option(
+                    policy.entry_point_group, policy.entry_point_name
+                )
+                or entry_points.get(
+                    policy.entry_point_group, policy.entry_point_name, raw=True
+                ).strip() != policy.entry_point_value
+            ):
+                raise ProviderProvenanceError(
+                    "Wheel Entry Point declaration does not match Provider policy"
+                )
     except ProviderProvenanceError:
         raise
-    except (OSError, BadZipFile, UnicodeError, KeyError, ValueError) as exc:
+    except (OSError, BadZipFile, UnicodeError, KeyError, ValueError, configparser.Error) as exc:
         raise ProviderProvenanceError("Provider Wheel could not be inspected") from exc
     return policy.distribution_name, policy.distribution_version
 
