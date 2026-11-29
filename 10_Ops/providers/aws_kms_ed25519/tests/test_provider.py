@@ -226,6 +226,39 @@ def test_dynamodb_state_uses_conditional_sequence_update():
     assert state.highest_sequence("issuer", "deployment") == 1
 
 
+
+def test_receipt_issuer_rejects_existing_object_with_different_signed_body():
+    from ai_kiwoom_gateway.capture.provider_provenance import canonical_installation_receipt_payload
+
+    now = datetime.now(timezone.utc).isoformat()
+    payload = {
+        "schema_version": 1, "issuer_id": "issuer-01", "audience": "writer",
+        "issued_at": now, "not_before": now, "expires_at": "2999-01-01T00:00:00+00:00",
+        "receipt_id": "receipt-01", "installation_id": "install-conflict",
+        "deployment_id": "deploy-01", "environment_id": "production",
+        "distribution_name": "approved-writer-signer", "distribution_version": "1.4.2",
+        "wheel_filename": "approved_writer_signer-1.4.2-py3-none-any.whl",
+        "wheel_sha256": "a" * 64, "source_id": "release-01",
+        "entry_point_group": "ai_kiwoom_gateway.writer_manifest_signer_provider",
+        "entry_point_name": "aws-kms",
+        "entry_point_value": "aws_kms_writer_provider.factory:create_provider",
+        "lock_digest_algorithm": "sha256", "dependency_lock_sha256": "b" * 64,
+        "build_id": "build-01", "build_commit": "c" * 40,
+        "policy_id": "policy-01", "policy_revision": 1, "sequence": 1,
+    }
+    canonical_installation_receipt_payload(payload)
+    kms, s3 = FakeKms(), FakeS3()
+    issuer = AwsKmsInstallationReceiptIssuer(
+        kms_client=kms, s3_client=s3, kms_key_id="receipt-kms-key",
+        logical_key_id="receipt-key-01", fingerprint=hashlib.sha256(kms.raw).hexdigest(),
+        bucket="receipt-bucket", prefix="provider-receipts", status="ACTIVE",
+    )
+    key = ("receipt-bucket", "provider-receipts/install-conflict.json")
+    s3.items[key] = b'{"different":"object"}'
+    with pytest.raises(AwsKmsProviderError, match="different content"):
+        issuer.issue(payload)
+
+
 def test_receipt_issuer_signs_and_publishes_existing_v1_payload_once():
     from ai_kiwoom_gateway.capture.provider_provenance import (
         canonical_installation_receipt_payload,
