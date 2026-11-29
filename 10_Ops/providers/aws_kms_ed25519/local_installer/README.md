@@ -18,7 +18,7 @@ Implements a local transaction boundary that:
 ## Explicit non-goals
 
 - No `pip install`, subprocess, Entry Point load, module import of the wheel, or Provider execution.
-- No AWS API calls. Tests replace boto3 with fake KMS/S3 clients and ephemeral Ed25519 keys.
+- No live AWS API calls. Tests replace boto3 with fake KMS/S3 clients and ephemeral Ed25519 keys.
 - No credential, keychain, Credential Manager or secrets access.
 - No operational Writer/Consumer/Gateway process, database/WAL/SHM, REST/OAuth/TR, Collector/Scheduler, account or order access.
 - No production release root, policy signer, Receipt signing root, identity authority, immutable store or anti-rollback backend is selected.
@@ -33,16 +33,86 @@ Implements a local transaction boundary that:
 - Receipt publication in the test is fake in-memory S3; no read-after-write durability or immutable storage guarantee is established.
 - The result is a preparation record, not an installation attestation. Do not pass it to a production Writer or treat it as proof of an installed package.
 
-## Run focused tests
+## Owner-run Windows validation
 
-From the Gateway repository root with the N2-E Provider and Core source roots available on `PYTHONPATH`:
+Run from the **Gateway repository root** in a new disposable worktree at the exact PR head. The test imports the module as `local_installer.n2e_synthetic_installer`, so the repository root must be on `PYTHONPATH`.
+
+The script below fails immediately on any failed command and prints PASS only after both pytest invocations complete successfully. It intentionally does not delete or reuse an existing worktree.
 
 ```powershell
-$Provider = (Get-Location).Path + '\\10_Ops\\providers\\aws_kms_ed25519'
-$Core = (Get-Location).Path + '\\04_Core\\src'
-$Tests = (Get-Location).Path + '\\10_Ops\\providers\\aws_kms_ed25519\\tests'
-$env:PYTHONPATH = "$Provider\\src;$Core;$Repo"
-python -m pytest "$Tests\\test_synthetic_installer.py" -q
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+$SourceRepo = 'D:\\chatgpr\\AI-Kiwoom-Gateway-N2E-STARTUP-VERIFY'
+$Worktree = 'D:\\chatgpr\\AI-Kiwoom-Gateway-SYNTHETIC-INSTALLER-VERIFY-2'
+$Branch = 'codex/n2e-local-synthetic-installer-20261129'
+$ExpectedHead = '8ca1d4ad8b192c2d6c18aca3e9ccac9449c2c8cc'
+$Base = 'f1816d11399f16662f728abecc6a188fdd84ea17'
+
+if (-not (Test-Path (Join-Path $SourceRepo '.git'))) {
+    throw "SOURCE_REPOSITORY_NOT_FOUND: $SourceRepo"
+}
+if (Test-Path $Worktree) {
+    throw "WORKTREE_ALREADY_EXISTS: $Worktree (do not delete it; choose a new unused path)"
+}
+
+Set-Location $SourceRepo
+git fetch origin $Branch
+if ($LASTEXITCODE -ne 0) { throw 'GIT_FETCH_FAILED' }
+
+git worktree add --detach $Worktree "origin/$Branch"
+if ($LASTEXITCODE -ne 0) { throw 'WORKTREE_CREATE_FAILED' }
+
+Set-Location $Worktree
+$Head = (git rev-parse HEAD).Trim()
+Write-Host "HEAD: $Head"
+if ($Head -ne $ExpectedHead) { throw "UNEXPECTED_HEAD: $Head" }
+
+$Python = Join-Path $env:TEMP 'n2e-provider-wheel-isolated-verify\\.venv\\Scripts\\python.exe'
+if (-not (Test-Path $Python)) { throw "ISOLATED_PYTHON_NOT_FOUND: $Python" }
+
+$Provider = Join-Path $Worktree '10_Ops\\providers\\aws_kms_ed25519'
+$Core = Join-Path $Worktree '04_Core\\src'
+$Tests = Join-Path $Provider 'tests'
+$env:PYTHONPATH = "$Worktree;$Provider\\src;$Core"
+$env:PYTHONDONTWRITEBYTECODE = '1'
+
+git diff --check "$Base..$Head"
+if ($LASTEXITCODE -ne 0) { throw 'DIFF_CHECK_FAILED' }
+
+& $Python -m py_compile `
+    "$Provider\\local_installer\\n2e_synthetic_installer.py" `
+    "$Tests\\test_synthetic_installer.py"
+if ($LASTEXITCODE -ne 0) { throw 'PYTHON_COMPILE_FAILED' }
+
+& $Python -m pytest "$Tests\\test_synthetic_installer.py" -q -p no:cacheprovider
+if ($LASTEXITCODE -ne 0) { throw 'SYNTHETIC_INSTALLER_TESTS_FAILED' }
+
+& $Python -m pytest "$Tests" -q -p no:cacheprovider
+if ($LASTEXITCODE -ne 0) { throw 'PROVIDER_REGRESSION_TESTS_FAILED' }
+
+Write-Host "`nSYNTHETIC_INSTALLER_VALIDATION: PASS"
+Write-Host "VALIDATED_HEAD: $Head"
 ```
 
-Use a disposable verification checkout and temp staging directory only. Do not point this prototype at Writer/Consumer installation locations.
+Report the actual focused and Provider-suite totals. Do not infer test totals from expected counts. If the isolated Python executable is blocked or a dependency is missing, report that separately; do not install packages into the production environment or access operational services.
+
+## Explicit limits
+
+- This prototype **does not install** a package and is not a production Installer.
+- No `pip install`, subprocess, Entry Point loading, Wheel extraction or Provider execution.
+- No authentic release signature, signed policy, dependency-lock provenance, approved source registry or independent release root is implemented. The verifier must be supplied by a trusted caller; the included fake verifier is not cryptographic.
+- It does not guarantee staging-directory immutability against a privileged actor after return.
+- Receipt signing and storage are local fake KMS/S3 adapters only; no read-after-write durability or immutable storage guarantee.
+- It does not provision/use production keys, credentials, IAM, AWS services, production identities, Writer/Consumer/Gateway processes, operational database/WAL/SHM, REST/OAuth/TR, Collector/Scheduler, accounts or orders.
+- It creates files only under the explicitly supplied temp staging root.
+- The output is a preparation receipt, not proof of installation and must not be consumed by production Writer.
+
+## Governance
+
+- Separate branch from PR #148 exact HEAD `f1816d11399f16662f728abecc6a188fdd84ea17`.
+- Does not edit or retarget PR #152 or #153.
+- No `main` changes, PR merges, GitHub Actions, production installs or operational acceptance.
+- Draft/Open until owner-run focused and full Provider tests pass.
+
+`SYNTHETIC_INSTALLER: IMPORT_FIX_COMMITTED_PENDING_OWNER_VALIDATION`
