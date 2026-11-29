@@ -118,11 +118,19 @@ def test_main_fails_closed_when_no_external_provider_is_installed(monkeypatch, t
     monkeypatch.setattr(cli, "parse_args", lambda: _args(tmp_path))
     monkeypatch.setattr(
         cli,
-        "load_manifest_signer_provider",
-        lambda **_kwargs: (_ for _ in ()).throw(
-            ManifestSignerProviderError(
-                "exactly one protected Writer manifest signer provider must be installed"
-            )
+        "create_writer_composition",
+        lambda: SimpleNamespace(
+            manifest_trust_registry=_SyntheticTrustRegistry(None),
+            receipt_adapters=SimpleNamespace(
+                receipt_source=object(),
+                receipt_trust=object(),
+                installation_state=object(),
+            ),
+            load_manifest_signer_provider=lambda **_kwargs: (_ for _ in ()).throw(
+                ManifestSignerProviderError(
+                    "exactly one protected Writer manifest signer provider must be installed"
+                )
+            ),
         ),
     )
     monkeypatch.setattr(
@@ -132,13 +140,27 @@ def test_main_fails_closed_when_no_external_provider_is_installed(monkeypatch, t
     )
     policy, context, receipt_source, receipt_trust, installation_state = _synthetic_provider_provenance()
     with pytest.raises(SystemExit, match="exactly one protected Writer"):
+        class Composition:
+            manifest_trust_registry = _SyntheticTrustRegistry(None)
+            receipt_adapters = SimpleNamespace(
+                receipt_source=receipt_source,
+                receipt_trust=receipt_trust,
+                installation_state=installation_state,
+            )
+
+            def load_manifest_signer_provider(self, *, policy, installation_context):
+                return load_manifest_signer_provider(
+                    policy=policy,
+                    installation_context=installation_context,
+                    receipt_source=receipt_source,
+                    receipt_trust=receipt_trust,
+                    installation_state=installation_state,
+                )
+
         cli.main(
-            manifest_trust_registry=_SyntheticTrustRegistry(None),
+            composition=Composition(),
             provider_artifact_policy=policy,
             provider_installation_context=context,
-            provider_installation_receipt_source=receipt_source,
-            provider_installation_receipt_trust=receipt_trust,
-            provider_installation_state=installation_state,
         )
     assert not Path(_args(tmp_path).db).exists()
 
@@ -178,13 +200,27 @@ def test_main_loads_synthetic_provider_only_after_provenance_verification(tmp_pa
     entry_point = FakeEntryPoint()
     monkeypatch.setattr(signing, "entry_points", lambda **_kwargs: [entry_point])
 
+    class Composition:
+        manifest_trust_registry = _SyntheticTrustRegistry(None)
+        receipt_adapters = SimpleNamespace(
+            receipt_source=receipt_source,
+            receipt_trust=receipt_trust,
+            installation_state=installation_state,
+        )
+
+        def load_manifest_signer_provider(self, *, policy, installation_context):
+            return load_manifest_signer_provider(
+                policy=policy,
+                installation_context=installation_context,
+                receipt_source=receipt_source,
+                receipt_trust=receipt_trust,
+                installation_state=installation_state,
+            )
+
     result = cli.main(
-        manifest_trust_registry=_SyntheticTrustRegistry(None),
+        composition=Composition(),
         provider_artifact_policy=policy,
         provider_installation_context=context,
-        provider_installation_receipt_source=receipt_source,
-        provider_installation_receipt_trust=receipt_trust,
-        provider_installation_state=installation_state,
     )
     assert result == 0
     assert loaded == {"factory": 1, "load": 1}
@@ -493,6 +529,11 @@ def test_main_uses_injected_writer_composition_before_starting_run(monkeypatch, 
 
     class Composition:
         manifest_trust_registry = trust_registry
+        receipt_adapters = SimpleNamespace(
+            receipt_source=object(),
+            receipt_trust=object(),
+            installation_state=object(),
+        )
 
         def load_manifest_signer_provider(self, *, policy, installation_context):
             called["policy"] = policy

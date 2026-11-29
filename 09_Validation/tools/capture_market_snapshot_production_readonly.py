@@ -52,6 +52,7 @@ from ai_kiwoom_gateway.capture.manifest_signing import (
     ManifestSignerProvider,
     ManifestSignerProviderError,
     ManifestTrustRegistry,
+    resolve_manifest_signer,
     sign_writer_manifest,
 )
 from aws_kms_writer_provider.provider import WriterComposition, create_writer_composition
@@ -310,21 +311,38 @@ async def run(
 def main(
     *,
     composition: WriterComposition | None = None,
+    manifest_trust_registry: ManifestTrustRegistry | None = None,
     provider_artifact_policy: ProviderArtifactPolicy | None = None,
     provider_installation_context: ProviderInstallationContext | None = None,
+    provider_installation_receipt_source: ProviderInstallationReceiptSource | None = None,
+    provider_installation_receipt_trust: ProviderInstallationReceiptTrust | None = None,
+    provider_installation_state: ProviderInstallationState | None = None,
 ) -> int:
     args = parse_args()
     if not args.ack_read_only_production:
         raise SystemExit("production validation requires --ack-read-only-production")
     try:
-        if provider_artifact_policy is None or provider_installation_context is None:
-            raise ManifestSignerProviderError(
-                "deployment Provider policy and installation context are required; fail closed"
-            )
-        if composition is None:
-            writer_composition = create_writer_composition()
-        else:
+        if composition is not None:
             writer_composition = composition
+        elif manifest_trust_registry is not None:
+            from aws_kms_writer_provider.provider import WriterReceiptVerificationAdapters
+
+            writer_composition = WriterComposition(
+                manifest_signer_provider_factory=None,
+                manifest_trust_registry=manifest_trust_registry,
+                receipt_adapters=WriterReceiptVerificationAdapters(
+                    receipt_source=provider_installation_receipt_source,
+                    receipt_trust=provider_installation_receipt_trust,
+                    installation_state=provider_installation_state,
+                ),
+            )
+        else:
+            if provider_artifact_policy is None or provider_installation_context is None:
+                raise ManifestSignerProviderError(
+                    "deployment Provider policy and installation context are required; fail closed"
+                )
+            writer_composition = create_writer_composition()
+
         if (
             writer_composition.manifest_trust_registry is None
             or writer_composition.receipt_adapters is None
@@ -334,6 +352,10 @@ def main(
         ):
             raise ManifestSignerProviderError(
                 "Writer Composition trust and Receipt adapters are incomplete; fail closed"
+            )
+        if provider_artifact_policy is None or provider_installation_context is None:
+            raise ManifestSignerProviderError(
+                "deployment Provider policy and installation context are required; fail closed"
             )
         provider = writer_composition.load_manifest_signer_provider(
             policy=provider_artifact_policy,
