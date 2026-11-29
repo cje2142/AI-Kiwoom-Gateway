@@ -545,6 +545,10 @@ def test_prepare_provider_installation_hashes_real_wheel_and_hands_payload_to_is
             "approved_writer_signer-1.4.2.dist-info/WHEEL",
             "Wheel-Version: 1.0\nGenerator: setuptools\nRoot-Is-Purelib: true\nTag: py3-none-any\n",
         )
+        archive.writestr(
+            "approved_writer_signer-1.4.2.dist-info/entry_points.txt",
+            "[ai_kiwoom_gateway.writer_manifest_signer_provider]\\napproved = approved_signer:create_provider\\n",
+        )
     now = datetime.now(timezone.utc)
     context = ProviderInstallationContext(
         issuer_id="issuer-test", audience="writer-test", deployment_id="deploy-test",
@@ -626,6 +630,10 @@ def test_prepare_provider_installation_rejects_context_mismatch_before_issuer(tm
         archive.writestr("approved_writer_signer-1.4.2.dist-info/METADATA",
                          "Metadata-Version: 2.1\nName: approved-writer-signer\nVersion: 1.4.2\n")
         archive.writestr("approved_writer_signer-1.4.2.dist-info/WHEEL", "Wheel-Version: 1.0\n")
+        archive.writestr(
+            "approved_writer_signer-1.4.2.dist-info/entry_points.txt",
+            "[ai_kiwoom_gateway.writer_manifest_signer_provider]\\napproved = approved_signer:create_provider\\n",
+        )
     now = datetime.now(timezone.utc)
     context = ProviderInstallationContext(
         issuer_id="issuer", audience="audience", deployment_id="deployment",
@@ -649,3 +657,77 @@ def test_prepare_provider_installation_rejects_context_mismatch_before_issuer(tm
         prepare_provider_installation(wheel, policy=POLICY, context=context,
                                       request=request, issuer=issuer)
     assert issuer.calls == 0
+
+
+@pytest.mark.parametrize(
+    ("entry_points_text", "expected_error"),
+    [
+        (None, "exactly one METADATA, WHEEL and entry_points.txt"),
+        ("[other.group]\\napproved = approved_signer:create_provider\\n",
+         "Entry Point declaration does not match"),
+        ("[ai_kiwoom_gateway.writer_manifest_signer_provider]\\napproved = wrong:factory\\n",
+         "Entry Point declaration does not match"),
+        ("[ai_kiwoom_gateway.writer_manifest_signer_provider]\\napproved = approved_signer:create_provider\\napproved = evil:factory\\n",
+         "could not be inspected"),
+    ],
+)
+def test_prepare_provider_installation_rejects_missing_or_invalid_wheel_entry_point(
+    tmp_path, entry_points_text, expected_error
+):
+    import base64
+    from datetime import datetime, timedelta, timezone
+    from zipfile import ZipFile
+    from ai_kiwoom_gateway.capture.provider_provenance import (
+        ProviderInstallationContext, ProviderInstallationReceipt,
+        ProviderInstallationRequest, prepare_provider_installation,
+    )
+
+    wheel = tmp_path / "approved_writer_signer-1.4.2-py3-none-any.whl"
+    with ZipFile(wheel, "w") as archive:
+        archive.writestr(
+            "approved_writer_signer-1.4.2.dist-info/METADATA",
+            "Metadata-Version: 2.1\\nName: approved-writer-signer\\nVersion: 1.4.2\\n",
+        )
+        archive.writestr(
+            "approved_writer_signer-1.4.2.dist-info/WHEEL",
+            "Wheel-Version: 1.0\\nGenerator: setuptools\\nRoot-Is-Purelib: true\\nTag: py3-none-any\\n",
+        )
+        if entry_points_text is not None:
+            archive.writestr(
+                "approved_writer_signer-1.4.2.dist-info/entry_points.txt",
+                entry_points_text,
+            )
+
+    now = datetime.now(timezone.utc)
+    context = ProviderInstallationContext(
+        issuer_id="issuer", audience="writer", deployment_id="deployment",
+        environment_id="environment", installation_id="installation",
+        policy_id="policy", policy_revision=1, source_id="source",
+        dependency_lock_sha256="b" * 64,
+    )
+    request = ProviderInstallationRequest(
+        issuer_id="issuer", audience="writer", issued_at=now.isoformat(),
+        not_before=now.isoformat(), expires_at=(now + timedelta(minutes=5)).isoformat(),
+        receipt_id="receipt", installation_id="installation",
+        deployment_id="deployment", environment_id="environment", source_id="source",
+        dependency_lock_sha256="b" * 64, build_id="build",
+        build_commit="c" * 40, policy_id="policy", policy_revision=1, sequence=1,
+    )
+
+    class Issuer:
+        calls = 0
+        def issue(self, payload):
+            self.calls += 1
+            return ProviderInstallationReceipt(
+                payload=payload, signature_algorithm="Ed25519",
+                signing_key_id="test-key",
+                signature=base64.b64encode(b"x" * 64).decode("ascii"),
+            )
+
+    issuer = Issuer()
+    with pytest.raises(ProviderProvenanceError, match=expected_error):
+        prepare_provider_installation(
+            wheel, policy=POLICY, context=context, request=request, issuer=issuer
+        )
+    assert issuer.calls == 0
+
