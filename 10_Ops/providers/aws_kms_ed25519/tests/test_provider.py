@@ -400,3 +400,49 @@ def test_writer_composition_builds_complete_dependency_bundle_without_aws(monkey
     assert calls.count(("client", "s3")) == 1
     assert calls.count(("resource", "dynamodb")) == 1
     assert ("table", "receipt-state") in calls
+
+
+def test_writer_composition_delegates_provider_loading_and_signer_resolution(monkeypatch):
+    from aws_kms_writer_provider import provider as module
+
+    # Keep construction local; no boto3/AWS path is needed for delegation checks.
+    adapters = module.WriterReceiptVerificationAdapters(
+        receipt_source=object(),
+        receipt_trust=object(),
+        installation_state=object(),
+    )
+    registry = object()
+    bundle = module.WriterComposition(
+        manifest_signer_provider_factory=object(),
+        manifest_trust_registry=registry,
+        receipt_adapters=adapters,
+    )
+    calls = {}
+
+    def fake_load(**kwargs):
+        calls["load"] = kwargs
+        return "provider"
+
+    def fake_resolve(provider, *, trust_registry):
+        calls["resolve"] = (provider, trust_registry)
+        return "signer"
+
+    import ai_kiwoom_gateway.capture.manifest_signing as signing
+    monkeypatch.setattr(signing, "load_manifest_signer_provider", fake_load)
+    monkeypatch.setattr(signing, "resolve_manifest_signer", fake_resolve)
+
+    policy = object()
+    context = object()
+    assert bundle.load_manifest_signer_provider(
+        policy=policy, installation_context=context
+    ) == "provider"
+    assert calls["load"] == {
+        "policy": policy,
+        "installation_context": context,
+        "receipt_source": adapters.receipt_source,
+        "receipt_trust": adapters.receipt_trust,
+        "installation_state": adapters.installation_state,
+    }
+
+    assert bundle.resolve_manifest_signer("provider") == "signer"
+    assert calls["resolve"] == ("provider", registry)
