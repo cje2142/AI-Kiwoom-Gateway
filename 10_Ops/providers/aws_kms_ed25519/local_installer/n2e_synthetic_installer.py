@@ -30,7 +30,6 @@ from ai_kiwoom_gateway.capture.provider_provenance import (
     PreparedProviderInstallation,
     ProviderArtifactPolicy,
     ProviderInstallationContext,
-    ProviderInstallationReceipt,
     ProviderInstallationRequest,
     ProviderInstallationReceiptIssuer,
     ProviderProvenanceError,
@@ -88,7 +87,7 @@ class SyntheticInstallResult:
 
 
 class LocalSyntheticInstaller:
-    """Prepare an immutable-by-convention local Wheel handoff; never install it."""
+    """Prepare a transaction-owned local Wheel handoff; never install it."""
 
     def __init__(
         self,
@@ -129,9 +128,15 @@ class LocalSyntheticInstaller:
     def _validate_request(request: SyntheticInstallerRequest) -> None:
         if not isinstance(request, SyntheticInstallerRequest):
             raise SyntheticInstallerError("typed Installer request is required")
-        if not _SHA256.fullmatch(request.approved_sha256 or ""):
+        if (
+            not isinstance(request.approved_sha256, str)
+            or _SHA256.fullmatch(request.approved_sha256) is None
+        ):
             raise SyntheticInstallerError("approved Wheel SHA-256 is invalid")
-        if not _SHA256.fullmatch(request.dependency_lock_sha256 or ""):
+        if (
+            not isinstance(request.dependency_lock_sha256, str)
+            or _SHA256.fullmatch(request.dependency_lock_sha256) is None
+        ):
             raise SyntheticInstallerError("dependency-lock SHA-256 is invalid")
         for name, value in (
             ("source_id", request.source_id),
