@@ -593,9 +593,9 @@ def _writer_composition_integration_fixture(monkeypatch, *, tamper_receipt=False
             assert service == "kms"
             return manifest_kms
 
-    import sys
     fake_boto3 = SimpleNamespace(client=FakeBoto3().client)
-    monkeypatch.setitem(sys.modules, "boto3", fake_boto3)
+    import aws_kms_writer_provider.factory as factory_module
+    monkeypatch.setattr(factory_module, "boto3", fake_boto3)
 
     class FakeDistribution:
         metadata = {"Name": policy.distribution_name}
