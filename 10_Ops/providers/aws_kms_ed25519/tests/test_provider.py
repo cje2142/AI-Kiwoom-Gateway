@@ -282,8 +282,9 @@ def test_receipt_issuer_signs_and_publishes_existing_v1_payload_once():
         s3_client=s3, bucket="receipt-bucket", prefix="provider-receipts"
     )
     assert source.read_receipt("install-01") == receipt
-    with pytest.raises(AwsKmsProviderError, match="durably published"):
-        issuer.issue(payload)
+    # A retry signs deterministically and is accepted only after the existing
+    # immutable object is read back byte-for-byte identical.
+    assert issuer.issue(payload) == receipt
 
 
 def test_receipt_key_trust_returns_no_key_when_revoked():
