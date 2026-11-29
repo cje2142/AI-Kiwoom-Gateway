@@ -8,11 +8,12 @@ Implements a local transaction boundary that:
 1. receives an already-staged Provider Wheel;
 2. checks the supplied SHA-256 against the exact source bytes;
 3. calls an injected release/policy/lock approval verifier;
-4. reuses Gateway `prepare_provider_installation()` for Wheel metadata / Entry Point allowlist checks, context binding, original-byte digest and Receipt v1 issuance;
-5. copies the same bytes to a dedicated transaction directory under an explicitly supplied local staging root;
-6. verifies the staged copy hash equals the approved source hash and the signed Receipt `wheel_sha256`;
-7. writes a non-secret `preparation_manifest.json`;
-8. ends in `PREPARED_NOT_INSTALLED`.
+4. checks source/build/lock claims against the typed Receipt request;
+5. copies the same bytes to a dedicated transaction directory under the current user's temp directory, verifies source and copy hashes, and atomically promotes the verified copy;
+6. reuses Gateway `prepare_provider_installation()` against that final staged file for Wheel metadata / Entry Point allowlist checks, context binding, original-byte digest and Receipt v1 issuance;
+7. verifies the staged file hash equals the approved source hash and the signed Receipt `wheel_sha256`;
+8. writes a non-secret `preparation_manifest.json`;
+9. ends in `PREPARED_NOT_INSTALLED`.
 
 ## Explicit non-goals
 
