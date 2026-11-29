@@ -428,3 +428,29 @@ def create_writer_receipt_verification_adapters() -> WriterReceiptVerificationAd
             )
         ),
     )
+
+
+@dataclass(frozen=True, slots=True)
+class WriterComposition:
+    """Explicit Writer-side dependency bundle; construction does not start a runtime."""
+
+    manifest_signer_provider_factory: Any
+    manifest_trust_registry: AwsKmsTrustRegistry
+    receipt_adapters: WriterReceiptVerificationAdapters
+
+
+def create_writer_composition() -> WriterComposition:
+    """Compose the existing Writer signer, trust and Receipt verification adapters.
+
+    This is a construction-only helper. It does not install a Provider, start a
+    Writer/Consumer runtime, access an operational database, or perform signing.
+    Runtime callers must pass the returned dependencies explicitly into the
+    existing manifest_signing APIs. Deployment IAM separation remains external.
+    """
+    return WriterComposition(
+        manifest_signer_provider_factory=__import__(
+            "aws_kms_writer_provider.factory", fromlist=["create_provider"]
+        ).create_provider,
+        manifest_trust_registry=create_writer_manifest_trust_registry(),
+        receipt_adapters=create_writer_receipt_verification_adapters(),
+    )
