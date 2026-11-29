@@ -273,3 +273,77 @@ No code implementation may choose production backends or roots until D1 is compl
 The safe integration pattern is a controlled pre-install verification and installation transaction followed by a constrained receipt issuer, immutable publication, and a Writer-only read path. Trust roots, deployment identity, anti-rollback state and Consumer acceptance remain independent of the Provider package and of each other.
 
 The current repository supplies a synthetic-testable Writer receipt-verification path. It does not supply the real installer, issuer, protected key service, immutable store, deployment identity authority, read-only adapter or protected monotonic state. Those remain explicit owner decisions and implementation gates.
+
+
+---
+
+## 15. D1 owner decision addendum — recommended disposition (2026-11-29)
+
+Status: **LOCAL/DESIGN DECISIONS RECORDED AS RECOMMENDATIONS; PRODUCTION DEPLOYMENT DECISIONS REMAIN UNAPPROVED**
+
+Authority boundary:
+- Existing owner-approved scope is `environment=local`, `Root=separate`, `approval=design`.
+- This addendum resolves only design decisions that can be made without choosing/provisioning production services, keys, credentials, or operational access.
+- It does not convert design approval into production approval.
+- "Owner" below means the User in the existing two-party project operating model. No third-party project administrator or security team is assumed.
+- No production backend, vendor, resource, key, root, endpoint, identity, or operational policy may be inferred from these recommendations.
+
+### 15.1 Recommended decision register
+
+| # | Decision | Recommendation | Recorded disposition | Status / boundary |
+|---:|---|---|---|---|
+| 1 | Execution platform | Keep the current project development and acceptance environment local on the existing Windows host. Treat any future production/service/container host as a separate deployment decision. | **LOCAL WINDOWS** for design and synthetic validation only. No production host selected. | LOCAL DESIGN DECIDED; PRODUCTION UNDECIDED |
+| 2 | Installer ownership | In the two-party model, the User owns and manually initiates any future local installation. ChatGPT prepares/reviews code and evidence; it does not acquire machine or installer authority. A future unattended installer requires a separately identified, least-privilege deployment identity. | **USER-OPERATED LOCAL INSTALL** as the design model; no installer implementation or installation authorized by this record. | LOCAL DESIGN DECIDED; PRODUCTION PRINCIPAL UNDECIDED |
+| 3 | Artifact source | For local validation, use an explicitly staged, immutable local Wheel file and verify filename, embedded METADATA/WHEEL/Entry Point and exact original-byte SHA-256 before any install. Do not equate GitHub source or installed package metadata with Wheel provenance. | **STAGED LOCAL ARTIFACT** for local synthetic evidence only. No production package registry selected. | LOCAL DESIGN DECIDED; PRODUCTION SOURCE UNDECIDED |
+| 4 | Release provenance | Require a separately authenticated release/build statement and dependency-lock digest before a production install. For local tests, synthetic fixtures and recorded build SHA are sufficient only for the local test claim. | Keep release authority/root and production provenance format **UNDECIDED**. Do not invent a release-signing system. | PRODUCTION UNDECIDED |
+| 5 | Receipt issuer | Preserve the existing constrained `ProviderInstallationReceiptIssuer.issue(payload)` interface. The issuer must derive or validate claims from installer evidence; it must not sign arbitrary caller assertions. Local tests may use an in-memory capture-only issuer with a clearly invalid placeholder signature. | **INTERFACE ACCEPTED FOR DESIGN**; no real issuer selected, provisioned or called. | DESIGN CONTRACT ONLY |
+| 6 | Receipt key custody | Keep Receipt signing separate from release signing, Writer Manifest signing and registry snapshot signing. Private-key bytes must never enter the Provider, Writer, source repository, ordinary config or logs. Production custody boundary and product remain undecided. | **ROLE SEPARATION ACCEPTED**; no key or key service selected or accessed. | DESIGN PRINCIPLE DECIDED; PRODUCTION CUSTODY UNDECIDED |
+| 7 | Receipt store | Preserve immutable receipt identity, append-only history, exact installation-ID lookup and read-after-write verification as requirements. Do not select S3 or another service merely because an adapter exists. | **REQUIREMENTS ACCEPTED**; no store selected, provisioned or accessed. | DESIGN REQUIREMENTS ONLY |
+| 8 | Writer read-only adapter | Keep Writer capability read-only: exact receipt lookup only; no issue, publish, revoke, policy mutation or cross-deployment lookup. Fail closed on unavailable, stale or mismatched data. | **READ-ONLY CONTRACT ACCEPTED**; transport, workload authentication and adapter deployment remain undecided. | DESIGN CONTRACT ONLY |
+| 9 | Deployment identity | Require deployment/environment/installation identifiers from an authority independent of the Provider artifact and mutable app configuration. Local synthetic tests may inject explicit non-secret test identifiers. | **INDEPENDENT IDENTITY PRINCIPLE ACCEPTED**; production identity authority and local host binding implementation not selected. | DESIGN PRINCIPLE DECIDED; PRODUCTION SOURCE UNDECIDED |
+| 10 | Monotonic state | Require atomic per-issuer/deployment sequence acceptance and duplicate-receipt rejection for production. The approved local E1–E3 synthetic scope retains its in-memory fake; do not add a local JSON/SQLite substitute without a new approved requirement. | **LOCAL SYNTHETIC: IN-MEMORY ONLY**. Production CAS backend, durability and recovery are undecided. | LOCAL SCOPE DECIDED; PRODUCTION CAS UNDECIDED |
+| 11 | Freshness / clock | Require UTC timezone-aware timestamps, explicit receipt lifetime, maximum age and bounded skew, plus a trusted time basis. Do not invent numerical production limits. | **TIME SEMANTICS ACCEPTED**; maximum age, lifetime, skew values and trusted production time source remain undecided. | DESIGN CONTRACT ONLY |
+| 12 | Revocation | Require explicit higher-revision revocation, fail-closed behavior when revocation state is stale/unavailable, and an auditable recovery process. Do not define an unapproved propagation SLA. | **FAIL-CLOSED / AUDITABLE REVOCATION PRINCIPLE ACCEPTED**; SLA and deployment mechanism undecided. | DESIGN PRINCIPLE DECIDED; OPERATIONAL SLA UNDECIDED |
+| 13 | Audit owner | The User is final evidence owner/reviewer in the two-party model. Evidence kept in GitHub must be sanitized and limited to identifiers, fingerprints, digests, version/SHA, dates and outcomes. | **USER AS EVIDENCE OWNER**; retention location, tamper-evidence product and retention duration not selected. | GOVERNANCE DECIDED; PRODUCTION RETENTION UNDECIDED |
+| 14 | Consumer separation | Consumer trust must be independent from Writer and Provider trust. Keep a separate Consumer Root, separately authenticated Snapshot source/audience and independent anti-rollback decision path. A Writer challenge or Receipt is not a Consumer trust grant. | **SEPARATE CONSUMER ROOT REQUIRED**; no production Root, source or key selected. Local ephemeral test Root/fakes remain test-only. | DESIGN PRINCIPLE DECIDED; PRODUCTION E1 UNDECIDED |
+| 15 | Recovery | Preserve immutable receipts and audit history. Failed deployment rollback must not lower accepted sequence/high-water marks or restore an older trust snapshot silently. Recovery requires an explicitly authorized higher-authority procedure. | **NO HISTORY REWRITE / NO SILENT ROLLBACK ACCEPTED**; production recovery operator, store and runbook remain undecided. | DESIGN PRINCIPLE DECIDED; PRODUCTION RECOVERY UNDECIDED |
+
+### 15.2 Decisions explicitly not made
+
+The following are not selected by this addendum:
+- AWS KMS, S3, DynamoDB or any other production key, store, CAS or registry product.
+- Windows service, container, cloud host or unattended production installer.
+- Production release-signing root, Receipt signing key/root, Writer trust root or Consumer trust root.
+- Production workload identities, IAM role names, policies or cross-account boundaries.
+- Receipt lifetime, maximum snapshot age, clock-skew values, revocation propagation SLA or retention period.
+- Production operational database path, process, access window or live observation authorization.
+
+The existence of AWS adapters or successful synthetic/fake-client tests is not evidence that AWS is selected, configured, reachable, authorized or accepted.
+
+### 15.3 Local acceptance versus operational acceptance
+
+| Area | Local/design disposition | Operational/production disposition |
+|---|---|---|
+| E1 Consumer Root/Snapshot | Existing PR #135 synthetic evidence may be reused; test Root and Snapshot fakes remain isolated. | NOT PROVEN: no deployed independent Root/source or real signed operational Snapshot. |
+| E2 revision anti-replay | Existing in-memory fake and tests are sufficient for the approved synthetic scope. | NOT PROVEN: no protected durable CAS, concurrency/restart/failover/restore evidence. |
+| E3 Writer Provider/Receipt | Existing PR #132/#133/#144 evidence plus PR #148/#149/#150 synthetic evidence may be reused within each exact SHA and test scope. | NOT PROVEN: no controlled live install, valid deployed Receipt signature/publication, protected key custody or authenticated runtime provenance. |
+| E4 Writer/Consumer database identity | Existing synthetic Windows open-handle implementation/tests may be reused; no operational DB access in local acceptance. | BLOCKED: requires E1–E3 deployment acceptance and a separate bounded read-only authorization before paired live handle observations. |
+
+### 15.4 Recommended gate sequence
+
+1. Treat the local design dispositions in §15.1 as recorded recommendations under the existing `local / separate Root / design` approval.
+2. Reuse the existing local E1–E3 synthetic acceptance record; do not rerun tests solely to duplicate historical evidence. PR #150's exact-head 20-pass result is an additional Writer startup-composition proof only.
+3. Keep all production selections in §15.2 **UNDECIDED** until the User separately approves the exact deployment boundary and resources.
+4. Before any live Installer, signing, publication or runtime adapter work, obtain explicit scope approval naming the exact target, actions, resource classes and stop conditions.
+5. Do not start E4. It remains gated on E1–E3 operational evidence and separate bounded read-only authorization.
+6. The final operational acceptance decision remains with the User after evidence review; no design addendum or synthetic PASS automatically authorizes deployment.
+
+### 15.5 Evidence provenance added for this decision review
+
+- D1 architecture baseline: commit `bb11cf7e6048872ea0902f1d049ae3275e3b0b3d`.
+- Existing local approval and bounded acceptance: PR #140 and `docs/n2e/local-e1-e3-minimal-acceptance-plan-v1.md` on `docs/n2e-local-e1-e3-acceptance-20261129-reconcile`.
+- Existing four operational proof gates: `docs/n2e/four-operational-evidence-intake-v1.md`.
+- Existing two-party operating model: `docs/n2e/two-party-local-project-operating-model-v1.md`.
+- Writer startup composition local verification: PR #150 exact HEAD `70d70db4559d9c67673e8ca266f9d6f7754bdccd`, focused tests **20 passed in 0.65s**, with the Provider import path explicitly confirmed under the N2E-STARTUP-VERIFY worktree.
+
+No production deployment, key access, Credential Manager access, AWS request, Writer/Consumer process action, operational DB/WAL/SHM access, REST/OAuth/TR, Market Capture, Collector/Scheduler, account/order action or GitHub Actions execution is included or authorized by this addendum.
