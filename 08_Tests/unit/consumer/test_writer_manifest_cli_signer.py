@@ -529,3 +529,48 @@ def test_main_fails_closed_when_deployment_context_is_missing(monkeypatch, tmp_p
             manifest_trust_registry=_SyntheticTrustRegistry(None)
         ))
     assert not Path(_args(tmp_path).db).exists()
+
+
+def test_main_fails_closed_for_incomplete_writer_composition(monkeypatch, tmp_path):
+    cli = _writer_cli()
+    monkeypatch.setattr(cli, "parse_args", lambda: _args(tmp_path))
+    policy, context, _source, _trust, _state = _synthetic_provider_provenance()
+
+    class IncompleteComposition:
+        manifest_trust_registry = None
+        receipt_adapters = None
+
+    with pytest.raises(SystemExit, match="Composition trust and Receipt adapters are incomplete"):
+        cli.main(
+            composition=IncompleteComposition(),
+            provider_artifact_policy=policy,
+            provider_installation_context=context,
+        )
+    assert not Path(_args(tmp_path).db).exists()
+
+
+def test_create_writer_composition_supports_offline_dependency_injection(monkeypatch):
+    from aws_kms_writer_provider import provider as provider_module
+
+    receipt_adapters = provider_module.WriterReceiptVerificationAdapters(
+        receipt_source=object(),
+        receipt_trust=object(),
+        installation_state=object(),
+    )
+    trust_registry = object()
+
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("offline dependency injection must not construct AWS adapters")
+
+    monkeypatch.setattr(
+        provider_module, "create_writer_manifest_trust_registry", forbidden
+    )
+    monkeypatch.setattr(
+        provider_module, "create_writer_receipt_verification_adapters", forbidden
+    )
+    bundle = provider_module.create_writer_composition(
+        manifest_trust_registry=trust_registry,
+        receipt_adapters=receipt_adapters,
+    )
+    assert bundle.manifest_trust_registry is trust_registry
+    assert bundle.receipt_adapters is receipt_adapters

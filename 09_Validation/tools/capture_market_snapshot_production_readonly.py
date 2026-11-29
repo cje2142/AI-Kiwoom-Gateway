@@ -321,7 +321,20 @@ def main(
             raise ManifestSignerProviderError(
                 "deployment Provider policy and installation context are required; fail closed"
             )
-        writer_composition = composition or create_writer_composition()
+        if composition is None:
+            writer_composition = create_writer_composition()
+        else:
+            writer_composition = composition
+        if (
+            writer_composition.manifest_trust_registry is None
+            or writer_composition.receipt_adapters is None
+            or writer_composition.receipt_adapters.receipt_source is None
+            or writer_composition.receipt_adapters.receipt_trust is None
+            or writer_composition.receipt_adapters.installation_state is None
+        ):
+            raise ManifestSignerProviderError(
+                "Writer Composition trust and Receipt adapters are incomplete; fail closed"
+            )
         provider = writer_composition.load_manifest_signer_provider(
             policy=provider_artifact_policy,
             installation_context=provider_installation_context,
