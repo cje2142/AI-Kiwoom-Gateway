@@ -3,8 +3,8 @@
 This module deliberately STOPS BEFORE package installation or execution. It:
 1. accepts an already-staged Wheel from the caller;
 2. validates release/policy/lock approvals through an injected verifier contract;
-3. invokes the existing prepare_provider_installation() Wheel/Receipt contract;
-4. copies the exact approved Wheel bytes into a transaction-owned staging folder;
+3. copies the exact approved Wheel bytes into a transaction-owned staging folder;
+4. invokes the existing prepare_provider_installation() Wheel/Receipt contract against that staged file;
 5. verifies the copied bytes match both the pre-copy digest and signed Receipt;
 6. emits a non-secret, machine-readable local receipt of the preparation result.
 
@@ -208,10 +208,16 @@ class LocalSyntheticInstaller:
             if self._sha256(source) != source_hash:
                 raise SyntheticInstallerError("source Wheel changed during staging copy")
 
-            # Reuse Gateway Wheel/Receipt contract against the verified staged bytes.
+            # Atomically promote the verified copy within the transaction folder
+            # before asking the Receipt issuer to sign or publish it.
+            os.replace(temp_copy, staged)
+            if self._sha256(staged) != copied_hash:
+                raise SyntheticInstallerError("promoted staged Wheel changed before Receipt issuance")
+
+            # Reuse Gateway Wheel/Receipt contract against the final staged path.
             try:
                 prepared: PreparedProviderInstallation = prepare_provider_installation(
-                    temp_copy,
+                    staged,
                     policy=self._policy,
                     context=self._context,
                     request=receipt_request,
@@ -224,7 +230,6 @@ class LocalSyntheticInstaller:
                 raise SyntheticInstallerError("Receipt-preparation digest differs from staged bytes")
             if prepared.receipt.payload.get("wheel_sha256") != copied_hash:
                 raise SyntheticInstallerError("Receipt payload is not bound to staged Wheel bytes")
-            os.replace(temp_copy, staged)
 
             payload_bytes = json.dumps(
                 prepared.receipt.payload,
