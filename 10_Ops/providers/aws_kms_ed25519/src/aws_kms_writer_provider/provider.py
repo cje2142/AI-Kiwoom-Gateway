@@ -447,10 +447,10 @@ def create_writer_composition() -> WriterComposition:
     Runtime callers must pass the returned dependencies explicitly into the
     existing manifest_signing APIs. Deployment IAM separation remains external.
     """
+    from .factory import create_provider
+
     return WriterComposition(
-        manifest_signer_provider_factory=__import__(
-            "aws_kms_writer_provider.factory", fromlist=["create_provider"]
-        ).create_provider,
+        manifest_signer_provider_factory=create_provider,
         manifest_trust_registry=create_writer_manifest_trust_registry(),
         receipt_adapters=create_writer_receipt_verification_adapters(),
     )
