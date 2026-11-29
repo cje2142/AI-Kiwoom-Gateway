@@ -447,3 +447,219 @@ def test_writer_composition_delegates_provider_loading_and_signer_resolution(mon
 
     assert bundle.resolve_manifest_signer("provider") == "signer"
     assert calls["resolve"] == ("provider", registry)
+
+
+
+def test_staged_wheel_preparation_uses_real_aws_receipt_factory_with_fake_clients(
+    tmp_path, monkeypatch
+):
+    """Exercise the actual Installer handoff through the actual AWS issuer factory.
+
+    All KMS/S3 operations are served by local fakes. No real boto3 client,
+    credentials, network, package installation, or AWS resource is used.
+    """
+    import base64
+    import json
+    import sys
+    from datetime import timedelta
+    from hashlib import sha256
+    from zipfile import ZipFile
+
+    from ai_kiwoom_gateway.capture.provider_provenance import (
+        ProviderArtifactPolicy,
+        ProviderInstallationContext,
+        ProviderInstallationRequest,
+        ProviderInstallationReceipt,
+        canonical_installation_receipt_payload,
+        prepare_provider_installation,
+    )
+    from aws_kms_writer_provider import provider as provider_module
+
+    kms = FakeKms()
+
+    class RecordingKms:
+        def __init__(self):
+            self.calls = []
+
+        def describe_key(self, **kwargs):
+            self.calls.append(("describe_key", kwargs))
+            return {
+                "KeyMetadata": {
+                    "KeySpec": "ECC_NIST_EDWARDS25519",
+                    "KeyUsage": "SIGN_VERIFY",
+                    "KeyState": "Enabled",
+                }
+            }
+
+        def get_public_key(self, **kwargs):
+            self.calls.append(("get_public_key", kwargs))
+            return {
+                "KeySpec": "ECC_NIST_EDWARDS25519",
+                "SigningAlgorithms": ["ED25519_SHA_512"],
+                "PublicKey": kms.der,
+            }
+
+        def sign(self, **kwargs):
+            self.calls.append(("sign", kwargs))
+            assert kwargs["MessageType"] == "RAW"
+            assert kwargs["SigningAlgorithm"] == "ED25519_SHA_512"
+            return {"Signature": kms.private.sign(kwargs["Message"])}
+
+    class RecordingS3:
+        def __init__(self):
+            self.items = {}
+            self.put_calls = []
+            self.get_calls = []
+
+        def put_object(self, **kwargs):
+            self.put_calls.append(kwargs)
+            key = (kwargs["Bucket"], kwargs["Key"])
+            if kwargs.get("IfNoneMatch") == "*" and key in self.items:
+                raise RuntimeError("object already exists")
+            self.items[key] = bytes(kwargs["Body"])
+            return {}
+
+        def get_object(self, **kwargs):
+            self.get_calls.append(kwargs)
+            return {"Body": io.BytesIO(self.items[(kwargs["Bucket"], kwargs["Key"])])}
+
+    fake_kms = RecordingKms()
+    fake_s3 = RecordingS3()
+    boto3_calls = []
+
+    class FakeBoto3:
+        def client(self, service):
+            boto3_calls.append(("client", service))
+            if service == "kms":
+                return fake_kms
+            if service == "s3":
+                return fake_s3
+            raise AssertionError(f"unexpected AWS service: {service}")
+
+        def resource(self, service):
+            raise AssertionError(f"unexpected AWS resource: {service}")
+
+    # The Provider module imports boto3 lazily in this factory. Replace the
+    # module in-process so any real SDK client construction is impossible.
+    monkeypatch.setitem(sys.modules, "boto3", FakeBoto3())
+
+    env = {
+        "GW_N2E_RECEIPT_KMS_KEY_ARN": "arn:aws:kms:local:000000000000:key/test-receipt",
+        "GW_N2E_RECEIPT_KEY_ID": "receipt-test-key",
+        "GW_N2E_RECEIPT_PUBLIC_KEY_SHA256": hashlib.sha256(kms.raw).hexdigest(),
+        "GW_N2E_RECEIPT_BUCKET": "n2e-test-receipts",
+        "GW_N2E_RECEIPT_PREFIX": "offline-tests",
+        "GW_N2E_RECEIPT_KEY_STATUS": "ACTIVE",
+    }
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+
+    # Create a structurally valid synthetic staged Wheel with the exact
+    # approved distribution identity and Entry Point declaration.
+    distribution = "ai-kiwoom-gateway-aws-kms-provider"
+    version = "0.1.0"
+    wheel_name = "ai_kiwoom_gateway_aws_kms_provider-0.1.0-py3-none-any.whl"
+    wheel = tmp_path / wheel_name
+    dist_info = "ai_kiwoom_gateway_aws_kms_provider-0.1.0.dist-info"
+    group = "ai_kiwoom_gateway.writer_manifest_signer_provider"
+    entry_point_name = "aws-kms"
+    entry_point_value = "aws_kms_writer_provider.factory:create_provider"
+    with ZipFile(wheel, "w") as archive:
+        archive.writestr(
+            f"{dist_info}/METADATA",
+            "Metadata-Version: 2.1\n"
+            f"Name: {distribution}\n"
+            f"Version: {version}\n\n",
+        )
+        archive.writestr(
+            f"{dist_info}/WHEEL",
+            "Wheel-Version: 1.0\nGenerator: test\n"
+            "Root-Is-Purelib: true\nTag: py3-none-any\n",
+        )
+        archive.writestr(
+            f"{dist_info}/entry_points.txt",
+            f"[{group}]\n{entry_point_name} = {entry_point_value}\n",
+        )
+
+    policy = ProviderArtifactPolicy(
+        distribution_name=distribution,
+        distribution_version=version,
+        entry_point_group=group,
+        entry_point_name=entry_point_name,
+        entry_point_value=entry_point_value,
+    )
+    now = datetime.now(timezone.utc)
+    context = ProviderInstallationContext(
+        issuer_id="test-installer",
+        audience="test-writer",
+        deployment_id="test-deployment",
+        environment_id="test-environment",
+        installation_id="test-installation-001",
+        policy_id="test-provider-policy",
+        policy_revision=1,
+        source_id="local-test-fixture",
+        dependency_lock_sha256="b" * 64,
+    )
+    request = ProviderInstallationRequest(
+        issuer_id=context.issuer_id,
+        audience=context.audience,
+        issued_at=(now - timedelta(seconds=5)).isoformat(),
+        not_before=now.isoformat(),
+        expires_at=(now + timedelta(minutes=30)).isoformat(),
+        receipt_id="test-receipt-001",
+        installation_id=context.installation_id,
+        deployment_id=context.deployment_id,
+        environment_id=context.environment_id,
+        source_id=context.source_id,
+        dependency_lock_sha256=context.dependency_lock_sha256,
+        build_id="test-build-001",
+        build_commit="c" * 40,
+        policy_id=context.policy_id,
+        policy_revision=context.policy_revision,
+        sequence=1,
+    )
+
+    # Exercise the real factory function rather than directly constructing
+    # AwsKmsInstallationReceiptIssuer in the test.
+    issuer = provider_module.create_installer_receipt_issuer()
+    assert isinstance(issuer, AwsKmsInstallationReceiptIssuer)
+
+    prepared = prepare_provider_installation(
+        wheel,
+        policy=policy,
+        context=context,
+        request=request,
+        issuer=issuer,
+    )
+
+    expected_hash = sha256(wheel.read_bytes()).hexdigest()
+    assert prepared.wheel_sha256 == expected_hash
+    assert prepared.receipt.payload["wheel_filename"] == wheel.name
+    assert prepared.receipt.payload["wheel_sha256"] == expected_hash
+    assert len(prepared.receipt.payload) == 25
+    canonical = canonical_installation_receipt_payload(prepared.receipt.payload)
+
+    # The captured KMS signature must authenticate the exact canonical
+    # Receipt payload delivered by prepare_provider_installation().
+    signature = base64.b64decode(prepared.receipt.signature, validate=True)
+    kms.private.public_key().verify(signature, canonical)
+    assert [name for name, _ in fake_kms.calls] == [
+        "describe_key", "get_public_key", "sign"
+    ]
+
+    # The factory's real S3 adapter must publish exactly one conditional,
+    # SSE-KMS-protected object at the installation-specific key.
+    assert len(fake_s3.put_calls) == 1
+    put = fake_s3.put_calls[0]
+    assert put["Bucket"] == "n2e-test-receipts"
+    assert put["Key"] == "offline-tests/test-installation-001.json"
+    assert put["IfNoneMatch"] == "*"
+    assert put["ServerSideEncryption"] == "aws:kms"
+    assert json.loads(fake_s3.items[(put["Bucket"], put["Key"])]) == {
+        "payload": prepared.receipt.payload,
+        "signature_algorithm": "Ed25519",
+        "signing_key_id": "receipt-test-key",
+        "signature": prepared.receipt.signature,
+    }
+    assert boto3_calls == [("client", "kms"), ("client", "s3")]
+    assert fake_s3.get_calls == []
