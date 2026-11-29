@@ -104,6 +104,15 @@ class LocalSyntheticInstaller:
         self._release_verifier = release_verifier
         self._receipt_issuer = receipt_issuer
         self._staging_root = Path(staging_root).resolve()
+        temp_root = Path(tempfile.gettempdir()).resolve()
+        try:
+            self._staging_root.relative_to(temp_root)
+        except ValueError as exc:
+            raise SyntheticInstallerError(
+                "staging root must remain under the current user's temp directory"
+            ) from exc
+        if self._staging_root == temp_root:
+            raise SyntheticInstallerError("staging root must be a dedicated child directory")
 
     @staticmethod
     def _sha256(path: Path) -> str:
@@ -174,26 +183,7 @@ class LocalSyntheticInstaller:
         if approved is not True:
             raise SyntheticInstallerError("release/policy approval was not accepted")
 
-        # Existing contract verifies Wheel metadata/context and gets a signed
-        # Receipt from the injected issuer. It does not perform an installation.
-        try:
-            prepared: PreparedProviderInstallation = prepare_provider_installation(
-                source,
-                policy=self._policy,
-                context=self._context,
-                request=receipt_request,
-                issuer=self._receipt_issuer,
-            )
-        except ProviderInstallationReceiptError as exc:
-            raise SyntheticInstallerError("Provider Receipt preparation failed") from exc
-
-        if prepared.wheel_sha256 != source_hash:
-            raise SyntheticInstallerError("Receipt-preparation digest differs from approved source")
-        if prepared.receipt.payload.get("wheel_sha256") != source_hash:
-            raise SyntheticInstallerError("Receipt payload is not bound to approved Wheel bytes")
-
-        # Staging root must be a dedicated local temp area. Refuse filesystem root
-        # and existing non-empty destination; no cleanup of caller-owned paths.
+        # Validate the destination before asking the issuer to sign or publish.
         self._staging_root.mkdir(parents=True, exist_ok=True)
         if not self._staging_root.is_dir():
             raise SyntheticInstallerError("staging root is not a directory")
@@ -201,6 +191,8 @@ class LocalSyntheticInstaller:
         if transaction_dir.exists():
             raise SyntheticInstallerError("transaction staging directory already exists")
 
+        # Copy first, then verify the source did not change during the copy.
+        # Receipt signing occurs only after the destination bytes are verified.
         transaction_dir.mkdir(mode=0o700)
         staged = transaction_dir / source.name
         temp_copy = transaction_dir / f".{source.name}.{uuid.uuid4().hex}.partial"
@@ -213,8 +205,25 @@ class LocalSyntheticInstaller:
             copied_hash = self._sha256(temp_copy)
             if copied_hash != source_hash:
                 raise SyntheticInstallerError("staged Wheel bytes differ from approved source")
-            if copied_hash != str(prepared.receipt.payload.get("wheel_sha256")):
-                raise SyntheticInstallerError("staged Wheel digest differs from signed Receipt")
+            if self._sha256(source) != source_hash:
+                raise SyntheticInstallerError("source Wheel changed during staging copy")
+
+            # Reuse Gateway Wheel/Receipt contract against the verified staged bytes.
+            try:
+                prepared: PreparedProviderInstallation = prepare_provider_installation(
+                    temp_copy,
+                    policy=self._policy,
+                    context=self._context,
+                    request=receipt_request,
+                    issuer=self._receipt_issuer,
+                )
+            except ProviderInstallationReceiptError as exc:
+                raise SyntheticInstallerError("Provider Receipt preparation failed") from exc
+
+            if prepared.wheel_sha256 != copied_hash:
+                raise SyntheticInstallerError("Receipt-preparation digest differs from staged bytes")
+            if prepared.receipt.payload.get("wheel_sha256") != copied_hash:
+                raise SyntheticInstallerError("Receipt payload is not bound to staged Wheel bytes")
             os.replace(temp_copy, staged)
 
             payload_bytes = json.dumps(
