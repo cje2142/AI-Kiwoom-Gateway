@@ -103,6 +103,100 @@ def test_trust_registry_returns_raw_public_key_for_only_pinned_id():
     assert registry.get_record("other-key") is None
 
 
+
+def test_trust_registry_rejects_inactive_and_out_of_window_keys():
+    kms = FakeKms()
+    now = datetime.now(timezone.utc)
+    common = dict(
+        kms_client=kms, logical_key_id="writer-key", kms_key_id="kms-key",
+        fingerprint=hashlib.sha256(kms.raw).hexdigest(),
+        not_before=now, not_after=now.replace(year=now.year + 1),
+    )
+    inactive = AwsKmsTrustRegistry(**common, status="INACTIVE", clock=lambda: now)
+    expired = AwsKmsTrustRegistry(
+        **{**common, "not_before": now.replace(year=now.year - 2),
+           "not_after": now.replace(year=now.year - 1)},
+        status="ACTIVE", clock=lambda: now,
+    )
+    future = AwsKmsTrustRegistry(
+        **{**common, "not_before": now.replace(year=now.year + 1),
+           "not_after": now.replace(year=now.year + 2)},
+        status="ACTIVE", clock=lambda: now,
+    )
+    assert inactive.get_record("writer-key") is None
+    assert expired.get_record("writer-key") is None
+    assert future.get_record("writer-key") is None
+
+
+def test_trust_registry_rejects_naive_or_inverted_validity_window():
+    kms = FakeKms()
+    now = datetime.now(timezone.utc)
+    common = dict(
+        kms_client=kms, logical_key_id="writer-key", kms_key_id="kms-key",
+        fingerprint="a" * 64, status="ACTIVE",
+    )
+    with pytest.raises(ValueError, match="timezone-aware"):
+        AwsKmsTrustRegistry(
+            **common, not_before=now.replace(tzinfo=None),
+            not_after=now.replace(year=now.year + 1),
+        )
+    with pytest.raises(ValueError, match="validity window"):
+        AwsKmsTrustRegistry(
+            **common, not_before=now.replace(year=now.year + 1),
+            not_after=now,
+        )
+
+
+def test_s3_receipt_source_rejects_installation_key_payload_mismatch():
+    from aws_kms_writer_provider.provider import S3InstallationReceiptSource
+
+    class WrongKeyS3:
+        def get_object(self, **_kwargs):
+            payload = {
+                "schema_version": 1, "issuer_id": "issuer-01", "audience": "writer",
+                "issued_at": "2026-01-01T00:00:00+00:00",
+                "not_before": "2026-01-01T00:00:00+00:00",
+                "expires_at": "2999-01-01T00:00:00+00:00",
+                "receipt_id": "receipt-01", "installation_id": "other-install",
+                "deployment_id": "deploy-01", "environment_id": "production",
+                "distribution_name": "approved-writer-signer", "distribution_version": "1.4.2",
+                "wheel_filename": "approved_writer_signer-1.4.2-py3-none-any.whl",
+                "wheel_sha256": "a" * 64, "source_id": "release-01",
+                "entry_point_group": "ai_kiwoom_gateway.writer_manifest_signer_provider",
+                "entry_point_name": "aws-kms",
+                "entry_point_value": "aws_kms_writer_provider.factory:create_provider",
+                "lock_digest_algorithm": "sha256", "dependency_lock_sha256": "b" * 64,
+                "build_id": "build-01", "build_commit": "c" * 40,
+                "policy_id": "policy-01", "policy_revision": 1, "sequence": 1,
+            }
+            envelope = {
+                "payload": payload, "signature_algorithm": "Ed25519",
+                "signing_key_id": "receipt-key-01", "signature": base64.b64encode(b"x" * 64).decode(),
+            }
+            import json
+            return {"Body": io.BytesIO(json.dumps(envelope).encode())}
+
+    source = S3InstallationReceiptSource(
+        s3_client=WrongKeyS3(), bucket="receipt-bucket", prefix="receipts"
+    )
+    with pytest.raises(AwsKmsProviderError, match="unavailable"):
+        source.read_receipt("requested-install")
+
+
+def test_s3_receipt_source_rejects_malformed_signature_envelope():
+    from aws_kms_writer_provider.provider import S3InstallationReceiptSource
+
+    class MalformedS3:
+        def get_object(self, **_kwargs):
+            return {"Body": io.BytesIO(b'{"payload": {}, "signature": "not-base64"}')}
+
+    source = S3InstallationReceiptSource(
+        s3_client=MalformedS3(), bucket="receipt-bucket", prefix="receipts"
+    )
+    with pytest.raises(AwsKmsProviderError, match="unavailable"):
+        source.read_receipt("install-01")
+
+
 def test_dynamodb_state_uses_conditional_sequence_update():
     class ConditionalCheckFailed(Exception):
         def __init__(self):
@@ -130,6 +224,39 @@ def test_dynamodb_state_uses_conditional_sequence_update():
     assert state.accept_if_newer("issuer", "deployment", 1, "receipt-1")
     assert not state.accept_if_newer("issuer", "deployment", 1, "receipt-2")
     assert state.highest_sequence("issuer", "deployment") == 1
+
+
+
+def test_receipt_issuer_rejects_existing_object_with_different_signed_body():
+    from ai_kiwoom_gateway.capture.provider_provenance import canonical_installation_receipt_payload
+
+    now = datetime.now(timezone.utc).isoformat()
+    payload = {
+        "schema_version": 1, "issuer_id": "issuer-01", "audience": "writer",
+        "issued_at": now, "not_before": now, "expires_at": "2999-01-01T00:00:00+00:00",
+        "receipt_id": "receipt-01", "installation_id": "install-conflict",
+        "deployment_id": "deploy-01", "environment_id": "production",
+        "distribution_name": "approved-writer-signer", "distribution_version": "1.4.2",
+        "wheel_filename": "approved_writer_signer-1.4.2-py3-none-any.whl",
+        "wheel_sha256": "a" * 64, "source_id": "release-01",
+        "entry_point_group": "ai_kiwoom_gateway.writer_manifest_signer_provider",
+        "entry_point_name": "aws-kms",
+        "entry_point_value": "aws_kms_writer_provider.factory:create_provider",
+        "lock_digest_algorithm": "sha256", "dependency_lock_sha256": "b" * 64,
+        "build_id": "build-01", "build_commit": "c" * 40,
+        "policy_id": "policy-01", "policy_revision": 1, "sequence": 1,
+    }
+    canonical_installation_receipt_payload(payload)
+    kms, s3 = FakeKms(), FakeS3()
+    issuer = AwsKmsInstallationReceiptIssuer(
+        kms_client=kms, s3_client=s3, kms_key_id="receipt-kms-key",
+        logical_key_id="receipt-key-01", fingerprint=hashlib.sha256(kms.raw).hexdigest(),
+        bucket="receipt-bucket", prefix="provider-receipts", status="ACTIVE",
+    )
+    key = ("receipt-bucket", "provider-receipts/install-conflict.json")
+    s3.items[key] = b'{"different":"object"}'
+    with pytest.raises(AwsKmsProviderError, match="different content"):
+        issuer.issue(payload)
 
 
 def test_receipt_issuer_signs_and_publishes_existing_v1_payload_once():
@@ -188,8 +315,9 @@ def test_receipt_issuer_signs_and_publishes_existing_v1_payload_once():
         s3_client=s3, bucket="receipt-bucket", prefix="provider-receipts"
     )
     assert source.read_receipt("install-01") == receipt
-    with pytest.raises(AwsKmsProviderError, match="durably published"):
-        issuer.issue(payload)
+    # A retry signs deterministically and is accepted only after the existing
+    # immutable object is read back byte-for-byte identical.
+    assert issuer.issue(payload) == receipt
 
 
 def test_receipt_key_trust_returns_no_key_when_revoked():
@@ -208,3 +336,114 @@ def test_kms_signer_rejects_message_above_api_limit_before_calling_kms():
     signer = AwsKmsEd25519Signer(kms, "writer-key", "kms-key")
     with pytest.raises(AwsKmsProviderError, match="1..4096"):
         signer.sign(b"x" * 4097)
+
+
+def test_writer_composition_builds_complete_dependency_bundle_without_aws(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from aws_kms_writer_provider import provider as module
+
+    calls = []
+
+    class FakeKmsClient:
+        pass
+
+    class FakeS3Client:
+        pass
+
+    class FakeTable:
+        pass
+
+    class FakeDynamoResource:
+        def Table(self, name):
+            calls.append(("table", name))
+            return FakeTable()
+
+    class FakeBoto3:
+        def client(self, service):
+            calls.append(("client", service))
+            return FakeKmsClient() if service == "kms" else FakeS3Client()
+
+        def resource(self, service):
+            calls.append(("resource", service))
+            return FakeDynamoResource()
+
+    import sys
+    monkeypatch.setitem(sys.modules, "boto3", FakeBoto3())
+
+    values = {
+        "GW_N2E_MANIFEST_KEY_ID": "manifest-key",
+        "GW_N2E_MANIFEST_KMS_KEY_ARN": "arn:aws:kms:region:account:key/manifest",
+        "GW_N2E_MANIFEST_PUBLIC_KEY_SHA256": "a" * 64,
+        "GW_N2E_MANIFEST_KEY_STATUS": "ACTIVE",
+        "GW_N2E_MANIFEST_NOT_BEFORE": (datetime.now(timezone.utc) - timedelta(days=1)).isoformat(),
+        "GW_N2E_MANIFEST_NOT_AFTER": (datetime.now(timezone.utc) + timedelta(days=30)).isoformat(),
+        "GW_N2E_RECEIPT_KEY_ID": "receipt-key",
+        "GW_N2E_RECEIPT_KMS_KEY_ARN": "arn:aws:kms:region:account:key/receipt",
+        "GW_N2E_RECEIPT_PUBLIC_KEY_SHA256": "b" * 64,
+        "GW_N2E_RECEIPT_KEY_STATUS": "ACTIVE",
+        "GW_N2E_RECEIPT_BUCKET": "receipt-bucket",
+        "GW_N2E_RECEIPT_PREFIX": "provider-receipts",
+        "GW_N2E_RECEIPT_STATE_TABLE": "receipt-state",
+    }
+    for name, value in values.items():
+        monkeypatch.setenv(name, value)
+
+    bundle = module.create_writer_composition()
+
+    from aws_kms_writer_provider.factory import create_provider
+    assert bundle.manifest_signer_provider_factory is create_provider
+    assert isinstance(bundle.manifest_trust_registry, module.AwsKmsTrustRegistry)
+    assert isinstance(bundle.receipt_adapters, module.WriterReceiptVerificationAdapters)
+    assert isinstance(bundle.receipt_adapters.receipt_source, module.S3InstallationReceiptSource)
+    assert isinstance(bundle.receipt_adapters.receipt_trust, module.AwsKmsReceiptTrust)
+    assert isinstance(bundle.receipt_adapters.installation_state, module.DynamoDbInstallationState)
+    assert calls.count(("client", "kms")) == 2
+    assert calls.count(("client", "s3")) == 1
+    assert calls.count(("resource", "dynamodb")) == 1
+    assert ("table", "receipt-state") in calls
+
+
+def test_writer_composition_delegates_provider_loading_and_signer_resolution(monkeypatch):
+    from aws_kms_writer_provider import provider as module
+
+    # Keep construction local; no boto3/AWS path is needed for delegation checks.
+    adapters = module.WriterReceiptVerificationAdapters(
+        receipt_source=object(),
+        receipt_trust=object(),
+        installation_state=object(),
+    )
+    registry = object()
+    bundle = module.WriterComposition(
+        manifest_signer_provider_factory=object(),
+        manifest_trust_registry=registry,
+        receipt_adapters=adapters,
+    )
+    calls = {}
+
+    def fake_load(**kwargs):
+        calls["load"] = kwargs
+        return "provider"
+
+    def fake_resolve(provider, *, trust_registry):
+        calls["resolve"] = (provider, trust_registry)
+        return "signer"
+
+    import ai_kiwoom_gateway.capture.manifest_signing as signing
+    monkeypatch.setattr(signing, "load_manifest_signer_provider", fake_load)
+    monkeypatch.setattr(signing, "resolve_manifest_signer", fake_resolve)
+
+    policy = object()
+    context = object()
+    assert bundle.load_manifest_signer_provider(
+        policy=policy, installation_context=context
+    ) == "provider"
+    assert calls["load"] == {
+        "policy": policy,
+        "installation_context": context,
+        "receipt_source": adapters.receipt_source,
+        "receipt_trust": adapters.receipt_trust,
+        "installation_state": adapters.installation_state,
+    }
+
+    assert bundle.resolve_manifest_signer("provider") == "signer"
+    assert calls["resolve"] == ("provider", registry)

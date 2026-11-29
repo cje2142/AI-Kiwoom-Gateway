@@ -34,6 +34,19 @@ key and writes the signed object to S3 with If-None-Match=* to prevent overwrite
 DynamoDB uses a conditional UpdateItem to atomically advance the sequence.
 The state table must have a String partition key named state_id.
 
+Receipt PUT uses If-None-Match=*; if the response is ambiguous, the adapter
+reads the immutable object and accepts the operation only when the complete
+stored envelope bytes equal the intended bytes. A conflicting existing object
+fails closed. Receipt reads validate the envelope schema, canonical v1 payload,
+Ed25519 signature encoding and length, and that the object-key installation ID
+matches the signed payload installation_id. The Gateway verifier still performs
+cryptographic signature verification and deployment-context binding.
+
+The Writer Manifest trust registry returns a key only while status is ACTIVE
+and current UTC time is in the timezone-aware, non-empty [not_before, not_after)
+validity interval. The Gateway signer resolver independently enforces this
+trust-record interval before challenge verification.
+
 ## Required configuration
 
 Public identifiers and pins only; never put AWS credentials in these values.
@@ -131,5 +144,9 @@ them against the signed deployment policy/Receipt process before any use.
 
 This package does not generate, import, export, rotate, or revoke keys; install
 packages; verify release signatures or dependency-lock provenance; provision
-AWS resources; change IAM; or perform production acceptance. Those remain
+AWS resources; change IAM; or perform production acceptance. IAM principal/role
+separation is enforced by deployment-owned workload identity and IAM policies,
+not inferred from the package's Python caller. The deployment must ensure that
+the Writer identity cannot sign with the Receipt key and the Installer identity
+cannot sign with the Manifest key. Those remain
 separate, explicitly authorized deployment steps.
