@@ -438,6 +438,27 @@ class WriterComposition:
     manifest_trust_registry: AwsKmsTrustRegistry
     receipt_adapters: WriterReceiptVerificationAdapters
 
+    def load_manifest_signer_provider(self, *, policy: Any, installation_context: Any):
+        """Load the unique approved Provider using this deployment bundle's Receipt adapters."""
+        from ai_kiwoom_gateway.capture.manifest_signing import load_manifest_signer_provider
+
+        return load_manifest_signer_provider(
+            policy=policy,
+            installation_context=installation_context,
+            receipt_source=self.receipt_adapters.receipt_source,
+            receipt_trust=self.receipt_adapters.receipt_trust,
+            installation_state=self.receipt_adapters.installation_state,
+        )
+
+    def resolve_manifest_signer(self, provider: Any):
+        """Resolve the Provider signer against this bundle's independent Manifest trust."""
+        from ai_kiwoom_gateway.capture.manifest_signing import resolve_manifest_signer
+
+        return resolve_manifest_signer(
+            provider,
+            trust_registry=self.manifest_trust_registry,
+        )
+
 
 def create_writer_composition() -> WriterComposition:
     """Compose the existing Writer signer, trust and Receipt verification adapters.
