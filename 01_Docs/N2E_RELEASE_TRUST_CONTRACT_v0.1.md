@@ -276,7 +276,15 @@ The following are open decisions and MUST NOT be inferred:
 13. Required evidence retention and archive destination.
 14. Compatibility plan for existing Receipt v1 consumers and Writer startup.
 
-## 13. Proposed implementation sequence (documentation/design only)
+## 14. Frozen cross-contract decisions
+
+The normative details are specified in the Receipt v2 Verification Contract, Windows Installation Security Test Contract, Key Revocation and Recovery Contract, Inventory v1 schema, Trust Bundle v1 schema, Root Rotation v1 schema, and Adversarial Verification Matrix. Those artifacts are part of this design set and must be reviewed as one versioned contract.
+
+Frozen recommendations: signature envelope is outside the signed payload; Receipt and RAS payload schemas contain no signature member. Inventory v1 is a separately hashed canonical JSON artifact with a complete per-file record array. Trust Bundle is root-signed with monotonic sequence and purpose-bound keys. Root rotation requires old-root authorization, new-root proof of possession, and independently pinned new-root fingerprint; emergency recovery adds a two-person approval quorum. Windows installation uses a dedicated immutable versioned root, explicit restrictive ACL, Writer read/execute, and same-volume atomic publish. Unresolvable TOCTOU means BLOCK. Revocation uses compromise-time evidence; unknown compromise time blocks.
+
+These are model-level recommendations recorded for owner review. No production custody, infrastructure, key, identity, installer, storage or recovery authority is approved or provisioned.
+
+## 15. Proposed implementation sequence (documentation/design only)
 
 - D0: Approve trust-domain separation and threat model.
 - D1: Freeze canonical RAS and trust-bundle schemas.

@@ -1,51 +1,48 @@
 # N2-E Release Trust Decision Register v0.1
 
-Status: OPEN — owner decisions required. Nothing here grants production approval.
+Status: DESIGN FROZEN AS MODEL RECOMMENDATION — OWNER ACCEPTANCE / PRODUCTION APPROVAL PENDING. The recommendations below are not evidence of deployed custody, infrastructure, or runtime readiness.
 
-| ID | Decision | Proposal | State | Owner evidence required |
-|---|---|---|---|---|
-| D-01 | Separate trust purposes | Release Approval, Installation Receipt, Writer Manifest use distinct keys/roles | PROPOSED | Explicit owner approval |
-| D-02 | Release root custody | Offline root with signed trust bundle; operating model unresolved | OPEN | Custody/recovery decision |
-| D-03 | Release signature provider/algorithm | Keep provider-neutral interface until compatibility and region tests are approved | OPEN | Algorithm/platform decision |
-| D-04 | Receipt signing key custody | Separate non-exportable purpose-bound key, implementation platform unresolved | PROPOSED | Key authority/role decision |
-| D-05 | Writer Manifest key | Preserve existing Gateway contract; do not reuse for release or Receipt | PROPOSED | Confirm compatibility |
-| D-06 | Canonical RAS schema | Versioned canonical signed payload including Wheel/source/build/lock/policy/target | PROPOSED | Schema review |
-| D-07 | Installed inventory schema | Complete normalized post-install file inventory signed through Receipt | PROPOSED | Windows path/filesystem review |
-| D-08 | Receipt v2 | New installation-attestation schema; v1 stays preparation-only | PROPOSED | Compatibility review |
-| D-09 | Monotonic state | Separate release_sequence and install_sequence with atomic CAS | OPEN | Durable backend/recovery decision |
-| D-10 | Dependency closure | Signed lock + offline exact artifacts; resolver behavior fixed | OPEN | Lock/build model decision |
-| D-11 | Windows install target | Exact interpreter/root identity, ACL, no path escape/reparse ambiguity | OPEN | Host/install policy decision |
-| D-12 | Receipt store | Conditional immutable write, version retention, exact read-after-write | OPEN | Storage/retention decision |
-| D-13 | Revocation semantics | New installs blocked immediately; existing install policy still open | OPEN | Incident/revocation decision |
-| D-14 | Retention/archive | Evidence retained independently from runtime cleanup; archive destination unset | OPEN | Retention decision |
-| D-15 | Recovery model | Crash/ambiguous write/state rollback produces INDETERMINATE and blocks acceptance | PROPOSED | Recovery runbook approval |
+| ID | Decision | Frozen design recommendation | Production approval boundary |
+|---|---|---|---|
+| D-01 | Trust purpose separation | Distinct keys, identities and permissions for Trust Root, Release Approval, Installation Receipt and Writer Manifest; verifier is verify-only | Explicit owner approval and IAM proof |
+| D-02 | Trust root custody | Offline root; independently pinned public fingerprint; monotonic root-signed Trust Bundle; two-person recovery quorum | Custodians and out-of-band recovery must be named/approved |
+| D-03 | Release signing | Provider-neutral pure Ed25519 contract; separate Release Approval signer; exact algorithm KATs before provider selection | No cloud provider/region/key provisioning selected |
+| D-04 | Receipt signing | Dedicated non-exportable Installation Receipt signing key and Installer identity | Platform/role and non-exportability evidence required |
+| D-05 | Writer Manifest key | Preserve existing Writer Manifest key/contract; never reuse for RAS or Receipt | Existing custody and lifecycle must be evidenced |
+| D-06 | RAS | Canonical signed payload, separate signature envelope, exact Wheel/source/build/lock/policy/Entry Point/target claims; immutable reference is by digest and verified object bytes | Immutable storage implementation remains unselected |
+| D-07 | Installed inventory | Separate canonical file-record inventory; regular files only; include package metadata; hash actual bytes; reject path ambiguity and extras | Windows ACL/filesystem tests must pass on disposable host |
+| D-08 | Receipt v2 | Payload and envelope are separate; Receipt v1 remains preparation-only and is never fallback; v2 binds RAS, Wheel, inventory, target, transaction and sequence | Cross-field verifier implementation and review required |
+| D-09 | Monotonic state | Independent root bundle, release channel+package, and installation_id+target_id sequence scopes; durable atomic CAS | Backend and rollback-resistant recovery model unselected |
+| D-10 | Dependency closure | Signed lock plus exact pre-staged artifacts; offline installation; no network resolver | Lock format and dependency closure policy need owner decision |
+| D-11 | Windows target | Dedicated versioned immutable install root; restrictive explicit ACL; Writer read/execute only; atomic same-volume publish | Installer technology and host identity remain unselected |
+| D-12 | Receipt/inventory store | Conditional immutable creation; exact read-after-write byte comparison; ambiguous results become INDETERMINATE | Storage provider, retention and recovery unselected |
+| D-13 | Revocation | Stop new signing/installs immediately; compromise-time policy for historic signatures; unknown compromise start blocks affected evidence | Incident policy and trusted timestamp evidence required |
+| D-14 | Retention | Preserve signed trust, RAS/Receipt, inventory and monotonic audit evidence independently of runtime cleanup | Retention period/archive destination owner decision required |
+| D-15 | Recovery | BLOCKED on state rollback/loss/fork; preserve evidence; dual approval; reconcile above highest proven sequence; never auto-reset counters | Custodians, backend and recovery rehearsal require approval |
 
-## Invariants (proposal)
+## Frozen cross-contract invariants
+1. No key is reused across purposes; key_id and purpose are immutable and never reused.
+2. Signed payload is distinct from its envelope. Envelope metadata is not part of canonical payload and cannot override payload claims.
+3. Canonicalization rejects duplicate keys, unknown fields, floats/NaN/Infinity and timezone-naive timestamps; uses deterministic UTF-8 JSON and pure Ed25519.
+4. Inventory path ordering is normalized UTF-8 bytewise; NFC is required; casefold and Unicode normalization collisions reject.
+5. Inventory v1 records regular files only; all distribution-owned files including .dist-info are included. RECORD is supplementary, never the trust root.
+6. Windows path traversal, UNC, drive/device namespace, ADS, reparse points, symlinks, junctions, hard-link escape and reserved-name aliases reject.
+7. Target context binds installation_id, target_id, Python implementation/version, ABI, platform, OS build, filesystem identity and stable install_root_id.
+8. Writer verifies Receipt, Trust Bundle, RAS, sequence, target and independently recomputed installed inventory before EntryPoint.load(). Any failure means load count zero.
+9. Install directory is versioned and immutable after publish. Same-volume atomic rename only; no copy fallback. Writer has no write permissions on root, files or parents.
+10. Separate monotonic sequence scopes: root trust bundle; release channel+canonical package; installation_id+target_id.
+11. Unknown, stale, ambiguous, unavailable, mismatched or rolled-back state fails closed. No Receipt v1 fallback.
+12. Revoked keys cannot sign; historical verification follows compromise-time evidence policy. Root rotation requires independently pinned bootstrap and new-root proof-of-possession.
+13. Crash/ambiguous storage outcomes are INDETERMINATE; do not mint a differing second Receipt for the same transaction.
+14. Windows ACL and privileged filesystem cases are NOT RUN until tested on a disposable Windows host; capability skips cannot be reported as PASS.
 
-- No production keys, cloud resource, IAM role, bucket, table, region, or account may be selected by implementation before owner approval.
-- A Wheel hash alone is not release approval.
-- Receipt v1 is preparation-only and cannot prove installation.
-- The Writer must verify installed files before EntryPoint.load().
-- A key's purpose is immutable and authorization is least privilege.
-- Any unknown, ambiguous, stale or mismatched state fails closed.
-- Local synthetic PASS does not authorize production use.
+## Freeze boundaries and open operational approvals
+- This freezes the proposed design contract, not production choices.
+- No cloud vendor, region, account, KMS/HSM, IAM principal, bucket, table, identity provider, installer platform, recovery custodian, or production key has been selected or provisioned.
+- No production API, service, process, database, credentials, operational filesystem or installer was accessed or changed.
+- Design schemas are proposals under the URN namespace; a production schema namespace requires owner-controlled namespace approval.
+- Implementation must be in a separate PR and remain offline/synthetic until explicit authorization for any later non-production integration.
+- PR #154 synthetic local tests remain limited to the synthetic preparation prototype; they do not validate these new schema semantics or Windows security claims.
+- Windows ACL/TOCTOU scenarios require real disposable Windows evidence; design text is not test execution evidence.
 
-
-
-## Recommended defaults for the four priority decisions
-
-| Decision | Recommended value | Approval boundary |
-|---|---|---|
-| D-02 Trust root | Offline root + root-signed monotonic trust bundle; pre-pinned root public fingerprint | Model recommendation only; custody quorum and physical recovery need explicit sign-off |
-| D-03 Release signer | Purpose-separated online Release Approval key; provider-neutral Ed25519 interface pending compatibility proof | No provider, region or key provisioning selected |
-| D-04 Receipt key | Separate non-exportable Receipt-purpose key and Installer identity | No IAM principal or cloud resource selected |
-| D-05 Writer key | Preserve existing Writer Manifest key and Provider contract; deny cross-purpose use | Existing key lifecycle still needs evidence |
-| D-07 Installed inventory | Complete distribution-owned file hashes, strict Windows path rules, pre-load remeasurement | Windows ACL/atomic install design must pass adversarial tests |
-| D-08 Receipt v2 | Separate installation-attestation contract; Receipt v1 remains preparation-only | Current v2 schema is incomplete and placeholder $id must be replaced before freeze |
-
-## Approval status
-
-- Model-level defaults: RECOMMENDED; not treated as owner-approved production decisions.
-- Production custody/provider/region/identities/IAM/storage/install target: NOT APPROVED and NOT PROVISIONED.
-- No key material, key identifiers, secret values, resource names or cloud settings are specified here.
-- Any later implementation requires a separate implementation PR and offline adversarial tests after explicit owner acknowledgement.
+`N2E_DESIGN_FREEZE: MODEL_RECOMMENDATIONS_RECORDED; OWNER_AND_PRODUCTION_APPROVAL_PENDING`

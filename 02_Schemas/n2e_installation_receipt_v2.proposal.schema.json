@@ -14,7 +14,6 @@
     "installation",
     "inventory",
     "policy",
-    "signature",
     "source",
     "build",
     "target",
@@ -226,30 +225,6 @@
         }
       }
     },
-    "signature": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "algorithm",
-        "key_id",
-        "value"
-      ],
-      "properties": {
-        "algorithm": {
-          "type": "string",
-          "const": "Ed25519"
-        },
-        "key_id": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128
-        },
-        "value": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9_-]+={0,2}$"
-        }
-      }
-    },
     "source": {
       "type": "object",
       "additionalProperties": false,
@@ -381,6 +356,29 @@
         "expires_at": {
           "type": "string",
           "format": "date-time"
+        }
+      }
+    },
+    "envelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "algorithm",
+        "key_id",
+        "value"
+      ],
+      "properties": {
+        "algorithm": {
+          "const": "Ed25519"
+        },
+        "key_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+={0,2}$"
         }
       }
     }
