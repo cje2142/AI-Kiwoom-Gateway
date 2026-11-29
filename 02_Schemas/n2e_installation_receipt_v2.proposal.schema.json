@@ -1,54 +1,388 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://schemas.example.invalid/n2e/installation-receipt-v2.json",
+  "$id": "urn:openai-local-placeholder:n2e:installation-receipt:v2:proposal",
   "title": "N2-E Installation Receipt v2 (proposal)",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema","receipt_id","issuer_id","issued_at","approval","artifact","installation","inventory","policy","signature"],
+  "required": [
+    "schema",
+    "receipt_id",
+    "issuer_id",
+    "issued_at",
+    "approval",
+    "artifact",
+    "installation",
+    "inventory",
+    "policy",
+    "signature",
+    "source",
+    "build",
+    "target",
+    "transaction",
+    "validity"
+  ],
   "properties": {
-    "schema": { "const": "n2e.installation-receipt.v2" },
-    "receipt_id": { "type": "string", "minLength": 1, "maxLength": 128 },
-    "issuer_id": { "type": "string", "minLength": 1, "maxLength": 128 },
-    "issued_at": { "type": "string", "format": "date-time" },
-    "approval": { "type": "object", "additionalProperties": false, "required": ["approval_id","ras_sha256","release_sequence"], "properties": {
-      "approval_id": { "type": "string", "minLength": 1, "maxLength": 128 },
-      "ras_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-      "release_sequence": { "type": "integer", "minimum": 1 }
-    }},
-    "artifact": { "type": "object", "additionalProperties": false, "required": ["package_name","package_version","wheel_sha256","wheel_size","dependency_lock_sha256"], "properties": {
-      "package_name": { "type": "string", "minLength": 1, "maxLength": 200 },
-      "package_version": { "type": "string", "minLength": 1, "maxLength": 128 },
-      "wheel_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-      "wheel_size": { "type": "integer", "minimum": 1 },
-      "dependency_lock_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
-    }},
-    "installation": { "type": "object", "additionalProperties": false, "required": ["installation_id","target_id","target_context_sha256","install_sequence","toolchain_sha256"], "properties": {
-      "installation_id": { "type": "string", "minLength": 1, "maxLength": 128 },
-      "target_id": { "type": "string", "minLength": 1, "maxLength": 128 },
-      "target_context_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-      "install_sequence": { "type": "integer", "minimum": 1 },
-      "toolchain_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
-    }},
-    "inventory": { "type": "object", "additionalProperties": false, "required": ["schema","sha256","file_count","total_bytes","entry_point"], "properties": {
-      "schema": { "const": "n2e.installed-inventory.v1" },
-      "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-      "file_count": { "type": "integer", "minimum": 1 },
-      "total_bytes": { "type": "integer", "minimum": 1 },
-      "entry_point": { "type": "object", "additionalProperties": false, "required": ["group","name","value"], "properties": {
-        "group": { "type": "string", "minLength": 1 },
-        "name": { "type": "string", "minLength": 1 },
-        "value": { "type": "string", "minLength": 1 }
-      }}
-    }},
-    "policy": { "type": "object", "additionalProperties": false, "required": ["policy_id","revision","sha256"], "properties": {
-      "policy_id": { "type": "string", "minLength": 1 },
-      "revision": { "type": "integer", "minimum": 1 },
-      "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
-    }},
-    "signature": { "type": "object", "additionalProperties": false, "required": ["algorithm","key_id","value"], "properties": {
-      "algorithm": { "type": "string", "minLength": 1 },
-      "key_id": { "type": "string", "minLength": 1 },
-      "value": { "type": "string", "pattern": "^[A-Za-z0-9_-]+={0,2}$" }
-    }}
+    "schema": {
+      "const": "n2e.installation-receipt.v2"
+    },
+    "receipt_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "issuer_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "issued_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "approval_id",
+        "ras_sha256",
+        "release_sequence",
+        "trust_bundle_sequence"
+      ],
+      "properties": {
+        "approval_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "ras_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "release_sequence": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "trust_bundle_sequence": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "package_name",
+        "package_version",
+        "wheel_sha256",
+        "wheel_size",
+        "dependency_lock_sha256"
+      ],
+      "properties": {
+        "package_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "package_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "wheel_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "wheel_size": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "dependency_lock_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "installation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "installation_id",
+        "target_id",
+        "target_context_sha256",
+        "install_sequence",
+        "toolchain_sha256"
+      ],
+      "properties": {
+        "installation_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "target_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "target_context_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "install_sequence": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "toolchain_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "inventory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "sha256",
+        "file_count",
+        "total_bytes",
+        "entry_point",
+        "generated_at"
+      ],
+      "properties": {
+        "schema": {
+          "const": "n2e.installed-inventory.v1"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "file_count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "total_bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "entry_point": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "group",
+            "name",
+            "value"
+          ],
+          "properties": {
+            "group": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "value": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "generated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "manifest_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "normalization_version": {
+          "type": "string",
+          "const": "n2e.inventory-path-normalization.v1"
+        }
+      }
+    },
+    "policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "policy_id",
+        "revision",
+        "sha256"
+      ],
+      "properties": {
+        "policy_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "algorithm",
+        "key_id",
+        "value"
+      ],
+      "properties": {
+        "algorithm": {
+          "type": "string",
+          "const": "Ed25519"
+        },
+        "key_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+={0,2}$"
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_id",
+        "revision"
+      ],
+      "properties": {
+        "source_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "revision": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40,64}$"
+        }
+      }
+    },
+    "build": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "build_id",
+        "commit",
+        "provenance_sha256"
+      ],
+      "properties": {
+        "build_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "commit": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40,64}$"
+        },
+        "provenance_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "python_implementation",
+        "python_version",
+        "abi",
+        "platform",
+        "install_root_id"
+      ],
+      "properties": {
+        "python_implementation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "python_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "abi": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "platform": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "install_root_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      }
+    },
+    "transaction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "transaction_id",
+        "installer_build_id",
+        "toolchain_sha256",
+        "started_at",
+        "completed_at"
+      ],
+      "properties": {
+        "transaction_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "installer_build_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "toolchain_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "started_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "completed_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "validity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "not_before",
+        "expires_at"
+      ],
+      "properties": {
+        "not_before": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
   }
 }
