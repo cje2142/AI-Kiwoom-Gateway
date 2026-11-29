@@ -336,3 +336,67 @@ def test_kms_signer_rejects_message_above_api_limit_before_calling_kms():
     signer = AwsKmsEd25519Signer(kms, "writer-key", "kms-key")
     with pytest.raises(AwsKmsProviderError, match="1..4096"):
         signer.sign(b"x" * 4097)
+
+
+def test_writer_composition_builds_complete_dependency_bundle_without_aws(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from aws_kms_writer_provider import provider as module
+
+    calls = []
+
+    class FakeKmsClient:
+        pass
+
+    class FakeS3Client:
+        pass
+
+    class FakeTable:
+        pass
+
+    class FakeDynamoResource:
+        def Table(self, name):
+            calls.append(("table", name))
+            return FakeTable()
+
+    class FakeBoto3:
+        def client(self, service):
+            calls.append(("client", service))
+            return FakeKmsClient() if service == "kms" else FakeS3Client()
+
+        def resource(self, service):
+            calls.append(("resource", service))
+            return FakeDynamoResource()
+
+    import sys
+    monkeypatch.setitem(sys.modules, "boto3", FakeBoto3())
+
+    values = {
+        "GW_N2E_MANIFEST_KEY_ID": "manifest-key",
+        "GW_N2E_MANIFEST_KMS_KEY_ARN": "arn:aws:kms:region:account:key/manifest",
+        "GW_N2E_MANIFEST_PUBLIC_KEY_SHA256": "a" * 64,
+        "GW_N2E_MANIFEST_KEY_STATUS": "ACTIVE",
+        "GW_N2E_MANIFEST_NOT_BEFORE": (datetime.now(timezone.utc) - timedelta(days=1)).isoformat(),
+        "GW_N2E_MANIFEST_NOT_AFTER": (datetime.now(timezone.utc) + timedelta(days=30)).isoformat(),
+        "GW_N2E_RECEIPT_KEY_ID": "receipt-key",
+        "GW_N2E_RECEIPT_KMS_KEY_ARN": "arn:aws:kms:region:account:key/receipt",
+        "GW_N2E_RECEIPT_PUBLIC_KEY_SHA256": "b" * 64,
+        "GW_N2E_RECEIPT_KEY_STATUS": "ACTIVE",
+        "GW_N2E_RECEIPT_BUCKET": "receipt-bucket",
+        "GW_N2E_RECEIPT_PREFIX": "provider-receipts",
+        "GW_N2E_RECEIPT_STATE_TABLE": "receipt-state",
+    }
+    for name, value in values.items():
+        monkeypatch.setenv(name, value)
+
+    bundle = module.create_writer_composition()
+
+    assert bundle.manifest_signer_provider_factory is module.create_provider
+    assert isinstance(bundle.manifest_trust_registry, module.AwsKmsTrustRegistry)
+    assert isinstance(bundle.receipt_adapters, module.WriterReceiptVerificationAdapters)
+    assert isinstance(bundle.receipt_adapters.receipt_source, module.S3InstallationReceiptSource)
+    assert isinstance(bundle.receipt_adapters.receipt_trust, module.AwsKmsReceiptTrust)
+    assert isinstance(bundle.receipt_adapters.installation_state, module.DynamoDbInstallationState)
+    assert calls.count(("client", "kms")) == 2
+    assert calls.count(("client", "s3")) == 1
+    assert calls.count(("resource", "dynamodb")) == 1
+    assert ("table", "receipt-state") in calls
