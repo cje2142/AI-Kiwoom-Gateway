@@ -99,8 +99,14 @@ class AwsKmsWriterManifestProvider:
 
     def __init__(self, *, kms_client: Any, logical_key_id: str, kms_key_id: str,
                  expected_public_key_sha256: str) -> None:
-        if not _ID.fullmatch(logical_key_id or ""):
+        if not isinstance(logical_key_id, str) or not _ID.fullmatch(logical_key_id):
             raise ValueError("logical Writer key ID is invalid")
+        if not isinstance(kms_key_id, str) or not kms_key_id.strip():
+            raise ValueError("Writer manifest KMS key ARN/ID is required")
+        if not isinstance(expected_public_key_sha256, str) or not _SHA256.fullmatch(
+            expected_public_key_sha256
+        ):
+            raise ValueError("Writer manifest public-key fingerprint is invalid")
         self._kms = kms_client
         self._logical_id = logical_key_id
         self._key_arn = kms_key_id
@@ -116,15 +122,37 @@ class AwsKmsTrustRegistry:
 
     def __init__(self, *, kms_client: Any, logical_key_id: str, kms_key_id: str,
                  fingerprint: str, not_before: datetime, not_after: datetime,
-                 status: str) -> None:
+                 status: str, clock: Any = None) -> None:
+        if not isinstance(logical_key_id, str) or not _ID.fullmatch(logical_key_id):
+            raise ValueError("Writer manifest key ID is invalid")
+        if not isinstance(kms_key_id, str) or not kms_key_id.strip():
+            raise ValueError("Writer manifest KMS key ARN/ID is required")
+        if not isinstance(fingerprint, str) or not _SHA256.fullmatch(fingerprint):
+            raise ValueError("Writer manifest public-key fingerprint is invalid")
         if status not in {"ACTIVE", "INACTIVE", "REVOKED"}:
             raise ValueError("Writer manifest key status is invalid")
+        if not isinstance(not_before, datetime) or not isinstance(not_after, datetime):
+            raise ValueError("Writer manifest key validity bounds must be datetimes")
+        if (not_before.tzinfo is None or not_after.tzinfo is None
+                or not_before.utcoffset() is None or not_after.utcoffset() is None):
+            raise ValueError("Writer manifest key validity bounds must be timezone-aware")
+        if not_before.astimezone(timezone.utc) >= not_after.astimezone(timezone.utc):
+            raise ValueError("Writer manifest key validity window is invalid")
         self._kms, self._id, self._arn = kms_client, logical_key_id, kms_key_id
         self._fingerprint, self._before, self._after = fingerprint, not_before, not_after
         self._status = status
+        self._clock = clock or (lambda: datetime.now(timezone.utc))
 
     def get_record(self, key_id: str) -> ManifestTrustRecord | None:
-        if key_id != self._id:
+        if key_id != self._id or self._status != "ACTIVE":
+            return None
+        now = self._clock()
+        if not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() is None:
+            raise AwsKmsProviderError("Writer trust clock must return a timezone-aware datetime")
+        now = now.astimezone(timezone.utc)
+        before = self._before.astimezone(timezone.utc)
+        after = self._after.astimezone(timezone.utc)
+        if now < before or now >= after:
             return None
         return ManifestTrustRecord(
             key_id=self._id,
@@ -141,6 +169,12 @@ class AwsKmsReceiptTrust:
 
     def __init__(self, *, kms_client: Any, key_id: str, kms_key_id: str,
                  fingerprint: str, status: str) -> None:
+        if not isinstance(key_id, str) or not _ID.fullmatch(key_id):
+            raise ValueError("Receipt key ID is invalid")
+        if not isinstance(kms_key_id, str) or not kms_key_id.strip():
+            raise ValueError("Receipt KMS key ARN/ID is required")
+        if not isinstance(fingerprint, str) or not _SHA256.fullmatch(fingerprint):
+            raise ValueError("Receipt public-key fingerprint is invalid")
         if status not in {"ACTIVE", "INACTIVE", "REVOKED"}:
             raise ValueError("Receipt key status is invalid")
         self._kms, self._id, self._arn = kms_client, key_id, kms_key_id
@@ -160,9 +194,19 @@ class AwsKmsInstallationReceiptIssuer:
                  status: str) -> None:
         if status != "ACTIVE":
             raise AwsKmsProviderError("Receipt signing is disabled unless the key status is ACTIVE")
+        if not isinstance(logical_key_id, str) or not _ID.fullmatch(logical_key_id):
+            raise ValueError("Receipt signing key ID is invalid")
+        if not isinstance(kms_key_id, str) or not kms_key_id.strip():
+            raise ValueError("Receipt signing KMS key ARN/ID is required")
+        if not isinstance(fingerprint, str) or not _SHA256.fullmatch(fingerprint):
+            raise ValueError("Receipt signing public-key fingerprint is invalid")
+        if not isinstance(bucket, str) or not bucket.strip():
+            raise ValueError("Receipt S3 bucket is required")
+        if not isinstance(prefix, str):
+            raise ValueError("Receipt S3 prefix must be a string")
         self._kms, self._s3, self._arn = kms_client, s3_client, kms_key_id
         self._id, self._fingerprint = logical_key_id, fingerprint
-        self._bucket, self._prefix = bucket, prefix.strip("/")
+        self._bucket, self._prefix = bucket.strip(), prefix.strip("/")
 
     def issue(self, payload: dict[str, object]) -> ProviderInstallationReceipt:
         canonical = canonical_installation_receipt_payload(payload)
@@ -193,10 +237,23 @@ class AwsKmsInstallationReceiptIssuer:
                 "signing_key_id": receipt.signing_key_id,
                 "signature": receipt.signature,
             }, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
-            self._s3.put_object(
-                Bucket=self._bucket, Key=key, Body=body, ContentType="application/json",
-                ServerSideEncryption="aws:kms", IfNoneMatch="*",
-            )
+            try:
+                self._s3.put_object(
+                    Bucket=self._bucket, Key=key, Body=body, ContentType="application/json",
+                    ServerSideEncryption="aws:kms", IfNoneMatch="*",
+                )
+            except Exception as put_error:
+                # A timeout may occur after S3 committed the conditional PUT. Read
+                # the immutable key and accept only byte-identical envelope content.
+                try:
+                    existing = self._s3.get_object(Bucket=self._bucket, Key=key)
+                    existing_body = existing["Body"].read()
+                except Exception:
+                    raise put_error
+                if not isinstance(existing_body, (bytes, bytearray)) or bytes(existing_body) != body:
+                    raise AwsKmsProviderError(
+                        "installation Receipt key already exists with different content"
+                    ) from put_error
             return receipt
         except AwsKmsProviderError:
             raise
@@ -216,9 +273,34 @@ class S3InstallationReceiptSource:
         key = f"{self._prefix}/{installation_id}.json" if self._prefix else f"{installation_id}.json"
         try:
             response = self._s3.get_object(Bucket=self._bucket, Key=key)
-            value = json.loads(response["Body"].read())
+            raw_body = response["Body"].read()
+            if not isinstance(raw_body, (bytes, bytearray)) or not raw_body:
+                raise ValueError("Receipt object body is empty or invalid")
+            value = json.loads(bytes(raw_body))
+            if not isinstance(value, dict) or set(value) != {
+                "payload", "signature_algorithm", "signing_key_id", "signature"
+            }:
+                raise ValueError("Receipt object envelope fields are invalid")
+            payload = value["payload"]
+            if not isinstance(payload, dict):
+                raise ValueError("Receipt object payload is invalid")
+            canonical_installation_receipt_payload(payload)
+            if payload.get("installation_id") != installation_id:
+                raise ValueError("Receipt object key does not match installation identity")
+            if value["signature_algorithm"] != "Ed25519":
+                raise ValueError("Receipt signature algorithm is invalid")
+            if not isinstance(value["signing_key_id"], str) or not _ID.fullmatch(value["signing_key_id"]):
+                raise ValueError("Receipt signing key ID is invalid")
+            if not isinstance(value["signature"], str):
+                raise ValueError("Receipt signature encoding is invalid")
+            try:
+                decoded_signature = base64.b64decode(value["signature"], validate=True)
+            except Exception as exc:
+                raise ValueError("Receipt signature encoding is invalid") from exc
+            if len(decoded_signature) != 64:
+                raise ValueError("Receipt signature length is invalid")
             return ProviderInstallationReceipt(
-                payload=value["payload"], signature_algorithm=value["signature_algorithm"],
+                payload=payload, signature_algorithm=value["signature_algorithm"],
                 signing_key_id=value["signing_key_id"], signature=value["signature"],
             )
         except Exception as exc:
@@ -345,4 +427,51 @@ def create_writer_receipt_verification_adapters() -> WriterReceiptVerificationAd
                 os.environ["GW_N2E_RECEIPT_STATE_TABLE"].strip()
             )
         ),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class WriterComposition:
+    """Explicit Writer-side dependency bundle; construction does not start a runtime."""
+
+    manifest_signer_provider_factory: Any
+    manifest_trust_registry: AwsKmsTrustRegistry
+    receipt_adapters: WriterReceiptVerificationAdapters
+
+    def load_manifest_signer_provider(self, *, policy: Any, installation_context: Any):
+        """Load the unique approved Provider using this deployment bundle's Receipt adapters."""
+        from ai_kiwoom_gateway.capture.manifest_signing import load_manifest_signer_provider
+
+        return load_manifest_signer_provider(
+            policy=policy,
+            installation_context=installation_context,
+            receipt_source=self.receipt_adapters.receipt_source,
+            receipt_trust=self.receipt_adapters.receipt_trust,
+            installation_state=self.receipt_adapters.installation_state,
+        )
+
+    def resolve_manifest_signer(self, provider: Any):
+        """Resolve the Provider signer against this bundle's independent Manifest trust."""
+        from ai_kiwoom_gateway.capture.manifest_signing import resolve_manifest_signer
+
+        return resolve_manifest_signer(
+            provider,
+            trust_registry=self.manifest_trust_registry,
+        )
+
+
+def create_writer_composition() -> WriterComposition:
+    """Compose the existing Writer signer, trust and Receipt verification adapters.
+
+    This is a construction-only helper. It does not install a Provider, start a
+    Writer/Consumer runtime, access an operational database, or perform signing.
+    Runtime callers must pass the returned dependencies explicitly into the
+    existing manifest_signing APIs. Deployment IAM separation remains external.
+    """
+    from .factory import create_provider
+
+    return WriterComposition(
+        manifest_signer_provider_factory=create_provider,
+        manifest_trust_registry=create_writer_manifest_trust_registry(),
+        receipt_adapters=create_writer_receipt_verification_adapters(),
     )
