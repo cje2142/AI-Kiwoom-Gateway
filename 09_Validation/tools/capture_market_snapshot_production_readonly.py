@@ -324,43 +324,56 @@ def main(
     try:
         if composition is not None:
             writer_composition = composition
-        elif manifest_trust_registry is not None:
-            from aws_kms_writer_provider.provider import WriterReceiptVerificationAdapters
+        else:
+            if manifest_trust_registry is not None:
+                from aws_kms_writer_provider.provider import WriterReceiptVerificationAdapters
 
-            writer_composition = WriterComposition(
-                manifest_signer_provider_factory=None,
-                manifest_trust_registry=manifest_trust_registry,
-                receipt_adapters=WriterReceiptVerificationAdapters(
+                writer_composition = WriterComposition(
+                    manifest_signer_provider_factory=None,
+                    manifest_trust_registry=manifest_trust_registry,
+                    receipt_adapters=WriterReceiptVerificationAdapters(
+                        receipt_source=provider_installation_receipt_source,
+                        receipt_trust=provider_installation_receipt_trust,
+                        installation_state=provider_installation_state,
+                    ),
+                )
+                provider = load_manifest_signer_provider(
+                    policy=provider_artifact_policy,
+                    installation_context=provider_installation_context,
                     receipt_source=provider_installation_receipt_source,
                     receipt_trust=provider_installation_receipt_trust,
                     installation_state=provider_installation_state,
-                ),
-            )
-        else:
+                )
+            else:
+                if provider_artifact_policy is None or provider_installation_context is None:
+                    raise ManifestSignerProviderError(
+                        "deployment Provider policy and installation context are required; fail closed"
+                    )
+                writer_composition = create_writer_composition()
+                provider = writer_composition.load_manifest_signer_provider(
+                    policy=provider_artifact_policy,
+                    installation_context=provider_installation_context,
+                )
+
+        if composition is not None:
+            if (
+                writer_composition.manifest_trust_registry is None
+                or writer_composition.receipt_adapters is None
+                or writer_composition.receipt_adapters.receipt_source is None
+                or writer_composition.receipt_adapters.receipt_trust is None
+                or writer_composition.receipt_adapters.installation_state is None
+            ):
+                raise ManifestSignerProviderError(
+                    "Writer Composition trust and Receipt adapters are incomplete; fail closed"
+                )
             if provider_artifact_policy is None or provider_installation_context is None:
                 raise ManifestSignerProviderError(
                     "deployment Provider policy and installation context are required; fail closed"
                 )
-            writer_composition = create_writer_composition()
-
-        if (
-            writer_composition.manifest_trust_registry is None
-            or writer_composition.receipt_adapters is None
-            or writer_composition.receipt_adapters.receipt_source is None
-            or writer_composition.receipt_adapters.receipt_trust is None
-            or writer_composition.receipt_adapters.installation_state is None
-        ):
-            raise ManifestSignerProviderError(
-                "Writer Composition trust and Receipt adapters are incomplete; fail closed"
+            provider = writer_composition.load_manifest_signer_provider(
+                policy=provider_artifact_policy,
+                installation_context=provider_installation_context,
             )
-        if provider_artifact_policy is None or provider_installation_context is None:
-            raise ManifestSignerProviderError(
-                "deployment Provider policy and installation context are required; fail closed"
-            )
-        provider = writer_composition.load_manifest_signer_provider(
-            policy=provider_artifact_policy,
-            installation_context=provider_installation_context,
-        )
     except ManifestSignerProviderError as exc:
         raise SystemExit(str(exc)) from exc
     return asyncio.run(

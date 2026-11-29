@@ -527,9 +527,11 @@ def test_main_uses_injected_writer_composition_before_starting_run(monkeypatch, 
     provider = _SyntheticProvider(object())
     trust_registry = _SyntheticTrustRegistry(None)
 
+    from aws_kms_writer_provider.provider import WriterReceiptVerificationAdapters
+
     class Composition:
         manifest_trust_registry = trust_registry
-        receipt_adapters = SimpleNamespace(
+        receipt_adapters = WriterReceiptVerificationAdapters(
             receipt_source=object(),
             receipt_trust=object(),
             installation_state=object(),
