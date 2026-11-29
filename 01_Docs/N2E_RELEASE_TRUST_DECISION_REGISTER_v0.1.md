@@ -30,3 +30,22 @@ Status: OPEN — owner decisions required. Nothing here grants production approv
 - Any unknown, ambiguous, stale or mismatched state fails closed.
 - Local synthetic PASS does not authorize production use.
 
+
+
+## Recommended defaults for the four priority decisions
+
+| Decision | Recommended value | Approval boundary |
+|---|---|---|
+| D-02 Trust root | Offline root + root-signed monotonic trust bundle; pre-pinned root public fingerprint | Model recommendation only; custody quorum and physical recovery need explicit sign-off |
+| D-03 Release signer | Purpose-separated online Release Approval key; provider-neutral Ed25519 interface pending compatibility proof | No provider, region or key provisioning selected |
+| D-04 Receipt key | Separate non-exportable Receipt-purpose key and Installer identity | No IAM principal or cloud resource selected |
+| D-05 Writer key | Preserve existing Writer Manifest key and Provider contract; deny cross-purpose use | Existing key lifecycle still needs evidence |
+| D-07 Installed inventory | Complete distribution-owned file hashes, strict Windows path rules, pre-load remeasurement | Windows ACL/atomic install design must pass adversarial tests |
+| D-08 Receipt v2 | Separate installation-attestation contract; Receipt v1 remains preparation-only | Current v2 schema is incomplete and placeholder $id must be replaced before freeze |
+
+## Approval status
+
+- Model-level defaults: RECOMMENDED; not treated as owner-approved production decisions.
+- Production custody/provider/region/identities/IAM/storage/install target: NOT APPROVED and NOT PROVISIONED.
+- No key material, key identifiers, secret values, resource names or cloud settings are specified here.
+- Any later implementation requires a separate implementation PR and offline adversarial tests after explicit owner acknowledgement.
