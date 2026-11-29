@@ -20,3 +20,7 @@ package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+# Fixed UTC epoch for deterministic Wheel archive member timestamps.
+[tool.setuptools.bdist_wheel]
+# SOURCE_DATE_EPOCH is read by the wheel/setuptools archive builder.
