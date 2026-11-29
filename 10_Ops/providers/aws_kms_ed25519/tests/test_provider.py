@@ -43,6 +43,7 @@ class FakeKms:
         self.der = self.private.public_key().public_bytes(
             serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
         )
+        self.sign_requests = []
 
     def describe_key(self, **_kwargs):
         return {"KeyMetadata": {
@@ -61,6 +62,7 @@ class FakeKms:
     def sign(self, **kwargs):
         assert kwargs["MessageType"] == "RAW"
         assert kwargs["SigningAlgorithm"] == "ED25519_SHA_512"
+        self.sign_requests.append(dict(kwargs))
         return {"Signature": self.private.sign(kwargs["Message"])}
 
 
