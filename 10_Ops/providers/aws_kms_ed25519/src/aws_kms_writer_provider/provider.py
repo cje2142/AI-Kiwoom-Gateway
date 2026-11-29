@@ -435,7 +435,7 @@ class WriterComposition:
     """Explicit Writer-side dependency bundle; construction does not start a runtime."""
 
     manifest_signer_provider_factory: Any
-    manifest_trust_registry: AwsKmsTrustRegistry
+    manifest_trust_registry: Any
     receipt_adapters: WriterReceiptVerificationAdapters
 
     def load_manifest_signer_provider(self, *, policy: Any, installation_context: Any):
@@ -468,7 +468,10 @@ def create_writer_composition() -> WriterComposition:
     Runtime callers must pass the returned dependencies explicitly into the
     existing manifest_signing APIs. Deployment IAM separation remains external.
     """
-    from .factory import create_provider
+    def create_provider():
+        from .factory import create_provider as deployment_create_provider
+
+        return deployment_create_provider()
 
     return WriterComposition(
         manifest_signer_provider_factory=create_provider,

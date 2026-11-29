@@ -130,15 +130,14 @@ def test_main_fails_closed_when_no_external_provider_is_installed(monkeypatch, t
         "run",
         lambda *_args, **_kwargs: pytest.fail("run must not start"),
     )
-    policy, context, receipt_source, receipt_trust, installation_state = _synthetic_provider_provenance()
     with pytest.raises(SystemExit, match="exactly one protected Writer"):
         cli.main(
             manifest_trust_registry=_SyntheticTrustRegistry(None),
-            provider_artifact_policy=policy,
-            provider_installation_context=context,
-            provider_installation_receipt_source=receipt_source,
-            provider_installation_receipt_trust=receipt_trust,
-            provider_installation_state=installation_state,
+            provider_artifact_policy=object(),
+            provider_installation_context=object(),
+            provider_installation_receipt_source=object(),
+            provider_installation_receipt_trust=object(),
+            provider_installation_state=object(),
         )
     assert not Path(_args(tmp_path).db).exists()
 
@@ -178,13 +177,27 @@ def test_main_loads_synthetic_provider_only_after_provenance_verification(tmp_pa
     entry_point = FakeEntryPoint()
     monkeypatch.setattr(signing, "entry_points", lambda **_kwargs: [entry_point])
 
+    class Composition:
+        manifest_trust_registry = _SyntheticTrustRegistry(None)
+        receipt_adapters = SimpleNamespace(
+            receipt_source=receipt_source,
+            receipt_trust=receipt_trust,
+            installation_state=installation_state,
+        )
+
+        def load_manifest_signer_provider(self, *, policy, installation_context):
+            return load_manifest_signer_provider(
+                policy=policy,
+                installation_context=installation_context,
+                receipt_source=receipt_source,
+                receipt_trust=receipt_trust,
+                installation_state=installation_state,
+            )
+
     result = cli.main(
-        manifest_trust_registry=_SyntheticTrustRegistry(None),
+        composition=Composition(),
         provider_artifact_policy=policy,
         provider_installation_context=context,
-        provider_installation_receipt_source=receipt_source,
-        provider_installation_receipt_trust=receipt_trust,
-        provider_installation_state=installation_state,
     )
     assert result == 0
     assert loaded == {"factory": 1, "load": 1}
@@ -481,3 +494,98 @@ def test_provider_discovery_rejects_non_callable_factory(monkeypatch):
             receipt_trust=receipt_trust, installation_state=installation_state
         )
     assert entry_point.load_calls == 1
+
+
+def test_main_uses_injected_writer_composition_before_starting_run(monkeypatch, tmp_path):
+    cli = _writer_cli()
+    args = _args(tmp_path)
+    monkeypatch.setattr(cli, "parse_args", lambda: args)
+    called = {}
+    provider = _SyntheticProvider(object())
+    trust_registry = _SyntheticTrustRegistry(None)
+
+    from aws_kms_writer_provider.provider import WriterReceiptVerificationAdapters
+
+    class Composition:
+        manifest_trust_registry = trust_registry
+        receipt_adapters = WriterReceiptVerificationAdapters(
+            receipt_source=object(),
+            receipt_trust=object(),
+            installation_state=object(),
+        )
+
+        def load_manifest_signer_provider(self, *, policy, installation_context):
+            called["policy"] = policy
+            called["context"] = installation_context
+            return provider
+
+    def fake_run(coroutine):
+        coroutine.close()
+        called["run"] = True
+        return 0
+
+    monkeypatch.setattr(cli.asyncio, "run", fake_run)
+    policy, context, _source, _receipt_trust, _state = _synthetic_provider_provenance()
+    result = cli.main(
+        composition=Composition(),
+        provider_artifact_policy=policy,
+        provider_installation_context=context,
+    )
+
+    assert result == 0
+    assert called == {"policy": policy, "context": context, "run": True}
+    assert provider.calls == 0
+
+
+def test_main_fails_closed_when_deployment_context_is_missing(monkeypatch, tmp_path):
+    cli = _writer_cli()
+    monkeypatch.setattr(cli, "parse_args", lambda: _args(tmp_path))
+    monkeypatch.setattr(
+        cli, "create_writer_composition",
+        lambda: pytest.fail("Composition must not initialize without deployment context"),
+    )
+    with pytest.raises(SystemExit, match="independent Writer Manifest trust registry"):
+        cli.main()
+    assert not Path(_args(tmp_path).db).exists()
+
+
+def test_main_fails_closed_for_incomplete_writer_composition(monkeypatch, tmp_path):
+    cli = _writer_cli()
+    monkeypatch.setattr(cli, "parse_args", lambda: _args(tmp_path))
+    policy, context, _source, _trust, _state = _synthetic_provider_provenance()
+
+    class IncompleteComposition:
+        manifest_trust_registry = None
+        receipt_adapters = None
+
+    with pytest.raises(SystemExit, match="Writer Composition policy, context, trust and Receipt adapters are required"):
+        cli.main(
+            composition=IncompleteComposition(),
+            provider_artifact_policy=policy,
+            provider_installation_context=context,
+        )
+    assert not Path(_args(tmp_path).db).exists()
+
+
+def test_create_writer_composition_constructs_existing_adapters(monkeypatch):
+    from aws_kms_writer_provider import provider as provider_module
+
+    trust_registry = object()
+    receipt_adapters = provider_module.WriterReceiptVerificationAdapters(
+        receipt_source=object(),
+        receipt_trust=object(),
+        installation_state=object(),
+    )
+    calls = []
+    monkeypatch.setattr(
+        provider_module, "create_writer_manifest_trust_registry",
+        lambda: (calls.append("trust"), trust_registry)[1],
+    )
+    monkeypatch.setattr(
+        provider_module, "create_writer_receipt_verification_adapters",
+        lambda: (calls.append("receipt"), receipt_adapters)[1],
+    )
+    bundle = provider_module.create_writer_composition()
+    assert bundle.manifest_trust_registry is trust_registry
+    assert bundle.receipt_adapters is receipt_adapters
+    assert calls == ["trust", "receipt"]
