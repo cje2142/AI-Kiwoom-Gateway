@@ -17,7 +17,19 @@ from ai_kiwoom_gateway.capture.provider_provenance import (
     ProviderInstallationRequest,
 )
 
-from local_installer.n2e_synthetic_installer import (
+import importlib.util
+
+_INSTALLER_PATH = Path(__file__).resolve().parents[1] / "local_installer" / "n2e_synthetic_installer.py"
+_INSTALLER_SPEC = importlib.util.spec_from_file_location("n2e_synthetic_installer", _INSTALLER_PATH)
+if _INSTALLER_SPEC is None or _INSTALLER_SPEC.loader is None:
+    raise ImportError(f"cannot load synthetic installer module from {_INSTALLER_PATH}")
+_INSTALLER_MODULE = importlib.util.module_from_spec(_INSTALLER_SPEC)
+_INSTALLER_SPEC.loader.exec_module(_INSTALLER_MODULE)
+
+FakeReleaseApprovalVerifier = _INSTALLER_MODULE.FakeReleaseApprovalVerifier
+LocalSyntheticInstaller = _INSTALLER_MODULE.LocalSyntheticInstaller
+SyntheticInstallerError = _INSTALLER_MODULE.SyntheticInstallerError
+SyntheticInstallerRequest = _INSTALLER_MODULE.SyntheticInstallerRequest
     FakeReleaseApprovalVerifier,
     LocalSyntheticInstaller,
     SyntheticInstallerError,
