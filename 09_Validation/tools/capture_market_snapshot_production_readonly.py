@@ -52,6 +52,7 @@ from ai_kiwoom_gateway.capture.manifest_signing import (
     ManifestSignerProvider,
     ManifestSignerProviderError,
     ManifestTrustRegistry,
+    load_manifest_signer_provider,
     resolve_manifest_signer,
     sign_writer_manifest,
 )
