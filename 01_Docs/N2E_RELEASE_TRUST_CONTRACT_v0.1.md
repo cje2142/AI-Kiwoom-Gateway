@@ -367,3 +367,8 @@ Coexistence: existing v1 consumers keep their current v1 verifier and semantics 
 ### Approval boundaries
 
 These defaults may be adopted as design recommendations, but they do not approve production provisioning. Before creating any key/resource, the owner must separately approve actual root custodian arrangement, provider/region, identity principal, IAM policy, storage backend/retention, Windows install target and recovery process. Until then, all production gates remain BLOCKED.
+
+
+## 15. Receipt v2 semantic verification companion
+
+See `01_Docs/N2E_RECEIPT_V2_VERIFICATION_CONTRACT_v0.1.md` for canonicalization, cross-field invariants, pre-load Writer verification order, Windows inventory rules, storage/replay semantics and remaining schema gaps.
