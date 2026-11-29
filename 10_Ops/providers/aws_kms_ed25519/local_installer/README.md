@@ -43,8 +43,8 @@ The script below fails immediately on any failed command and prints PASS only af
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-$SourceRepo = 'D:\\chatgpr\\AI-Kiwoom-Gateway-N2E-STARTUP-VERIFY'
-$Worktree = 'D:\\chatgpr\\AI-Kiwoom-Gateway-SYNTHETIC-INSTALLER-VERIFY-2'
+$SourceRepo = 'D:\chatgpr\AI-Kiwoom-Gateway-N2E-STARTUP-VERIFY'
+$Worktree = 'D:\chatgpr\AI-Kiwoom-Gateway-SYNTHETIC-INSTALLER-VERIFY-4'
 $Branch = 'codex/n2e-local-synthetic-installer-20261129'
 $Base = 'f1816d11399f16662f728abecc6a188fdd84ea17'
 
@@ -52,38 +52,45 @@ if (-not (Test-Path (Join-Path $SourceRepo '.git'))) {
     throw "SOURCE_REPOSITORY_NOT_FOUND: $SourceRepo"
 }
 if (Test-Path $Worktree) {
-    throw "WORKTREE_ALREADY_EXISTS: $Worktree (do not delete it; choose a new unused path)"
+    throw "WORKTREE_ALREADY_EXISTS: $Worktree (choose a new unused path; do not delete existing worktrees)"
 }
 
 Set-Location $SourceRepo
 git fetch origin $Branch
 if ($LASTEXITCODE -ne 0) { throw 'GIT_FETCH_FAILED' }
+
 $ExpectedHead = (git rev-parse "origin/$Branch").Trim()
-if ($ExpectedHead -notmatch '^[0-9a-f]{40}if ($LASTEXITCODE -ne 0) { throw 'WORKTREE_CREATE_FAILED' }
+if ($ExpectedHead -notmatch '^[0-9a-f]{40}$') {
+    throw 'REMOTE_HEAD_RESOLUTION_FAILED'
+}
+Write-Host "EXPECTED_REMOTE_HEAD: $ExpectedHead"
+
+git worktree add --detach $Worktree "origin/$Branch"
+if ($LASTEXITCODE -ne 0) { throw 'WORKTREE_CREATE_FAILED' }
 
 Set-Location $Worktree
 $Head = (git rev-parse HEAD).Trim()
-Write-Host "HEAD: $Head"
+Write-Host "VALIDATING_HEAD: $Head"
 if ($Head -ne $ExpectedHead) { throw "UNEXPECTED_HEAD: $Head" }
 
-$Python = Join-Path $env:TEMP 'n2e-provider-wheel-isolated-verify\\.venv\\Scripts\\python.exe'
+$Python = Join-Path $env:TEMP 'n2e-provider-wheel-isolated-verify\.venv\Scripts\python.exe'
 if (-not (Test-Path $Python)) { throw "ISOLATED_PYTHON_NOT_FOUND: $Python" }
 
-$Provider = Join-Path $Worktree '10_Ops\\providers\\aws_kms_ed25519'
-$Core = Join-Path $Worktree '04_Core\\src'
+$Provider = Join-Path $Worktree '10_Ops\providers\aws_kms_ed25519'
+$Core = Join-Path $Worktree '04_Core\src'
 $Tests = Join-Path $Provider 'tests'
-$env:PYTHONPATH = "$Worktree;$Provider\\src;$Core"
+$env:PYTHONPATH = "$Provider\src;$Core"
 $env:PYTHONDONTWRITEBYTECODE = '1'
 
 git diff --check "$Base..$Head"
 if ($LASTEXITCODE -ne 0) { throw 'DIFF_CHECK_FAILED' }
 
 & $Python -m py_compile `
-    "$Provider\\local_installer\\n2e_synthetic_installer.py" `
-    "$Tests\\test_synthetic_installer.py"
+    "$Provider\local_installer\n2e_synthetic_installer.py" `
+    "$Tests\test_synthetic_installer.py"
 if ($LASTEXITCODE -ne 0) { throw 'PYTHON_COMPILE_FAILED' }
 
-& $Python -m pytest "$Tests\\test_synthetic_installer.py" -q -p no:cacheprovider
+& $Python -m pytest "$Tests\test_synthetic_installer.py" -q -p no:cacheprovider
 if ($LASTEXITCODE -ne 0) { throw 'SYNTHETIC_INSTALLER_TESTS_FAILED' }
 
 & $Python -m pytest "$Tests" -q -p no:cacheprovider
