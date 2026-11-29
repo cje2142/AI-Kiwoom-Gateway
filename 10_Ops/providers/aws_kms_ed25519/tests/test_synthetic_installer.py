@@ -17,7 +17,7 @@ from ai_kiwoom_gateway.capture.provider_provenance import (
     ProviderInstallationRequest,
 )
 
-from n2e_synthetic_installer import (
+from local_installer.n2e_synthetic_installer import (
     FakeReleaseApprovalVerifier,
     LocalSyntheticInstaller,
     SyntheticInstallerError,

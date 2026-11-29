@@ -41,7 +41,7 @@ From the Gateway repository root with the N2-E Provider and Core source roots av
 $Provider = (Get-Location).Path + '\\10_Ops\\providers\\aws_kms_ed25519'
 $Core = (Get-Location).Path + '\\04_Core\\src'
 $Tests = (Get-Location).Path + '\\10_Ops\\providers\\aws_kms_ed25519\\tests'
-$env:PYTHONPATH = "$Provider\\src;$Core;$Provider\\tests"
+$env:PYTHONPATH = "$Provider\\src;$Core;$Repo"
 python -m pytest "$Tests\\test_synthetic_installer.py" -q
 ```
 
