@@ -567,18 +567,18 @@ def test_staged_wheel_preparation_uses_real_aws_receipt_factory_with_fake_client
     with ZipFile(wheel, "w") as archive:
         archive.writestr(
             f"{dist_info}/METADATA",
-            "Metadata-Version: 2.1\\n"
-            f"Name: {distribution}\\n"
-            f"Version: {version}\\n\\n",
+            "Metadata-Version: 2.1\n"
+            f"Name: {distribution}\n"
+            f"Version: {version}\n\n",
         )
         archive.writestr(
             f"{dist_info}/WHEEL",
-            "Wheel-Version: 1.0\\nGenerator: test\\n"
-            "Root-Is-Purelib: true\\nTag: py3-none-any\\n",
+            "Wheel-Version: 1.0\nGenerator: test\n"
+            "Root-Is-Purelib: true\nTag: py3-none-any\n",
         )
         archive.writestr(
             f"{dist_info}/entry_points.txt",
-            f"[{group}]\\n{entry_point_name} = {entry_point_value}\\n",
+            f"[{group}]\n{entry_point_name} = {entry_point_value}\n",
         )
 
     policy = ProviderArtifactPolicy(
