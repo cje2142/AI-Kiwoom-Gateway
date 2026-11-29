@@ -46,7 +46,7 @@ Set-StrictMode -Version Latest
 $SourceRepo = 'D:\\chatgpr\\AI-Kiwoom-Gateway-N2E-STARTUP-VERIFY'
 $Worktree = 'D:\\chatgpr\\AI-Kiwoom-Gateway-SYNTHETIC-INSTALLER-VERIFY-2'
 $Branch = 'codex/n2e-local-synthetic-installer-20261129'
-$ExpectedHead = '8ca1d4ad8b192c2d6c18aca3e9ccac9449c2c8cc'
+$ExpectedHead = '6ea5c0f3d055f3ed76cf17ee64991b5495bbf615'
 $Base = 'f1816d11399f16662f728abecc6a188fdd84ea17'
 
 if (-not (Test-Path (Join-Path $SourceRepo '.git'))) {
