@@ -1,0 +1,210 @@
+from __future__ import annotations
+
+import base64
+import hashlib
+import io
+from datetime import datetime, timezone
+
+import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from aws_kms_writer_provider.provider import (
+    AwsKmsEd25519Signer,
+    AwsKmsInstallationReceiptIssuer,
+    AwsKmsProviderError,
+    AwsKmsTrustRegistry,
+    AwsKmsWriterManifestProvider,
+    DynamoDbInstallationState,
+)
+
+
+class FakeS3:
+    def __init__(self):
+        self.items = {}
+
+    def put_object(self, **kwargs):
+        key = (kwargs["Bucket"], kwargs["Key"])
+        if kwargs.get("IfNoneMatch") == "*" and key in self.items:
+            raise RuntimeError("object already exists")
+        self.items[key] = kwargs["Body"]
+        return {}
+
+    def get_object(self, **kwargs):
+        return {"Body": io.BytesIO(self.items[(kwargs["Bucket"], kwargs["Key"])])}
+
+
+class FakeKms:
+    def __init__(self):
+        self.private = Ed25519PrivateKey.generate()
+        self.raw = self.private.public_key().public_bytes(
+            serialization.Encoding.Raw, serialization.PublicFormat.Raw
+        )
+        self.der = self.private.public_key().public_bytes(
+            serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
+        )
+
+    def describe_key(self, **_kwargs):
+        return {"KeyMetadata": {
+            "KeySpec": "ECC_NIST_EDWARDS25519",
+            "KeyUsage": "SIGN_VERIFY",
+            "KeyState": "Enabled",
+        }}
+
+    def get_public_key(self, **_kwargs):
+        return {
+            "KeySpec": "ECC_NIST_EDWARDS25519",
+            "SigningAlgorithms": ["ED25519_SHA_512"],
+            "PublicKey": self.der,
+        }
+
+    def sign(self, **kwargs):
+        assert kwargs["MessageType"] == "RAW"
+        assert kwargs["SigningAlgorithm"] == "ED25519_SHA_512"
+        return {"Signature": self.private.sign(kwargs["Message"])}
+
+
+def test_kms_signer_preserves_raw_ed25519_contract():
+    kms = FakeKms()
+    signer = AwsKmsEd25519Signer(kms, "writer-key", "kms-key")
+    message = b"challenge"
+    signature = signer.sign(message)
+    kms.private.public_key().verify(signature, message)
+    assert len(signature) == 64
+
+
+def test_provider_requires_out_of_band_public_key_fingerprint():
+    kms = FakeKms()
+    provider = AwsKmsWriterManifestProvider(
+        kms_client=kms, logical_key_id="writer-key", kms_key_id="kms-key",
+        expected_public_key_sha256=hashlib.sha256(kms.raw).hexdigest(),
+    )
+    assert provider.get_manifest_signer().key_id == "writer-key"
+
+    wrong = AwsKmsWriterManifestProvider(
+        kms_client=kms, logical_key_id="writer-key", kms_key_id="kms-key",
+        expected_public_key_sha256="0" * 64,
+    )
+    with pytest.raises(AwsKmsProviderError, match="fingerprint mismatch"):
+        wrong.get_manifest_signer()
+
+
+def test_trust_registry_returns_raw_public_key_for_only_pinned_id():
+    kms = FakeKms()
+    now = datetime.now(timezone.utc)
+    registry = AwsKmsTrustRegistry(
+        kms_client=kms, logical_key_id="writer-key", kms_key_id="kms-key",
+        fingerprint=hashlib.sha256(kms.raw).hexdigest(),
+        not_before=now.replace(year=now.year - 1),
+        not_after=now.replace(year=now.year + 1),
+        status="ACTIVE",
+    )
+    assert registry.get_record("writer-key").public_key == kms.raw
+    assert registry.get_record("other-key") is None
+
+
+def test_dynamodb_state_uses_conditional_sequence_update():
+    class ConditionalCheckFailed(Exception):
+        def __init__(self):
+            self.response = {"Error": {"Code": "ConditionalCheckFailedException"}}
+
+    class Table:
+        def __init__(self):
+            self.item = {}
+
+        def get_item(self, **_kwargs):
+            return {"Item": self.item}
+
+        def update_item(self, **kwargs):
+            sequence = kwargs["ExpressionAttributeValues"][":sequence"]
+            if self.item.get("highest_sequence", 0) >= sequence:
+                raise ConditionalCheckFailed()
+            self.item = {
+                "highest_sequence": sequence,
+                "receipt_id": kwargs["ExpressionAttributeValues"][":receipt_id"],
+            }
+
+    table = Table()
+    state = DynamoDbInstallationState(table=table)
+    assert state.highest_sequence("issuer", "deployment") == 0
+    assert state.accept_if_newer("issuer", "deployment", 1, "receipt-1")
+    assert not state.accept_if_newer("issuer", "deployment", 1, "receipt-2")
+    assert state.highest_sequence("issuer", "deployment") == 1
+
+
+def test_receipt_issuer_signs_and_publishes_existing_v1_payload_once():
+    from ai_kiwoom_gateway.capture.provider_provenance import (
+        canonical_installation_receipt_payload,
+    )
+    from aws_kms_writer_provider.provider import (
+        S3InstallationReceiptSource,
+    )
+
+    now = datetime.now(timezone.utc).isoformat()
+    payload = {
+        "schema_version": 1,
+        "issuer_id": "issuer-01",
+        "audience": "writer",
+        "issued_at": now,
+        "not_before": now,
+        "expires_at": "2999-01-01T00:00:00+00:00",
+        "receipt_id": "receipt-01",
+        "installation_id": "install-01",
+        "deployment_id": "deploy-01",
+        "environment_id": "production",
+        "distribution_name": "approved-writer-signer",
+        "distribution_version": "1.4.2",
+        "wheel_filename": "approved_writer_signer-1.4.2-py3-none-any.whl",
+        "wheel_sha256": "a" * 64,
+        "source_id": "release-01",
+        "entry_point_group": "ai_kiwoom_gateway.writer_manifest_signer_provider",
+        "entry_point_name": "aws-kms",
+        "entry_point_value": "aws_kms_writer_provider.factory:create_provider",
+        "lock_digest_algorithm": "sha256",
+        "dependency_lock_sha256": "b" * 64,
+        "build_id": "build-01",
+        "build_commit": "c" * 40,
+        "policy_id": "policy-01",
+        "policy_revision": 1,
+        "sequence": 1,
+    }
+    canonical = canonical_installation_receipt_payload(payload)
+    kms, s3 = FakeKms(), FakeS3()
+    issuer = AwsKmsInstallationReceiptIssuer(
+        kms_client=kms,
+        s3_client=s3,
+        kms_key_id="receipt-kms-key",
+        logical_key_id="receipt-key-01",
+        fingerprint=hashlib.sha256(kms.raw).hexdigest(),
+        bucket="receipt-bucket",
+        prefix="provider-receipts",
+        status="ACTIVE",
+    )
+    receipt = issuer.issue(payload)
+    raw_signature = base64.b64decode(receipt.signature)
+    kms.private.public_key().verify(raw_signature, canonical)
+
+    source = S3InstallationReceiptSource(
+        s3_client=s3, bucket="receipt-bucket", prefix="provider-receipts"
+    )
+    assert source.read_receipt("install-01") == receipt
+    with pytest.raises(AwsKmsProviderError, match="durably published"):
+        issuer.issue(payload)
+
+
+def test_receipt_key_trust_returns_no_key_when_revoked():
+    from aws_kms_writer_provider.provider import AwsKmsReceiptTrust
+
+    kms = FakeKms()
+    trust = AwsKmsReceiptTrust(
+        kms_client=kms, key_id="receipt-key", kms_key_id="receipt-kms-key",
+        fingerprint=hashlib.sha256(kms.raw).hexdigest(), status="REVOKED",
+    )
+    assert trust.get_public_key("receipt-key") is None
+
+
+def test_kms_signer_rejects_message_above_api_limit_before_calling_kms():
+    kms = FakeKms()
+    signer = AwsKmsEd25519Signer(kms, "writer-key", "kms-key")
+    with pytest.raises(AwsKmsProviderError, match="1..4096"):
+        signer.sign(b"x" * 4097)

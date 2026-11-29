@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ai-kiwoom-gateway-aws-kms-provider"
+version = "0.1.0"
+description = "AWS KMS Ed25519 signer and installation Receipt adapters"
+requires-python = ">=3.11"
+dependencies = ["ai-kiwoom-gateway==0.1.0", "boto3>=1.41.0", "cryptography>=41.0"]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[project.entry-points."ai_kiwoom_gateway.writer_manifest_signer_provider"]
+aws-kms = "aws_kms_writer_provider.factory:create_provider"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
