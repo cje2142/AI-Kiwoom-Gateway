@@ -33,7 +33,7 @@ from ai_kiwoom_gateway.capture.provider_provenance import (
     ProviderInstallationReceipt,
     ProviderInstallationRequest,
     ProviderInstallationReceiptIssuer,
-    ProviderInstallationReceiptError,
+    ProviderProvenanceError,
     prepare_provider_installation,
 )
 
@@ -153,6 +153,15 @@ class LocalSyntheticInstaller:
         receipt_request: ProviderInstallationRequest,
     ) -> SyntheticInstallResult:
         self._validate_request(request)
+        if not isinstance(receipt_request, ProviderInstallationRequest):
+            raise SyntheticInstallerError("typed Receipt request is required")
+        if (
+            receipt_request.build_id != request.build_id
+            or receipt_request.build_commit != request.build_commit
+            or receipt_request.dependency_lock_sha256 != request.dependency_lock_sha256
+            or receipt_request.source_id != request.source_id
+        ):
+            raise SyntheticInstallerError("Receipt build/source/lock claims differ from Installer approval")
 
         source = Path(request.wheel_path).resolve(strict=True)
         if not source.is_file() or source.suffix.lower() != ".whl":
@@ -223,8 +232,8 @@ class LocalSyntheticInstaller:
                     request=receipt_request,
                     issuer=self._receipt_issuer,
                 )
-            except ProviderInstallationReceiptError as exc:
-                raise SyntheticInstallerError("Provider Receipt preparation failed") from exc
+            except ProviderProvenanceError as exc:
+                raise SyntheticInstallerError("Provider Wheel/Receipt preparation failed") from exc
 
             if prepared.wheel_sha256 != copied_hash:
                 raise SyntheticInstallerError("Receipt-preparation digest differs from staged bytes")
