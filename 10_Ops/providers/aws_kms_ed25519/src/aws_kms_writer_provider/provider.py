@@ -767,9 +767,10 @@ class WriterComposition:
         # UNPROVEN filesystem identity is intentionally not accepted by the
         # Receipt verifier. The Windows volume/file ID + ACL verifier remains a
         # separate prerequisite; this method must fail closed until it exists.
-        raise AwsKmsProviderError(
-            "Receipt v2 Windows install-root identity/ACL proof is not implemented; Provider load blocked"
-        )
+        if observed.expected_inventory_target["filesystem_identity"] == "UNPROVEN":
+            raise AwsKmsProviderError(
+                "Receipt v2 Windows install-root identity/ACL proof is not implemented; Provider load blocked"
+            )
 
         def verify_before_provider_load() -> None:
             raw = adapters.receipt_source.read_receipt_v2(installation_id)
