@@ -520,7 +520,7 @@ def _nt_open_relative(parent_handle, component: str):
         if not child_attributes & DIRECTORY_ATTRIBUTE:
             raise WindowsSecurityError("relative child is not a directory")
     except Exception:
-        close_status = int(ntdll.NtClose(child))
+        close_status = _nt_close_handle(ntdll, child)
         if close_status < 0:
             raise WindowsSecurityError(
                 "relative child validation failed and NtClose failed "
