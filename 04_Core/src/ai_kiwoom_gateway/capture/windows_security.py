@@ -440,6 +440,14 @@ def _nt_open_relative(parent_handle, component: str):
     class IO_STATUS_BLOCK(ctypes.Structure):
         _fields_ = [("StatusOrPointer", IO_STATUS_BLOCK_UNION), ("Information", ctypes.c_size_t)]
 
+    # ULONG_PTR-based ABI: the union and Information begin at pointer-sized
+    # alignment, and the whole structure is two pointer-widths on Win32/Win64.
+    expected_size = 2 * ctypes.sizeof(ctypes.c_void_p)
+    if ctypes.sizeof(IO_STATUS_BLOCK) != expected_size:
+        raise WindowsSecurityError("IO_STATUS_BLOCK ctypes layout is incompatible with the process ABI")
+    if ctypes.sizeof(OBJECT_ATTRIBUTES) != (24 if ctypes.sizeof(ctypes.c_void_p) == 4 else 48):
+        raise WindowsSecurityError("OBJECT_ATTRIBUTES ctypes layout is incompatible with the process ABI")
+
     ntdll = ctypes.WinDLL("ntdll", use_last_error=True)
     nt_create_file = ntdll.NtCreateFile
     nt_create_file.argtypes = [
