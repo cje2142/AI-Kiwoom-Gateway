@@ -11,8 +11,8 @@ import ctypes
 import hashlib
 import os
 import re
-import stat
 import sys
+import msvcrt
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
@@ -297,9 +297,11 @@ def verify_acl(observation: AclObservation, policy: AclPolicy) -> None:
         raise WindowsSecurityError("installation root owner SID is not allowlisted")
     if not observation.dacl_present:
         raise WindowsSecurityError("DACL is unavailable")
+    if not observation.dacl_protected:
+        raise WindowsSecurityError("DACL is not protected from inherited ACE drift")
     allowed = {
-        policy.system_sid: None,
-        policy.administrators_sid: None,
+        policy.system_sid: policy.installer_write_mask,
+        policy.administrators_sid: policy.installer_write_mask,
         policy.installer_sid: policy.installer_write_mask,
         policy.writer_sid: READ_EXECUTE,
     }
@@ -313,12 +315,13 @@ def verify_acl(observation: AclObservation, policy: AclPolicy) -> None:
             raise WindowsSecurityError("unsupported ACE semantics")
         if ace.sid == policy.writer_sid and ace.mask & policy.writer_forbidden_mask:
             raise WindowsSecurityError("Writer principal has forbidden write/control rights")
-        if ace.sid not in {policy.system_sid, policy.administrators_sid, policy.installer_sid, policy.writer_sid}:
+        if ace.sid not in known:
             raise WindowsSecurityError("untrusted ACL principal")
-        if ace.sid == policy.installer_sid and ace.mask & ~int(policy.installer_write_mask | READ_EXECUTE):
-            raise WindowsSecurityError("Installer ACE grants rights outside the allowlist")
-        if ace.sid == policy.writer_sid and ace.mask & ~READ_EXECUTE:
-            raise WindowsSecurityError("Writer ACE grants rights outside read/execute policy")
+        allowed_mask = allowed[ace.sid]
+        if ace.mask & ~int(allowed_mask):
+            raise WindowsSecurityError(f"ACL principal {ace.sid} grants rights outside its allowlist")
+        if ace.sid == policy.writer_sid and ace.mask & policy.writer_forbidden_mask:
+            raise WindowsSecurityError("Writer principal has forbidden write/control rights")
 
 
 def _assert_no_reparse_path(path: Path) -> tuple[FileIdentity, ...]:
@@ -328,6 +331,8 @@ def _assert_no_reparse_path(path: Path) -> tuple[FileIdentity, ...]:
     parts = [absolute, *absolute.parents]
     identities: list[FileIdentity] = []
     for item in reversed(parts):
+        if not item.exists():
+            raise WindowsSecurityError(f"install-root ancestry component is missing: {item}")
         identity, attributes = _read_file_identity(str(item), directory=True)
         if attributes & REPARSE_ATTRIBUTE:
             raise WindowsSecurityError(f"reparse point in install-root ancestry: {item}")
@@ -385,7 +390,12 @@ def hash_open_file_stable(path: str | os.PathLike[str], *, maximum_bytes: int = 
         # Transfer a duplicate handle to a Python file object; hash actual handle bytes.
         duplicate = ctypes.c_void_p()
         current = kernel32.GetCurrentProcess()
-        if not kernel32.DuplicateHandle(current, handle, current, ctypes.byref(duplicate), 0, False, 2):
+        duplicate_handle = kernel32.DuplicateHandle
+        duplicate_handle.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+                                     ctypes.POINTER(ctypes.c_void_p), ctypes.c_ulong,
+                                     ctypes.c_int, ctypes.c_ulong]
+        duplicate_handle.restype = ctypes.c_int
+        if not duplicate_handle(current, handle, current, ctypes.byref(duplicate), 0, False, 2):
             raise _winerror("DuplicateHandle")
         with os.fdopen(msvcrt.open_osfhandle(int(duplicate.value), os.O_RDONLY), "rb") as stream:
             digest = hashlib.sha256()
