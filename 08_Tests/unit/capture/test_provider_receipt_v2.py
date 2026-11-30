@@ -433,8 +433,14 @@ def test_writer_composition_receipt_v2_preload_entrypoint_and_signer_integration
     from ai_kiwoom_gateway.capture.provider_receipt_v2 import load_receipt_v2
 
     import importlib
-    import sys
+    from pathlib import Path
     from types import SimpleNamespace
+
+    provider_source = (
+        Path(__file__).resolve().parents[3]
+        / "10_Ops" / "providers" / "aws_kms_ed25519" / "src"
+    )
+    monkeypatch.syspath_prepend(str(provider_source))
     from aws_kms_writer_provider.provider import (
         AwsKmsTrustRegistry,
         AwsKmsWriterManifestProvider,
