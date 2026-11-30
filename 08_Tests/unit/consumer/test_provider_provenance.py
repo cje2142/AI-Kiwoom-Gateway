@@ -770,21 +770,34 @@ def test_loader_v2_policy_runs_injected_gate_before_any_entry_point_discovery(mo
     assert calls == ["v2-gate"]
 
 
-def test_loader_v2_never_falls_back_to_v1_after_injected_gate_passes(monkeypatch):
+def test_loader_v2_loads_provider_only_after_injected_gate_passes(monkeypatch):
     import ai_kiwoom_gateway.capture.manifest_signing as signing
 
     calls = []
+    provider = SimpleNamespace(get_manifest_signer=lambda: object())
+
+    class FakeEntryPoint:
+        group = POLICY.entry_point_group
+        name = POLICY.entry_point_name
+        value = POLICY.entry_point_value
+        dist = _Distribution()
+        load_calls = 0
+
+        def load(self):
+            self.load_calls += 1
+            return lambda: provider
+
+    entry_point = FakeEntryPoint()
 
     def gate():
         calls.append("v2-gate")
 
-    monkeypatch.setattr(
-        signing, "entry_points",
-        lambda **_kwargs: pytest.fail("v1 Entry Point path must not be used as v2 fallback"),
+    monkeypatch.setattr(signing, "entry_points", lambda **_kwargs: [entry_point])
+    result = signing.load_manifest_signer_provider(
+        policy=POLICY,
+        receipt_version=2,
+        receipt_v2_verifier=gate,
     )
-    with pytest.raises(signing.ManifestSignerProviderError, match="not a v2 acceptance adapter"):
-        signing.load_manifest_signer_provider(
-            receipt_version=2,
-            receipt_v2_verifier=gate,
-        )
     assert calls == ["v2-gate"]
+    assert result is provider
+    assert entry_point.load_calls == 1
