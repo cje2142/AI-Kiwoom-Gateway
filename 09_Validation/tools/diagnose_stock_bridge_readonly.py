@@ -131,41 +131,7 @@ def summarize_processes() -> dict[str, Any]:
         command = (
             "Get-CimInstance Win32_Process | "
             "Where-Object { "
-            "(($_.Name -in @('python.exe','pythonw.exe')) -and "
-            "$_.CommandLine -like '*run_consumer_api.py*') -or "
-            "($_.Name -like 'AI.Kiwoom.OpenApi.WindowsAdapter*') "
-            "} | "
-            "Select-Object Name,CommandLine | "
-            "ConvertTo-Json -Depth 3 -Compress"
-        )
-        completed = sp.run(
-            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command],
-            capture_output=True, text=True, timeout=8, check=True,
-        )
-        data = json.loads(completed.stdout) if completed.stdout.strip() else []
-        if isinstance(data, dict):
-            data = [data]
-        safe = []
-        for item in data:
-            role = process_role_for_row(item) if isinstance(item, dict) else None
-            if role is None:
-                continue
-            # Never emit process IDs, executable paths, or command-line args.
-            safe.append({
-                "process_role": role,
-                "runner_path_present": role == "CONSUMER",
-                "adapter_process": role == "ADAPTER",
-                "process_identity_redacted": True,
-            })
-        return {
-            "status": "CONFIRMED" if safe else "NOT_FOUND",
-            "processes": safe,
-            "consumer_process_count": sum(x["process_role"] == "CONSUMER" for x in safe),
-            "adapter_process_count": sum(x["process_role"] == "ADAPTER" for x in safe),
-        }
-    except Exception as exc:
-        return {"status": "UNAVAILABLE", "reason": type(exc).__name__}
-
+            "(($_.Name -in @('python.exe','pythonw.exe')
 def import_project_functions() -> tuple[Any, Any, Any, Any]:
     core = ROOT / "04_Core" / "src"
     if str(core) not in sys.path:
