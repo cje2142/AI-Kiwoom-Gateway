@@ -675,7 +675,7 @@ def test_receipt_v2_full_preload_verification_binds_trust_ras_inventory_and_sequ
             "completed_at": stamp(now - timedelta(seconds=35)),
         },
         "validity": {
-            "not_before": stamp(now - timedelta(seconds=1)),
+            "not_before": stamp(now),
             "expires_at": stamp(now + timedelta(minutes=10)),
         },
     }
