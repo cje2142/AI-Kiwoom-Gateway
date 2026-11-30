@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
+from aws_kms_writer_provider import provider as provider_module
 from aws_kms_writer_provider.provider import (
     AwsKmsEd25519Signer,
     AwsKmsInstallationReceiptIssuer,
