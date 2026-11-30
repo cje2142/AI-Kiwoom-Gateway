@@ -733,12 +733,43 @@ class WriterComposition:
         from ai_kiwoom_gateway.capture.provider_receipt_v2 import (
             load_receipt_v2, verify_receipt_v2,
         )
+        from ai_kiwoom_gateway.capture.windows_target_context import (
+            WindowsTargetContextError,
+            observe_windows_target,
+            require_authenticated_install_root_id,
+        )
 
         adapters = self.receipt_v2_adapters
         if adapters is None:
             raise AwsKmsProviderError("Receipt v2 adapters are not configured")
         if not isinstance(installation_id, str) or not _ID.fullmatch(installation_id):
             raise AwsKmsProviderError("Receipt v2 installation ID is invalid")
+
+        # Caller-provided host facts are never trusted. Re-measure the current
+        # Windows interpreter/OS and reject any mismatch before EntryPoint.load.
+        try:
+            observed = observe_windows_target(install_root)
+            authenticated_root_id = require_authenticated_install_root_id(
+                expected_install_root_id
+            )
+        except WindowsTargetContextError as exc:
+            raise AwsKmsProviderError(
+                "Receipt v2 host/bootstrap context is not independently verifiable"
+            ) from exc
+        if (
+            dict(expected_target) != observed.expected_target
+            or dict(expected_inventory_target) != observed.expected_inventory_target
+            or authenticated_root_id != expected_install_root_id
+        ):
+            raise AwsKmsProviderError(
+                "Receipt v2 caller host context differs from independently observed Windows context"
+            )
+        # UNPROVEN filesystem identity is intentionally not accepted by the
+        # Receipt verifier. The Windows volume/file ID + ACL verifier remains a
+        # separate prerequisite; this method must fail closed until it exists.
+        raise AwsKmsProviderError(
+            "Receipt v2 Windows install-root identity/ACL proof is not implemented; Provider load blocked"
+        )
 
         def verify_before_provider_load() -> None:
             raw = adapters.receipt_source.read_receipt_v2(installation_id)
