@@ -702,6 +702,7 @@ def verify_receipt_v2(
     *,
     trust_bundle_verifier: ReceiptV2TrustBundleVerifier,
     ras_verifier: ReceiptV2ReleaseApprovalVerifier,
+    provider_policy: Any,
     install_root: str | Path,
     expected_target_context_sha256: str,
     expected_target: Mapping[str, str],
@@ -766,6 +767,18 @@ def verify_receipt_v2(
         )
         if not isinstance(verified_ras, VerifiedReleaseApproval):
             raise ProviderInstallationReceiptV2Error("RAS verifier did not return authenticated approval")
+        if provider_policy is None:
+            raise ProviderInstallationReceiptV2Error("approved Provider artifact policy is required")
+        canonical_name = lambda value: re.sub(r"[-_.]+", "-", value).lower() if isinstance(value, str) else ""
+        if (
+            canonical_name(getattr(provider_policy, "distribution_name", None))
+                != canonical_name(verified_ras.package_name)
+            or getattr(provider_policy, "distribution_version", None) != verified_ras.package_version
+            or getattr(provider_policy, "entry_point_group", None) != verified_ras.entry_point_group
+            or getattr(provider_policy, "entry_point_name", None) != verified_ras.entry_point_name
+            or getattr(provider_policy, "entry_point_value", None) != verified_ras.entry_point_value
+        ):
+            raise ProviderInstallationReceiptV2Error("deployment Provider policy differs from signed RAS")
 
         artifact = payload["artifact"]
         source = payload["source"]
