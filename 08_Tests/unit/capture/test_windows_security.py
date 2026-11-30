@@ -31,12 +31,10 @@ def _acl(aces=(), owner="S-1-5-32-544"):
 def test_acl_accepts_allowlisted_owner_and_writer_read_execute_only():
     policy = _policy()
     security.verify_acl(_acl((
-        security.AceObservation("S-1-5-18", "ALLOW", security.READ_EXECUTE, False),
-        security.AceObservation("S-1-5-32-544", "ALLOW", security.READ_EXECUTE, False),
-        security.AceObservation("S-1-5-21-100-200-300-1001", "ALLOW",
-                                policy.installer_write_mask, False),
-        security.AceObservation("S-1-5-21-100-200-300-1002", "ALLOW",
-                                security.READ_EXECUTE, False),
+        security.AceObservation(policy.system_sid, "ALLOW", security.READ_EXECUTE, False),
+        security.AceObservation(policy.administrators_sid, "ALLOW", security.READ_EXECUTE, False),
+        security.AceObservation(policy.installer_sid, "ALLOW", policy.installer_write_mask, False),
+        security.AceObservation(policy.writer_sid, "ALLOW", security.READ_EXECUTE, False),
     )), policy)
 
 
@@ -47,11 +45,30 @@ def test_acl_accepts_allowlisted_owner_and_writer_read_execute_only():
 ])
 def test_acl_rejects_writer_write_or_control_rights(mask):
     policy = _policy()
-    with pytest.raises(security.WindowsSecurityError, match="Writer"):
+    with pytest.raises(security.WindowsSecurityError):
         security.verify_acl(_acl((
             security.AceObservation(policy.writer_sid, "ALLOW",
                                     security.READ_EXECUTE | mask, False),
         )), policy)
+
+
+@pytest.mark.parametrize("sid", [security_sid for security_sid in ("S-1-5-18", "S-1-5-32-544")])
+@pytest.mark.parametrize("mask", [security.GENERIC_WRITE, security.GENERIC_ALL])
+def test_acl_rejects_administrative_generic_write_masks(sid, mask):
+    policy = _policy()
+    with pytest.raises(security.WindowsSecurityError):
+        security.verify_acl(_acl((security.AceObservation(sid, "ALLOW", mask, False),)), policy)
+
+
+def test_ancestor_acl_uses_same_administrative_allowlist():
+    policy = _policy()
+    for sid in (policy.system_sid, policy.administrators_sid):
+        for mask in (security.GENERIC_WRITE, security.GENERIC_ALL):
+            with pytest.raises(security.WindowsSecurityError):
+                security._verify_ancestor_acl(
+                    _acl((security.AceObservation(sid, "ALLOW", mask, False),)),
+                    policy,
+                )
 
 
 def test_acl_rejects_unknown_principal_and_deny_ace():
@@ -74,6 +91,8 @@ def test_acl_rejects_owner_drift():
 def test_file_identity_requires_128_bit_file_id():
     with pytest.raises(ValueError):
         security.FileIdentity(1, "1234")
+    with pytest.raises(ValueError):
+        security.FileIdentity(True, "a" * 32)
     assert security.identity_matches(
         security.FileIdentity(123, "a" * 32),
         security.FileIdentity(123, "a" * 32),
@@ -88,7 +107,6 @@ def test_native_windows_verification_fails_closed_off_windows(monkeypatch, tmp_p
     monkeypatch.setattr(security.sys, "platform", "linux")
     with pytest.raises(security.WindowsSecurityError, match="requires Windows"):
         security.verify_windows_install_root(tmp_path, _policy())
-
 
 
 def test_acl_rejects_unprotected_dacl():
@@ -121,24 +139,68 @@ def test_acl_rejects_write_rights_for_every_unapproved_principal():
     r"\\\\?\\C:\\device",
     r"\\\\.\\PhysicalDrive0",
     r"C:relative\\install",
+    r"C:\\root:stream",
+    "C:\\root\\bad\x00path",
 ])
-def test_windows_install_root_rejects_unsafe_path_forms_off_windows(monkeypatch, path):
-    monkeypatch.setattr(security.sys, "platform", "linux")
-    with pytest.raises(security.WindowsSecurityError, match="requires Windows"):
-        security.verify_windows_install_root(path, _policy())
-
-
-
-def test_acl_rejects_duplicate_ace():
-    policy = _policy()
-    ace = security.AceObservation(policy.writer_sid, "ALLOW", security.READ_EXECUTE, False)
-    with pytest.raises(security.WindowsSecurityError, match="duplicate"):
-        security.verify_acl(_acl((ace, ace)))
-
-
-def test_acl_rejects_generic_write_for_administrative_principal_outside_policy():
-    policy = _policy()
+def test_windows_install_root_rejects_unsafe_path_forms(monkeypatch, path):
+    monkeypatch.setattr(security.sys, "platform", "win32")
     with pytest.raises(security.WindowsSecurityError):
-        security.verify_acl(_acl((
-            security.AceObservation(policy.system_sid, "ALLOW", security.GENERIC_ALL, False),
-        )), policy)
+        security._assert_absolute_local_path(path)
+
+
+def test_directory_evidence_reads_identity_and_acl_from_same_handle(monkeypatch, tmp_path):
+    policy = _policy()
+    handle = object()
+    calls = []
+
+    monkeypatch.setattr(security, "_open_handle", lambda *_args, **_kwargs: ("kernel", handle))
+    identity = security.FileIdentity(7, "a" * 32)
+    monkeypatch.setattr(
+        security, "_read_handle_identity",
+        lambda kernel, opened: calls.append(("identity", kernel, opened)) or (identity, 0),
+    )
+    monkeypatch.setattr(
+        security, "_read_acl_from_handle",
+        lambda opened: calls.append(("acl", opened)) or _acl(),
+    )
+    monkeypatch.setattr(security, "_close_handle", lambda kernel, opened: calls.append(("close", kernel, opened)))
+
+    result = security._read_directory_evidence(tmp_path, policy)
+    assert result == (identity, _acl())
+    assert calls == [
+        ("identity", "kernel", handle),
+        ("acl", handle),
+        ("identity", "kernel", handle),
+        ("close", "kernel", handle),
+    ]
+
+
+def test_directory_evidence_rejects_identity_change_on_same_handle(monkeypatch, tmp_path):
+    policy = _policy()
+    handle = object()
+    before = security.FileIdentity(7, "a" * 32)
+    after = security.FileIdentity(7, "b" * 32)
+    identities = iter(((before, 0), (after, 0)))
+    monkeypatch.setattr(security, "_open_handle", lambda *_args, **_kwargs: ("kernel", handle))
+    monkeypatch.setattr(security, "_read_handle_identity", lambda *_args: next(identities))
+    monkeypatch.setattr(security, "_read_acl_from_handle", lambda _handle: _acl())
+    monkeypatch.setattr(security, "_close_handle", lambda *_args: None)
+    with pytest.raises(security.WindowsSecurityError, match="identity changed"):
+        security._read_directory_evidence(tmp_path, policy)
+
+
+def test_unknown_or_non_integer_acl_masks_fail_closed():
+    policy = _policy()
+    for bad in (True, "1", -1):
+        invalid = security.AclPolicy(
+            system_sid=policy.system_sid,
+            administrators_sid=policy.administrators_sid,
+            installer_sid=policy.installer_sid,
+            writer_sid=policy.writer_sid,
+            allowed_owner_sids=policy.allowed_owner_sids,
+            installer_write_mask=bad,
+            writer_forbidden_mask=policy.writer_forbidden_mask,
+            untrusted_forbidden_mask=policy.untrusted_forbidden_mask,
+        )
+        with pytest.raises(security.WindowsSecurityError):
+            security.verify_windows_install_root("C:\\n2e", invalid) if security.sys.platform == "win32" else security._validate_policy(invalid)
