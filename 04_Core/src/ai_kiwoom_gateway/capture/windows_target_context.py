@@ -52,7 +52,12 @@ def observe_windows_target(install_root: str | os.PathLike[str]) -> ObservedWind
     try:
         implementation = _text(platform.python_implementation(), "python_implementation")
         version = _text(platform.python_version(), "python_version")
-        abi = _text(sysconfig.get_config_var("SOABI"), "abi")
+        abi_value = sysconfig.get_config_var("SOABI")
+        if not isinstance(abi_value, str) or not abi_value.strip():
+            # Some Windows CPython builds expose the ABI through the
+            # interpreter cache tag but leave SOABI unset.
+            abi_value = getattr(sys.implementation, "cache_tag", None)
+        abi = _text(abi_value, "abi")
         platform_tag = _text(sysconfig.get_platform(), "platform")
         win_version = sys.getwindowsversion()
         os_build = _text(str(win_version.build), "os_build")
