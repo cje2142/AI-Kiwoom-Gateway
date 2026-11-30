@@ -40,13 +40,6 @@ from ai_kiwoom_gateway.capture.provider_provenance import (
     ProviderInstallationReceiptTrust,
     ProviderInstallationState,
 )
-from ai_kiwoom_gateway.capture.provider_provenance import (
-    ProviderArtifactPolicy,
-    ProviderInstallationContext,
-    ProviderInstallationReceiptSource,
-    ProviderInstallationReceiptTrust,
-    ProviderInstallationState,
-)
 from ai_kiwoom_gateway.capture.manifest_signing import (
     ManifestSigner,
     ManifestSignerProvider,
@@ -319,6 +312,8 @@ def main(
     provider_installation_receipt_trust: ProviderInstallationReceiptTrust | None = None,
     provider_installation_state: ProviderInstallationState | None = None,
     provider_loader: Callable[[], ManifestSignerProvider] | None = None,
+    writer_v2_composition: object | None = None,
+    writer_v2_context: dict[str, object] | None = None,
 ) -> int:
     args = parse_args()
     if not args.ack_read_only_production:
@@ -327,12 +322,33 @@ def main(
         raise SystemExit("independent Writer Manifest trust registry is required; fail closed")
     receipt_version = getattr(args, "provider_receipt_version", 1)
     if receipt_version == 2:
-        if not callable(provider_loader):
+        if callable(provider_loader):
+            load_v2_provider = provider_loader
+        elif writer_v2_composition is not None and isinstance(writer_v2_context, dict):
+            required_context = {
+                "provider_policy", "installation_id", "target_id", "install_root",
+                "deployment_id", "environment_id", "expected_target",
+                "expected_install_root_id", "expected_inventory_target", "trust_root_id",
+            }
+            if set(writer_v2_context) != required_context:
+                raise SystemExit(
+                    "Receipt v2 Writer context is incomplete or contains unknown fields; fail closed"
+                )
+            load_method = getattr(
+                writer_v2_composition, "load_manifest_signer_provider_v2", None
+            )
+            if not callable(load_method):
+                raise SystemExit(
+                    "Receipt v2 Writer composition has no v2 pre-load method; fail closed"
+                )
+            load_v2_provider = lambda: load_method(**writer_v2_context)
+        else:
             raise SystemExit(
-                "Receipt v2 is required but no verified Writer v2 composition was supplied; v1 fallback is forbidden"
+                "Receipt v2 requires an injected verified loader or an explicitly supplied "
+                "Writer v2 composition/context; v1 fallback is forbidden"
             )
         try:
-            provider = provider_loader()
+            provider = load_v2_provider()
         except Exception as exc:
             raise SystemExit("Receipt v2 Writer pre-load verification failed; fail closed") from exc
     elif receipt_version == 1:
