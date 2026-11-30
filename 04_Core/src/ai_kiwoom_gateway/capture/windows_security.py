@@ -379,7 +379,7 @@ def verify_windows_install_root(path: str | os.PathLike[str], policy: AclPolicy)
             raise WindowsSecurityError("ACL policy contains an invalid or missing SID")
     if policy.installer_write_mask < 0 or policy.writer_forbidden_mask < 0:
         raise WindowsSecurityError("ACL policy access masks must be non-negative")
-    if raw.startswith(("\\\\", "\\\\?\\", "\\\\.\\")):
+    if raw.startswith((r"\\", r"\\?\", r"\\.\")):
         raise WindowsSecurityError("UNC/device namespace paths are prohibited")
     if re.match(r"^[A-Za-z]:[^\\/]", raw):
         raise WindowsSecurityError("drive-relative paths are prohibited")
@@ -390,6 +390,8 @@ def verify_windows_install_root(path: str | os.PathLike[str], policy: AclPolicy)
     root = Path(raw)
     if not root.is_absolute():
         raise WindowsSecurityError("install root must be an absolute directory")
+    if not os.path.lexists(raw):
+        raise WindowsSecurityError("install root does not exist")
     # Never call resolve() for the trust decision: it follows links. Each
     # component is opened with FILE_FLAG_OPEN_REPARSE_POINT and inspected.
     identities = _assert_no_reparse_path(root)
