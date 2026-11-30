@@ -447,3 +447,128 @@ def test_writer_composition_delegates_provider_loading_and_signer_resolution(mon
 
     assert bundle.resolve_manifest_signer("provider") == "signer"
     assert calls["resolve"] == ("provider", registry)
+
+
+
+def test_v2_s3_sources_use_content_addressed_keys_and_reject_unsafe_inventory_ref():
+    import io
+    from aws_kms_writer_provider.provider import (
+        S3InventoryV2Source,
+        S3ReceiptV2Source,
+        S3ReleaseApprovalSource,
+        S3TrustBundleSource,
+        AwsKmsProviderError,
+    )
+
+    class FakeS3:
+        def __init__(self):
+            self.calls = []
+
+        def get_object(self, *, Bucket, Key):
+            self.calls.append((Bucket, Key))
+            return {"Body": io.BytesIO(b"synthetic-object")}
+
+    s3 = FakeS3()
+    trust = S3TrustBundleSource(s3_client=s3, bucket="trust-bucket", prefix="bundles")
+    ras = S3ReleaseApprovalSource(s3_client=s3, bucket="ras-bucket", prefix="releases")
+    receipt = S3ReceiptV2Source(s3_client=s3, bucket="receipt-bucket", prefix="receipts")
+    inventory = S3InventoryV2Source(s3_client=s3, bucket="inventory-bucket", prefix="inventories")
+
+    assert trust.read_trust_bundle("root-1", 4) == b"synthetic-object"
+    assert ras.read_release_approval("a" * 64) == b"synthetic-object"
+    assert receipt.read_receipt_v2("install-1") == b"synthetic-object"
+    assert inventory.read_inventory("install-1/inventory.json", "b" * 64) == b"synthetic-object"
+    assert s3.calls == [
+        ("trust-bucket", "bundles/root-1/4.json"),
+        ("ras-bucket", f"releases/{'a' * 64}.json"),
+        ("receipt-bucket", "receipts/install-1.json"),
+        ("inventory-bucket", "inventories/install-1/inventory.json"),
+    ]
+    with pytest.raises(AwsKmsProviderError, match="safe object key"):
+        inventory.read_inventory("../outside.json", "b" * 64)
+
+
+def test_v2_dynamodb_sequence_state_reads_checkpoint_and_transacts_independent_scopes():
+    from aws_kms_writer_provider.provider import DynamoDbReceiptV2SequenceState
+
+    class FakeDynamo:
+        def __init__(self):
+            self.items = {}
+            self.transaction = None
+
+        def get_item(self, **kwargs):
+            key = kwargs["Key"]["state_id"]["S"]
+            return {"Item": self.items.get(key, {})}
+
+        def transact_write_items(self, *, TransactItems):
+            self.transaction = TransactItems
+            for item in TransactItems:
+                state_id = item["Put"]["Item"]["state_id"]["S"]
+                self.items[state_id] = item["Put"]["Item"]
+
+    client = FakeDynamo()
+    state = DynamoDbReceiptV2SequenceState(client=client, table_name="v2-sequence-state")
+    assert state.get_trust_bundle_checkpoint("root-1") == (0, None)
+
+    accepted = state.accept_verified(
+        root_id="root-1",
+        trust_bundle_sequence=2,
+        trust_bundle_sha256="a" * 64,
+        release_scope="stable:example-provider",
+        release_sequence=5,
+        release_approval_sha256="b" * 64,
+        install_scope="install-1:target-1",
+        install_sequence=9,
+        receipt_id="receipt-1",
+        receipt_sha256="c" * 64,
+    )
+    assert accepted is True
+    assert len(client.transaction) == 4
+    state_ids = [item["Put"]["Item"]["state_id"]["S"] for item in client.transaction]
+    assert state_ids == [
+        "v2#trust#root-1",
+        "v2#release#stable:example-provider",
+        "v2#install#install-1:target-1",
+        "v2#receipt#receipt-1",
+    ]
+    assert state.get_trust_bundle_checkpoint("root-1") == (2, "a" * 64)
+    assert all(
+        "attribute_not_exists(#sequence)" in item["Put"]["ConditionExpression"]
+        or "attribute_not_exists(#digest)" in item["Put"]["ConditionExpression"]
+        for item in client.transaction
+    )
+
+
+def test_v2_dynamodb_sequence_state_returns_false_for_conditional_replay():
+    from aws_kms_writer_provider.provider import DynamoDbReceiptV2SequenceState
+
+    class ConditionalFailure(Exception):
+        response = {
+            "Error": {"Code": "TransactionCanceledException"},
+            "CancellationReasons": [
+                {"Code": "ConditionalCheckFailed"},
+                {"Code": "None"},
+                {"Code": "None"},
+                {"Code": "None"},
+            ],
+        }
+
+    class FakeDynamo:
+        def transact_write_items(self, **_kwargs):
+            raise ConditionalFailure()
+
+    state = DynamoDbReceiptV2SequenceState(
+        client=FakeDynamo(), table_name="v2-sequence-state"
+    )
+    assert state.accept_verified(
+        root_id="root-1",
+        trust_bundle_sequence=1,
+        trust_bundle_sha256="a" * 64,
+        release_scope="stable:example-provider",
+        release_sequence=1,
+        release_approval_sha256="b" * 64,
+        install_scope="install-1:target-1",
+        install_sequence=1,
+        receipt_id="receipt-1",
+        receipt_sha256="c" * 64,
+    ) is False
