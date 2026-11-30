@@ -115,16 +115,27 @@ def _validate_relative_path(value: object) -> str:
     return path
 
 
+def _is_reparse_or_symlink(path: Path) -> bool:
+    try:
+        info = path.lstat()
+    except OSError as exc:
+        raise InstalledInventoryError("cannot inspect filesystem entry") from exc
+    reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+    attributes = getattr(info, "st_file_attributes", 0)
+    return path.is_symlink() or bool(attributes & reparse_flag)
+
+
 def _check_root_components(root: Path) -> Path:
     absolute = Path(os.path.abspath(os.fspath(root)))
+    if os.name == "nt":
+        raw = os.fspath(absolute)
+        if raw.startswith(("\\\\", "\\\\?\\", "\\\\.\\")):
+            raise InstalledInventoryError("UNC and device-namespace installation roots are not accepted")
     current = Path(absolute.anchor)
     for component in absolute.parts[1:]:
         current = current / component
-        try:
-            if current.is_symlink():
-                raise InstalledInventoryError("installation root path contains a symlink/reparse point")
-        except OSError as exc:
-            raise InstalledInventoryError("cannot inspect installation root path") from exc
+        if _is_reparse_or_symlink(current):
+            raise InstalledInventoryError("installation root path contains a symlink/reparse point")
     if not absolute.exists() or not absolute.is_dir():
         raise InstalledInventoryError("installation root must be an existing directory")
     return absolute
@@ -133,6 +144,8 @@ def _check_root_components(root: Path) -> Path:
 def _hash_regular_file(path: Path) -> tuple[int, str, bool]:
     try:
         before = path.stat(follow_symlinks=False)
+        if _is_reparse_or_symlink(path):
+            raise InstalledInventoryError("file symlink/reparse point is not accepted")
         if not stat.S_ISREG(before.st_mode):
             raise InstalledInventoryError("inventory accepts regular files only")
         if getattr(before, "st_nlink", 1) > 1:
@@ -171,12 +184,15 @@ def _walk_files(root: Path) -> list[dict[str, object]]:
     records: list[dict[str, object]] = []
     folded_paths: dict[str, str] = {}
     try:
-        for current, directories, filenames in os.walk(root, topdown=True, followlinks=False):
+        for current, directories, filenames in os.walk(
+            root, topdown=True, followlinks=False,
+            onerror=lambda error: (_ for _ in ()).throw(error),
+        ):
             current_path = Path(current)
             kept_directories: list[str] = []
             for name in directories:
                 directory = current_path / name
-                if directory.is_symlink():
+                if _is_reparse_or_symlink(directory):
                     raise InstalledInventoryError("directory symlink/reparse point is not accepted")
                 if not directory.is_dir():
                     raise InstalledInventoryError("non-directory encountered during inventory walk")
@@ -185,7 +201,7 @@ def _walk_files(root: Path) -> list[dict[str, object]]:
 
             for name in filenames:
                 path = current_path / name
-                if path.is_symlink():
+                if _is_reparse_or_symlink(path):
                     raise InstalledInventoryError("file symlink/reparse point is not accepted")
                 relative = path.relative_to(root).as_posix()
                 relative = _validate_relative_path(relative)
@@ -223,7 +239,10 @@ def _validate_inventory(inventory: object) -> Mapping[str, Any]:
     normalization = _require_exact_mapping(
         document["normalization"], set(_NORMALIZATION), "normalization"
     )
-    if dict(normalization) != _NORMALIZATION:
+    if dict(normalization) != _NORMALIZATION or (
+        isinstance(normalization["version"], bool)
+        or not isinstance(normalization["version"], int)
+    ):
         raise InstalledInventoryError("unsupported inventory path normalization contract")
 
     installation = _require_exact_mapping(
