@@ -341,6 +341,8 @@ def verify_acl(observation: AclObservation, policy: AclPolicy) -> None:
         raise WindowsSecurityError("DACL is unavailable")
     if not observation.dacl_protected:
         raise WindowsSecurityError("DACL is not protected from inherited ACE drift")
+    # SYSTEM and Administrators receive only the explicit installer mask;
+    # never treat GENERIC_ALL/GENERIC_WRITE as acceptable by default.
     allowed = {
         policy.system_sid: policy.installer_write_mask,
         policy.administrators_sid: policy.installer_write_mask,
