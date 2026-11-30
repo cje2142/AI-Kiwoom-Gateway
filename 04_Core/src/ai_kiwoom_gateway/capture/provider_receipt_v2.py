@@ -14,7 +14,8 @@ import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Mapping, Protocol
+from typing import Any, Callable, Mapping, Protocol
+from types import MappingProxyType
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
@@ -88,10 +89,428 @@ class ReceiptV2ReleaseApprovalVerifier(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
+class VerifiedTrustKey:
+    key_id: str
+    purpose: str
+    algorithm: str
+    public_key: bytes
+    status: str
+    not_before: datetime
+    not_after: datetime
+    issuer_id: str
+    allowed_operations: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class VerifiedTrustBundle:
     root_id: str
     sequence: int
-    authenticated: bool
+    canonical_sha256: str
+    previous_bundle_sha256: str | None
+    keys: Mapping[str, VerifiedTrustKey]
+    policies: Mapping[tuple[str, int], tuple[str, str]]
+
+    @property
+    def authenticated(self) -> bool:
+        return True
+
+    def get_public_key(self, key_id: str, purpose: str) -> bytes | None:
+        record = self.keys.get(key_id)
+        if record is None or record.purpose != purpose or record.algorithm != "Ed25519":
+            return None
+        now = datetime.now(timezone.utc)
+        if record.status != "ACTIVE" or now < record.not_before or now >= record.not_after:
+            return None
+        if len(record.public_key) != 32:
+            return None
+        required_operation = {
+            "RELEASE_APPROVAL": "SIGN_RELEASE_APPROVAL",
+            "INSTALLATION_RECEIPT": "SIGN_INSTALLATION_RECEIPT",
+            "WRITER_MANIFEST": "SIGN_WRITER_MANIFEST",
+            "TRUST_ROOT": "ROTATE_TRUST",
+        }.get(purpose)
+        if required_operation not in record.allowed_operations and "VERIFY_ONLY" not in record.allowed_operations:
+            return None
+        return record.public_key
+
+    def has_active_policy(self, policy_id: str, revision: int, sha256: str) -> bool:
+        return self.policies.get((policy_id, revision)) == (sha256, "ACTIVE")
+
+
+class ReceiptV2TrustBundleSource(Protocol):
+    def read_trust_bundle(self, root_id: str, sequence: int) -> bytes: ...
+
+
+class ReceiptV2TrustBundleState(Protocol):
+    def get_trust_bundle_checkpoint(self, root_id: str) -> tuple[int, str | None]: ...
+
+
+class ReceiptV2ReleaseApprovalSource(Protocol):
+    def read_release_approval(self, ras_sha256: str) -> bytes: ...
+
+
+class SignedTrustBundleVerifier:
+    """Verify root-signed bundles against an independently pinned root key."""
+
+    _PAYLOAD_FIELDS = {
+        "schema", "bundle_id", "root_id", "sequence", "issued_at", "not_before",
+        "expires_at", "previous_bundle_sha256", "keys", "policies",
+    }
+    _KEY_REQUIRED = {
+        "key_id", "purpose", "algorithm", "public_key", "public_key_sha256",
+        "status", "not_before", "not_after", "issuer_id", "allowed_operations",
+    }
+    _KEY_OPTIONAL = {
+        "predecessor_key_id", "successor_key_id", "revoked_at",
+        "revocation_effective_at", "reason_ref",
+    }
+    _PURPOSES = {
+        "RELEASE_APPROVAL", "INSTALLATION_RECEIPT", "WRITER_MANIFEST", "TRUST_ROOT",
+    }
+    _OPERATIONS = {
+        "SIGN_RELEASE_APPROVAL", "SIGN_INSTALLATION_RECEIPT",
+        "SIGN_WRITER_MANIFEST", "VERIFY_ONLY", "ROTATE_TRUST",
+    }
+
+    def __init__(
+        self, *, source: ReceiptV2TrustBundleSource, state: ReceiptV2TrustBundleState,
+        root_id: str, root_key_id: str, root_public_key: bytes,
+        root_public_key_sha256: str, public_key_decoder: Callable[[str], bytes],
+        clock: Callable[[], datetime] | None = None,
+    ) -> None:
+        if not isinstance(root_id, str) or not root_id.strip():
+            raise ValueError("pinned Trust Bundle root ID is required")
+        if not isinstance(root_key_id, str) or not root_key_id.strip():
+            raise ValueError("pinned Trust Bundle root key ID is required")
+        if not isinstance(root_public_key, bytes) or len(root_public_key) != 32:
+            raise ValueError("pinned Trust Bundle Ed25519 root key must be 32 bytes")
+        if not _SHA256.fullmatch(root_public_key_sha256 or ""):
+            raise ValueError("pinned Trust Bundle root fingerprint is invalid")
+        if hashlib.sha256(root_public_key).hexdigest() != root_public_key_sha256:
+            raise ValueError("pinned Trust Bundle root fingerprint mismatch")
+        if not callable(public_key_decoder):
+            raise ValueError("Trust Bundle public-key decoder is required")
+        self._source, self._state = source, state
+        self._root_id, self._root_key_id = root_id, root_key_id
+        self._root_public_key = root_public_key
+        self._decoder = public_key_decoder
+        self._clock = clock or (lambda: datetime.now(timezone.utc))
+
+    def verify_current_bundle(
+        self, *, expected_root_id: str, expected_sequence: int
+    ) -> VerifiedTrustBundle:
+        try:
+            if expected_root_id != self._root_id:
+                raise ProviderInstallationReceiptV2Error("Trust Bundle root ID is not pinned")
+            if isinstance(expected_sequence, bool) or not isinstance(expected_sequence, int) or expected_sequence < 1:
+                raise ProviderInstallationReceiptV2Error("Trust Bundle sequence claim is invalid")
+            raw = self._source.read_trust_bundle(expected_root_id, expected_sequence)
+            document = json.loads(
+                raw.decode("utf-8", errors="strict"),
+                object_pairs_hook=_unique_pairs,
+                parse_float=_reject_float,
+                parse_constant=_reject_constant,
+            )
+            if not isinstance(document, dict) or set(document) != self._PAYLOAD_FIELDS | {"envelope"}:
+                raise ProviderInstallationReceiptV2Error("Trust Bundle fields are invalid")
+            envelope = document["envelope"]
+            if (
+                not isinstance(envelope, dict)
+                or set(envelope) != {"algorithm", "root_key_id", "value"}
+                or envelope.get("algorithm") != "Ed25519"
+                or envelope.get("root_key_id") != self._root_key_id
+                or not isinstance(envelope.get("value"), str)
+            ):
+                raise ProviderInstallationReceiptV2Error("Trust Bundle root signature envelope is invalid")
+            payload = {key: value for key, value in document.items() if key != "envelope"}
+            canonical = json.dumps(
+                payload, ensure_ascii=False, sort_keys=True,
+                separators=(",", ":"), allow_nan=False,
+            ).encode("utf-8")
+            signature = base64.urlsafe_b64decode(
+                envelope["value"] + "=" * ((4 - len(envelope["value"]) % 4) % 4)
+            )
+            if len(signature) != 64:
+                raise ProviderInstallationReceiptV2Error("Trust Bundle root signature length is invalid")
+            Ed25519PublicKey.from_public_bytes(self._root_public_key).verify(signature, canonical)
+            if (
+                payload.get("schema") != "n2e.trust-bundle.v1"
+                or payload.get("root_id") != self._root_id
+                or isinstance(payload.get("sequence"), bool)
+                or payload.get("sequence") != expected_sequence
+            ):
+                raise ProviderInstallationReceiptV2Error("Trust Bundle schema, root, or sequence mismatch")
+
+            issued = _parse_time(payload["issued_at"], "Trust Bundle issued_at")
+            not_before = _parse_time(payload["not_before"], "Trust Bundle not_before")
+            expires = _parse_time(payload["expires_at"], "Trust Bundle expires_at")
+            now = self._clock()
+            if not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() is None:
+                raise ProviderInstallationReceiptV2Error("Trust Bundle verifier clock is invalid")
+            now = now.astimezone(timezone.utc)
+            if not (issued <= not_before < expires) or now < not_before or now >= expires:
+                raise ProviderInstallationReceiptV2Error("Trust Bundle is stale or outside validity")
+            previous = payload["previous_bundle_sha256"]
+            if previous is not None and (
+                not isinstance(previous, str) or not _SHA256.fullmatch(previous)
+            ):
+                raise ProviderInstallationReceiptV2Error("Trust Bundle previous digest is invalid")
+
+            current_sequence, current_digest = self._state.get_trust_bundle_checkpoint(self._root_id)
+            digest = hashlib.sha256(canonical).hexdigest()
+            if current_sequence == 0:
+                if expected_sequence != 1 or previous is not None:
+                    raise ProviderInstallationReceiptV2Error("Trust Bundle initial checkpoint is invalid")
+            elif expected_sequence == current_sequence:
+                if digest != current_digest:
+                    raise ProviderInstallationReceiptV2Error("Trust Bundle sequence equivocation detected")
+            elif expected_sequence == current_sequence + 1:
+                if previous != current_digest:
+                    raise ProviderInstallationReceiptV2Error("Trust Bundle chain digest mismatch")
+            else:
+                raise ProviderInstallationReceiptV2Error("Trust Bundle rollback or sequence gap detected")
+
+            keys: dict[str, VerifiedTrustKey] = {}
+            purposes: set[str] = set()
+            fingerprints: set[str] = set()
+            if not isinstance(payload["keys"], list) or not payload["keys"]:
+                raise ProviderInstallationReceiptV2Error("Trust Bundle keys are missing")
+            for item in payload["keys"]:
+                if (
+                    not isinstance(item, dict)
+                    or not self._KEY_REQUIRED.issubset(item)
+                    or set(item) - self._KEY_REQUIRED - self._KEY_OPTIONAL
+                ):
+                    raise ProviderInstallationReceiptV2Error("Trust Bundle key record fields are invalid")
+                key_id, purpose, status = item["key_id"], item["purpose"], item["status"]
+                if (
+                    not isinstance(key_id, str) or not key_id.strip() or key_id in keys
+                    or purpose not in self._PURPOSES or purpose in purposes
+                    or item["algorithm"] != "Ed25519"
+                    or status not in {"PENDING_PROVISION", "ACTIVE", "SUSPENDED", "REVOKED", "RETIRED"}
+                    or not isinstance(item["issuer_id"], str) or not item["issuer_id"].strip()
+                ):
+                    raise ProviderInstallationReceiptV2Error("Trust Bundle key identity or status is invalid")
+                public_key = self._decoder(item["public_key"])
+                fingerprint = item["public_key_sha256"]
+                if (
+                    not isinstance(public_key, bytes) or len(public_key) != 32
+                    or not isinstance(fingerprint, str)
+                    or hashlib.sha256(public_key).hexdigest() != fingerprint
+                    or fingerprint in fingerprints
+                ):
+                    raise ProviderInstallationReceiptV2Error("Trust Bundle public key fingerprint mismatch")
+                key_before = _parse_time(item["not_before"], "Trust Bundle key not_before")
+                key_after = _parse_time(item["not_after"], "Trust Bundle key not_after")
+                if key_before >= key_after or key_before < not_before or key_after > expires:
+                    raise ProviderInstallationReceiptV2Error("Trust Bundle key validity is invalid")
+                operations = item["allowed_operations"]
+                if (
+                    not isinstance(operations, list) or not operations
+                    or len(operations) != len(set(operations))
+                    or any(operation not in self._OPERATIONS for operation in operations)
+                ):
+                    raise ProviderInstallationReceiptV2Error("Trust Bundle allowed operations are invalid")
+                keys[key_id] = VerifiedTrustKey(
+                    key_id=key_id, purpose=purpose, algorithm="Ed25519",
+                    public_key=public_key, status=status,
+                    not_before=key_before, not_after=key_after,
+                    issuer_id=item["issuer_id"], allowed_operations=tuple(operations),
+                )
+                purposes.add(purpose)
+                fingerprints.add(fingerprint)
+
+            policies: dict[tuple[str, int], tuple[str, str]] = {}
+            if not isinstance(payload["policies"], list) or not payload["policies"]:
+                raise ProviderInstallationReceiptV2Error("Trust Bundle policies are missing")
+            for item in payload["policies"]:
+                if not isinstance(item, dict) or set(item) != {"policy_id", "revision", "sha256", "status"}:
+                    raise ProviderInstallationReceiptV2Error("Trust Bundle policy record fields are invalid")
+                policy_id, revision, sha256_value, status = (
+                    item["policy_id"], item["revision"], item["sha256"], item["status"]
+                )
+                if (
+                    not isinstance(policy_id, str) or not policy_id.strip()
+                    or isinstance(revision, bool) or not isinstance(revision, int) or revision < 1
+                    or not isinstance(sha256_value, str) or not _SHA256.fullmatch(sha256_value)
+                    or status not in {"ACTIVE", "SUSPENDED", "REVOKED", "RETIRED"}
+                    or (policy_id, revision) in policies
+                ):
+                    raise ProviderInstallationReceiptV2Error("Trust Bundle policy record is invalid")
+                policies[(policy_id, revision)] = (sha256_value, status)
+
+            return VerifiedTrustBundle(
+                root_id=self._root_id, sequence=expected_sequence,
+                canonical_sha256=digest, previous_bundle_sha256=previous,
+                keys=MappingProxyType(keys), policies=MappingProxyType(policies),
+            )
+        except ProviderInstallationReceiptV2Error:
+            raise
+        except Exception as exc:
+            raise ProviderInstallationReceiptV2Error("Trust Bundle verification failed closed") from exc
+
+
+class SignedReleaseApprovalVerifier:
+    """Verify a content-addressed RAS using one authenticated Trust Bundle."""
+
+    _TOP = {
+        "schema", "approval_id", "issuer_id", "issued_at", "not_before", "expires_at",
+        "release_sequence", "package", "artifact", "source", "build", "dependency_lock",
+        "policy", "entry_point", "target", "channel",
+    }
+
+    def __init__(
+        self, *, source: ReceiptV2ReleaseApprovalSource,
+        clock: Callable[[], datetime] | None = None,
+    ) -> None:
+        self._source = source
+        self._clock = clock or (lambda: datetime.now(timezone.utc))
+
+    def verify_release_approval(
+        self, *, ras_sha256: str, approval_id: str, trust_snapshot: VerifiedTrustBundle
+    ) -> "VerifiedReleaseApproval":
+        try:
+            if not _SHA256.fullmatch(ras_sha256 or ""):
+                raise ProviderInstallationReceiptV2Error("RAS digest is invalid")
+            raw = self._source.read_release_approval(ras_sha256)
+            document = json.loads(
+                raw.decode("utf-8", errors="strict"),
+                object_pairs_hook=_unique_pairs,
+                parse_float=_reject_float,
+                parse_constant=_reject_constant,
+            )
+            if not isinstance(document, dict) or set(document) != {"payload", "envelope"}:
+                raise ProviderInstallationReceiptV2Error("RAS wire document fields are invalid")
+            payload, envelope = document["payload"], document["envelope"]
+            if not isinstance(payload, dict) or set(payload) != self._TOP:
+                raise ProviderInstallationReceiptV2Error("RAS payload fields are invalid")
+            if (
+                not isinstance(envelope, dict)
+                or set(envelope) != {"algorithm", "key_id", "value"}
+                or envelope.get("algorithm") != "Ed25519"
+                or not isinstance(envelope.get("key_id"), str)
+                or not isinstance(envelope.get("value"), str)
+            ):
+                raise ProviderInstallationReceiptV2Error("RAS signature envelope is invalid")
+            canonical = json.dumps(
+                payload, ensure_ascii=False, sort_keys=True,
+                separators=(",", ":"), allow_nan=False,
+            ).encode("utf-8")
+            digest = hashlib.sha256(canonical).hexdigest()
+            if digest != ras_sha256 or payload.get("approval_id") != approval_id:
+                raise ProviderInstallationReceiptV2Error("RAS digest or approval ID mismatch")
+            public_key = trust_snapshot.get_public_key(envelope["key_id"], "RELEASE_APPROVAL")
+            signature = base64.urlsafe_b64decode(
+                envelope["value"] + "=" * ((4 - len(envelope["value"]) % 4) % 4)
+            )
+            if not isinstance(public_key, bytes) or len(public_key) != 32 or len(signature) != 64:
+                raise ProviderInstallationReceiptV2Error("RAS signing key or signature is invalid")
+            Ed25519PublicKey.from_public_bytes(public_key).verify(signature, canonical)
+
+            def text(value: Any, field: str) -> str:
+                if not isinstance(value, str) or not value.strip() or value != value.strip():
+                    raise ProviderInstallationReceiptV2Error(f"RAS {field} is invalid")
+                return value
+
+            def obj(value: Any, fields: set[str], field: str) -> Mapping[str, Any]:
+                if not isinstance(value, dict) or set(value) != fields:
+                    raise ProviderInstallationReceiptV2Error(f"RAS {field} fields are invalid")
+                return value
+
+            if payload["schema"] != "n2e.release-approval.v1":
+                raise ProviderInstallationReceiptV2Error("unsupported RAS schema")
+            for field in ("approval_id", "issuer_id", "channel"):
+                text(payload[field], field)
+            sequence = payload["release_sequence"]
+            if isinstance(sequence, bool) or not isinstance(sequence, int) or sequence < 1:
+                raise ProviderInstallationReceiptV2Error("RAS release sequence is invalid")
+            issued = _parse_time(payload["issued_at"], "RAS issued_at")
+            not_before = _parse_time(payload["not_before"], "RAS not_before")
+            expires = _parse_time(payload["expires_at"], "RAS expires_at")
+            now = self._clock()
+            if not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() is None:
+                raise ProviderInstallationReceiptV2Error("RAS verifier clock is invalid")
+            now = now.astimezone(timezone.utc)
+            if not (issued <= not_before < expires) or now < not_before or now >= expires:
+                raise ProviderInstallationReceiptV2Error("RAS is stale or outside validity")
+
+            package = obj(payload["package"], {"name", "version"}, "package")
+            artifact = obj(payload["artifact"], {"filename", "sha256", "size"}, "artifact")
+            source = obj(payload["source"], {"source_id", "revision"}, "source")
+            build = obj(payload["build"], {"build_id", "commit", "provenance_sha256"}, "build")
+            lock = obj(payload["dependency_lock"], {"sha256"}, "dependency_lock")
+            policy = obj(payload["policy"], {"policy_id", "revision", "sha256"}, "policy")
+            entry = obj(payload["entry_point"], {"group", "name", "value"}, "entry_point")
+            target = obj(payload["target"], {"python_implementation", "python_version", "abi", "platform"}, "target")
+            package_name = text(package["name"], "package.name")
+            package_version = text(package["version"], "package.version")
+            wheel_filename = text(artifact["filename"], "artifact.filename")
+            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,254}\.whl", wheel_filename):
+                raise ProviderInstallationReceiptV2Error("RAS Wheel filename is invalid")
+            wheel_sha = text(artifact["sha256"], "artifact.sha256")
+            if not _SHA256.fullmatch(wheel_sha):
+                raise ProviderInstallationReceiptV2Error("RAS Wheel digest is invalid")
+            wheel_size = artifact["size"]
+            if isinstance(wheel_size, bool) or not isinstance(wheel_size, int) or wheel_size < 1:
+                raise ProviderInstallationReceiptV2Error("RAS Wheel size is invalid")
+            source_id = text(source["source_id"], "source.source_id")
+            source_revision = text(source["revision"], "source.revision")
+            build_id = text(build["build_id"], "build.build_id")
+            build_commit = text(build["commit"], "build.commit")
+            provenance_sha = text(build["provenance_sha256"], "build.provenance_sha256")
+            dependency_lock_sha = text(lock["sha256"], "dependency_lock.sha256")
+            policy_id = text(policy["policy_id"], "policy.policy_id")
+            policy_revision = policy["revision"]
+            policy_sha = text(policy["sha256"], "policy.sha256")
+            if (
+                not _SHA256.fullmatch(provenance_sha)
+                or not _SHA256.fullmatch(dependency_lock_sha)
+                or not _SHA256.fullmatch(policy_sha)
+                or not re.fullmatch(r"[0-9a-f]{40,64}", source_revision)
+                or not re.fullmatch(r"[0-9a-f]{40,64}", build_commit)
+                or build_commit != source_revision
+                or isinstance(policy_revision, bool)
+                or not isinstance(policy_revision, int)
+                or policy_revision < 1
+            ):
+                raise ProviderInstallationReceiptV2Error("RAS build, source, lock, or policy digest is invalid")
+            if not trust_snapshot.has_active_policy(policy_id, policy_revision, policy_sha):
+                raise ProviderInstallationReceiptV2Error("RAS policy is not active in the verified Trust Bundle")
+            entry_group = text(entry["group"], "entry_point.group")
+            entry_name = text(entry["name"], "entry_point.name")
+            entry_value = text(entry["value"], "entry_point.value")
+            target_values = {key: text(value, f"target.{key}") for key, value in target.items()}
+            return VerifiedReleaseApproval(
+                canonical_sha256=digest,
+                approval_id=approval_id,
+                issuer_id=text(payload["issuer_id"], "issuer_id"),
+                release_sequence=sequence,
+                trust_bundle_sequence=trust_snapshot.sequence,
+                package_name=package_name,
+                package_version=package_version,
+                wheel_sha256=wheel_sha,
+                wheel_size=wheel_size,
+                dependency_lock_sha256=dependency_lock_sha,
+                source_id=source_id,
+                source_revision=source_revision,
+                build_id=build_id,
+                build_commit=build_commit,
+                provenance_sha256=provenance_sha,
+                policy_id=policy_id,
+                policy_revision=policy_revision,
+                policy_sha256=policy_sha,
+                entry_point_group=entry_group,
+                entry_point_name=entry_name,
+                entry_point_value=entry_value,
+                channel=text(payload["channel"], "channel"),
+                target=MappingProxyType(target_values),
+            )
+        except ProviderInstallationReceiptV2Error:
+            raise
+        except Exception as exc:
+            raise ProviderInstallationReceiptV2Error("RAS verification failed closed") from exc
+
+
 
 
 class ReceiptV2InventorySource(Protocol):
@@ -136,6 +555,7 @@ class VerifiedReleaseApproval:
     entry_point_name: str
     entry_point_value: str
     channel: str
+    target: Mapping[str, str]
 
 
 @dataclass(frozen=True, slots=True)
