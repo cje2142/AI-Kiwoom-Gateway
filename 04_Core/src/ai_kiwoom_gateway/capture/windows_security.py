@@ -27,7 +27,7 @@ class FileIdentity:
     file_id: str
 
     def __post_init__(self) -> None:
-        if isinstance(self.volume_serial, bool) or not isinstance(self.volume_serial, int) or self.volume_serial < 0:
+        if isinstance(self.volume_serial, bool) or not isinstance(self.volume_serial, int) or not 0 <= self.volume_serial <= 0xFFFFFFFFFFFFFFFF:
             raise ValueError("volume serial is invalid")
         if not isinstance(self.file_id, str) or not re.fullmatch(r"[0-9a-f]{32}", self.file_id):
             raise ValueError("128-bit file ID must be 32 lowercase hexadecimal characters")
@@ -215,8 +215,7 @@ def _sid_string(advapi32, sid_pointer) -> str:
         local_free = kernel32.LocalFree
         local_free.argtypes = [wintypes.HLOCAL]
         local_free.restype = wintypes.HLOCAL
-        if local_free(value):
-            raise _winerror("LocalFree(SID)")
+        local_free(value)
 
 
 def _read_acl_from_handle(handle) -> AclObservation:
@@ -309,8 +308,7 @@ def _read_acl_from_handle(handle) -> AclObservation:
             local_free = kernel32.LocalFree
             local_free.argtypes = [wintypes.HLOCAL]
             local_free.restype = wintypes.HLOCAL
-            if local_free(descriptor):
-                raise _winerror("LocalFree(security descriptor)")
+            local_free(descriptor)
 
 
 def _read_acl(path: str) -> AclObservation:
@@ -356,8 +354,8 @@ def _validate_policy(policy: AclPolicy) -> None:
 
 
 def verify_acl(observation: AclObservation, policy: AclPolicy) -> None:
-    _validate_policy(policy)
     """Conservatively verify owner and every allow/deny ACE against explicit SIDs."""
+    _validate_policy(policy)
     if observation.owner_sid not in policy.allowed_owner_sids:
         raise WindowsSecurityError("installation root owner SID is not allowlisted")
     if not observation.dacl_present:
