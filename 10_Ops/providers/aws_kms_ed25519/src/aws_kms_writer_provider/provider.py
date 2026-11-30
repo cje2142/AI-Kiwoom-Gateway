@@ -740,7 +740,6 @@ class WriterComposition:
             verify_windows_install_root,
         )
         from ai_kiwoom_gateway.capture.windows_target_context import (
-            WindowsTargetContextError,
             observe_windows_target,
         )
 
@@ -792,7 +791,7 @@ class WriterComposition:
                     )
             except AwsKmsProviderError:
                 raise
-            except (WindowsTargetContextError, Exception) as exc:
+            except Exception as exc:
                 raise AwsKmsProviderError(
                     "Receipt v2 Windows filesystem identity/ACL verification failed closed"
                 ) from exc
