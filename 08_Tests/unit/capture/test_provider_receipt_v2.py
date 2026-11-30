@@ -417,7 +417,7 @@ def test_signed_ras_rejects_tampered_signature():
 
 
 
-def test_receipt_v2_full_preload_verification_binds_trust_ras_inventory_and_sequence(tmp_path):
+def test_writer_composition_receipt_v2_preload_entrypoint_and_signer_integration(tmp_path, monkeypatch):
     import base64
     import hashlib
     import json
@@ -430,11 +430,19 @@ def test_receipt_v2_full_preload_verification_binds_trust_ras_inventory_and_sequ
         canonical_inventory_bytes,
     )
     from ai_kiwoom_gateway.capture.provider_provenance import ProviderArtifactPolicy
-    from ai_kiwoom_gateway.capture.provider_receipt_v2 import (
-        load_receipt_v2,
-        verify_receipt_v2,
+    from ai_kiwoom_gateway.capture.provider_receipt_v2 import load_receipt_v2
+
+    import importlib
+    import sys
+    from types import SimpleNamespace
+    from aws_kms_writer_provider.provider import (
+        AwsKmsTrustRegistry,
+        AwsKmsWriterManifestProvider,
+        WriterComposition,
+        WriterReceiptV2Adapters,
     )
 
+    events = []
     fixture = _signed_trust_bundle_and_ras()
     now = datetime.now(timezone.utc)
     stamp = lambda value: value.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
@@ -449,11 +457,62 @@ def test_receipt_v2_full_preload_verification_binds_trust_ras_inventory_and_sequ
     ras_payload = fixture["ras_payload"]
     ras_digest = fixture["ras_digest"]
 
+    # Synthetic local KMS: the actual Provider implementation signs only
+    # the post-load challenge; no AWS SDK or external endpoint is used.
+    class FakeManifestKms:
+        def __init__(self):
+            self.private = Ed25519PrivateKey.generate()
+            self.der = self.private.public_key().public_bytes(
+                serialization.Encoding.DER,
+                serialization.PublicFormat.SubjectPublicKeyInfo,
+            )
+            self.raw = self.private.public_key().public_bytes(
+                serialization.Encoding.Raw,
+                serialization.PublicFormat.Raw,
+            )
+
+        def describe_key(self, **_kwargs):
+            events.append("manifest-key-metadata")
+            return {"KeyMetadata": {
+                "KeySpec": "ECC_NIST_EDWARDS25519",
+                "KeyUsage": "SIGN_VERIFY",
+                "KeyState": "Enabled",
+            }}
+
+        def get_public_key(self, **_kwargs):
+            events.append("manifest-public-key")
+            return {
+                "KeySpec": "ECC_NIST_EDWARDS25519",
+                "SigningAlgorithms": ["ED25519_SHA_512"],
+                "PublicKey": self.der,
+            }
+
+        def sign(self, **kwargs):
+            assert kwargs["MessageType"] == "RAW"
+            assert kwargs["SigningAlgorithm"] == "ED25519_SHA_512"
+            events.append("manifest-signer-challenge")
+            return {"Signature": self.private.sign(kwargs["Message"])}
+
+    manifest_kms = FakeManifestKms()
+    manifest_fingerprint = digest(manifest_kms.raw)
+
     # Build the exact package tree represented by the signed Inventory.
+    # EntryPoint.load() below imports this inventoried module and its real
+    # create_provider factory; it does not substitute a mocked provider.
     package_root = tmp_path / "provider"
     package_root.mkdir()
     (package_root / "approved_signer.py").write_text(
-        "def create_provider():\n    return object()\n", encoding="utf-8"
+        "def configure(kms):\\n"
+        "    global _KMS\\n"
+        "    _KMS = kms\\n"
+        "\\n"
+        "def create_provider():\\n"
+        "    from aws_kms_writer_provider.provider import AwsKmsWriterManifestProvider\\n"
+        "    return AwsKmsWriterManifestProvider(\\n"
+        "        kms_client=_KMS, logical_key_id='writer-key', kms_key_id='kms-key',\\n"
+        f"        expected_public_key_sha256='{manifest_fingerprint}',\\n"
+        "    )\\n",
+        encoding="utf-8",
     )
     dist_info = package_root / "example_provider-1.0.0.dist-info"
     dist_info.mkdir()
@@ -574,6 +633,7 @@ def test_receipt_v2_full_preload_verification_binds_trust_ras_inventory_and_sequ
 
     class BundleSource:
         def read_trust_bundle(self, _root, _sequence):
+            events.append("trust-bundle-read")
             return bundle_raw
 
     class SequenceState:
@@ -582,6 +642,7 @@ def test_receipt_v2_full_preload_verification_binds_trust_ras_inventory_and_sequ
         def get_trust_bundle_checkpoint(self, _root):
             return 0, None
         def accept_verified(self, **kwargs):
+            events.append("sequence-state-commit")
             self.accepted = kwargs
             return True
 
@@ -621,6 +682,7 @@ def test_receipt_v2_full_preload_verification_binds_trust_ras_inventory_and_sequ
     })
     class RasSource:
         def read_release_approval(self, _digest):
+            events.append("ras-read")
             return ras_raw
     ras_verifier = SignedReleaseApprovalVerifier(source=RasSource(), clock=lambda: now)
 
@@ -693,8 +755,15 @@ def test_receipt_v2_full_preload_verification_binds_trust_ras_inventory_and_sequ
     })
     receipt = load_receipt_v2(receipt_raw)
 
+    class ReceiptSource:
+        def read_receipt_v2(self, installation_id):
+            events.append("receipt-read")
+            assert installation_id == "install-1"
+            return receipt_raw
+
     class InventorySource:
         def read_inventory(self, manifest_ref, expected_sha256):
+            events.append("inventory-read")
             assert manifest_ref == "install-1/inventory.json"
             assert expected_sha256 == inventory_digest
             return inventory_bytes
@@ -706,26 +775,85 @@ def test_receipt_v2_full_preload_verification_binds_trust_ras_inventory_and_sequ
         entry_point_name=entry_point["name"],
         entry_point_value=entry_point["value"],
     )
-    verify_receipt_v2(
-        receipt,
+
+    class SyntheticEntryPoint:
+        group = entry_point["group"]
+        name = entry_point["name"]
+        value = entry_point["value"]
+        dist = SimpleNamespace(
+            metadata={"Name": "example-provider"},
+            version="1.0.0",
+        )
+
+        def load(self):
+            events.append("entry-point-load")
+            monkeypatch.syspath_prepend(str(package_root))
+            module = importlib.import_module("approved_signer")
+            module.configure(manifest_kms)
+            return module.create_provider
+
+    import ai_kiwoom_gateway.capture.manifest_signing as signing
+
+    def discover_entry_points(*, group):
+        events.append("entry-point-discovery")
+        assert group == entry_point["group"]
+        return [SyntheticEntryPoint()]
+
+    monkeypatch.setattr(signing, "entry_points", discover_entry_points)
+
+    manifest_registry = AwsKmsTrustRegistry(
+        kms_client=manifest_kms,
+        logical_key_id="writer-key",
+        kms_key_id="kms-key",
+        fingerprint=manifest_fingerprint,
+        not_before=now - timedelta(minutes=2),
+        not_after=now + timedelta(days=1),
+        status="ACTIVE",
+        clock=lambda: now,
+    )
+    adapters = WriterReceiptV2Adapters(
+        receipt_source=ReceiptSource(),
+        inventory_source=InventorySource(),
+        sequence_state=state,
         trust_bundle_verifier=trust_verifier,
         ras_verifier=ras_verifier,
+    )
+    composition = WriterComposition(
+        manifest_signer_provider_factory=None,
+        manifest_trust_registry=manifest_registry,
+        receipt_adapters=None,
+        receipt_v2_adapters=adapters,
+    )
+
+    provider = composition.load_manifest_signer_provider_v2(
         provider_policy=provider_policy,
-        install_root=package_root,
-        expected_deployment_id="deployment-1",
-        expected_environment_id="environment-1",
+        installation_id="install-1",
+        target_id="target-1",
+        install_root=str(package_root),
+        deployment_id="deployment-1",
+        environment_id="environment-1",
         expected_target=target,
-        expected_installation_id="install-1",
-        expected_target_id="target-1",
         expected_install_root_id="root-1",
         expected_inventory_target=inventory_target,
-        state=state,
         trust_root_id="root-1",
-        inventory_source=InventorySource(),
-        now=now,
     )
+    assert isinstance(provider, AwsKmsWriterManifestProvider)
+    signer = composition.resolve_manifest_signer(provider)
+    assert signer.key_id == "writer-key"
+
     assert state.accepted is not None
     assert state.accepted["trust_bundle_sequence"] == 1
     assert state.accepted["release_sequence"] == 3
     assert state.accepted["install_sequence"] == 5
     assert state.accepted["receipt_sha256"] == receipt.raw_sha256
+
+    # Security ordering: complete signed Receipt/RAS/Trust/Inventory and
+    # installed-file verification, then persist sequence state, then discover
+    # and load the EntryPoint, then challenge the independently trusted signer.
+    assert events.index("receipt-read") < events.index("trust-bundle-read")
+    assert events.index("trust-bundle-read") < events.index("ras-read")
+    assert events.index("ras-read") < events.index("inventory-read")
+    assert events.index("inventory-read") < events.index("sequence-state-commit")
+    assert events.index("sequence-state-commit") < events.index("entry-point-discovery")
+    assert events.index("entry-point-discovery") < events.index("entry-point-load")
+    assert events.index("entry-point-load") < events.index("manifest-signer-challenge")
