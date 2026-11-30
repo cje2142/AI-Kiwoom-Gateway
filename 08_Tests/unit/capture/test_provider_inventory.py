@@ -151,6 +151,42 @@ def test_rejects_symlink_files(tmp_path):
         _build(tmp_path)
 
 
+
+def test_rejects_added_file_after_inventory_was_signed(tmp_path):
+    (tmp_path / "module.py").write_text("VALUE = 1\\n", encoding="utf-8")
+    inventory = _build(tmp_path)
+    digest = installed_inventory_sha256(inventory)
+    (tmp_path / "unexpected.py").write_text("UNEXPECTED = True\\n", encoding="utf-8")
+
+    with pytest.raises(InstalledInventoryError, match="differs from signed inventory"):
+        verify_installed_inventory(tmp_path, inventory, expected_sha256=digest)
+
+
+def test_rejects_removed_file_after_inventory_was_signed(tmp_path):
+    module = tmp_path / "module.py"
+    module.write_text("VALUE = 1\\n", encoding="utf-8")
+    inventory = _build(tmp_path)
+    digest = installed_inventory_sha256(inventory)
+    module.unlink()
+
+    with pytest.raises(InstalledInventoryError):
+        verify_installed_inventory(tmp_path, inventory, expected_sha256=digest)
+
+
+def test_rejects_symlink_directories(tmp_path):
+    target = tmp_path / "target"
+    target.mkdir()
+    (target / "module.py").write_text("x", encoding="utf-8")
+    link = tmp_path / "linked"
+    try:
+        link.symlink_to(target, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("directory symlink creation is unavailable on this host")
+
+    with pytest.raises(InstalledInventoryError, match="symlink"):
+        _build(tmp_path)
+
+
 def test_rejects_hard_linked_files(tmp_path):
     source = tmp_path / "source.py"
     source.write_text("x", encoding="utf-8")
