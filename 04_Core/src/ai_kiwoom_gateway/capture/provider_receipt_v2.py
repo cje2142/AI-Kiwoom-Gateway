@@ -723,7 +723,8 @@ def verify_receipt_v2(
     ras_verifier: ReceiptV2ReleaseApprovalVerifier,
     provider_policy: Any,
     install_root: str | Path,
-    expected_target_context_sha256: str,
+    expected_deployment_id: str,
+    expected_environment_id: str,
     expected_target: Mapping[str, str],
     expected_installation_id: str,
     expected_target_id: str,
@@ -861,17 +862,39 @@ def verify_receipt_v2(
             or any(not isinstance(value, str) or not value.strip() for value in expected_target.values())
             or set(expected_inventory_target) != inventory_target_fields
             or any(not isinstance(value, str) or not value.strip() for value in expected_inventory_target.values())
-            or not _SHA256.fullmatch(expected_target_context_sha256 or "")
+            or any(expected_inventory_target[key] != expected_target[key] for key in receipt_target_fields)
             or not isinstance(expected_installation_id, str) or not expected_installation_id.strip()
             or not isinstance(expected_target_id, str) or not expected_target_id.strip()
             or not isinstance(expected_install_root_id, str) or not expected_install_root_id.strip()
+            or not isinstance(expected_deployment_id, str) or not expected_deployment_id.strip()
+            or not isinstance(expected_environment_id, str) or not expected_environment_id.strip()
             or installation["installation_id"] != expected_installation_id
             or installation["target_id"] != expected_target_id
-            or installation["target_context_sha256"] != expected_target_context_sha256
             or target["install_root_id"] != expected_install_root_id
             or any(target[key] != value for key, value in expected_target.items())
         ):
             raise ProviderInstallationReceiptV2Error("Receipt target or installation binding mismatch")
+
+        target_context_payload = {
+            "installation_id": expected_installation_id,
+            "target_id": expected_target_id,
+            "install_root_id": expected_install_root_id,
+            "deployment_id": expected_deployment_id,
+            "environment_id": expected_environment_id,
+            **dict(expected_inventory_target),
+        }
+        target_context_canonical = json.dumps(
+            target_context_payload,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        ).encode("utf-8")
+        computed_target_context_sha256 = hashlib.sha256(target_context_canonical).hexdigest()
+        if installation["target_context_sha256"] != computed_target_context_sha256:
+            raise ProviderInstallationReceiptV2Error(
+                "Receipt target context digest differs from independently computed Writer context"
+            )
 
         current = now or datetime.now(timezone.utc)
         if not isinstance(current, datetime) or current.tzinfo is None or current.utcoffset() is None:
