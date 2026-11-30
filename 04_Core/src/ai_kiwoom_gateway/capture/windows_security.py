@@ -12,6 +12,7 @@ import hashlib
 import os
 import re
 import sys
+import stat
 import msvcrt
 from dataclasses import dataclass
 from pathlib import Path
@@ -332,14 +333,12 @@ def verify_acl(observation: AclObservation, policy: AclPolicy) -> None:
 
 
 def _assert_no_reparse_path(path: Path) -> tuple[FileIdentity, ...]:
-    """Check each existing component by no-follow handle; record stable identities."""
+    """Check each component using a no-follow handle and retain its file ID."""
     _require_windows()
     absolute = Path(os.path.abspath(path))
-    parts = [absolute, *absolute.parents]
+    parts = list(reversed([absolute, *absolute.parents]))
     identities: list[FileIdentity] = []
-    for item in reversed(parts):
-        if not item.exists():
-            raise WindowsSecurityError(f"install-root ancestry component is missing: {item}")
+    for item in parts:
         identity, attributes = _read_file_identity(str(item), directory=True)
         if attributes & REPARSE_ATTRIBUTE:
             raise WindowsSecurityError(f"reparse point in install-root ancestry: {item}")
@@ -348,7 +347,7 @@ def _assert_no_reparse_path(path: Path) -> tuple[FileIdentity, ...]:
 
 
 def _verify_ancestor_acl(observation: AclObservation, policy: AclPolicy) -> None:
-    """Ancestor directories must not grant write/control to Writer or unknown SIDs."""
+    """Ancestors must not grant write/control rights to Writer or unknown SIDs."""
     if observation.owner_sid not in policy.allowed_owner_sids:
         raise WindowsSecurityError("ancestor directory owner SID is not allowlisted")
     if not observation.dacl_present or not observation.dacl_protected:
@@ -381,30 +380,39 @@ def verify_windows_install_root(path: str | os.PathLike[str], policy: AclPolicy)
     if re.match(r"^[A-Za-z]:[^\\/]", raw):
         raise WindowsSecurityError("drive-relative paths are prohibited")
     root = Path(raw)
-    if not root.is_absolute() or not root.exists() or not root.is_dir():
-        raise WindowsSecurityError("install root must be an existing absolute directory")
-    resolved = root.resolve(strict=True)
-    identities = _assert_no_reparse_path(resolved)
-    root_identity, attrs = _read_file_identity(str(resolved), directory=True)
-    if attrs & REPARSE_ATTRIBUTE:
+    if not root.is_absolute():
+        raise WindowsSecurityError("install root must be an absolute directory")
+    # Never call resolve() for the trust decision: it follows links. Each
+    # component is opened with FILE_FLAG_OPEN_REPARSE_POINT and inspected.
+    identities = _assert_no_reparse_path(root)
+    canonical_path = os.path.abspath(raw)
+    root_identity, root_attributes = _read_file_identity(canonical_path, directory=True)
+    if root_attributes & REPARSE_ATTRIBUTE:
         raise WindowsSecurityError("install root is a reparse point")
-    parent_identity = identities[-2] if len(identities) > 1 else None
-    acl = _read_acl(str(resolved))
+    if not stat.S_ISDIR(os.stat(canonical_path, follow_symlinks=False).st_mode):
+        raise WindowsSecurityError("install root is not a directory")
+    acl = _read_acl(canonical_path)
     verify_acl(acl, policy)
-    for parent in resolved.parents:
+    parents = list(Path(canonical_path).parents)
+    for parent in parents:
         _verify_ancestor_acl(_read_acl(str(parent)), policy)
-    root_identity_after, attrs_after = _read_file_identity(str(resolved), directory=True)
-    if attrs_after & REPARSE_ATTRIBUTE or not identity_matches(root_identity, root_identity_after):
+    root_after, attrs_after = _read_file_identity(canonical_path, directory=True)
+    if attrs_after & REPARSE_ATTRIBUTE or not identity_matches(root_identity, root_after):
         raise WindowsSecurityError("install root identity changed during ACL verification")
-    if parent_identity is not None:
-        parent_after, parent_attrs = _read_file_identity(str(resolved.parent), directory=True)
-        if parent_attrs & REPARSE_ATTRIBUTE or not identity_matches(parent_identity, parent_after):
-            raise WindowsSecurityError("install-root parent identity changed during ACL verification")
+    parent_ids_after = []
+    for parent in parents:
+        identity, attributes = _read_file_identity(str(parent), directory=True)
+        if attributes & REPARSE_ATTRIBUTE:
+            raise WindowsSecurityError("ancestor became a reparse point during verification")
+        parent_ids_after.append(identity)
+    original_parent_ids = list(reversed(identities[:-1]))
+    if parent_ids_after != original_parent_ids:
+        raise WindowsSecurityError("ancestor identity changed during ACL verification")
     return VerifiedDirectory(
-        canonical_path=str(resolved),
+        canonical_path=canonical_path,
         identity=root_identity,
         acl=acl,
-        parent_identities=identities[1:],
+        parent_identities=tuple(original_parent_ids),
     )
 
 
