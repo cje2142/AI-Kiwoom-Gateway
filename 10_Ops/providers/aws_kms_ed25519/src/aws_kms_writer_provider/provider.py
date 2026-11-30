@@ -798,23 +798,35 @@ class WriterComposition:
 
 def create_writer_composition(
     *,
+    receipt_version: int = 1,
     trust_root_id: str | None = None,
     trust_root_key_id: str | None = None,
     trust_root_public_key: bytes | None = None,
     trust_root_public_key_sha256: str | None = None,
     trust_bundle_public_key_decoder: Callable[[str], bytes] | None = None,
 ) -> WriterComposition:
-    """Compose Writer adapters without provisioning resources or enabling production."""
+    """Compose only the selected Writer Receipt path; no runtime is started."""
     from .factory import create_provider
 
-    v2_values = (
+    if isinstance(receipt_version, bool) or receipt_version not in (1, 2):
+        raise AwsKmsProviderError("unsupported Writer Receipt version")
+
+    trust_values = (
         trust_root_id, trust_root_key_id, trust_root_public_key,
         trust_root_public_key_sha256, trust_bundle_public_key_decoder,
     )
-    receipt_v2_adapters = None
-    if any(value is not None for value in v2_values):
-        if any(value is None for value in v2_values):
-            raise AwsKmsProviderError("all pinned Trust Bundle bootstrap inputs are required for Receipt v2")
+    if receipt_version == 1:
+        if any(value is not None for value in trust_values):
+            raise AwsKmsProviderError(
+                "Trust Bundle bootstrap inputs are valid only for Receipt v2"
+            )
+        receipt_v2_adapters = None
+        receipt_adapters = create_writer_receipt_verification_adapters()
+    else:
+        if any(value is None for value in trust_values):
+            raise AwsKmsProviderError(
+                "all pinned Trust Bundle bootstrap inputs are required for Receipt v2"
+            )
         receipt_v2_adapters = create_writer_receipt_v2_adapters(
             trust_root_id=trust_root_id,
             trust_root_key_id=trust_root_key_id,
@@ -822,10 +834,8 @@ def create_writer_composition(
             trust_root_public_key_sha256=trust_root_public_key_sha256,
             trust_bundle_public_key_decoder=trust_bundle_public_key_decoder,
         )
-    receipt_adapters = (
-        None if receipt_v2_adapters is not None
-        else create_writer_receipt_verification_adapters()
-    )
+        receipt_adapters = None
+
     return WriterComposition(
         manifest_signer_provider_factory=create_provider,
         manifest_trust_registry=create_writer_manifest_trust_registry(),
