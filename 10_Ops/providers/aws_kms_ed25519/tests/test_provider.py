@@ -572,3 +572,42 @@ def test_v2_dynamodb_sequence_state_returns_false_for_conditional_replay():
         receipt_id="receipt-1",
         receipt_sha256="c" * 64,
     ) is False
+
+
+
+def test_v2_writer_composition_rejects_v1_provider_load_path(monkeypatch):
+    from aws_kms_writer_provider import provider as module
+    import ai_kiwoom_gateway.capture.manifest_signing as signing
+
+    bundle = module.WriterComposition(
+        manifest_signer_provider_factory=object(),
+        manifest_trust_registry=object(),
+        receipt_adapters=object(),
+        receipt_v2_adapters=object(),
+    )
+    monkeypatch.setattr(
+        signing,
+        "load_manifest_signer_provider",
+        lambda **_kwargs: pytest.fail("v1 Entry Point loading must not run in v2 composition"),
+    )
+    with pytest.raises(module.AwsKmsProviderError, match="disabled in a Receipt v2 Writer composition"):
+        bundle.load_manifest_signer_provider(policy=object(), installation_context=object())
+
+
+def test_v2_writer_composition_fails_before_provider_loader_when_adapters_missing(monkeypatch):
+    from aws_kms_writer_provider import provider as module
+    import ai_kiwoom_gateway.capture.manifest_signing as signing
+
+    bundle = module.WriterComposition(
+        manifest_signer_provider_factory=object(),
+        manifest_trust_registry=object(),
+        receipt_adapters=None,
+        receipt_v2_adapters=None,
+    )
+    monkeypatch.setattr(
+        signing,
+        "load_manifest_signer_provider",
+        lambda **_kwargs: pytest.fail("provider loader must not run without v2 adapters"),
+    )
+    with pytest.raises(module.AwsKmsProviderError, match="Receipt v1 adapters are not configured"):
+        bundle.load_manifest_signer_provider(policy=object(), installation_context=object())
