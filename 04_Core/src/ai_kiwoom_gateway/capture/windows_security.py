@@ -165,7 +165,11 @@ def _open_handle(path: str, *, directory: bool = False, read_data: bool = False,
 
 
 def _close_handle(kernel32, handle) -> None:
-    kernel32.CloseHandle(handle)
+    close_handle = kernel32.CloseHandle
+    close_handle.argtypes = [ctypes.c_void_p]
+    close_handle.restype = ctypes.c_int
+    if not close_handle(handle):
+        raise _winerror("CloseHandle")
 
 
 def _read_file_identity(path: str, *, directory: bool = False) -> tuple[FileIdentity, int]:
@@ -356,7 +360,8 @@ def verify_acl(observation: AclObservation, policy: AclPolicy) -> None:
         if ace.ace_type != "ALLOW":
             raise WindowsSecurityError("unsupported ACE semantics")
         if ace.mask & ~int(allowed[ace.sid]):
-            raise WindowsSecurityError(f"ACL principal {ace.sid} grants rights outside its allowlist")
+            principal = "Writer" if ace.sid == policy.writer_sid else ace.sid
+            raise WindowsSecurityError(f"{principal} ACL principal grants rights outside its allowlist")
 
 
 def _assert_no_reparse_path(path: Path) -> tuple[FileIdentity, ...]:
@@ -505,7 +510,9 @@ def hash_open_file_stable(path: str | os.PathLike[str], *, maximum_bytes: int = 
             raise WindowsSecurityError("file is a reparse point")
 
         duplicate = wintypes.HANDLE()
-        current = kernel32.GetCurrentProcess()
+        get_current_process = kernel32.GetCurrentProcess
+        get_current_process.restype = wintypes.HANDLE
+        current = get_current_process()
         duplicate_handle = kernel32.DuplicateHandle
         duplicate_handle.argtypes = [
             wintypes.HANDLE, wintypes.HANDLE, wintypes.HANDLE,
