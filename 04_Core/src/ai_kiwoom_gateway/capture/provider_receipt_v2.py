@@ -520,12 +520,14 @@ class ReceiptV2InventorySource(Protocol):
 
 
 class ReceiptV2SequenceState(Protocol):
-    """One durable atomic CAS across the three independent sequence scopes."""
+    """One durable atomic CAS across independent trust, release, install and receipt scopes."""
+
+    def get_trust_bundle_checkpoint(self, root_id: str) -> tuple[int, str | None]: ...
 
     def accept_verified(
-        self, *, root_id: str, trust_bundle_sequence: int,
-        release_scope: str, release_sequence: int,
-        install_scope: str, install_sequence: int, receipt_id: str,
+        self, *, root_id: str, trust_bundle_sequence: int, trust_bundle_sha256: str,
+        release_scope: str, release_sequence: int, release_approval_sha256: str,
+        install_scope: str, install_sequence: int, receipt_id: str, receipt_sha256: str,
     ) -> bool: ...
 
 
@@ -569,6 +571,7 @@ class ReceiptV2Envelope:
 class ProviderInstallationReceiptV2:
     payload: Mapping[str, Any]
     envelope: ReceiptV2Envelope
+    raw_sha256: str
 
 
 def _unique_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -590,15 +593,19 @@ def _reject_constant(value: str) -> None:
 
 def load_receipt_v2(raw: str | bytes) -> ProviderInstallationReceiptV2:
     if isinstance(raw, bytes):
+        raw_bytes = raw
         try:
-            raw = raw.decode("utf-8", errors="strict")
+            text = raw.decode("utf-8", errors="strict")
         except UnicodeDecodeError as exc:
             raise ProviderInstallationReceiptV2Error("Receipt must be UTF-8") from exc
-    if not isinstance(raw, str):
+    elif isinstance(raw, str):
+        text = raw
+        raw_bytes = raw.encode("utf-8", errors="strict")
+    else:
         raise ProviderInstallationReceiptV2Error("Receipt must be UTF-8 text or bytes")
     try:
         document = json.loads(
-            raw, object_pairs_hook=_unique_pairs,
+            text, object_pairs_hook=_unique_pairs,
             parse_float=_reject_float, parse_constant=_reject_constant,
         )
     except ProviderInstallationReceiptV2Error:
@@ -621,8 +628,8 @@ def load_receipt_v2(raw: str | bytes) -> ProviderInstallationReceiptV2:
     return ProviderInstallationReceiptV2(
         payload=payload,
         envelope=ReceiptV2Envelope(**envelope),
+        raw_sha256=hashlib.sha256(raw_bytes).hexdigest(),
     )
-
 
 def canonical_receipt_v2_payload(payload: Mapping[str, Any]) -> bytes:
     if not isinstance(payload, Mapping) or set(payload) != _TOP:
@@ -693,11 +700,8 @@ def _parse_time(value: object, field: str) -> datetime:
 def verify_receipt_v2(
     receipt: ProviderInstallationReceiptV2,
     *,
-    trust: ReceiptV2Trust,
-    verified_ras: VerifiedReleaseApproval | None,
     trust_bundle_verifier: ReceiptV2TrustBundleVerifier,
     ras_verifier: ReceiptV2ReleaseApprovalVerifier,
-    inventory: Mapping[str, Any] | str | bytes | None,
     install_root: str | Path,
     expected_target_context_sha256: str,
     expected_target: Mapping[str, str],
@@ -707,45 +711,62 @@ def verify_receipt_v2(
     expected_inventory_target: Mapping[str, str],
     state: ReceiptV2SequenceState,
     trust_root_id: str,
-    inventory_source: "ReceiptV2InventorySource",
+    inventory_source: ReceiptV2InventorySource,
     now: datetime | None = None,
     commit_state: bool = True,
 ) -> None:
-    """Verify Receipt, its previously authenticated RAS binding and real file inventory."""
+    """Verify Receipt v2, signed RAS, Trust Bundle, Inventory and all sequence scopes."""
     try:
-        if trust_bundle_verifier is None or ras_verifier is None or inventory_source is None:
-            raise ProviderInstallationReceiptV2Error(
-                "Trust Bundle verifier, RAS verifier, and authenticated Inventory source are required"
-            )
+        if not isinstance(receipt, ProviderInstallationReceiptV2):
+            raise ProviderInstallationReceiptV2Error("Receipt v2 object is required")
+        if not all(callable(getattr(value, method, None)) for value, method in (
+            (trust_bundle_verifier, "verify_current_bundle"),
+            (ras_verifier, "verify_release_approval"),
+            (inventory_source, "read_inventory"),
+            (state, "accept_verified"),
+            (state, "get_trust_bundle_checkpoint"),
+        )):
+            raise ProviderInstallationReceiptV2Error("Trust, RAS, Inventory, or sequence adapter is incomplete")
+        if not _SHA256.fullmatch(receipt.raw_sha256):
+            raise ProviderInstallationReceiptV2Error("Receipt wire digest is invalid")
+
         payload = receipt.payload
+        canonical = canonical_receipt_v2_payload(payload)
+        signature = base64.urlsafe_b64decode(
+            receipt.envelope.value + "=" * ((4 - len(receipt.envelope.value) % 4) % 4)
+        )
+        if len(signature) != 64:
+            raise ProviderInstallationReceiptV2Error("Ed25519 signature must be 64 bytes")
+
+        approval = payload["approval"]
         trust_snapshot = trust_bundle_verifier.verify_current_bundle(
             expected_root_id=trust_root_id,
-            expected_sequence=payload["approval"]["trust_bundle_sequence"],
+            expected_sequence=approval["trust_bundle_sequence"],
         )
         if (
             not isinstance(trust_snapshot, VerifiedTrustBundle)
-            or trust_snapshot.authenticated is not True
             or trust_snapshot.root_id != trust_root_id
-            or trust_snapshot.sequence != payload["approval"]["trust_bundle_sequence"]
+            or trust_snapshot.sequence != approval["trust_bundle_sequence"]
+            or not _SHA256.fullmatch(trust_snapshot.canonical_sha256)
         ):
-            raise ProviderInstallationReceiptV2Error("Trust Bundle identity, authenticity, or sequence mismatch")
+            raise ProviderInstallationReceiptV2Error("Trust Bundle identity or sequence mismatch")
+        receipt_public_key = trust_snapshot.get_public_key(
+            receipt.envelope.key_id, "INSTALLATION_RECEIPT"
+        )
+        if not isinstance(receipt_public_key, bytes) or len(receipt_public_key) != 32:
+            raise ProviderInstallationReceiptV2Error(
+                "Receipt key is not active for INSTALLATION_RECEIPT in the verified Trust Bundle"
+            )
+        Ed25519PublicKey.from_public_bytes(receipt_public_key).verify(signature, canonical)
+
         verified_ras = ras_verifier.verify_release_approval(
-            ras_sha256=payload["approval"]["ras_sha256"],
-            approval_id=payload["approval"]["approval_id"],
+            ras_sha256=approval["ras_sha256"],
+            approval_id=approval["approval_id"],
             trust_snapshot=trust_snapshot,
         )
         if not isinstance(verified_ras, VerifiedReleaseApproval):
             raise ProviderInstallationReceiptV2Error("RAS verifier did not return authenticated approval")
-        canonical = canonical_receipt_v2_payload(payload)
-        signature = base64.urlsafe_b64decode(receipt.envelope.value + "=" * ((4 - len(receipt.envelope.value) % 4) % 4))
-        if len(signature) != 64:
-            raise ProviderInstallationReceiptV2Error("Ed25519 signature must be 64 bytes")
-        public_key = trust.get_public_key(receipt.envelope.key_id, "INSTALLATION_RECEIPT")
-        if not isinstance(public_key, bytes) or len(public_key) != 32:
-            raise ProviderInstallationReceiptV2Error("Receipt key is not trusted for INSTALLATION_RECEIPT")
-        Ed25519PublicKey.from_public_bytes(public_key).verify(signature, canonical)
 
-        approval = payload["approval"]
         artifact = payload["artifact"]
         source = payload["source"]
         build = payload["build"]
@@ -774,8 +795,15 @@ def verify_receipt_v2(
         for field, expected in ras_expected.items():
             if getattr(verified_ras, field) != expected:
                 raise ProviderInstallationReceiptV2Error(f"Receipt/RAS binding mismatch: {field}")
-        if not isinstance(verified_ras.channel, str) or not verified_ras.channel.strip():
-            raise ProviderInstallationReceiptV2Error("verified RAS release channel is missing")
+        if (
+            not isinstance(verified_ras.channel, str)
+            or not verified_ras.channel.strip()
+            or dict(verified_ras.target) != {
+                key: expected_target.get(key)
+                for key in ("python_implementation", "python_version", "abi", "platform")
+            }
+        ):
+            raise ProviderInstallationReceiptV2Error("Receipt target or release channel differs from signed RAS")
         if build["commit"] != source["revision"]:
             raise ProviderInstallationReceiptV2Error("Receipt source/build commit mismatch")
         if (
@@ -794,6 +822,10 @@ def verify_receipt_v2(
             or any(not isinstance(value, str) or not value.strip() for value in expected_target.values())
             or set(expected_inventory_target) != inventory_target_fields
             or any(not isinstance(value, str) or not value.strip() for value in expected_inventory_target.values())
+            or not _SHA256.fullmatch(expected_target_context_sha256 or "")
+            or not isinstance(expected_installation_id, str) or not expected_installation_id.strip()
+            or not isinstance(expected_target_id, str) or not expected_target_id.strip()
+            or not isinstance(expected_install_root_id, str) or not expected_install_root_id.strip()
             or installation["installation_id"] != expected_installation_id
             or installation["target_id"] != expected_target_id
             or installation["target_context_sha256"] != expected_target_context_sha256
@@ -803,10 +835,13 @@ def verify_receipt_v2(
             raise ProviderInstallationReceiptV2Error("Receipt target or installation binding mismatch")
 
         current = now or datetime.now(timezone.utc)
-        if current.tzinfo is None or current.utcoffset() is None:
+        if not isinstance(current, datetime) or current.tzinfo is None or current.utcoffset() is None:
             raise ProviderInstallationReceiptV2Error("verification clock must be timezone-aware")
         current = current.astimezone(timezone.utc)
-        if current < _parse_time(payload["validity"]["not_before"], "not_before") or current >= _parse_time(payload["validity"]["expires_at"], "expires_at"):
+        if (
+            current < _parse_time(payload["validity"]["not_before"], "not_before")
+            or current >= _parse_time(payload["validity"]["expires_at"], "expires_at")
+        ):
             raise ProviderInstallationReceiptV2Error("Receipt is outside its validity window")
 
         inv_claim = payload["inventory"]
@@ -823,32 +858,48 @@ def verify_receipt_v2(
             or inventory_doc["summary"]["total_bytes"] != inv_claim["total_bytes"]
             or inventory_doc["entry_point"] != inv_claim["entry_point"]
             or inventory_doc["generated_at"] != inv_claim["generated_at"]
-            or inv_claim.get("normalization_version", "n2e.inventory-path-normalization.v1") != inventory_doc["normalization"]["id"]
+            or inv_claim.get("normalization_version", "n2e.inventory-path-normalization.v1")
+                != inventory_doc["normalization"]["id"]
             or inventory_doc["installation"]["installation_id"] != expected_installation_id
             or inventory_doc["installation"]["target_id"] != expected_target_id
             or inventory_doc["installation"]["install_root_id"] != expected_install_root_id
-            or any(inventory_doc["target"].get(key) != value for key, value in expected_inventory_target.items())
-            or inventory_doc["distribution"]["name"].lower().replace("_", "-") != artifact["package_name"].lower().replace("_", "-")
+            or any(
+                inventory_doc["target"].get(key) != value
+                for key, value in expected_inventory_target.items()
+            )
+            or inventory_doc["distribution"]["name"].lower().replace("_", "-")
+                != artifact["package_name"].lower().replace("_", "-")
             or inventory_doc["distribution"]["version"] != artifact["package_version"]
             or inventory_doc["artifact"]["wheel_sha256"] != artifact["wheel_sha256"]
         ):
             raise ProviderInstallationReceiptV2Error("Receipt and Inventory claims differ")
-        verify_installed_inventory(install_root, inventory_doc, expected_sha256=inv_claim["sha256"])
+        verify_installed_inventory(
+            install_root, inventory_doc, expected_sha256=inv_claim["sha256"]
+        )
 
         if commit_state:
             if not state.accept_verified(
                 root_id=trust_root_id,
                 trust_bundle_sequence=approval["trust_bundle_sequence"],
-                release_scope=f"{artifact['package_name']}:{verified_ras.channel}",
+                trust_bundle_sha256=trust_snapshot.canonical_sha256,
+                release_scope=f"{verified_ras.channel}:{artifact['package_name'].lower()}",
                 release_sequence=approval["release_sequence"],
+                release_approval_sha256=verified_ras.canonical_sha256,
                 install_scope=f"{expected_installation_id}:{expected_target_id}",
                 install_sequence=installation["install_sequence"],
                 receipt_id=payload["receipt_id"],
+                receipt_sha256=receipt.raw_sha256,
             ):
-                raise ProviderInstallationReceiptV2Error("Trust, release, or install sequence replay detected")
+                raise ProviderInstallationReceiptV2Error(
+                    "Trust, release, installation, or Receipt replay detected"
+                )
     except ProviderInstallationReceiptV2Error:
         raise
-    except (InvalidSignature, ValueError, TypeError, KeyError, OSError, InstalledInventoryError, binascii.Error) as exc:
+    except (
+        InvalidSignature, ValueError, TypeError, KeyError, OSError,
+        InstalledInventoryError, binascii.Error,
+    ) as exc:
         raise ProviderInstallationReceiptV2Error("Receipt v2 verification failed") from exc
     except Exception as exc:
         raise ProviderInstallationReceiptV2Error("Receipt v2 verification failed closed") from exc
+
