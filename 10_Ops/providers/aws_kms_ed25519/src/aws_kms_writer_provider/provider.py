@@ -475,6 +475,61 @@ class WriterReceiptVerificationAdapters:
     installation_state: DynamoDbInstallationState
 
 
+@dataclass(frozen=True, slots=True)
+class WriterReceiptV2Adapters:
+    receipt_source: S3ReceiptV2Source
+    receipt_trust: AwsKmsReceiptTrust
+    inventory_source: S3InventoryV2Source
+    sequence_state: DynamoDbReceiptV2SequenceState
+    trust_bundle_verifier: Any
+    ras_verifier: Any
+
+
+def create_writer_receipt_v2_adapters(
+    *,
+    trust_bundle_verifier: Any,
+    ras_verifier: Any,
+) -> WriterReceiptV2Adapters:
+    """Compose explicit v2 adapters without inventing trust roots or AWS resources.
+
+    The Trust Bundle and RAS verifiers must be deployment-provided implementations
+    backed by independently pinned root material and authenticated immutable sources.
+    """
+    if not callable(getattr(trust_bundle_verifier, "verify_current_bundle", None)):
+        raise AwsKmsProviderError("an authenticated Trust Bundle verifier is required")
+    if not callable(getattr(ras_verifier, "verify_release_approval", None)):
+        raise AwsKmsProviderError("an authenticated RAS verifier is required")
+    import boto3
+
+    kms = boto3.client("kms")
+    s3 = boto3.client("s3")
+    return WriterReceiptV2Adapters(
+        receipt_source=S3ReceiptV2Source(
+            s3_client=s3,
+            bucket=os.environ["GW_N2E_RECEIPT_V2_BUCKET"].strip(),
+            prefix=os.environ.get("GW_N2E_RECEIPT_V2_PREFIX", "provider-installation-receipts-v2"),
+        ),
+        receipt_trust=AwsKmsReceiptTrust(
+            kms_client=kms,
+            key_id=os.environ["GW_N2E_RECEIPT_V2_KEY_ID"].strip(),
+            kms_key_id=os.environ["GW_N2E_RECEIPT_V2_KMS_KEY_ARN"].strip(),
+            fingerprint=os.environ["GW_N2E_RECEIPT_V2_PUBLIC_KEY_SHA256"].strip().lower(),
+            status=os.environ["GW_N2E_RECEIPT_V2_KEY_STATUS"].strip().upper(),
+        ),
+        inventory_source=S3InventoryV2Source(
+            s3_client=s3,
+            bucket=os.environ["GW_N2E_INVENTORY_V2_BUCKET"].strip(),
+            prefix=os.environ.get("GW_N2E_INVENTORY_V2_PREFIX", "installed-inventories"),
+        ),
+        sequence_state=DynamoDbReceiptV2SequenceState(
+            client=boto3.client("dynamodb"),
+            table_name=os.environ["GW_N2E_RECEIPT_V2_STATE_TABLE"].strip(),
+        ),
+        trust_bundle_verifier=trust_bundle_verifier,
+        ras_verifier=ras_verifier,
+    )
+
+
 def create_writer_manifest_trust_registry() -> AwsKmsTrustRegistry:
     """Construct only the Writer trust lookup; requires KMS GetPublicKey, not Sign."""
     import boto3
@@ -540,6 +595,21 @@ class WriterComposition:
     manifest_signer_provider_factory: Any
     manifest_trust_registry: AwsKmsTrustRegistry
     receipt_adapters: WriterReceiptVerificationAdapters
+    receipt_v2_adapters: WriterReceiptV2Adapters | None = None
+
+    def load_manifest_signer_provider_v2(
+        self, *, provider_policy: Any, receipt_v2_verifier: Any
+    ):
+        from ai_kiwoom_gateway.capture.manifest_signing import load_manifest_signer_provider
+        if self.receipt_v2_adapters is None:
+            raise AwsKmsProviderError("Receipt v2 adapters are not configured")
+        if not callable(receipt_v2_verifier):
+            raise AwsKmsProviderError("complete Receipt v2 verifier callback is required")
+        return load_manifest_signer_provider(
+            policy=provider_policy,
+            receipt_version=2,
+            receipt_v2_verifier=receipt_v2_verifier,
+        )
 
     def load_manifest_signer_provider(self, *, policy: Any, installation_context: Any):
         """Load the unique approved Provider using this deployment bundle's Receipt adapters."""
