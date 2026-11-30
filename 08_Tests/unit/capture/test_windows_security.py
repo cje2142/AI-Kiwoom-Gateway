@@ -278,7 +278,11 @@ def test_relative_traversal_uses_each_parent_handle_and_retains_open_chain(monke
         def __init__(self, label):
             self.NtClose = FakeNtClose(label)
 
-    handles = iter(((FakeNtDll("nt-child-a"), child_a), (FakeNtDll("nt-child-b"), child_b)))
+    handles = iter((
+        (FakeNtDll("nt-root"), root_handle),
+        (FakeNtDll("nt-child-a"), child_a),
+        (FakeNtDll("nt-child-b"), child_b),
+    ))
     identities = {
         root_handle: security.FileIdentity(1, "1" * 32),
         child_a: security.FileIdentity(1, "2" * 32),
@@ -286,7 +290,6 @@ def test_relative_traversal_uses_each_parent_handle_and_retains_open_chain(monke
     }
     monkeypatch.setattr(security, "_assert_absolute_local_path", lambda _raw: __import__("pathlib").Path("C:\\install\\nested"))
     monkeypatch.setattr(security, "_path_components", lambda _path: ("C:\\", ("install", "nested")))
-    monkeypatch.setattr(security, "_open_handle", lambda _path, **_kw: ("kernel", root_handle))
     monkeypatch.setattr(
         security, "_verify_open_directory_handle",
         lambda handle, _policy, *, root: (
@@ -302,14 +305,13 @@ def test_relative_traversal_uses_each_parent_handle_and_retains_open_chain(monke
         security, "_read_handle_identity",
         lambda _kernel, handle: (identities[handle], 0),
     )
-    monkeypatch.setattr(security, "_close_handle", lambda _kernel, handle: closed.append("root"))
     monkeypatch.setattr(security.os.path, "abspath", lambda value: str(value))
     result = security.verify_windows_install_root("C:\\install\\nested", policy)
-    assert opens == [(root_handle, "install"), (child_a, "nested")]
+    assert opens == [(None, "\\??\\C:\\"), (root_handle, "install"), (child_a, "nested")]
     assert verified == [(root_handle, False), (child_a, False), (child_b, True)]
     assert result.identity == identities[child_b]
     assert result.parent_identities == (identities[child_a], identities[root_handle])
-    assert closed == ["nt-child-b", "nt-child-a", "root"]
+    assert closed == ["nt-child-b", "nt-child-a", "nt-root"]
 
 
 def test_relative_traversal_fails_closed_when_nt_open_fails(monkeypatch):
@@ -317,16 +319,24 @@ def test_relative_traversal_fails_closed_when_nt_open_fails(monkeypatch):
     root_handle = object()
     monkeypatch.setattr(security, "_assert_absolute_local_path", lambda _raw: __import__("pathlib").Path("C:\\install"))
     monkeypatch.setattr(security, "_path_components", lambda _path: ("C:\\", ("install",)))
-    monkeypatch.setattr(security, "_open_handle", lambda _path, **_kw: ("kernel", root_handle))
     identity = security.FileIdentity(1, "1" * 32)
     monkeypatch.setattr(
         security, "_verify_open_directory_handle",
         lambda *_args, **_kwargs: (identity, _acl()),
     )
-    def fail_open(_parent, _component):
+    class FakeNtClose:
+        argtypes = None
+        restype = None
+        def __call__(self, _handle):
+            return 0
+    class FakeNtDll:
+        NtClose = FakeNtClose()
+    def fail_open(parent, component):
+        if parent is None:
+            return FakeNtDll(), root_handle
         raise security.WindowsSecurityError("NtCreateFile unavailable")
     monkeypatch.setattr(security, "_nt_open_relative", fail_open)
-    monkeypatch.setattr(security, "_close_handle", lambda *_args: None)
+    monkeypatch.setattr(security, "_nt_close_handle", lambda _api, _handle: 0)
     with pytest.raises(security.WindowsSecurityError, match="NtCreateFile unavailable"):
         security.verify_windows_install_root("C:\\install", policy)
 
