@@ -218,7 +218,6 @@ def _read_acl(path: str) -> AclObservation:
         dacl = ctypes.c_void_p()
         sacl = ctypes.c_void_p()
         descriptor = ctypes.c_void_p()
-        # SE_FILE_OBJECT=1; OWNER_SECURITY_INFORMATION=1; DACL_SECURITY_INFORMATION=4
         result = get_security(
             handle, 1, 0x1 | 0x4, ctypes.byref(owner), ctypes.byref(group),
             ctypes.byref(dacl), ctypes.byref(sacl), ctypes.byref(descriptor),
@@ -226,17 +225,16 @@ def _read_acl(path: str) -> AclObservation:
         if result != 0:
             raise WindowsSecurityError(f"GetSecurityInfo failed with Win32 error {result}")
         try:
-            if not owner.value:
-                raise WindowsSecurityError("owner SID is unavailable")
-            owner_sid = _sid_string(owner)
+            if not descriptor.value or not owner.value:
+                raise WindowsSecurityError("security descriptor or owner SID is unavailable")
             if not dacl.value:
                 raise WindowsSecurityError("NULL or absent DACL is not acceptable")
+            owner_sid = _sid_string(owner)
             is_valid = advapi32.IsValidAcl
             is_valid.argtypes = [ctypes.c_void_p]
             is_valid.restype = wintypes.BOOL
             if not is_valid(dacl):
                 raise WindowsSecurityError("DACL is malformed")
-            # ACL header: AclRevision (BYTE), Sbz1 (BYTE), AclSize (WORD), AceCount (WORD)
             raw = ctypes.string_at(dacl, 8)
             ace_count = int.from_bytes(raw[4:6], "little")
             if ace_count > 4096:
@@ -249,14 +247,16 @@ def _read_acl(path: str) -> AclObservation:
                 ace_ptr = ctypes.c_void_p()
                 if not get_ace(dacl, index, ctypes.byref(ace_ptr)):
                     raise _winerror("GetAce")
-                # ACE_HEADER: type, flags, size; ACCESS_MASK follows at offset 4
                 header = ctypes.string_at(ace_ptr, 8)
                 ace_type, flags = header[0], header[1]
-                mask = int.from_bytes(header[4:8], "little")
-                # ACCESS_ALLOWED_ACE_TYPE=0; ACCESS_DENIED_ACE_TYPE=1
+                ace_size = int.from_bytes(header[2:4], "little")
+                if ace_size < 8 or ace_size > 65535:
+                    raise WindowsSecurityError("ACE size is invalid")
+                # ACCESS_ALLOWED_ACE_TYPE / ACCESS_DENIED_ACE_TYPE only.
+                # Object/callback/mandatory-label/unknown ACE types fail closed.
                 if ace_type not in (0, 1):
-                    # Object/callback/mandatory-label/unknown ACEs are not silently ignored.
                     raise WindowsSecurityError(f"unsupported ACE type {ace_type}")
+                mask = int.from_bytes(header[4:8], "little")
                 sid_ptr = ctypes.c_void_p(ace_ptr.value + 8)
                 sid = _sid_string(sid_ptr)
                 aces.append(AceObservation(
@@ -266,11 +266,13 @@ def _read_acl(path: str) -> AclObservation:
                     inherited=bool(flags & 0x10),
                 ))
             control = ctypes.c_ushort()
-            get_control = advapi32.GetSecurityDescriptorControl
-            get_control.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ushort), ctypes.POINTER(wintypes.DWORD)]
-            get_control.restype = wintypes.BOOL
-            # The security descriptor is obtained by GetSecurityInfo; DACL_PROTECTED=0x1000
             control_arg = wintypes.DWORD()
+            get_control = advapi32.GetSecurityDescriptorControl
+            get_control.argtypes = [
+                ctypes.c_void_p, ctypes.POINTER(ctypes.c_ushort),
+                ctypes.POINTER(wintypes.DWORD),
+            ]
+            get_control.restype = wintypes.BOOL
             if not get_control(descriptor, ctypes.byref(control), ctypes.byref(control_arg)):
                 raise _winerror("GetSecurityDescriptorControl")
             protected = bool(control.value & 0x1000)
