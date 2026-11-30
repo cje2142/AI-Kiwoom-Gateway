@@ -531,3 +531,75 @@ def test_writer_main_receipt_v2_uses_injected_verified_loader_before_runtime(tmp
     assert calls[0] == "verified-v2-provider"
     assert calls[1][0] == "runtime"
     assert calls[1][2] is provider
+
+
+def test_writer_main_receipt_v2_calls_explicit_composition_before_runtime(tmp_path, monkeypatch):
+    cli = _writer_cli()
+    args = _args(tmp_path)
+    args.provider_receipt_version = 2
+    monkeypatch.setattr(cli, "parse_args", lambda: args)
+
+    provider = _SyntheticProvider(object())
+    calls = []
+    context = {
+        "provider_policy": object(),
+        "installation_id": "install-1",
+        "target_id": "target-1",
+        "install_root": str(tmp_path),
+        "deployment_id": "deployment-1",
+        "environment_id": "test",
+        "expected_target": {
+            "python_implementation": "CPython", "python_version": "3.12.10",
+            "abi": "cp312", "platform": "win_amd64",
+        },
+        "expected_install_root_id": "root-1",
+        "expected_inventory_target": {
+            "python_implementation": "CPython", "python_version": "3.12.10",
+            "abi": "cp312", "platform": "win_amd64", "os_build": "test",
+            "filesystem_identity": "synthetic-volume",
+        },
+        "trust_root_id": "root-1",
+    }
+
+    class Composition:
+        def load_manifest_signer_provider_v2(self, **kwargs):
+            calls.append(("composition-v2", kwargs))
+            return provider
+
+    async def fake_run(received_args, *, manifest_signer_provider=None,
+                       manifest_trust_registry=None):
+        calls.append(("runtime", received_args, manifest_signer_provider))
+        return 0
+
+    monkeypatch.setattr(cli, "run", fake_run)
+    result = cli.main(
+        manifest_trust_registry=_SyntheticTrustRegistry(None),
+        writer_v2_composition=Composition(),
+        writer_v2_context=context,
+    )
+    assert result == 0
+    assert calls[0] == ("composition-v2", context)
+    assert calls[1][0] == "runtime"
+    assert calls[1][2] is provider
+
+
+def test_writer_main_receipt_v2_rejects_incomplete_composition_context_before_runtime(
+    tmp_path, monkeypatch
+):
+    cli = _writer_cli()
+    args = _args(tmp_path)
+    args.provider_receipt_version = 2
+    monkeypatch.setattr(cli, "parse_args", lambda: args)
+    composition = SimpleNamespace(
+        load_manifest_signer_provider_v2=lambda **_kwargs: pytest.fail(
+            "incomplete context must fail before composition"
+        )
+    )
+    with pytest.raises(SystemExit, match="context is incomplete"):
+        cli.main(
+            manifest_trust_registry=_SyntheticTrustRegistry(None),
+            writer_v2_composition=composition,
+            writer_v2_context={"installation_id": "install-1"},
+        )
+    assert not Path(args.db).exists()
+    assert not Path(args.manifest).exists()
