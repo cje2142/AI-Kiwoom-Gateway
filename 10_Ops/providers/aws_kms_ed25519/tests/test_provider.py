@@ -489,6 +489,7 @@ def test_v2_s3_sources_use_content_addressed_keys_and_reject_unsafe_inventory_re
 
 
 def test_v2_dynamodb_sequence_state_reads_checkpoint_and_transacts_independent_scopes():
+    import hashlib
     from aws_kms_writer_provider.provider import DynamoDbReceiptV2SequenceState
 
     class FakeDynamo:
@@ -527,8 +528,8 @@ def test_v2_dynamodb_sequence_state_reads_checkpoint_and_transacts_independent_s
     state_ids = [item["Put"]["Item"]["state_id"]["S"] for item in client.transaction]
     assert state_ids == [
         "v2#trust#root-1",
-        "v2#release#stable:example-provider",
-        "v2#install#install-1:target-1",
+        "v2#release#" + hashlib.sha256(b"stable:example-provider").hexdigest(),
+        "v2#install#" + hashlib.sha256(b"install-1:target-1").hexdigest(),
         "v2#receipt#receipt-1",
     ]
     assert state.get_trust_bundle_checkpoint("root-1") == (2, "a" * 64)
