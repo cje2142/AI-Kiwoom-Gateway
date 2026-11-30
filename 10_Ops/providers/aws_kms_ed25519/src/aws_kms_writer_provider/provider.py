@@ -24,6 +24,11 @@ from ai_kiwoom_gateway.capture.provider_provenance import (
     ProviderInstallationReceipt,
     canonical_installation_receipt_payload,
 )
+from ai_kiwoom_gateway.capture.windows_target_context import (
+    WindowsTargetContextError,
+    observe_windows_target,
+    require_authenticated_install_root_id,
+)
 
 _KEY_SPEC = "ECC_NIST_EDWARDS25519"
 _SIGN_ALGORITHM = "ED25519_SHA_512"
@@ -733,12 +738,6 @@ class WriterComposition:
         from ai_kiwoom_gateway.capture.provider_receipt_v2 import (
             load_receipt_v2, verify_receipt_v2,
         )
-        from ai_kiwoom_gateway.capture.windows_target_context import (
-            WindowsTargetContextError,
-            observe_windows_target,
-            require_authenticated_install_root_id,
-        )
-
         adapters = self.receipt_v2_adapters
         if adapters is None:
             raise AwsKmsProviderError("Receipt v2 adapters are not configured")
