@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ctypes
 import pytest
 
 from ai_kiwoom_gateway.capture import windows_security as security
@@ -52,7 +53,7 @@ def test_acl_rejects_writer_write_or_control_rights(mask):
         )), policy)
 
 
-@pytest.mark.parametrize("sid", [security_sid for security_sid in ("S-1-5-18", "S-1-5-32-544")])
+@pytest.mark.parametrize("sid", ["S-1-5-18", "S-1-5-32-544"])
 @pytest.mark.parametrize("mask", [security.GENERIC_WRITE, security.GENERIC_ALL])
 def test_acl_rejects_administrative_generic_write_masks(sid, mask):
     policy = _policy()
@@ -135,11 +136,11 @@ def test_acl_rejects_write_rights_for_every_unapproved_principal():
 
 
 @pytest.mark.parametrize("path", [
-    r"\\\\server\\share",
-    r"\\\\?\\C:\\device",
-    r"\\\\.\\PhysicalDrive0",
-    r"C:relative\\install",
-    r"C:\\root:stream",
+    r"\\server\share",
+    r"\\?\C:\device",
+    r"\\.\PhysicalDrive0",
+    r"C:relative\install",
+    r"C:\root:stream",
     "C:\\root\\bad\x00path",
 ])
 def test_windows_install_root_rejects_unsafe_path_forms(monkeypatch, path):
@@ -148,13 +149,12 @@ def test_windows_install_root_rejects_unsafe_path_forms(monkeypatch, path):
         security._assert_absolute_local_path(path)
 
 
-def test_directory_evidence_reads_identity_and_acl_from_same_handle(monkeypatch, tmp_path):
+def test_directory_evidence_reads_identity_and_acl_from_same_handle(monkeypatch):
     policy = _policy()
     handle = object()
     calls = []
-
-    monkeypatch.setattr(security, "_open_handle", lambda *_args, **_kwargs: ("kernel", handle))
     identity = security.FileIdentity(7, "a" * 32)
+    monkeypatch.setattr(security, "_open_handle", lambda *_args, **_kwargs: ("kernel", handle))
     monkeypatch.setattr(
         security, "_read_handle_identity",
         lambda kernel, opened: calls.append(("identity", kernel, opened)) or (identity, 0),
@@ -164,29 +164,28 @@ def test_directory_evidence_reads_identity_and_acl_from_same_handle(monkeypatch,
         lambda opened: calls.append(("acl", opened)) or _acl(),
     )
     monkeypatch.setattr(security, "_close_handle", lambda kernel, opened: calls.append(("close", kernel, opened)))
-
-    result = security._read_directory_evidence(tmp_path, policy)
+    # Evidence is now intentionally collected through _verify_open_directory_handle.
+    monkeypatch.setattr(security, "_kernel32", lambda: "kernel")
+    result = security._verify_open_directory_handle(handle, policy, root=False)
     assert result == (identity, _acl())
     assert calls == [
         ("identity", "kernel", handle),
         ("acl", handle),
         ("identity", "kernel", handle),
-        ("close", "kernel", handle),
     ]
 
 
-def test_directory_evidence_rejects_identity_change_on_same_handle(monkeypatch, tmp_path):
+def test_directory_handle_verification_rejects_identity_change(monkeypatch):
     policy = _policy()
     handle = object()
     before = security.FileIdentity(7, "a" * 32)
     after = security.FileIdentity(7, "b" * 32)
     identities = iter(((before, 0), (after, 0)))
-    monkeypatch.setattr(security, "_open_handle", lambda *_args, **_kwargs: ("kernel", handle))
+    monkeypatch.setattr(security, "_kernel32", lambda: "kernel")
     monkeypatch.setattr(security, "_read_handle_identity", lambda *_args: next(identities))
     monkeypatch.setattr(security, "_read_acl_from_handle", lambda _handle: _acl())
-    monkeypatch.setattr(security, "_close_handle", lambda *_args: None)
     with pytest.raises(security.WindowsSecurityError, match="identity changed"):
-        security._read_directory_evidence(tmp_path, policy)
+        security._verify_open_directory_handle(handle, policy, root=False)
 
 
 @pytest.mark.parametrize("field,value", [
@@ -241,3 +240,76 @@ def test_invalid_or_duplicate_acl_policy_sids_fail_closed():
     )
     with pytest.raises(security.WindowsSecurityError, match="allowed owner"):
         security._validate_policy(empty_owners)
+
+
+def test_path_components_are_lexical_and_reject_traversal():
+    drive, parts = security._path_components(__import__("pathlib").Path("C:\\install\\nested"))
+    assert drive == "C:\\"
+    assert parts == ("install", "nested")
+    with pytest.raises(security.WindowsSecurityError):
+        security._path_components(__import__("pathlib").Path("C:\\install\\..\\other"))
+
+
+def test_relative_open_requires_one_safe_component():
+    for component in ("", ".", "..", "a\\b", "a/b", "name:stream"):
+        with pytest.raises(security.WindowsSecurityError, match="single safe component"):
+            security._nt_open_relative(object(), component)
+
+
+def test_relative_traversal_uses_each_parent_handle_and_retains_open_chain(monkeypatch):
+    policy = _policy()
+    root_handle, child_a, child_b = object(), object(), object()
+    opens = []
+    verified = []
+    closed = []
+    handles = iter((("ntdll-a", child_a), ("ntdll-b", child_b)))
+    identities = {
+        root_handle: security.FileIdentity(1, "1" * 32),
+        child_a: security.FileIdentity(1, "2" * 32),
+        child_b: security.FileIdentity(1, "3" * 32),
+    }
+    monkeypatch.setattr(security, "_assert_absolute_local_path", lambda _raw: __import__("pathlib").Path("C:\\install\\nested"))
+    monkeypatch.setattr(security, "_path_components", lambda _path: ("C:\\", ("install", "nested")))
+    monkeypatch.setattr(security, "_open_handle", lambda _path, **_kw: ("kernel", root_handle))
+    monkeypatch.setattr(
+        security, "_verify_open_directory_handle",
+        lambda handle, _policy, *, root: (
+            verified.append((handle, root)) or
+            (identities[handle], _acl())
+        ),
+    )
+    def relative(parent, component):
+        opens.append((parent, component))
+        return next(handles)
+    monkeypatch.setattr(security, "_nt_open_relative", relative)
+    monkeypatch.setattr(
+        security, "_read_handle_identity",
+        lambda _kernel, handle: (identities[handle], 0),
+    )
+    monkeypatch.setattr(security, "_close_handle", lambda _kernel, handle: closed.append(handle))
+    monkeypatch.setattr(security.os.path, "abspath", lambda value: str(value))
+    result = security.verify_windows_install_root("C:\\install\\nested", policy)
+    assert opens == [(root_handle, "install"), (child_a, "nested")]
+    assert verified == [(root_handle, False), (child_a, False), (child_b, True)]
+    assert result.identity == identities[child_b]
+    assert result.parent_identities == (identities[child_a], identities[root_handle])
+    assert closed == [child_b, child_a, root_handle]
+
+
+def test_relative_traversal_fails_closed_when_nt_open_fails(monkeypatch):
+    policy = _policy()
+    root_handle = object()
+    monkeypatch.setattr(security, "_assert_absolute_local_path", lambda _raw: __import__("pathlib").Path("C:\\install"))
+    monkeypatch.setattr(security, "_path_components", lambda _path: ("C:\\", ("install",)))
+    monkeypatch.setattr(security, "_open_handle", lambda _path, **_kw: ("kernel", root_handle))
+    identity = security.FileIdentity(1, "1" * 32)
+    monkeypatch.setattr(
+        security, "_verify_open_directory_handle",
+        lambda *_args, **_kwargs: (identity, _acl()),
+    )
+    def fail_open(_parent, _component):
+        raise security.WindowsSecurityError("NtCreateFile unavailable")
+    monkeypatch.setattr(security, "_nt_open_relative", fail_open)
+    monkeypatch.setattr(security, "_close_handle", lambda *_args: None)
+    with pytest.raises(security.WindowsSecurityError, match="NtCreateFile unavailable"):
+        security.verify_windows_install_root("C:\\install", policy)
