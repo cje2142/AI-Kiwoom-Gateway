@@ -965,4 +965,3 @@ def verify_receipt_v2(
         raise ProviderInstallationReceiptV2Error("Receipt v2 verification failed") from exc
     except Exception as exc:
         raise ProviderInstallationReceiptV2Error("Receipt v2 verification failed closed") from exc
-
