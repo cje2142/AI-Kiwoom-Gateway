@@ -333,6 +333,17 @@ def _read_acl(path: str) -> AclObservation:
         _close_handle(kernel32, handle)
 
 
+def _allowed_acl_masks(policy: AclPolicy) -> dict[str, int]:
+    """Return principal-specific ACL masks; generic write grants are not inherited by admins."""
+    administrative_mask = policy.installer_write_mask & ~(GENERIC_ALL | GENERIC_WRITE)
+    return {
+        policy.system_sid: administrative_mask,
+        policy.administrators_sid: administrative_mask,
+        policy.installer_sid: policy.installer_write_mask,
+        policy.writer_sid: READ_EXECUTE,
+    }
+
+
 def verify_acl(observation: AclObservation, policy: AclPolicy) -> None:
     """Conservatively verify owner and every allow/deny ACE against explicit SIDs."""
     if observation.owner_sid not in policy.allowed_owner_sids:
@@ -341,14 +352,7 @@ def verify_acl(observation: AclObservation, policy: AclPolicy) -> None:
         raise WindowsSecurityError("DACL is unavailable")
     if not observation.dacl_protected:
         raise WindowsSecurityError("DACL is not protected from inherited ACE drift")
-    # SYSTEM and Administrators receive only the explicit installer mask;
-    # never treat GENERIC_ALL/GENERIC_WRITE as acceptable by default.
-    allowed = {
-        policy.system_sid: policy.installer_write_mask,
-        policy.administrators_sid: policy.installer_write_mask,
-        policy.installer_sid: policy.installer_write_mask,
-        policy.writer_sid: READ_EXECUTE,
-    }
+    allowed = _allowed_acl_masks(policy)
     seen_aces: set[tuple[str, str, int, bool]] = set()
     for ace in observation.aces:
         ace_key = (ace.sid, ace.ace_type, ace.mask, ace.inherited)
@@ -387,12 +391,7 @@ def _verify_ancestor_acl(observation: AclObservation, policy: AclPolicy) -> None
     if not observation.dacl_present or not observation.dacl_protected:
         raise WindowsSecurityError("ancestor directory DACL is absent or inheritable")
     verify_acl(observation, policy)
-    allowed = {
-        policy.system_sid: policy.installer_write_mask,
-        policy.administrators_sid: policy.installer_write_mask,
-        policy.installer_sid: policy.installer_write_mask,
-        policy.writer_sid: READ_EXECUTE,
-    }
+    allowed = _allowed_acl_masks(policy)
     for ace in observation.aces:
         if ace.sid not in allowed:
             raise WindowsSecurityError(f"unknown ancestor ACL principal: {ace.sid}")
