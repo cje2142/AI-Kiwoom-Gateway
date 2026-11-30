@@ -697,7 +697,7 @@ def test_writer_receipt_v2_blocks_before_receipt_read_without_windows_identity_p
         receipt_v2_adapters=Adapters(),
     )
     monkeypatch.setattr(
-        module,
+        provider_module,
         "observe_windows_target",
         lambda _root: SimpleNamespace(
             expected_target={
@@ -762,7 +762,7 @@ def test_writer_receipt_v2_rejects_caller_host_context_mismatch(monkeypatch, tmp
         receipt_v2_adapters=Adapters(),
     )
     monkeypatch.setattr(
-        module,
+        provider_module,
         "observe_windows_target",
         lambda _root: SimpleNamespace(
             expected_target={
