@@ -425,6 +425,19 @@ def hash_open_file_stable(path: str | os.PathLike[str], *, maximum_bytes: int = 
         class FILE_ATTRIBUTE_TAG_INFO(ctypes.Structure):
             _fields_ = [("FileAttributes", wintypes.DWORD), ("ReparseTag", wintypes.DWORD)]
         get_info = kernel32.GetFileInformationByHandleEx
+        get_info.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_ulong]
+        get_info.restype = ctypes.c_int
+        info_before = FILE_ID_INFO()
+        tag_before = FILE_ATTRIBUTE_TAG_INFO()
+        if not get_info(handle, 18, ctypes.byref(info_before), ctypes.sizeof(info_before)):
+            raise _winerror("GetFileInformationByHandleEx(FileIdInfo) before hash")
+        if not get_info(handle, 9, ctypes.byref(tag_before), ctypes.sizeof(tag_before)):
+            raise _winerror("GetFileInformationByHandleEx(FileAttributeTagInfo) before hash")
+        if tag_before.FileAttributes & REPARSE_ATTRIBUTE:
+            raise WindowsSecurityError("file is a reparse point")
+        identity_before = FileIdentity(
+            int(info_before.VolumeSerialNumber), bytes(info_before.FileId.Identifier).hex()
+        )
         info_after = FILE_ID_INFO()
         tag_after = FILE_ATTRIBUTE_TAG_INFO()
         if not get_info(handle, 18, ctypes.byref(info_after), ctypes.sizeof(info_after)):
