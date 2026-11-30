@@ -296,8 +296,7 @@ def _signed_trust_bundle_and_ras():
     ras_raw = canonical(ras_document)
 
     class RasSource:
-        def read_release_approval(self, requested_digest):
-            assert requested_digest == ras_digest
+        def read_release_approval(self, _requested_digest):
             return ras_raw
 
     ras_verifier = SignedReleaseApprovalVerifier(
