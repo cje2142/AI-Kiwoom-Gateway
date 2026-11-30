@@ -220,6 +220,7 @@ class SignedTrustBundleVerifier:
                 or envelope.get("algorithm") != "Ed25519"
                 or envelope.get("root_key_id") != self._root_key_id
                 or not isinstance(envelope.get("value"), str)
+                or not _B64URL.fullmatch(envelope["value"])
             ):
                 raise ProviderInstallationReceiptV2Error("Trust Bundle root signature envelope is invalid")
             payload = {key: value for key, value in document.items() if key != "envelope"}
@@ -233,6 +234,9 @@ class SignedTrustBundleVerifier:
             if len(signature) != 64:
                 raise ProviderInstallationReceiptV2Error("Trust Bundle root signature length is invalid")
             Ed25519PublicKey.from_public_bytes(self._root_public_key).verify(signature, canonical)
+            bundle_id = payload.get("bundle_id")
+            if not isinstance(bundle_id, str) or not bundle_id.strip():
+                raise ProviderInstallationReceiptV2Error("Trust Bundle ID is invalid")
             if (
                 payload.get("schema") != "n2e.trust-bundle.v1"
                 or payload.get("root_id") != self._root_id
@@ -291,6 +295,8 @@ class SignedTrustBundleVerifier:
                     or not isinstance(item["issuer_id"], str) or not item["issuer_id"].strip()
                 ):
                     raise ProviderInstallationReceiptV2Error("Trust Bundle key identity or status is invalid")
+                if not isinstance(item["public_key"], str) or not item["public_key"].strip():
+                    raise ProviderInstallationReceiptV2Error("Trust Bundle public key encoding is missing")
                 public_key = self._decoder(item["public_key"])
                 fingerprint = item["public_key_sha256"]
                 if (
@@ -390,6 +396,7 @@ class SignedReleaseApprovalVerifier:
                 or envelope.get("algorithm") != "Ed25519"
                 or not isinstance(envelope.get("key_id"), str)
                 or not isinstance(envelope.get("value"), str)
+                or not _B64URL.fullmatch(envelope["value"])
             ):
                 raise ProviderInstallationReceiptV2Error("RAS signature envelope is invalid")
             canonical = json.dumps(
@@ -399,6 +406,13 @@ class SignedReleaseApprovalVerifier:
             digest = hashlib.sha256(canonical).hexdigest()
             if digest != ras_sha256 or payload.get("approval_id") != approval_id:
                 raise ProviderInstallationReceiptV2Error("RAS digest or approval ID mismatch")
+            ras_key_record = trust_snapshot.keys.get(envelope["key_id"])
+            if (
+                ras_key_record is None
+                or ras_key_record.issuer_id != payload.get("issuer_id")
+                or ras_key_record.purpose != "RELEASE_APPROVAL"
+            ):
+                raise ProviderInstallationReceiptV2Error("RAS signing key issuer or purpose mismatch")
             public_key = trust_snapshot.get_public_key(envelope["key_id"], "RELEASE_APPROVAL")
             signature = base64.urlsafe_b64decode(
                 envelope["value"] + "=" * ((4 - len(envelope["value"]) % 4) % 4)
@@ -686,8 +700,8 @@ def canonical_receipt_v2_payload(payload: Mapping[str, Any]) -> bytes:
 
 
 def _parse_time(value: object, field: str) -> datetime:
-    if not isinstance(value, str) or not value:
-        raise ProviderInstallationReceiptV2Error(f"{field} timestamp is missing")
+    if not isinstance(value, str) or not value or not value.endswith("Z"):
+        raise ProviderInstallationReceiptV2Error(f"{field} timestamp must be UTC RFC 3339 with Z")
     try:
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError as exc:
@@ -751,6 +765,13 @@ def verify_receipt_v2(
             or not _SHA256.fullmatch(trust_snapshot.canonical_sha256)
         ):
             raise ProviderInstallationReceiptV2Error("Trust Bundle identity or sequence mismatch")
+        receipt_key_record = trust_snapshot.keys.get(receipt.envelope.key_id)
+        if (
+            receipt_key_record is None
+            or receipt_key_record.issuer_id != payload["issuer_id"]
+            or receipt_key_record.purpose != "INSTALLATION_RECEIPT"
+        ):
+            raise ProviderInstallationReceiptV2Error("Receipt signing key issuer or purpose mismatch")
         receipt_public_key = trust_snapshot.get_public_key(
             receipt.envelope.key_id, "INSTALLATION_RECEIPT"
         )
