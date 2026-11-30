@@ -492,7 +492,7 @@ def test_receipt_v2_full_preload_verification_binds_trust_ras_inventory_and_sequ
         wheel_sha256="a" * 64,
         target=inventory_target,
         entry_point=entry_point,
-        generated_at=now - timedelta(seconds=30),
+        generated_at=now - timedelta(seconds=40),
     )
     inventory_bytes = canonical_inventory_bytes(inventory)
     inventory_digest = installed_inventory_sha256(inventory)
@@ -672,7 +672,7 @@ def test_receipt_v2_full_preload_verification_binds_trust_ras_inventory_and_sequ
             "installer_build_id": "installer-build-1",
             "toolchain_sha256": transaction_toolchain,
             "started_at": stamp(now - timedelta(minutes=1)),
-            "completed_at": stamp(now - timedelta(seconds=45)),
+            "completed_at": stamp(now - timedelta(seconds=35)),
         },
         "validity": {
             "not_before": stamp(now - timedelta(seconds=1)),
