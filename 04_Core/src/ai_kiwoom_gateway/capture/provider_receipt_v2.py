@@ -275,7 +275,6 @@ class SignedTrustBundleVerifier:
                 raise ProviderInstallationReceiptV2Error("Trust Bundle rollback or sequence gap detected")
 
             keys: dict[str, VerifiedTrustKey] = {}
-            purposes: set[str] = set()
             fingerprints: set[str] = set()
             if not isinstance(payload["keys"], list) or not payload["keys"]:
                 raise ProviderInstallationReceiptV2Error("Trust Bundle keys are missing")
@@ -289,7 +288,7 @@ class SignedTrustBundleVerifier:
                 key_id, purpose, status = item["key_id"], item["purpose"], item["status"]
                 if (
                     not isinstance(key_id, str) or not key_id.strip() or key_id in keys
-                    or purpose not in self._PURPOSES or purpose in purposes
+                    or purpose not in self._PURPOSES
                     or item["algorithm"] != "Ed25519"
                     or status not in {"PENDING_PROVISION", "ACTIVE", "SUSPENDED", "REVOKED", "RETIRED"}
                     or not isinstance(item["issuer_id"], str) or not item["issuer_id"].strip()
@@ -311,19 +310,25 @@ class SignedTrustBundleVerifier:
                 if key_before >= key_after or key_before < not_before or key_after > expires:
                     raise ProviderInstallationReceiptV2Error("Trust Bundle key validity is invalid")
                 operations = item["allowed_operations"]
+                purpose_operations = {
+                    "RELEASE_APPROVAL": {"SIGN_RELEASE_APPROVAL", "VERIFY_ONLY"},
+                    "INSTALLATION_RECEIPT": {"SIGN_INSTALLATION_RECEIPT", "VERIFY_ONLY"},
+                    "WRITER_MANIFEST": {"SIGN_WRITER_MANIFEST", "VERIFY_ONLY"},
+                    "TRUST_ROOT": {"ROTATE_TRUST", "VERIFY_ONLY"},
+                }
                 if (
                     not isinstance(operations, list) or not operations
                     or len(operations) != len(set(operations))
                     or any(operation not in self._OPERATIONS for operation in operations)
+                    or any(operation not in purpose_operations[purpose] for operation in operations)
                 ):
-                    raise ProviderInstallationReceiptV2Error("Trust Bundle allowed operations are invalid")
+                    raise ProviderInstallationReceiptV2Error("Trust Bundle allowed operations violate key purpose")
                 keys[key_id] = VerifiedTrustKey(
                     key_id=key_id, purpose=purpose, algorithm="Ed25519",
                     public_key=public_key, status=status,
                     not_before=key_before, not_after=key_after,
                     issuer_id=item["issuer_id"], allowed_operations=tuple(operations),
                 )
-                purposes.add(purpose)
                 fingerprints.add(fingerprint)
 
             policies: dict[tuple[str, int], tuple[str, str]] = {}
