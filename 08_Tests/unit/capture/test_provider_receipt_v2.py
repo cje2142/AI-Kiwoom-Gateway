@@ -111,3 +111,17 @@ def test_receipt_v2_rejects_float_and_boolean_sequence() -> None:
     payload["approval"]["release_sequence"] = True
     with pytest.raises(ProviderInstallationReceiptV2Error):
         canonical_receipt_v2_payload(payload)
+
+
+def test_receipt_v2_rejects_malformed_source_revision() -> None:
+    payload = _payload()
+    payload["source"]["revision"] = "not-a-commit"
+    with pytest.raises(ProviderInstallationReceiptV2Error, match="source revision"):
+        canonical_receipt_v2_payload(payload)
+
+
+def test_receipt_v2_requires_source_build_commit_binding() -> None:
+    payload = _payload()
+    payload["build"]["commit"] = "d" * 40
+    with pytest.raises(ProviderInstallationReceiptV2Error, match="source/build"):
+        canonical_receipt_v2_payload(payload)
