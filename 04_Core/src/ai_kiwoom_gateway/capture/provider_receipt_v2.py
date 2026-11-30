@@ -213,6 +213,8 @@ def canonical_receipt_v2_payload(payload: Mapping[str, Any]) -> bytes:
                     raise ProviderInstallationReceiptV2Error(f"invalid positive integer: {section}.{name}")
             if isinstance(item, str) and (not item or item != item.strip()):
                 raise ProviderInstallationReceiptV2Error(f"non-canonical text: {section}.{name}")
+    if payload["build"]["commit"] != payload["source"]["revision"]:
+        raise ProviderInstallationReceiptV2Error("Receipt source/build commit mismatch")
     if payload["inventory"]["schema"] != "n2e.installed-inventory.v1":
         raise ProviderInstallationReceiptV2Error("unsupported Inventory schema")
     if payload["inventory"].get("normalization_version", "n2e.inventory-path-normalization.v1") != "n2e.inventory-path-normalization.v1":
