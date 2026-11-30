@@ -241,5 +241,3 @@ def test_invalid_or_duplicate_acl_policy_sids_fail_closed():
     )
     with pytest.raises(security.WindowsSecurityError, match="allowed owner"):
         security._validate_policy(empty_owners)
-
-
