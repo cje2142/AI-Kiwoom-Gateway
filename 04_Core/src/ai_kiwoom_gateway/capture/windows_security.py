@@ -360,10 +360,17 @@ def verify_windows_install_root(path: str | os.PathLike[str], policy: AclPolicy)
         raise WindowsSecurityError("install root is a reparse point")
     acl = _read_acl(str(resolved))
     verify_acl(acl, policy)
-    # Verify parent ACLs too; same explicit policy is conservative by design.
+    # Every ancestor must be non-reparse and non-writable by identities
+    # outside the explicit maintenance allowlist. A production policy may
+    # provide narrower per-ancestor rules; absent such rules, reject if proof
+    # is unavailable. The exact root policy is not inferred from path names.
     for parent in resolved.parents:
         parent_acl = _read_acl(str(parent))
         verify_acl(parent_acl, policy)
+    # Re-open root after ACL inspection and require stable directory identity.
+    root_identity_after, attrs_after = _read_file_identity(str(resolved), directory=True)
+    if attrs_after & REPARSE_ATTRIBUTE or not identity_matches(root_identity, root_identity_after):
+        raise WindowsSecurityError("install root identity changed during ACL verification")
     return VerifiedDirectory(
         canonical_path=str(resolved),
         identity=root_identity,
