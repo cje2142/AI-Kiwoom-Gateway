@@ -295,7 +295,14 @@ class S3InventoryV2Source:
     def read_inventory(self, manifest_ref: str, expected_sha256: str) -> bytes:
         if not isinstance(manifest_ref, str) or not manifest_ref or not _SHA256.fullmatch(expected_sha256 or ""):
             raise AwsKmsProviderError("Inventory reference or digest is invalid")
-        if manifest_ref.startswith("/") or ".." in manifest_ref.split("/"):
+        parts = manifest_ref.split("/")
+        if (
+            manifest_ref.startswith("/")
+            or "\\" in manifest_ref
+            or any(part in {"", ".", ".."} for part in parts)
+            or any(ord(char) < 32 for char in manifest_ref)
+            or len(manifest_ref) > 1024
+        ):
             raise AwsKmsProviderError("Inventory reference is not a safe object key")
         key = "/".join(part for part in (self._prefix, manifest_ref) if part)
         try:
@@ -407,8 +414,14 @@ class DynamoDbReceiptV2SequenceState:
 
         scope_values = (
             (f"v2#trust#{root_id}", trust_bundle_sequence, trust_bundle_sha256),
-            (f"v2#release#{release_scope}", release_sequence, release_approval_sha256),
-            (f"v2#install#{install_scope}", install_sequence, receipt_sha256),
+            (
+                f"v2#release#{hashlib.sha256(release_scope.encode('utf-8')).hexdigest()}",
+                release_sequence, release_approval_sha256,
+            ),
+            (
+                f"v2#install#{hashlib.sha256(install_scope.encode('utf-8')).hexdigest()}",
+                install_sequence, receipt_sha256,
+            ),
         )
         transact_items = []
         for state_id, sequence, digest in scope_values:
