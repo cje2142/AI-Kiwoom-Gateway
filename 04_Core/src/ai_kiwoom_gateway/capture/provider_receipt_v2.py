@@ -906,23 +906,6 @@ def verify_receipt_v2(
         ):
             raise ProviderInstallationReceiptV2Error("Receipt is outside its validity window")
 
-        if commit_state:
-            if not state.accept_verified(
-                root_id=trust_root_id,
-                trust_bundle_sequence=approval["trust_bundle_sequence"],
-                trust_bundle_sha256=trust_snapshot.canonical_sha256,
-                release_scope=f"{verified_ras.channel}:{artifact['package_name'].lower()}",
-                release_sequence=approval["release_sequence"],
-                release_approval_sha256=verified_ras.canonical_sha256,
-                install_scope=f"{expected_installation_id}:{expected_target_id}",
-                install_sequence=installation["install_sequence"],
-                receipt_id=payload["receipt_id"],
-                receipt_sha256=receipt.raw_sha256,
-            ):
-                raise ProviderInstallationReceiptV2Error(
-                    "Trust, release, installation, or Receipt replay detected"
-                )
-
         inv_claim = payload["inventory"]
         manifest_ref = inv_claim.get("manifest_ref")
         if not isinstance(manifest_ref, str) or not manifest_ref:
@@ -955,6 +938,23 @@ def verify_receipt_v2(
         verify_installed_inventory(
             install_root, inventory_doc, expected_sha256=inv_claim["sha256"]
         )
+
+        if commit_state:
+            if not state.accept_verified(
+                root_id=trust_root_id,
+                trust_bundle_sequence=approval["trust_bundle_sequence"],
+                trust_bundle_sha256=trust_snapshot.canonical_sha256,
+                release_scope=f"{verified_ras.channel}:{artifact['package_name'].lower()}",
+                release_sequence=approval["release_sequence"],
+                release_approval_sha256=verified_ras.canonical_sha256,
+                install_scope=f"{expected_installation_id}:{expected_target_id}",
+                install_sequence=installation["install_sequence"],
+                receipt_id=payload["receipt_id"],
+                receipt_sha256=receipt.raw_sha256,
+            ):
+                raise ProviderInstallationReceiptV2Error(
+                    "Trust, release, installation, or Receipt replay detected"
+                )
 
     except ProviderInstallationReceiptV2Error:
         raise
