@@ -675,3 +675,212 @@ def test_create_writer_composition_rejects_v1_with_v2_trust_bootstrap(monkeypatc
             receipt_version=1,
             trust_root_id="root-1",
         )
+
+
+
+def test_v2_writer_composition_checks_windows_root_before_receipt_and_before_entrypoint_load(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from aws_kms_writer_provider import provider as module
+    import ai_kiwoom_gateway.capture.manifest_signing as signing
+    import ai_kiwoom_gateway.capture.provider_receipt_v2 as receipt_v2
+    import ai_kiwoom_gateway.capture.windows_security as windows_security
+    import ai_kiwoom_gateway.capture.windows_target_context as windows_target
+
+    events = []
+    identity = windows_security.FileIdentity(1234, "a" * 32)
+    acl_policy = windows_security.AclPolicy(
+        system_sid="S-1-5-18",
+        administrators_sid="S-1-5-32-544",
+        installer_sid="S-1-5-21-100-200-300-1001",
+        writer_sid="S-1-5-21-100-200-300-1002",
+        allowed_owner_sids=frozenset({"S-1-5-18", "S-1-5-32-544"}),
+        installer_write_mask=windows_security.WRITE_LIKE | windows_security.READ_EXECUTE,
+        writer_forbidden_mask=windows_security.WRITE_LIKE,
+        untrusted_forbidden_mask=windows_security.WRITE_LIKE,
+    )
+    binding = windows_security.AuthenticatedWindowsRootBinding(
+        install_root_id="root-1",
+        inventory_filesystem_identity="bootstrap-fs-identity",
+        expected_identity=identity,
+        acl_policy=acl_policy,
+    )
+    expected_target = {
+        "python_implementation": "CPython",
+        "python_version": "3.12.10",
+        "abi": "cp312",
+        "platform": "win_amd64",
+    }
+    observed_inventory = {
+        **expected_target,
+        "os_build": "22631",
+        "filesystem_identity": "UNPROVEN",
+    }
+    expected_inventory = {
+        **expected_target,
+        "os_build": "22631",
+        "filesystem_identity": "bootstrap-fs-identity",
+    }
+    monkeypatch.setattr(
+        windows_target,
+        "observe_windows_target",
+        lambda _root: windows_target.ObservedWindowsTarget(
+            expected_target=expected_target,
+            expected_inventory_target=observed_inventory,
+            install_root_observation="diagnostic-only",
+        ),
+    )
+    verified_directory = windows_security.VerifiedDirectory(
+        canonical_path=str(tmp_path),
+        identity=identity,
+        acl=object(),
+        parent_identities=(),
+    )
+    monkeypatch.setattr(
+        windows_security,
+        "verify_windows_install_root",
+        lambda _root, _policy: events.append("windows-root-check") or verified_directory,
+    )
+
+    class ReceiptSource:
+        def read_receipt_v2(self, _installation_id):
+            events.append("receipt-read")
+            return b"synthetic-receipt"
+
+    adapters = SimpleNamespace(
+        receipt_source=ReceiptSource(),
+        trust_bundle_verifier=object(),
+        ras_verifier=object(),
+        sequence_state=object(),
+        inventory_source=object(),
+    )
+    monkeypatch.setattr(receipt_v2, "load_receipt_v2", lambda _raw: object())
+    monkeypatch.setattr(
+        receipt_v2,
+        "verify_receipt_v2",
+        lambda *_args, **_kwargs: events.append("receipt-verified"),
+    )
+
+    def fake_load(**kwargs):
+        kwargs["receipt_v2_verifier"]()
+        events.append("entry-point-metadata-checked")
+        kwargs["receipt_v2_preload_guard"]()
+        events.append("entry-point-load")
+        return "provider"
+
+    monkeypatch.setattr(signing, "load_manifest_signer_provider", fake_load)
+    bundle = module.WriterComposition(
+        manifest_signer_provider_factory=object(),
+        manifest_trust_registry=object(),
+        receipt_adapters=None,
+        receipt_v2_adapters=adapters,
+    )
+    result = bundle.load_manifest_signer_provider_v2(
+        provider_policy=object(),
+        installation_id="install-1",
+        target_id="target-1",
+        install_root=str(tmp_path),
+        deployment_id="deployment-1",
+        environment_id="test",
+        expected_target=expected_target,
+        expected_install_root_id="root-1",
+        expected_inventory_target=expected_inventory,
+        trust_root_id="trust-root-1",
+        filesystem_root_binding=binding,
+    )
+    assert result == "provider"
+    assert events == [
+        "windows-root-check",
+        "receipt-read",
+        "receipt-verified",
+        "entry-point-metadata-checked",
+        "windows-root-check",
+        "entry-point-load",
+    ]
+
+
+def test_v2_writer_composition_blocks_before_receipt_read_when_root_file_id_drifts(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from aws_kms_writer_provider import provider as module
+    import ai_kiwoom_gateway.capture.windows_security as windows_security
+    import ai_kiwoom_gateway.capture.windows_target_context as windows_target
+
+    expected_identity = windows_security.FileIdentity(1234, "a" * 32)
+    changed_identity = windows_security.FileIdentity(1235, "b" * 32)
+    policy = windows_security.AclPolicy(
+        system_sid="S-1-5-18",
+        administrators_sid="S-1-5-32-544",
+        installer_sid="S-1-5-21-100-200-300-1001",
+        writer_sid="S-1-5-21-100-200-300-1002",
+        allowed_owner_sids=frozenset({"S-1-5-18", "S-1-5-32-544"}),
+        installer_write_mask=windows_security.WRITE_LIKE | windows_security.READ_EXECUTE,
+        writer_forbidden_mask=windows_security.WRITE_LIKE,
+        untrusted_forbidden_mask=windows_security.WRITE_LIKE,
+    )
+    binding = windows_security.AuthenticatedWindowsRootBinding(
+        install_root_id="root-1",
+        inventory_filesystem_identity="bootstrap-fs-identity",
+        expected_identity=expected_identity,
+        acl_policy=policy,
+    )
+    expected_target = {
+        "python_implementation": "CPython",
+        "python_version": "3.12.10",
+        "abi": "cp312",
+        "platform": "win_amd64",
+    }
+    observed_inventory = {
+        **expected_target,
+        "os_build": "22631",
+        "filesystem_identity": "UNPROVEN",
+    }
+    monkeypatch.setattr(
+        windows_target,
+        "observe_windows_target",
+        lambda _root: windows_target.ObservedWindowsTarget(
+            expected_target=expected_target,
+            expected_inventory_target=observed_inventory,
+            install_root_observation="diagnostic-only",
+        ),
+    )
+    events = []
+    monkeypatch.setattr(
+        windows_security,
+        "verify_windows_install_root",
+        lambda _root, _policy: events.append("root-check")
+        or windows_security.VerifiedDirectory(
+            canonical_path=str(tmp_path),
+            identity=changed_identity,
+            acl=object(),
+            parent_identities=(),
+        ),
+    )
+    adapters = SimpleNamespace(
+        receipt_source=SimpleNamespace(
+            read_receipt_v2=lambda _installation_id: events.append("receipt-read")
+        ),
+    )
+    bundle = module.WriterComposition(
+        manifest_signer_provider_factory=object(),
+        manifest_trust_registry=object(),
+        receipt_adapters=None,
+        receipt_v2_adapters=adapters,
+    )
+    with pytest.raises(module.AwsKmsProviderError, match="identity differs"):
+        bundle.load_manifest_signer_provider_v2(
+            provider_policy=object(),
+            installation_id="install-1",
+            target_id="target-1",
+            install_root=str(tmp_path),
+            deployment_id="deployment-1",
+            environment_id="test",
+            expected_target=expected_target,
+            expected_install_root_id="root-1",
+            expected_inventory_target={
+                **expected_target,
+                "os_build": "22631",
+                "filesystem_identity": "bootstrap-fs-identity",
+            },
+            trust_root_id="trust-root-1",
+            filesystem_root_binding=binding,
+        )
+    assert events == ["root-check"]
