@@ -1,0 +1,406 @@
+"""Fail-closed Windows filesystem identity and ACL observation.
+
+This module is deliberately an observation/verification layer only. It never
+changes ACLs, creates identities, grants rights, or modifies installation
+roots. A successful result requires native Windows APIs and explicit policy
+identities supplied by an independently authenticated deployment context.
+"""
+from __future__ import annotations
+
+import ctypes
+import hashlib
+import os
+import re
+import stat
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Iterable
+
+
+class WindowsSecurityError(RuntimeError):
+    """Windows filesystem security evidence is unavailable or unacceptable."""
+
+
+@dataclass(frozen=True, slots=True)
+class FileIdentity:
+    volume_serial: int
+    file_id: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.volume_serial, int) or self.volume_serial < 0:
+            raise ValueError("volume serial is invalid")
+        if not isinstance(self.file_id, str) or not re.fullmatch(r"[0-9a-f]{32}", self.file_id):
+            raise ValueError("128-bit file ID must be 32 lowercase hexadecimal characters")
+
+
+@dataclass(frozen=True, slots=True)
+class AceObservation:
+    sid: str
+    ace_type: str
+    mask: int
+    inherited: bool
+
+
+@dataclass(frozen=True, slots=True)
+class AclPolicy:
+    system_sid: str
+    administrators_sid: str
+    installer_sid: str
+    writer_sid: str
+    allowed_owner_sids: frozenset[str]
+    installer_write_mask: int
+    writer_forbidden_mask: int
+    untrusted_forbidden_mask: int
+    reject_deny_aces: bool = True
+
+
+@dataclass(frozen=True, slots=True)
+class AclObservation:
+    owner_sid: str
+    dacl_present: bool
+    dacl_protected: bool
+    aces: tuple[AceObservation, ...]
+    descriptor_sha256: str
+
+
+@dataclass(frozen=True, slots=True)
+class VerifiedDirectory:
+    canonical_path: str
+    identity: FileIdentity
+    acl: AclObservation
+    parent_identities: tuple[FileIdentity, ...]
+
+
+# Windows access masks (standard + file-specific rights).
+FILE_READ_DATA = 0x0001
+FILE_WRITE_DATA = 0x0002
+FILE_APPEND_DATA = 0x0004
+FILE_READ_EA = 0x0008
+FILE_WRITE_EA = 0x0010
+FILE_EXECUTE = 0x0020
+FILE_DELETE_CHILD = 0x0040
+FILE_READ_ATTRIBUTES = 0x0080
+FILE_WRITE_ATTRIBUTES = 0x0100
+DELETE = 0x00010000
+READ_CONTROL = 0x00020000
+WRITE_DAC = 0x00040000
+WRITE_OWNER = 0x00080000
+SYNCHRONIZE = 0x00100000
+GENERIC_ALL = 0x10000000
+GENERIC_EXECUTE = 0x20000000
+GENERIC_WRITE = 0x40000000
+GENERIC_READ = 0x80000000
+WRITE_LIKE = (
+    FILE_WRITE_DATA | FILE_APPEND_DATA | FILE_WRITE_EA | FILE_WRITE_ATTRIBUTES
+    | FILE_DELETE_CHILD | DELETE | WRITE_DAC | WRITE_OWNER
+    | GENERIC_ALL | GENERIC_WRITE
+)
+READ_EXECUTE = (
+    FILE_READ_DATA | FILE_READ_EA | FILE_EXECUTE | FILE_READ_ATTRIBUTES
+    | READ_CONTROL | SYNCHRONIZE | GENERIC_READ | GENERIC_EXECUTE
+)
+REPARSE_ATTRIBUTE = 0x400
+
+
+def _require_windows() -> None:
+    if sys.platform != "win32":
+        raise WindowsSecurityError("Windows native security inspection requires Windows")
+
+
+def _winerror(operation: str) -> WindowsSecurityError:
+    err = ctypes.get_last_error()
+    return WindowsSecurityError(f"{operation} failed with Win32 error {err}")
+
+
+def _open_handle(path: str, *, directory: bool = False):
+    _require_windows()
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    create_file = kernel32.CreateFileW
+    create_file.argtypes = [
+        wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+        wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE,
+    ]
+    create_file.restype = wintypes.HANDLE
+    FILE_READ_ATTRIBUTES = 0x0080
+    SHARE_READ = 0x1
+    SHARE_WRITE = 0x2
+    SHARE_DELETE = 0x4
+    OPEN_EXISTING = 3
+    FILE_FLAG_BACKUP_SEMANTICS = 0x02000000
+    FILE_FLAG_OPEN_REPARSE_POINT = 0x00200000
+    flags = FILE_FLAG_OPEN_REPARSE_POINT
+    if directory:
+        flags |= FILE_FLAG_BACKUP_SEMANTICS
+    handle = create_file(
+        path, FILE_READ_ATTRIBUTES, SHARE_READ | SHARE_WRITE | SHARE_DELETE,
+        None, OPEN_EXISTING, flags, None,
+    )
+    invalid = ctypes.c_void_p(-1).value
+    if handle == invalid:
+        raise _winerror("CreateFileW")
+    return kernel32, handle
+
+
+def _close_handle(kernel32, handle) -> None:
+    kernel32.CloseHandle(handle)
+
+
+def _read_file_identity(path: str, *, directory: bool = False) -> tuple[FileIdentity, int]:
+    """Read volume serial + FILE_ID_128 from a no-follow Windows handle."""
+    _require_windows()
+    from ctypes import wintypes
+
+    class FILE_ID_128(ctypes.Structure):
+        _fields_ = [("Identifier", ctypes.c_ubyte * 16)]
+
+    class FILE_ID_INFO(ctypes.Structure):
+        _fields_ = [("VolumeSerialNumber", ctypes.c_ulonglong), ("FileId", FILE_ID_128)]
+
+    class FILE_ATTRIBUTE_TAG_INFO(ctypes.Structure):
+        _fields_ = [("FileAttributes", wintypes.DWORD), ("ReparseTag", wintypes.DWORD)]
+
+    kernel32, handle = _open_handle(path, directory=directory)
+    try:
+        get_info = kernel32.GetFileInformationByHandleEx
+        get_info.argtypes = [wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD]
+        get_info.restype = wintypes.BOOL
+        file_id_info = FILE_ID_INFO()
+        # FileIdInfo = 18
+        if not get_info(handle, 18, ctypes.byref(file_id_info), ctypes.sizeof(file_id_info)):
+            raise _winerror("GetFileInformationByHandleEx(FileIdInfo)")
+        tag_info = FILE_ATTRIBUTE_TAG_INFO()
+        # FileAttributeTagInfo = 9
+        if not get_info(handle, 9, ctypes.byref(tag_info), ctypes.sizeof(tag_info)):
+            raise _winerror("GetFileInformationByHandleEx(FileAttributeTagInfo)")
+        identity = FileIdentity(
+            int(file_id_info.VolumeSerialNumber),
+            bytes(file_id_info.FileId.Identifier).hex(),
+        )
+        return identity, int(tag_info.FileAttributes)
+    finally:
+        _close_handle(kernel32, handle)
+
+
+def _sid_string(sid_pointer) -> str:
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+    convert = advapi32.ConvertSidToStringSidW
+    convert.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_wchar_p)]
+    convert.restype = ctypes.c_int
+    value = ctypes.c_wchar_p()
+    if not convert(sid_pointer, ctypes.byref(value)):
+        raise _winerror("ConvertSidToStringSidW")
+    try:
+        return value.value
+    finally:
+        ctypes.WinDLL("kernel32", use_last_error=True).LocalFree(value)
+
+
+def _read_acl(path: str) -> AclObservation:
+    """Read owner and DACL using GetSecurityInfo; absent/null DACL is rejected."""
+    _require_windows()
+    from ctypes import wintypes
+
+    kernel32, handle = _open_handle(path, directory=True)
+    try:
+        advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+        get_security = advapi32.GetSecurityInfo
+        get_security.argtypes = [
+            wintypes.HANDLE, ctypes.c_int, wintypes.DWORD,
+            ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_void_p),
+            ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_void_p),
+            ctypes.POINTER(ctypes.c_void_p),
+        ]
+        get_security.restype = wintypes.DWORD
+        owner = ctypes.c_void_p()
+        group = ctypes.c_void_p()
+        dacl = ctypes.c_void_p()
+        sacl = ctypes.c_void_p()
+        descriptor = ctypes.c_void_p()
+        # SE_FILE_OBJECT=1; OWNER_SECURITY_INFORMATION=1; DACL_SECURITY_INFORMATION=4
+        result = get_security(
+            handle, 1, 0x1 | 0x4, ctypes.byref(owner), ctypes.byref(group),
+            ctypes.byref(dacl), ctypes.byref(sacl), ctypes.byref(descriptor),
+        )
+        if result != 0:
+            raise WindowsSecurityError(f"GetSecurityInfo failed with Win32 error {result}")
+        try:
+            if not owner.value:
+                raise WindowsSecurityError("owner SID is unavailable")
+            owner_sid = _sid_string(owner)
+            if not dacl.value:
+                raise WindowsSecurityError("NULL or absent DACL is not acceptable")
+            is_valid = advapi32.IsValidAcl
+            is_valid.argtypes = [ctypes.c_void_p]
+            is_valid.restype = wintypes.BOOL
+            if not is_valid(dacl):
+                raise WindowsSecurityError("DACL is malformed")
+            # ACL header: AclRevision (BYTE), Sbz1 (BYTE), AclSize (WORD), AceCount (WORD)
+            raw = ctypes.string_at(dacl, 8)
+            ace_count = int.from_bytes(raw[4:6], "little")
+            if ace_count > 4096:
+                raise WindowsSecurityError("DACL ACE count exceeds safety bound")
+            aces: list[AceObservation] = []
+            get_ace = advapi32.GetAce
+            get_ace.argtypes = [ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p)]
+            get_ace.restype = wintypes.BOOL
+            for index in range(ace_count):
+                ace_ptr = ctypes.c_void_p()
+                if not get_ace(dacl, index, ctypes.byref(ace_ptr)):
+                    raise _winerror("GetAce")
+                # ACE_HEADER: type, flags, size; ACCESS_MASK follows at offset 4
+                header = ctypes.string_at(ace_ptr, 8)
+                ace_type, flags = header[0], header[1]
+                mask = int.from_bytes(header[4:8], "little")
+                # ACCESS_ALLOWED_ACE_TYPE=0; ACCESS_DENIED_ACE_TYPE=1
+                if ace_type not in (0, 1):
+                    # Object/callback/mandatory-label/unknown ACEs are not silently ignored.
+                    raise WindowsSecurityError(f"unsupported ACE type {ace_type}")
+                sid_ptr = ctypes.c_void_p(ace_ptr.value + 8)
+                sid = _sid_string(sid_ptr)
+                aces.append(AceObservation(
+                    sid=sid,
+                    ace_type="ALLOW" if ace_type == 0 else "DENY",
+                    mask=mask,
+                    inherited=bool(flags & 0x10),
+                ))
+            control = ctypes.c_ushort()
+            get_control = advapi32.GetSecurityDescriptorControl
+            get_control.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ushort), ctypes.POINTER(wintypes.DWORD)]
+            get_control.restype = wintypes.BOOL
+            # The security descriptor is obtained by GetSecurityInfo; DACL_PROTECTED=0x1000
+            if not get_control(descriptor, ctypes.byref(control), ctypes.byref(wintypes.DWORD())):
+                raise _winerror("GetSecurityDescriptorControl")
+            protected = bool(control.value & 0x1000)
+            descriptor_digest = hashlib.sha256(
+                ctypes.string_at(descriptor, 20)
+            ).hexdigest()
+            return AclObservation(
+                owner_sid=owner_sid,
+                dacl_present=True,
+                dacl_protected=protected,
+                aces=tuple(aces),
+                descriptor_sha256=descriptor_digest,
+            )
+        finally:
+            if descriptor.value:
+                kernel32.LocalFree(descriptor)
+    finally:
+        _close_handle(kernel32, handle)
+
+
+def verify_acl(observation: AclObservation, policy: AclPolicy) -> None:
+    """Conservatively verify owner and every allow/deny ACE against explicit SIDs."""
+    if observation.owner_sid not in policy.allowed_owner_sids:
+        raise WindowsSecurityError("installation root owner SID is not allowlisted")
+    if not observation.dacl_present:
+        raise WindowsSecurityError("DACL is unavailable")
+    allowed = {
+        policy.system_sid: None,
+        policy.administrators_sid: None,
+        policy.installer_sid: policy.installer_write_mask,
+        policy.writer_sid: READ_EXECUTE,
+    }
+    known = set(allowed)
+    for ace in observation.aces:
+        if ace.sid not in known:
+            raise WindowsSecurityError(f"unknown ACL principal: {ace.sid}")
+        if ace.ace_type == "DENY" and policy.reject_deny_aces:
+            raise WindowsSecurityError("deny ACE present; explicit policy review required")
+        if ace.ace_type != "ALLOW":
+            raise WindowsSecurityError("unsupported ACE semantics")
+        if ace.sid == policy.writer_sid and ace.mask & policy.writer_forbidden_mask:
+            raise WindowsSecurityError("Writer principal has forbidden write/control rights")
+        if ace.sid not in {policy.system_sid, policy.administrators_sid, policy.installer_sid, policy.writer_sid}:
+            raise WindowsSecurityError("untrusted ACL principal")
+        if ace.sid == policy.installer_sid and ace.mask & ~int(policy.installer_write_mask | READ_EXECUTE):
+            raise WindowsSecurityError("Installer ACE grants rights outside the allowlist")
+        if ace.sid == policy.writer_sid and ace.mask & ~READ_EXECUTE:
+            raise WindowsSecurityError("Writer ACE grants rights outside read/execute policy")
+
+
+def _assert_no_reparse_path(path: Path) -> tuple[FileIdentity, ...]:
+    """Check each existing component by no-follow handle; record stable identities."""
+    _require_windows()
+    absolute = Path(os.path.abspath(path))
+    parts = [absolute, *absolute.parents]
+    identities: list[FileIdentity] = []
+    for item in reversed(parts):
+        identity, attributes = _read_file_identity(str(item), directory=True)
+        if attributes & REPARSE_ATTRIBUTE:
+            raise WindowsSecurityError(f"reparse point in install-root ancestry: {item}")
+        identities.append(identity)
+    return tuple(identities)
+
+
+def verify_windows_install_root(path: str | os.PathLike[str], policy: AclPolicy) -> VerifiedDirectory:
+    """Verify root and ancestors; failures never degrade into diagnostic PASS."""
+    _require_windows()
+    raw = os.fspath(path)
+    if not isinstance(raw, str) or not raw:
+        raise WindowsSecurityError("install root path is invalid")
+    if raw.startswith(("\\\\", "\\?\", "\\.\")):
+        raise WindowsSecurityError("UNC/device namespace paths are prohibited")
+    if re.match(r"^[A-Za-z]:[^\\/]", raw):
+        raise WindowsSecurityError("drive-relative paths are prohibited")
+    root = Path(raw)
+    if not root.is_absolute() or not root.exists() or not root.is_dir():
+        raise WindowsSecurityError("install root must be an existing absolute directory")
+    resolved = root.resolve(strict=True)
+    identities = _assert_no_reparse_path(resolved)
+    root_identity, attrs = _read_file_identity(str(resolved), directory=True)
+    if attrs & REPARSE_ATTRIBUTE:
+        raise WindowsSecurityError("install root is a reparse point")
+    acl = _read_acl(str(resolved))
+    verify_acl(acl, policy)
+    # Verify parent ACLs too; same explicit policy is conservative by design.
+    for parent in resolved.parents:
+        parent_acl = _read_acl(str(parent))
+        verify_acl(parent_acl, policy)
+    return VerifiedDirectory(
+        canonical_path=str(resolved),
+        identity=root_identity,
+        acl=acl,
+        parent_identities=identities[1:],
+    )
+
+
+def identity_matches(first: FileIdentity, second: FileIdentity) -> bool:
+    return first.volume_serial == second.volume_serial and first.file_id == second.file_id
+
+
+def hash_open_file_stable(path: str | os.PathLike[str], *, maximum_bytes: int = 512 * 1024 * 1024) -> tuple[FileIdentity, str, int]:
+    """Hash bytes read from an opened Windows handle and compare identity before/after."""
+    _require_windows()
+    if maximum_bytes < 0:
+        raise ValueError("maximum_bytes must be non-negative")
+    raw = os.fspath(path)
+    identity_before, attributes = _read_file_identity(raw, directory=False)
+    if attributes & REPARSE_ATTRIBUTE:
+        raise WindowsSecurityError("file is a reparse point")
+    kernel32, handle = _open_handle(raw, directory=False)
+    try:
+        # Transfer a duplicate handle to a Python file object; hash actual handle bytes.
+        duplicate = ctypes.c_void_p()
+        current = kernel32.GetCurrentProcess()
+        if not kernel32.DuplicateHandle(current, handle, current, ctypes.byref(duplicate), 0, False, 2):
+            raise _winerror("DuplicateHandle")
+        with os.fdopen(msvcrt.open_osfhandle(int(duplicate.value), os.O_RDONLY), "rb") as stream:
+            digest = hashlib.sha256()
+            total = 0
+            while True:
+                chunk = stream.read(1024 * 1024)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > maximum_bytes:
+                    raise WindowsSecurityError("file exceeds configured hash size bound")
+                digest.update(chunk)
+        identity_after, attrs_after = _read_file_identity(raw, directory=False)
+        if attrs_after & REPARSE_ATTRIBUTE or not identity_matches(identity_before, identity_after):
+            raise WindowsSecurityError("file identity changed during hashing")
+        return identity_before, digest.hexdigest(), total
+    finally:
+        _close_handle(kernel32, handle)
