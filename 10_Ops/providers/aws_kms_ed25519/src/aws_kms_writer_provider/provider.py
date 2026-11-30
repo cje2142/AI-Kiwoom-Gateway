@@ -261,6 +261,98 @@ class AwsKmsInstallationReceiptIssuer:
             raise AwsKmsProviderError("signed Receipt was not durably published") from exc
 
 
+class S3ReceiptV2Source:
+    """Read-only immutable Receipt v2 object source; exact body digest is checked by verifier."""
+
+    def __init__(self, *, s3_client: Any, bucket: str, prefix: str) -> None:
+        if not isinstance(bucket, str) or not bucket.strip() or not isinstance(prefix, str):
+            raise ValueError("Receipt v2 bucket and prefix are required")
+        self._s3, self._bucket, self._prefix = s3_client, bucket.strip(), prefix.strip("/")
+
+    def read_receipt_v2(self, installation_id: str) -> bytes:
+        if not _ID.fullmatch(installation_id or ""):
+            raise AwsKmsProviderError("Receipt v2 installation ID is invalid")
+        key = f"{self._prefix}/{installation_id}.json" if self._prefix else f"{installation_id}.json"
+        try:
+            body = self._s3.get_object(Bucket=self._bucket, Key=key)["Body"].read()
+            if not isinstance(body, (bytes, bytearray)) or not body:
+                raise ValueError("Receipt v2 body is empty")
+            return bytes(body)
+        except Exception as exc:
+            raise AwsKmsProviderError("immutable Receipt v2 is unavailable") from exc
+
+
+class S3InventoryV2Source:
+    """Read-only Inventory source that verifies the requested canonical digest."""
+
+    def __init__(self, *, s3_client: Any, bucket: str, prefix: str) -> None:
+        if not isinstance(bucket, str) or not bucket.strip() or not isinstance(prefix, str):
+            raise ValueError("Inventory bucket and prefix are required")
+        self._s3, self._bucket, self._prefix = s3_client, bucket.strip(), prefix.strip("/")
+
+    def read_inventory(self, manifest_ref: str, expected_sha256: str) -> bytes:
+        if not isinstance(manifest_ref, str) or not manifest_ref or not _SHA256.fullmatch(expected_sha256 or ""):
+            raise AwsKmsProviderError("Inventory reference or digest is invalid")
+        if manifest_ref.startswith("/") or ".." in manifest_ref.split("/"):
+            raise AwsKmsProviderError("Inventory reference is not a safe object key")
+        key = "/".join(part for part in (self._prefix, manifest_ref) if part)
+        try:
+            body = self._s3.get_object(Bucket=self._bucket, Key=key)["Body"].read()
+            if not isinstance(body, (bytes, bytearray)) or not body:
+                raise ValueError("Inventory object is empty")
+            return bytes(body)
+        except Exception as exc:
+            raise AwsKmsProviderError("authenticated Inventory object is unavailable") from exc
+
+
+class DynamoDbReceiptV2SequenceState:
+    """Atomic three-scope CAS for Trust Bundle, release and installation sequences.
+
+    The configured table must be a separately approved v2 table with partition key
+    state_id (String). This adapter never reuses the v1 installation-state table.
+    """
+
+    def __init__(self, *, table: Any) -> None:
+        self._table = table
+
+    def accept_verified(self, *, root_id: str, trust_bundle_sequence: int,
+                        release_scope: str, release_sequence: int,
+                        install_scope: str, install_sequence: int, receipt_id: str) -> bool:
+        values = (trust_bundle_sequence, release_sequence, install_sequence)
+        if any(isinstance(value, bool) or not isinstance(value, int) or value < 1 for value in values):
+            raise AwsKmsProviderError("Receipt v2 sequences must be positive integers")
+        if not all(isinstance(value, str) and value.strip() for value in (
+            root_id, release_scope, install_scope, receipt_id
+        )):
+            raise AwsKmsProviderError("Receipt v2 sequence scopes are required")
+        if any(not _ID.fullmatch(value) for value in (root_id, receipt_id)):
+            raise AwsKmsProviderError("Receipt v2 root or receipt ID is invalid")
+        state_id = f"v2#{root_id}#{release_scope}#{install_scope}"
+        try:
+            self._table.update_item(
+                Key={"state_id": state_id},
+                UpdateExpression=(
+                    "SET trust_bundle_sequence = :trust, release_sequence = :release, "
+                    "install_sequence = :install, receipt_id = :receipt"
+                ),
+                ConditionExpression=(
+                    "(attribute_not_exists(trust_bundle_sequence) OR trust_bundle_sequence < :trust) "
+                    "AND (attribute_not_exists(release_sequence) OR release_sequence < :release) "
+                    "AND (attribute_not_exists(install_sequence) OR install_sequence < :install)"
+                ),
+                ExpressionAttributeValues={
+                    ":trust": trust_bundle_sequence, ":release": release_sequence,
+                    ":install": install_sequence, ":receipt": receipt_id,
+                },
+            )
+            return True
+        except Exception as exc:
+            error = getattr(exc, "response", {}).get("Error", {}).get("Code")
+            if error == "ConditionalCheckFailedException":
+                return False
+            raise AwsKmsProviderError("Receipt v2 sequence compare-and-set failed") from exc
+
+
 class S3InstallationReceiptSource:
     """Read-only source for the immutable S3 Receipt objects."""
 
