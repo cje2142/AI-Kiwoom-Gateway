@@ -511,8 +511,14 @@ def _nt_open_relative(parent_handle, component: str):
             f"IO_STATUS_BLOCK.Status=0x{io_status_value:08x}, "
             f"IO_STATUS_BLOCK.Information={information_value}, "
             f"OBJECT_ATTRIBUTES.Length={attributes.Length}, "
+            f"OBJECT_ATTRIBUTES.RootDirectory={int(attributes.RootDirectory or 0)}, "
+            f"OBJECT_ATTRIBUTES.Attributes=0x{attributes.Attributes:08x}, "
             f"UNICODE_STRING.Length={name.Length}, "
-            f"UNICODE_STRING.MaximumLength={name.MaximumLength}"
+            f"UNICODE_STRING.MaximumLength={name.MaximumLength}, "
+            f"DesiredAccess=0x{(FILE_READ_ATTRIBUTES_NT | FILE_READ_CONTROL_NT | FILE_TRAVERSE_ACCESS | SYNCHRONIZE):08x}, "
+            f"ShareAccess=0x{(FILE_SHARE_READ_NT | FILE_SHARE_WRITE_NT | FILE_SHARE_DELETE_NT):08x}, "
+            f"CreateDisposition=0x{FILE_OPEN:08x}, "
+            f"CreateOptions=0x{(FILE_SYNCHRONOUS_IO_NONALERT | FILE_OPEN_REPARSE_POINT):08x}"
         )
     if not child.value:
         raise WindowsSecurityError("NtCreateFile returned success without a child HANDLE")
