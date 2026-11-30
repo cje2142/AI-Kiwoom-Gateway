@@ -34,6 +34,7 @@ from ai_kiwoom_gateway.capture.provider_provenance import (
     ProviderInstallationReceiptSource,
     ProviderInstallationReceiptTrust,
     ProviderInstallationState,
+    canonical_distribution_name,
     verify_provider_installation_provenance,
     verify_provider_installation_receipt,
 )
