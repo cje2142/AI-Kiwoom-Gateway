@@ -772,6 +772,10 @@ class WriterComposition:
         """Load the unique approved Provider using this deployment bundle's Receipt adapters."""
         from ai_kiwoom_gateway.capture.manifest_signing import load_manifest_signer_provider
 
+        if self.receipt_v2_adapters is not None:
+            raise AwsKmsProviderError(
+                "Receipt v1 Provider loading is disabled in a Receipt v2 Writer composition"
+            )
         if self.receipt_adapters is None:
             raise AwsKmsProviderError("Receipt v1 adapters are not configured in this Writer composition")
         return load_manifest_signer_provider(
