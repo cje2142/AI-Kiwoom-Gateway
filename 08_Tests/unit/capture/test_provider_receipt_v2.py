@@ -251,7 +251,7 @@ def _signed_trust_bundle_and_ras():
     ras_payload = {
         "schema": "n2e.release-approval.v1",
         "approval_id": "approval-1",
-        "issuer_id": "release-issuer",
+        "issuer_id": "installer-issuer",
         "issued_at": stamp(now - timedelta(minutes=2)),
         "not_before": before,
         "expires_at": after,
