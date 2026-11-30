@@ -427,7 +427,12 @@ def _nt_open_relative(parent_handle, component: str):
 
     from ctypes import wintypes
 
-    if not component or component in (".", "..") or "\\" in component or "/" in component or ":" in component:
+    if parent_handle is None:
+        # The initial drive root must also be opened by NtCreateFile so every
+        # RootDirectory used below is a native file handle.
+        if not component.startswith("\\??\\") or "\x00" in component:
+            raise WindowsSecurityError("native root name must be a fully-qualified NT path")
+    elif not component or component in (".", "..") or "\\" in component or "/" in component or ":" in component:
         raise WindowsSecurityError("relative child name is not a single safe component")
 
     class UNICODE_STRING(ctypes.Structure):
@@ -592,8 +597,11 @@ def verify_windows_install_root(path: str | os.PathLike[str], policy: AclPolicy)
     _validate_policy(policy)
     drive_root, components = _path_components(root)
 
-    kernel32, root_handle = _open_handle(drive_root, directory=True)
-    handles: list[tuple[object, object, str]] = [(kernel32, root_handle, "win32")]
+    # NtCreateFile documents RootDirectory as a directory handle returned by
+    # a preceding NtCreateFile call. Open the initial drive root natively too;
+    # do not seed the chain with a CreateFileW handle.
+    ntdll, root_handle = _nt_open_relative(None, "\\??\\" + drive_root)
+    handles: list[tuple[object, object, str]] = [(ntdll, root_handle, "nt")]
     evidence: list[tuple[FileIdentity, AclObservation]] = []
     try:
         evidence.append(_verify_open_directory_handle(root_handle, policy, root=not components))
@@ -628,14 +636,11 @@ def verify_windows_install_root(path: str | os.PathLike[str], policy: AclPolicy)
         close_errors: list[str] = []
         for handle_api, opened, handle_kind in reversed(handles):
             try:
-                if handle_kind == "nt":
-                    close_status = _nt_close_handle(handle_api, opened)
-                    if close_status < 0:
-                        raise WindowsSecurityError(
-                            f"NtClose failed with NTSTATUS 0x{close_status & 0xFFFFFFFF:08x}"
-                        )
-                else:
-                    _close_handle(handle_api, opened)
+                close_status = _nt_close_handle(handle_api, opened)
+                if close_status < 0:
+                    raise WindowsSecurityError(
+                        f"NtClose failed with NTSTATUS 0x{close_status & 0xFFFFFFFF:08x}"
+                    )
             except Exception as exc:  # pragma: no cover - native cleanup failure
                 close_errors.append(str(exc))
         if close_errors:
