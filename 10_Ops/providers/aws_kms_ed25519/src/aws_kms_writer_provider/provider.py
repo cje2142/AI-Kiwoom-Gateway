@@ -707,7 +707,7 @@ class WriterComposition:
 
     manifest_signer_provider_factory: Any
     manifest_trust_registry: AwsKmsTrustRegistry
-    receipt_adapters: WriterReceiptVerificationAdapters
+    receipt_adapters: WriterReceiptVerificationAdapters | None
     receipt_v2_adapters: WriterReceiptV2Adapters | None = None
 
     def load_manifest_signer_provider_v2(
@@ -758,6 +758,8 @@ class WriterComposition:
         """Load the unique approved Provider using this deployment bundle's Receipt adapters."""
         from ai_kiwoom_gateway.capture.manifest_signing import load_manifest_signer_provider
 
+        if self.receipt_adapters is None:
+            raise AwsKmsProviderError("Receipt v1 adapters are not configured in this Writer composition")
         return load_manifest_signer_provider(
             policy=policy,
             installation_context=installation_context,
@@ -802,9 +804,13 @@ def create_writer_composition(
             trust_root_public_key_sha256=trust_root_public_key_sha256,
             trust_bundle_public_key_decoder=trust_bundle_public_key_decoder,
         )
+    receipt_adapters = (
+        None if receipt_v2_adapters is not None
+        else create_writer_receipt_verification_adapters()
+    )
     return WriterComposition(
         manifest_signer_provider_factory=create_provider,
         manifest_trust_registry=create_writer_manifest_trust_registry(),
-        receipt_adapters=create_writer_receipt_verification_adapters(),
+        receipt_adapters=receipt_adapters,
         receipt_v2_adapters=receipt_v2_adapters,
     )
