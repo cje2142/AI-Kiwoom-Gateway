@@ -99,6 +99,7 @@ READ_EXECUTE = (
     | READ_CONTROL | SYNCHRONIZE | GENERIC_READ | GENERIC_EXECUTE
 )
 REPARSE_ATTRIBUTE = 0x400
+DIRECTORY_ATTRIBUTE = 0x10
 FILE_FLAG_OPEN_REPARSE_POINT = 0x00200000
 FILE_FLAG_BACKUP_SEMANTICS = 0x02000000
 FILE_READ_ATTRIBUTES_ACCESS = 0x00000080
@@ -477,7 +478,7 @@ def _nt_open_relative(parent_handle, component: str):
         None,
         FILE_SHARE_READ_NT | FILE_SHARE_WRITE_NT | FILE_SHARE_DELETE_NT,
         FILE_OPEN,
-        FILE_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT | FILE_OPEN_REPARSE_POINT,
+        FILE_SYNCHRONOUS_IO_NONALERT | FILE_OPEN_REPARSE_POINT,
         0,
         None,
         0,
@@ -487,13 +488,33 @@ def _nt_open_relative(parent_handle, component: str):
         raise WindowsSecurityError(f"NtCreateFile(relative child) failed with NTSTATUS 0x{status & 0xFFFFFFFF:08x}")
     if not child.value:
         raise WindowsSecurityError("NtCreateFile returned success without a child HANDLE")
-    if int(iosb.StatusOrPointer.Status) < 0:
+    io_status = int(iosb.StatusOrPointer.Status)
+    if io_status < 0:
         close_status = int(ntdll.NtClose(child))
         raise WindowsSecurityError(
             "NtCreateFile I/O status reported failure "
-            f"0x{int(iosb.StatusOrPointer.Status) & 0xFFFFFFFF:08x}; "
+            f"0x{io_status & 0xFFFFFFFF:08x}; "
             f"NtClose status 0x{close_status & 0xFFFFFFFF:08x}"
         )
+    # FILE_DIRECTORY_FILE is intentionally not combined with
+    # FILE_OPEN_REPARSE_POINT: that pair is outside the documented compatible
+    # CreateOptions list. Open the final object without following its reparse
+    # point, then validate its attributes before accepting it as a directory.
+    try:
+        _kernel32_api = _kernel32()
+        child_identity, child_attributes = _read_handle_identity(_kernel32_api, child)
+        if child_attributes & REPARSE_ATTRIBUTE:
+            raise WindowsSecurityError("relative child is a reparse point")
+        if not child_attributes & DIRECTORY_ATTRIBUTE:
+            raise WindowsSecurityError("relative child is not a directory")
+    except Exception:
+        close_status = int(ntdll.NtClose(child))
+        if close_status < 0:
+            raise WindowsSecurityError(
+                "relative child validation failed and NtClose failed "
+                f"with NTSTATUS 0x{close_status & 0xFFFFFFFF:08x}"
+            )
+        raise
     return ntdll, child
 
 
