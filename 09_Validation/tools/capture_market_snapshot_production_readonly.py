@@ -329,6 +329,7 @@ def main(
                 "provider_policy", "installation_id", "target_id", "install_root",
                 "deployment_id", "environment_id", "expected_target",
                 "expected_install_root_id", "expected_inventory_target", "trust_root_id",
+                "filesystem_root_binding",
             }
             if set(writer_v2_context) != required_context:
                 raise SystemExit(
