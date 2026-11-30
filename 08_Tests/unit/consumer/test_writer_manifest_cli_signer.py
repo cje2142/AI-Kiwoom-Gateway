@@ -500,37 +500,23 @@ def test_writer_main_receipt_v2_requires_explicit_loader_without_v1_fallback(tmp
     assert not Path(args.manifest).exists()
 
 
-def test_writer_main_receipt_v2_uses_injected_verified_loader_before_runtime(tmp_path, monkeypatch):
+def test_writer_main_receipt_v2_rejects_arbitrary_loader_bypass(tmp_path, monkeypatch):
     cli = _writer_cli()
     args = _args(tmp_path)
     args.provider_receipt_version = 2
     monkeypatch.setattr(cli, "parse_args", lambda: args)
-
-    provider = _SyntheticProvider(object())
-    calls = []
-
-    def provider_loader():
-        calls.append("verified-v2-provider")
-        return provider
-
-    async def fake_run(
-        received_args,
-        *,
-        manifest_signer_provider=None,
-        manifest_trust_registry=None,
-    ):
-        calls.append(("runtime", received_args, manifest_signer_provider, manifest_trust_registry))
-        return 0
-
-    monkeypatch.setattr(cli, "run", fake_run)
-    result = cli.main(
-        manifest_trust_registry=_SyntheticTrustRegistry(None),
-        provider_loader=provider_loader,
+    monkeypatch.setattr(
+        cli.asyncio,
+        "run",
+        lambda *_args, **_kwargs: pytest.fail("Writer runtime must not start through an arbitrary loader"),
     )
-    assert result == 0
-    assert calls[0] == "verified-v2-provider"
-    assert calls[1][0] == "runtime"
-    assert calls[1][2] is provider
+    with pytest.raises(SystemExit, match="arbitrary Receipt v2 provider_loader is not accepted"):
+        cli.main(
+            manifest_trust_registry=_SyntheticTrustRegistry(None),
+            provider_loader=lambda: _SyntheticProvider(object()),
+        )
+    assert not Path(args.db).exists()
+    assert not Path(args.manifest).exists()
 
 
 def test_writer_main_receipt_v2_calls_explicit_composition_before_runtime(tmp_path, monkeypatch):
