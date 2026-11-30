@@ -262,12 +262,21 @@ def test_relative_traversal_uses_each_parent_handle_and_retains_open_chain(monke
     opens = []
     verified = []
     closed = []
-    class FakeNtDll:
+    class FakeNtClose:
         def __init__(self, label):
             self.label = label
-        def NtClose(self, _handle):
+            self.argtypes = None
+            self.restype = None
+
+        def __call__(self, _handle):
+            assert self.argtypes is not None
+            assert self.restype is not None
             closed.append(self.label)
             return 0
+
+    class FakeNtDll:
+        def __init__(self, label):
+            self.NtClose = FakeNtClose(label)
 
     handles = iter(((FakeNtDll("nt-child-a"), child_a), (FakeNtDll("nt-child-b"), child_b)))
     identities = {
