@@ -672,7 +672,7 @@ def test_receipt_v2_full_preload_verification_binds_trust_ras_inventory_and_sequ
             "installer_build_id": "installer-build-1",
             "toolchain_sha256": transaction_toolchain,
             "started_at": stamp(now - timedelta(minutes=1)),
-            "completed_at": stamp(now - timedelta(seconds=35)),
+            "completed_at": stamp(now - timedelta(seconds=45)),
         },
         "validity": {
             "not_before": stamp(now - timedelta(seconds=5)),
