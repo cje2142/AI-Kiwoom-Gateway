@@ -71,6 +71,12 @@ class ReceiptV2Trust(Protocol):
     def get_public_key(self, key_id: str, purpose: str) -> bytes | None: ...
 
 
+class ReceiptV2InventorySource(Protocol):
+    """Read-only immutable inventory retrieval bound to its signed reference and digest."""
+
+    def read_inventory(self, manifest_ref: str, expected_sha256: str) -> bytes: ...
+
+
 class ReceiptV2SequenceState(Protocol):
     """One durable atomic CAS across the three independent sequence scopes."""
 
@@ -242,6 +248,7 @@ def verify_receipt_v2(
     trust: ReceiptV2Trust,
     verified_ras: VerifiedReleaseApproval,
     inventory: Mapping[str, Any] | str | bytes,
+    inventory_source: "ReceiptV2InventorySource" | None = None,
     install_root: str | Path,
     expected_target_context_sha256: str,
     expected_target: Mapping[str, str],
@@ -324,7 +331,11 @@ def verify_receipt_v2(
         if current < _parse_time(payload["validity"]["not_before"], "not_before") or current >= _parse_time(payload["validity"]["expires_at"], "expires_at"):
             raise ProviderInstallationReceiptV2Error("Receipt is outside its validity window")
 
-        if isinstance(inventory, (str, bytes)):
+        if inventory_source is not None:
+            inventory_raw = inventory_source.read_inventory(inv_claim["manifest_ref"], inv_claim["sha256"])
+            from ai_kiwoom_gateway.capture.provider_inventory import load_inventory_json
+            inventory_doc = load_inventory_json(inventory_raw)
+        elif isinstance(inventory, (str, bytes)):
             from ai_kiwoom_gateway.capture.provider_inventory import load_inventory_json
             inventory_doc = load_inventory_json(inventory)
         else:
