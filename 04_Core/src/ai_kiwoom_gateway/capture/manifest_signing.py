@@ -143,12 +143,43 @@ def load_manifest_signer_provider(
             policy, installation_context, receipt_source, receipt_trust, installation_state
         )):
             raise ManifestSignerProviderError(
-                "legacy Provider identity inputs are required after Receipt v2 verification"
+                "Receipt v2 Provider metadata policy and installation context are required"
             )
-        raise ManifestSignerProviderError(
-            "Receipt v2 passed its injected pre-load verifier, but the existing v1 Provider "
-            "provenance/consumption path is not a v2 acceptance adapter; Provider loading remains blocked"
-        )
+        try:
+            candidates = list(entry_points(group=MANIFEST_SIGNER_PROVIDER_ENTRY_POINT))
+            if len(candidates) != 1:
+                raise ManifestSignerProviderError(
+                    "exactly one protected Writer manifest signer provider must be installed"
+                )
+            candidate = candidates[0]
+            distribution = getattr(candidate, "dist", None)
+            if (
+                getattr(candidate, "group", None) != policy.entry_point_group
+                or getattr(candidate, "name", None) != policy.entry_point_name
+                or getattr(candidate, "value", None) != policy.entry_point_value
+                or distribution is None
+                or canonical_distribution_name(distribution.metadata.get("Name"))
+                    != canonical_distribution_name(policy.distribution_name)
+                or distribution.version != policy.distribution_version
+            ):
+                raise ManifestSignerProviderError(
+                    "Receipt v2 installed distribution or Entry Point does not match policy"
+                )
+            factory = candidate.load()
+            if not callable(factory):
+                raise TypeError("provider entry point is not a factory")
+            provider = factory()
+            if not callable(getattr(provider, "get_manifest_signer", None)):
+                raise ManifestSignerProviderError(
+                    "Receipt v2 protected Provider has an invalid interface"
+                )
+            return cast(ManifestSignerProvider, provider)
+        except ManifestSignerProviderError:
+            raise
+        except Exception as exc:
+            raise ManifestSignerProviderError(
+                "Receipt v2 verified Provider could not be loaded"
+            ) from exc
     if any(value is None for value in (
         policy, installation_context, receipt_source, receipt_trust, installation_state
     )):
