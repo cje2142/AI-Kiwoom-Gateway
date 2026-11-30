@@ -41,7 +41,7 @@ def _payload() -> dict:
         },
         "policy": {"policy_id": "policy-1", "revision": 1, "sha256": digest},
         "source": {"source_id": "source-1", "revision": "b" * 40},
-        "build": {"build_id": "build-1", "commit": "c" * 40, "provenance_sha256": digest},
+        "build": {"build_id": "build-1", "commit": "b" * 40, "provenance_sha256": digest},
         "target": {
             "python_implementation": "CPython", "python_version": "3.12.10",
             "abi": "cp312", "platform": "win_amd64", "install_root_id": "root-1",
