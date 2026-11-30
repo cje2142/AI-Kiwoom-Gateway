@@ -324,8 +324,6 @@ def verify_acl(observation: AclObservation, policy: AclPolicy) -> None:
             raise WindowsSecurityError("deny ACE present; explicit policy review required")
         if ace.ace_type != "ALLOW":
             raise WindowsSecurityError("unsupported ACE semantics")
-        if ace.sid == policy.writer_sid and ace.mask & policy.writer_forbidden_mask:
-            raise WindowsSecurityError("Writer principal has forbidden write/control rights")
         if ace.mask & ~int(allowed[ace.sid]):
             raise WindowsSecurityError(f"ACL principal {ace.sid} grants rights outside its allowlist")
 
