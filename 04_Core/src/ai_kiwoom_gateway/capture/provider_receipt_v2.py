@@ -221,8 +221,8 @@ def canonical_receipt_v2_payload(payload: Mapping[str, Any]) -> bytes:
     expires = _parse_time(payload["validity"]["expires_at"], "expires_at")
     started = _parse_time(payload["transaction"]["started_at"], "transaction.started_at")
     completed = _parse_time(payload["transaction"]["completed_at"], "transaction.completed_at")
-    _parse_time(payload["inventory"]["generated_at"], "inventory.generated_at")
-    if not (started <= completed <= issued and not_before <= issued < expires):
+    inventory_generated = _parse_time(payload["inventory"]["generated_at"], "inventory.generated_at")
+    if not (started <= completed <= inventory_generated <= issued and not_before <= issued < expires):
         raise ProviderInstallationReceiptV2Error("Receipt timestamps are inconsistent")
     try:
         return json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
@@ -255,9 +255,9 @@ def verify_receipt_v2(
     expected_target_id: str,
     expected_install_root_id: str,
     expected_inventory_target: Mapping[str, str],
-    inventory_source: "ReceiptV2InventorySource" | None = None,
     state: ReceiptV2SequenceState,
     trust_root_id: str,
+    inventory_source: "ReceiptV2InventorySource" | None = None,
     now: datetime | None = None,
     commit_state: bool = True,
 ) -> None:
@@ -315,8 +315,14 @@ def verify_receipt_v2(
 
         installation = payload["installation"]
         target = payload["target"]
+        receipt_target_fields = {"python_implementation", "python_version", "abi", "platform"}
+        inventory_target_fields = receipt_target_fields | {"os_build", "filesystem_identity"}
         if (
-            installation["installation_id"] != expected_installation_id
+            set(expected_target) != receipt_target_fields
+            or any(not isinstance(value, str) or not value.strip() for value in expected_target.values())
+            or set(expected_inventory_target) != inventory_target_fields
+            or any(not isinstance(value, str) or not value.strip() for value in expected_inventory_target.values())
+            or installation["installation_id"] != expected_installation_id
             or installation["target_id"] != expected_target_id
             or installation["target_context_sha256"] != expected_target_context_sha256
             or target["install_root_id"] != expected_install_root_id
@@ -351,6 +357,7 @@ def verify_receipt_v2(
             or inventory_doc["summary"]["total_bytes"] != inv_claim["total_bytes"]
             or inventory_doc["entry_point"] != inv_claim["entry_point"]
             or inventory_doc["generated_at"] != inv_claim["generated_at"]
+            or inv_claim.get("normalization_version", "n2e.inventory-path-normalization.v1") != inventory_doc["normalization"]["id"]
             or inventory_doc["installation"]["installation_id"] != expected_installation_id
             or inventory_doc["installation"]["target_id"] != expected_target_id
             or inventory_doc["installation"]["install_root_id"] != expected_install_root_id
