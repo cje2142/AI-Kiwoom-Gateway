@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import hashlib
-import json
 import os
 from datetime import datetime, timezone
 from pathlib import Path
@@ -150,13 +148,11 @@ def test_rejects_symlink_files(tmp_path):
     with pytest.raises(InstalledInventoryError, match="symlink"):
         _build(tmp_path)
 
-
-
 def test_rejects_added_file_after_inventory_was_signed(tmp_path):
-    (tmp_path / "module.py").write_text("VALUE = 1\\n", encoding="utf-8")
+    (tmp_path / "module.py").write_text("VALUE = 1\n", encoding="utf-8")
     inventory = _build(tmp_path)
     digest = installed_inventory_sha256(inventory)
-    (tmp_path / "unexpected.py").write_text("UNEXPECTED = True\\n", encoding="utf-8")
+    (tmp_path / "unexpected.py").write_text("UNEXPECTED = True\n", encoding="utf-8")
 
     with pytest.raises(InstalledInventoryError, match="differs from signed inventory"):
         verify_installed_inventory(tmp_path, inventory, expected_sha256=digest)
@@ -164,7 +160,7 @@ def test_rejects_added_file_after_inventory_was_signed(tmp_path):
 
 def test_rejects_removed_file_after_inventory_was_signed(tmp_path):
     module = tmp_path / "module.py"
-    module.write_text("VALUE = 1\\n", encoding="utf-8")
+    module.write_text("VALUE = 1\n", encoding="utf-8")
     inventory = _build(tmp_path)
     digest = installed_inventory_sha256(inventory)
     module.unlink()
