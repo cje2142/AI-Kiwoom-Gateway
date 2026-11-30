@@ -560,8 +560,8 @@ def test_receipt_v2_full_preload_verification_binds_trust_ras_inventory_and_sequ
         }],
     }
     bundle_canonical = canonical(bundle_payload)
-    bundle_raw = canonical({
-        "payload": bundle_payload,
+    bundle_document = {
+        **bundle_payload,
         "envelope": {
             "algorithm": "Ed25519",
             "root_key_id": "root-key",
@@ -569,7 +569,8 @@ def test_receipt_v2_full_preload_verification_binds_trust_ras_inventory_and_sequ
                 root_key.sign(bundle_canonical)
             ).decode("ascii").rstrip("="),
         },
-    })
+    }
+    bundle_raw = canonical(bundle_document)
 
     class BundleSource:
         def read_trust_bundle(self, _root, _sequence):
