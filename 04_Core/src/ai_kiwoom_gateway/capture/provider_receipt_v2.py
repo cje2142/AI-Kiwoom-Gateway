@@ -273,7 +273,6 @@ def verify_receipt_v2(
         policy = payload["policy"]
         entry = payload["inventory"]["entry_point"]
         ras_expected = {
-            "channel": verified_ras.channel,
             "canonical_sha256": approval["ras_sha256"],
             "approval_id": approval["approval_id"],
             "issuer_id": payload["issuer_id"],
@@ -296,6 +295,8 @@ def verify_receipt_v2(
         for field, expected in ras_expected.items():
             if getattr(verified_ras, field) != expected:
                 raise ProviderInstallationReceiptV2Error(f"Receipt/RAS binding mismatch: {field}")
+        if not isinstance(verified_ras.channel, str) or not verified_ras.channel.strip():
+            raise ProviderInstallationReceiptV2Error("verified RAS release channel is missing")
         if build["commit"] != source["revision"]:
             raise ProviderInstallationReceiptV2Error("Receipt source/build commit mismatch")
         if (
