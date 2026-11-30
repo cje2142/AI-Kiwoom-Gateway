@@ -559,6 +559,7 @@ def test_writer_main_receipt_v2_calls_explicit_composition_before_runtime(tmp_pa
             "filesystem_identity": "synthetic-volume",
         },
         "trust_root_id": "root-1",
+        "filesystem_root_binding": object(),
     }
 
     class Composition:
@@ -603,3 +604,39 @@ def test_writer_main_receipt_v2_rejects_incomplete_composition_context_before_ru
         )
     assert not Path(args.db).exists()
     assert not Path(args.manifest).exists()
+
+
+def test_receipt_v2_preload_guard_runs_after_metadata_check_and_before_entry_point_load(monkeypatch):
+    import ai_kiwoom_gateway.capture.manifest_signing as signing
+
+    policy, _context, _receipt_source, _receipt_trust, _installation_state = (
+        _synthetic_provider_provenance()
+    )
+    events = []
+
+    class FakeEntryPoint:
+        group = policy.entry_point_group
+        name = policy.entry_point_name
+        value = policy.entry_point_value
+        dist = SimpleNamespace(
+            metadata={"Name": policy.distribution_name},
+            version=policy.distribution_version,
+        )
+
+        def load(self):
+            events.append("entry-point-load")
+            return lambda: _SyntheticProvider(object())
+
+    monkeypatch.setattr(signing, "entry_points", lambda **_kwargs: [FakeEntryPoint()])
+    result = signing.load_manifest_signer_provider(
+        policy=policy,
+        receipt_version=2,
+        receipt_v2_verifier=lambda: events.append("receipt-verification"),
+        receipt_v2_preload_guard=lambda: events.append("filesystem-preload-guard"),
+    )
+    assert isinstance(result, _SyntheticProvider)
+    assert events == [
+        "receipt-verification",
+        "filesystem-preload-guard",
+        "entry-point-load",
+    ]
