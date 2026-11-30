@@ -11,7 +11,6 @@ import ctypes
 import hashlib
 import os
 import re
-import stat
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -71,6 +70,7 @@ class VerifiedDirectory:
     parent_identities: tuple[FileIdentity, ...]
 
 
+# Win32 access and attribute constants.
 FILE_READ_DATA = 0x0001
 FILE_WRITE_DATA = 0x0002
 FILE_APPEND_DATA = 0x0004
@@ -99,9 +99,11 @@ READ_EXECUTE = (
     | READ_CONTROL | SYNCHRONIZE | GENERIC_READ | GENERIC_EXECUTE
 )
 REPARSE_ATTRIBUTE = 0x400
+DIRECTORY_ATTRIBUTE = 0x10
 FILE_FLAG_OPEN_REPARSE_POINT = 0x00200000
 FILE_FLAG_BACKUP_SEMANTICS = 0x02000000
 FILE_READ_ATTRIBUTES_ACCESS = 0x00000080
+FILE_TRAVERSE_ACCESS = 0x00000020
 FILE_READ_DATA_ACCESS = 0x80000000
 FILE_SHARE_READ = 0x1
 FILE_SHARE_WRITE = 0x2
@@ -113,6 +115,20 @@ SE_FILE_OBJECT = 1
 OWNER_SECURITY_INFORMATION = 0x1
 DACL_SECURITY_INFORMATION = 0x4
 SE_DACL_PROTECTED = 0x1000
+
+# Native NT definitions. RootDirectory is the already-verified parent HANDLE;
+# ObjectName is a single child component, never a fully-qualified path.
+OBJ_CASE_INSENSITIVE = 0x00000040
+FILE_OPEN = 0x00000001
+FILE_DIRECTORY_FILE = 0x00000001
+FILE_SYNCHRONOUS_IO_NONALERT = 0x00000020
+FILE_OPEN_REPARSE_POINT = 0x00200000
+FILE_READ_ATTRIBUTES_NT = 0x00000080
+FILE_READ_CONTROL_NT = 0x00020000
+FILE_SHARE_READ_NT = 0x00000001
+FILE_SHARE_WRITE_NT = 0x00000002
+FILE_SHARE_DELETE_NT = 0x00000004
+NT_SUCCESS_LIMIT = 0x80000000
 
 
 def _require_windows() -> None:
@@ -140,7 +156,7 @@ def _open_handle(path: str, *, directory: bool = False, read_data: bool = False)
         wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE,
     ]
     create_file.restype = wintypes.HANDLE
-    access = FILE_READ_ATTRIBUTES_ACCESS | (FILE_READ_DATA_ACCESS if read_data else 0)
+    access = FILE_READ_ATTRIBUTES_ACCESS | FILE_TRAVERSE_ACCESS | SYNCHRONIZE | (FILE_READ_DATA_ACCESS if read_data else 0)
     flags = FILE_FLAG_OPEN_REPARSE_POINT
     if directory:
         flags |= FILE_FLAG_BACKUP_SEMANTICS
@@ -156,6 +172,16 @@ def _open_handle(path: str, *, directory: bool = False, read_data: bool = False)
 def _close_handle(kernel32, handle) -> None:
     if not kernel32.CloseHandle(handle):
         raise _winerror("CloseHandle")
+
+
+def _nt_close_handle(ntdll, handle) -> int:
+    """Close an NtCreateFile handle with a pointer-sized HANDLE argument."""
+    from ctypes import wintypes
+
+    close_file = ntdll.NtClose
+    close_file.argtypes = [wintypes.HANDLE]
+    close_file.restype = wintypes.LONG
+    return int(close_file(handle))
 
 
 def _read_handle_identity(kernel32, handle) -> tuple[FileIdentity, int]:
@@ -186,15 +212,6 @@ def _read_handle_identity(kernel32, handle) -> tuple[FileIdentity, int]:
         ),
         int(tag_info.FileAttributes),
     )
-
-
-def _read_file_identity(path: str, *, directory: bool = False) -> tuple[FileIdentity, int]:
-    """Read volume serial + FILE_ID_128 from a no-follow Windows handle."""
-    kernel32, handle = _open_handle(path, directory=directory)
-    try:
-        return _read_handle_identity(kernel32, handle)
-    finally:
-        _close_handle(kernel32, handle)
 
 
 def _sid_string(advapi32, sid_pointer) -> str:
@@ -291,10 +308,7 @@ def _read_acl_from_handle(handle) -> AclObservation:
         get_control.restype = wintypes.BOOL
         if not get_control(descriptor, ctypes.byref(control), ctypes.byref(revision)):
             raise _winerror("GetSecurityDescriptorControl")
-        if not control.value & SE_DACL_PROTECTED:
-            protected = False
-        else:
-            protected = True
+        protected = bool(control.value & SE_DACL_PROTECTED)
         get_length = advapi32.GetSecurityDescriptorLength
         get_length.argtypes = [ctypes.c_void_p]
         get_length.restype = wintypes.DWORD
@@ -311,14 +325,6 @@ def _read_acl_from_handle(handle) -> AclObservation:
             local_free(descriptor)
 
 
-def _read_acl(path: str) -> AclObservation:
-    kernel32, handle = _open_handle(path, directory=True)
-    try:
-        return _read_acl_from_handle(handle)
-    finally:
-        _close_handle(kernel32, handle)
-
-
 def _allowed_acl_masks(policy: AclPolicy) -> dict[str, int]:
     """Share the exact principal-specific ACL policy used by Writer root checks."""
     administrative_mask = policy.installer_write_mask & ~(GENERIC_ALL | GENERIC_WRITE)
@@ -328,7 +334,6 @@ def _allowed_acl_masks(policy: AclPolicy) -> dict[str, int]:
         policy.installer_sid: policy.installer_write_mask,
         policy.writer_sid: READ_EXECUTE,
     }
-
 
 
 def _validate_policy(policy: AclPolicy) -> None:
@@ -396,9 +401,170 @@ def _assert_absolute_local_path(raw: str) -> Path:
     return root
 
 
-def _path_chain(root: Path) -> tuple[Path, ...]:
-    absolute = Path(os.path.abspath(root))
-    return tuple(reversed([absolute, *absolute.parents]))
+def _path_components(root: Path) -> tuple[str, tuple[str, ...]]:
+    """Return a drive root and lexical child components without resolving links."""
+    raw = os.fspath(root)
+    match = re.fullmatch(r"([A-Za-z]:)[\\/]+(.*)", raw)
+    if not match:
+        raise WindowsSecurityError("only drive-rooted local paths are supported")
+    drive, tail = match.groups()
+    components = tuple(part for part in re.split(r"[\\/]+", tail) if part)
+    if any(part in (".", "..") for part in components):
+        raise WindowsSecurityError("dot path components are prohibited")
+    if any(":" in part or part.endswith((".", " ")) for part in components):
+        raise WindowsSecurityError("ambiguous Windows path component")
+    return drive + "\\", components
+
+
+def _nt_open_relative(parent_handle, component: str):
+    """Open one child relative to an already-verified directory HANDLE.
+
+    NtCreateFile uses ObjectAttributes.RootDirectory=parent_handle. The final
+    object is opened with FILE_OPEN_REPARSE_POINT (without the incompatible
+    FILE_DIRECTORY_FILE option), then its attributes are read from that same
+    handle and it is accepted only if it is a non-reparse directory.
+    """
+
+    from ctypes import wintypes
+
+    if parent_handle is None:
+        # The initial root path must be an exact NT path with a single \??\ prefix.
+        if not component.startswith("\\??\\") or "\x00" in component or "\\??\\??\\" in component:
+            raise WindowsSecurityError("native root name must be a fully-qualified NT path")
+    elif not component or component in (".", "..") or "\\" in component or "/" in component or ":" in component:
+        raise WindowsSecurityError("relative child name is not a single safe component")
+
+    class UNICODE_STRING(ctypes.Structure):
+        _fields_ = [
+            ("Length", wintypes.USHORT),
+            ("MaximumLength", wintypes.USHORT),
+            ("Buffer", wintypes.LPWSTR),
+        ]
+
+    class OBJECT_ATTRIBUTES(ctypes.Structure):
+        _fields_ = [
+            ("Length", wintypes.ULONG),
+            ("RootDirectory", wintypes.HANDLE),
+            ("ObjectName", ctypes.POINTER(UNICODE_STRING)),
+            ("Attributes", wintypes.ULONG),
+            ("SecurityDescriptor", wintypes.LPVOID),
+            ("SecurityQualityOfService", wintypes.LPVOID),
+        ]
+
+    class IO_STATUS_BLOCK_UNION(ctypes.Union):
+        _fields_ = [("Status", wintypes.LONG), ("Pointer", ctypes.c_void_p)]
+
+    class IO_STATUS_BLOCK(ctypes.Structure):
+        _fields_ = [("StatusOrPointer", IO_STATUS_BLOCK_UNION), ("Information", ctypes.c_size_t)]
+
+    # ULONG_PTR-based ABI: the union and Information begin at pointer-sized
+    # alignment, and the whole structure is two pointer-widths on Win32/Win64.
+    expected_size = 2 * ctypes.sizeof(ctypes.c_void_p)
+    if ctypes.sizeof(IO_STATUS_BLOCK) != expected_size:
+        raise WindowsSecurityError("IO_STATUS_BLOCK ctypes layout is incompatible with the process ABI")
+    if ctypes.sizeof(OBJECT_ATTRIBUTES) != (24 if ctypes.sizeof(ctypes.c_void_p) == 4 else 48):
+        raise WindowsSecurityError("OBJECT_ATTRIBUTES ctypes layout is incompatible with the process ABI")
+
+    ntdll = ctypes.WinDLL("ntdll", use_last_error=True)
+    nt_create_file = ntdll.NtCreateFile
+    nt_create_file.argtypes = [
+        ctypes.POINTER(wintypes.HANDLE), wintypes.DWORD,
+        ctypes.POINTER(OBJECT_ATTRIBUTES), ctypes.POINTER(IO_STATUS_BLOCK),
+        ctypes.c_void_p, wintypes.ULONG, wintypes.ULONG,
+        wintypes.ULONG, wintypes.ULONG, ctypes.c_void_p, wintypes.ULONG,
+    ]
+    nt_create_file.restype = wintypes.LONG
+
+    name_buffer = ctypes.create_unicode_buffer(component)
+    name = UNICODE_STRING()
+    name.Length = len(component.encode("utf-16-le"))
+    name.MaximumLength = name.Length + 2
+    name.Buffer = ctypes.cast(name_buffer, wintypes.LPWSTR)
+    attributes = OBJECT_ATTRIBUTES()
+    attributes.Length = ctypes.sizeof(OBJECT_ATTRIBUTES)
+    attributes.RootDirectory = parent_handle
+    attributes.ObjectName = ctypes.pointer(name)
+    attributes.Attributes = OBJ_CASE_INSENSITIVE
+    iosb = IO_STATUS_BLOCK()
+    child = wintypes.HANDLE()
+    # Keep the native output fields available for exact failure diagnostics.
+    status = int(nt_create_file(
+        ctypes.byref(child),
+        FILE_READ_ATTRIBUTES_NT | FILE_READ_CONTROL_NT | SYNCHRONIZE,
+        ctypes.byref(attributes), ctypes.byref(iosb),
+        None,
+        FILE_SHARE_READ_NT | FILE_SHARE_WRITE_NT | FILE_SHARE_DELETE_NT,
+        FILE_OPEN,
+        FILE_SYNCHRONOUS_IO_NONALERT | FILE_OPEN_REPARSE_POINT,
+        0,
+        None,
+        0,
+    ))
+    # NT_SUCCESS(status) is true for all non-negative NTSTATUS values.
+    if status < 0:
+        io_status_value = int(iosb.StatusOrPointer.Status) & 0xFFFFFFFF
+        information_value = int(iosb.Information)
+        raise WindowsSecurityError(
+            "NtCreateFile(relative child) failed: "
+            f"NTSTATUS=0x{status & 0xFFFFFFFF:08x}, "
+            f"IO_STATUS_BLOCK.Status=0x{io_status_value:08x}, "
+            f"IO_STATUS_BLOCK.Information={information_value}, "
+            f"OBJECT_ATTRIBUTES.Length={attributes.Length}, "
+            f"OBJECT_ATTRIBUTES.RootDirectory={int(attributes.RootDirectory or 0)}, "
+            f"OBJECT_ATTRIBUTES.Attributes=0x{attributes.Attributes:08x}, "
+            f"UNICODE_STRING.Length={name.Length}, "
+            f"UNICODE_STRING.MaximumLength={name.MaximumLength}, "
+            f"DesiredAccess=0x{(FILE_READ_ATTRIBUTES_NT | FILE_READ_CONTROL_NT | SYNCHRONIZE):08x}, "
+            f"ShareAccess=0x{(FILE_SHARE_READ_NT | FILE_SHARE_WRITE_NT | FILE_SHARE_DELETE_NT):08x}, "
+            f"CreateDisposition=0x{FILE_OPEN:08x}, "
+            f"CreateOptions=0x{(FILE_SYNCHRONOUS_IO_NONALERT | FILE_OPEN_REPARSE_POINT):08x}"
+        )
+    if not child.value:
+        raise WindowsSecurityError("NtCreateFile returned success without a child HANDLE")
+    io_status = int(iosb.StatusOrPointer.Status)
+    if io_status < 0:
+        close_status = _nt_close_handle(ntdll, child)
+        raise WindowsSecurityError(
+            "NtCreateFile I/O status reported failure "
+            f"0x{io_status & 0xFFFFFFFF:08x}; "
+            f"NtClose status 0x{close_status & 0xFFFFFFFF:08x}"
+        )
+    # FILE_DIRECTORY_FILE is intentionally not combined with
+    # FILE_OPEN_REPARSE_POINT: that pair is outside the documented compatible
+    # CreateOptions list. Open the final object without following its reparse
+    # point, then validate its attributes before accepting it as a directory.
+    try:
+        _kernel32_api = _kernel32()
+        child_identity, child_attributes = _read_handle_identity(_kernel32_api, child)
+        if child_attributes & REPARSE_ATTRIBUTE:
+            raise WindowsSecurityError("relative child is a reparse point")
+        if not child_attributes & DIRECTORY_ATTRIBUTE:
+            raise WindowsSecurityError("relative child is not a directory")
+    except Exception:
+        close_status = _nt_close_handle(ntdll, child)
+        if close_status < 0:
+            raise WindowsSecurityError(
+                "relative child validation failed and NtClose failed "
+                f"with NTSTATUS 0x{close_status & 0xFFFFFFFF:08x}"
+            )
+        raise
+    return ntdll, child
+
+
+def _verify_open_directory_handle(handle, policy: AclPolicy, *, root: bool) -> tuple[FileIdentity, AclObservation]:
+    kernel32 = _kernel32()
+    identity, attributes = _read_handle_identity(kernel32, handle)
+    if attributes & REPARSE_ATTRIBUTE:
+        raise WindowsSecurityError("reparse point encountered in relative directory traversal")
+    acl = _read_acl_from_handle(handle)
+    if root:
+        verify_acl(acl, policy)
+    else:
+        _verify_ancestor_acl(acl, policy)
+    identity_after, attributes_after = _read_handle_identity(kernel32, handle)
+    if attributes_after & REPARSE_ATTRIBUTE or not identity_matches(identity, identity_after):
+        raise WindowsSecurityError("directory handle identity changed during ACL verification")
+    return identity, acl
 
 
 def _verify_ancestor_acl(observation: AclObservation, policy: AclPolicy) -> None:
@@ -419,49 +585,72 @@ def _verify_ancestor_acl(observation: AclObservation, policy: AclPolicy) -> None
             raise WindowsSecurityError("Writer can modify an ancestor directory")
 
 
-def _read_directory_evidence(path: Path, policy: AclPolicy) -> tuple[FileIdentity, AclObservation]:
-    """Obtain identity and ACL from one handle; close only after both are read."""
-    kernel32, handle = _open_handle(str(path), directory=True)
-    try:
-        identity, attributes = _read_handle_identity(kernel32, handle)
-        if attributes & REPARSE_ATTRIBUTE:
-            raise WindowsSecurityError(f"reparse point in install-root ancestry: {path}")
-        acl = _read_acl_from_handle(handle)
-        if path == path.anchor:
-            verify_acl(acl, policy)
-        else:
-            _verify_ancestor_acl(acl, policy)
-        identity_after, attributes_after = _read_handle_identity(kernel32, handle)
-        if attributes_after & REPARSE_ATTRIBUTE or not identity_matches(identity, identity_after):
-            raise WindowsSecurityError(f"directory handle identity changed during ACL verification: {path}")
-        return identity, acl
-    finally:
-        _close_handle(kernel32, handle)
-
-
 def verify_windows_install_root(path: str | os.PathLike[str], policy: AclPolicy) -> VerifiedDirectory:
-    """Verify root and ancestor identity/ACL evidence, failing closed on uncertainty."""
+    """Verify ancestry by opening each child relative to its verified parent HANDLE.
+
+    The root drive is the only absolute-path open. Every subsequent directory
+    is opened with NtCreateFile and OBJECT_ATTRIBUTES.RootDirectory set to the
+    prior open directory HANDLE. All handles remain open until the traversal
+    and final evidence checks finish. There is intentionally no string-path
+    fallback when native relative opening is unavailable.
+    """
     _require_windows()
     raw = os.fspath(path)
     if not isinstance(raw, str):
         raise WindowsSecurityError("install root path must be text")
     root = _assert_absolute_local_path(raw)
     _validate_policy(policy)
+    drive_root, components = _path_components(root)
 
-    chain = _path_chain(root)
-    evidence: list[tuple[Path, FileIdentity, AclObservation]] = []
-    for item in chain:
-        identity, acl = _read_directory_evidence(item, policy)
-        evidence.append((item, identity, acl))
+    # NtCreateFile documents RootDirectory as a directory handle returned by
+    # a preceding NtCreateFile call. Open the initial drive root natively too;
+    # do not seed the chain with a CreateFileW handle.
+    ntdll, root_handle = _nt_open_relative(None, "\\??\\" + drive_root)
+    handles: list[tuple[object, object, str]] = [(ntdll, root_handle, "nt")]
+    evidence: list[tuple[FileIdentity, AclObservation]] = []
+    try:
+        evidence.append(_verify_open_directory_handle(root_handle, policy, root=not components))
+        parent_handle = root_handle
+        for index, component in enumerate(components):
+            ntdll, child_handle = _nt_open_relative(parent_handle, component)
+            # NtCreateFile handles must be closed through ntdll.NtClose.
+            # Retain parent handles until all descendants are verified,
+            # preventing parent-handle lifetime races.
+            handles.append((ntdll, child_handle, "nt"))
+            identity, acl = _verify_open_directory_handle(
+                child_handle, policy, root=(index == len(components) - 1),
+            )
+            evidence.append((identity, acl))
+            parent_handle = child_handle
 
-    root_identity = evidence[-1][1]
-    parent_ids = tuple(item[1] for item in reversed(evidence[:-1]))
-    return VerifiedDirectory(
-        canonical_path=os.path.abspath(raw),
-        identity=root_identity,
-        acl=evidence[-1][2],
-        parent_identities=parent_ids,
-    )
+        # Recheck every open handle after the final child has been reached.
+        kernel32 = _kernel32()
+        for (_handle_api, opened, _kind), (expected_identity, _expected_acl) in zip(handles, evidence):
+            identity_after, attributes_after = _read_handle_identity(kernel32, opened)
+            if attributes_after & REPARSE_ATTRIBUTE or not identity_matches(expected_identity, identity_after):
+                raise WindowsSecurityError("directory chain changed during final handle revalidation")
+
+        root_identity, root_acl = evidence[-1]
+        parent_ids = tuple(item[0] for item in reversed(evidence[:-1]))
+        return VerifiedDirectory(
+            canonical_path=os.path.abspath(raw),
+            identity=root_identity,
+            acl=root_acl,
+            parent_identities=parent_ids,
+        )
+    finally:
+        close_errors: list[str] = []
+        for handle_api, opened, handle_kind in reversed(handles):
+            try:
+                close_status = _nt_close_handle(handle_api, opened)
+                if close_status < 0:
+                    raise WindowsSecurityError(
+                        f"NtClose failed with NTSTATUS 0x{close_status & 0xFFFFFFFF:08x}"
+                    )
+            except Exception as exc:  # pragma: no cover - native cleanup failure
+                close_errors.append(str(exc))
+        if close_errors:
+            raise WindowsSecurityError("failed to close one or more traversal handles") from RuntimeError("; ".join(close_errors))
 
 
 def identity_matches(first: FileIdentity, second: FileIdentity) -> bool:
