@@ -14,7 +14,7 @@ import re
 from dataclasses import dataclass
 from decimal import Decimal
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Callable
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
@@ -307,12 +307,53 @@ class S3InventoryV2Source:
             raise AwsKmsProviderError("authenticated Inventory object is unavailable") from exc
 
 
-class DynamoDbReceiptV2SequenceState:
-    """Atomic independent-scope CAS using one DynamoDB transaction.
+class S3TrustBundleSource:
+    """Read-only immutable Trust Bundle source addressed by root and sequence."""
 
-    Uses three distinct state_id items so release and installation scopes do not
-    accidentally share a high-water mark. The table must be a separately
-    approved v2 table; the v1 state table is never reused.
+    def __init__(self, *, s3_client: Any, bucket: str, prefix: str) -> None:
+        if not isinstance(bucket, str) or not bucket.strip() or not isinstance(prefix, str):
+            raise ValueError("Trust Bundle bucket and prefix are required")
+        self._s3, self._bucket, self._prefix = s3_client, bucket.strip(), prefix.strip("/")
+
+    def read_trust_bundle(self, root_id: str, sequence: int) -> bytes:
+        if not _ID.fullmatch(root_id or "") or isinstance(sequence, bool) or not isinstance(sequence, int) or sequence < 1:
+            raise AwsKmsProviderError("Trust Bundle root or sequence is invalid")
+        key = "/".join(part for part in (self._prefix, root_id, f"{sequence}.json") if part)
+        try:
+            body = self._s3.get_object(Bucket=self._bucket, Key=key)["Body"].read()
+            if not isinstance(body, (bytes, bytearray)) or not body:
+                raise ValueError("Trust Bundle object is empty")
+            return bytes(body)
+        except Exception as exc:
+            raise AwsKmsProviderError("immutable Trust Bundle is unavailable") from exc
+
+
+class S3ReleaseApprovalSource:
+    """Read-only content-addressed Release Approval source."""
+
+    def __init__(self, *, s3_client: Any, bucket: str, prefix: str) -> None:
+        if not isinstance(bucket, str) or not bucket.strip() or not isinstance(prefix, str):
+            raise ValueError("RAS bucket and prefix are required")
+        self._s3, self._bucket, self._prefix = s3_client, bucket.strip(), prefix.strip("/")
+
+    def read_release_approval(self, ras_sha256: str) -> bytes:
+        if not _SHA256.fullmatch(ras_sha256 or ""):
+            raise AwsKmsProviderError("RAS object digest is invalid")
+        key = "/".join(part for part in (self._prefix, f"{ras_sha256}.json") if part)
+        try:
+            body = self._s3.get_object(Bucket=self._bucket, Key=key)["Body"].read()
+            if not isinstance(body, (bytes, bytearray)) or not body:
+                raise ValueError("RAS object is empty")
+            return bytes(body)
+        except Exception as exc:
+            raise AwsKmsProviderError("immutable Release Approval is unavailable") from exc
+
+
+class DynamoDbReceiptV2SequenceState:
+    """Atomic three-scope high-water marks plus globally unique Receipt identity.
+
+    Uses a distinct item for Trust Bundle root, release channel/package,
+    installation/target, and receipt_id. All writes are one DynamoDB transaction.
     """
 
     def __init__(self, *, client: Any, table_name: str) -> None:
@@ -321,9 +362,36 @@ class DynamoDbReceiptV2SequenceState:
         self._client = client
         self._table_name = table_name.strip()
 
-    def accept_verified(self, *, root_id: str, trust_bundle_sequence: int,
-                        release_scope: str, release_sequence: int,
-                        install_scope: str, install_sequence: int, receipt_id: str) -> bool:
+    def get_trust_bundle_checkpoint(self, root_id: str) -> tuple[int, str | None]:
+        if not _ID.fullmatch(root_id or ""):
+            raise AwsKmsProviderError("Trust Bundle root ID is invalid")
+        try:
+            response = self._client.get_item(
+                TableName=self._table_name,
+                Key={"state_id": {"S": f"v2#trust#{root_id}"}},
+                ConsistentRead=True,
+            )
+            item = response.get("Item") or {}
+            if not item:
+                return 0, None
+            sequence_text = item.get("sequence", {}).get("N")
+            digest = item.get("sha256", {}).get("S")
+            if sequence_text is None or not isinstance(digest, str) or not _SHA256.fullmatch(digest):
+                raise AwsKmsProviderError("Trust Bundle sequence checkpoint is malformed")
+            sequence = int(sequence_text)
+            if sequence < 1:
+                raise AwsKmsProviderError("Trust Bundle sequence checkpoint is invalid")
+            return sequence, digest
+        except AwsKmsProviderError:
+            raise
+        except Exception as exc:
+            raise AwsKmsProviderError("Trust Bundle sequence checkpoint read failed") from exc
+
+    def accept_verified(
+        self, *, root_id: str, trust_bundle_sequence: int, trust_bundle_sha256: str,
+        release_scope: str, release_sequence: int, release_approval_sha256: str,
+        install_scope: str, install_sequence: int, receipt_id: str, receipt_sha256: str,
+    ) -> bool:
         values = (trust_bundle_sequence, release_sequence, install_sequence)
         if any(isinstance(value, bool) or not isinstance(value, int) or value < 1 for value in values):
             raise AwsKmsProviderError("Receipt v2 sequences must be positive integers")
@@ -333,37 +401,62 @@ class DynamoDbReceiptV2SequenceState:
             raise AwsKmsProviderError("Receipt v2 sequence scopes are required")
         if any(not _ID.fullmatch(value) for value in (root_id, receipt_id)):
             raise AwsKmsProviderError("Receipt v2 root or receipt ID is invalid")
+        digests = (trust_bundle_sha256, release_approval_sha256, receipt_sha256)
+        if any(not _SHA256.fullmatch(value or "") for value in digests):
+            raise AwsKmsProviderError("Receipt v2 evidence digest is invalid")
 
         scope_values = (
-            (f"v2#trust#{root_id}", "trust_bundle_sequence", trust_bundle_sequence),
-            (f"v2#release#{release_scope}", "release_sequence", release_sequence),
-            (f"v2#install#{install_scope}", "install_sequence", install_sequence),
+            (f"v2#trust#{root_id}", trust_bundle_sequence, trust_bundle_sha256),
+            (f"v2#release#{release_scope}", release_sequence, release_approval_sha256),
+            (f"v2#install#{install_scope}", install_sequence, receipt_sha256),
         )
         transact_items = []
-        for state_id, attribute, sequence in scope_values:
+        for state_id, sequence, digest in scope_values:
             transact_items.append({
                 "Put": {
                     "TableName": self._table_name,
                     "Item": {
                         "state_id": {"S": state_id},
-                        attribute: {"N": str(sequence)},
-                        "receipt_id": {"S": receipt_id},
+                        "sequence": {"N": str(sequence)},
+                        "sha256": {"S": digest},
                     },
                     "ConditionExpression": (
-                        "attribute_not_exists(#sequence) OR #sequence < :sequence"
+                        "attribute_not_exists(#sequence) OR #sequence < :sequence "
+                        "OR (#sequence = :sequence AND #digest = :digest)"
                     ),
-                    "ExpressionAttributeNames": {"#sequence": attribute},
-                    "ExpressionAttributeValues": {":sequence": {"N": str(sequence)}},
+                    "ExpressionAttributeNames": {"#sequence": "sequence", "#digest": "sha256"},
+                    "ExpressionAttributeValues": {
+                        ":sequence": {"N": str(sequence)}, ":digest": {"S": digest},
+                    },
                 }
             })
+        transact_items.append({
+            "Put": {
+                "TableName": self._table_name,
+                "Item": {
+                    "state_id": {"S": f"v2#receipt#{receipt_id}"},
+                    "sha256": {"S": receipt_sha256},
+                },
+                "ConditionExpression": "attribute_not_exists(#digest) OR #digest = :digest",
+                "ExpressionAttributeNames": {"#digest": "sha256"},
+                "ExpressionAttributeValues": {":digest": {"S": receipt_sha256}},
+            }
+        })
         try:
             self._client.transact_write_items(TransactItems=transact_items)
             return True
         except Exception as exc:
-            error = getattr(exc, "response", {}).get("Error", {}).get("Code")
-            if error in {"TransactionCanceledException", "ConditionalCheckFailedException"}:
+            response = getattr(exc, "response", {})
+            error = response.get("Error", {}).get("Code")
+            if error == "ConditionalCheckFailedException":
                 return False
+            if error == "TransactionCanceledException":
+                reasons = response.get("CancellationReasons") or []
+                codes = [item.get("Code") for item in reasons if item]
+                if codes and all(code in {"None", "ConditionalCheckFailed"} for code in codes):
+                    return False
             raise AwsKmsProviderError("Receipt v2 atomic sequence transaction failed") from exc
+
 
 
 class S3InstallationReceiptSource:
@@ -480,7 +573,6 @@ class WriterReceiptVerificationAdapters:
 @dataclass(frozen=True, slots=True)
 class WriterReceiptV2Adapters:
     receipt_source: S3ReceiptV2Source
-    receipt_trust: AwsKmsReceiptTrust
     inventory_source: S3InventoryV2Source
     sequence_state: DynamoDbReceiptV2SequenceState
     trust_bundle_verifier: Any
@@ -489,47 +581,66 @@ class WriterReceiptV2Adapters:
 
 def create_writer_receipt_v2_adapters(
     *,
-    trust_bundle_verifier: Any,
-    ras_verifier: Any,
+    trust_root_id: str,
+    trust_root_key_id: str,
+    trust_root_public_key: bytes,
+    trust_root_public_key_sha256: str,
+    trust_bundle_public_key_decoder: Callable[[str], bytes],
 ) -> WriterReceiptV2Adapters:
-    """Compose explicit v2 adapters without inventing trust roots or AWS resources.
+    """Compose concrete Trust Bundle/RAS verifiers and read-only v2 sources.
 
-    The Trust Bundle and RAS verifiers must be deployment-provided implementations
-    backed by independently pinned root material and authenticated immutable sources.
+    Root key material and its fingerprint must be supplied out-of-band by the
+    deployment owner. Public-key encoding inside Trust Bundle records is decoded
+    only by the explicitly supplied decoder; this factory does not guess it.
     """
-    if not callable(getattr(trust_bundle_verifier, "verify_current_bundle", None)):
-        raise AwsKmsProviderError("an authenticated Trust Bundle verifier is required")
-    if not callable(getattr(ras_verifier, "verify_release_approval", None)):
-        raise AwsKmsProviderError("an authenticated RAS verifier is required")
+    from ai_kiwoom_gateway.capture.provider_receipt_v2 import (
+        SignedReleaseApprovalVerifier,
+        SignedTrustBundleVerifier,
+    )
     import boto3
 
-    kms = boto3.client("kms")
     s3 = boto3.client("s3")
+    dynamodb = boto3.client("dynamodb")
+    state = DynamoDbReceiptV2SequenceState(
+        client=dynamodb,
+        table_name=os.environ["GW_N2E_RECEIPT_V2_STATE_TABLE"].strip(),
+    )
+    trust_source = S3TrustBundleSource(
+        s3_client=s3,
+        bucket=os.environ["GW_N2E_TRUST_BUNDLE_BUCKET"].strip(),
+        prefix=os.environ.get("GW_N2E_TRUST_BUNDLE_PREFIX", "trust-bundles"),
+    )
+    ras_source = S3ReleaseApprovalSource(
+        s3_client=s3,
+        bucket=os.environ["GW_N2E_RELEASE_APPROVAL_BUCKET"].strip(),
+        prefix=os.environ.get("GW_N2E_RELEASE_APPROVAL_PREFIX", "release-approvals"),
+    )
+    trust_verifier = SignedTrustBundleVerifier(
+        source=trust_source,
+        state=state,
+        root_id=trust_root_id,
+        root_key_id=trust_root_key_id,
+        root_public_key=trust_root_public_key,
+        root_public_key_sha256=trust_root_public_key_sha256,
+        public_key_decoder=trust_bundle_public_key_decoder,
+    )
+    ras_verifier = SignedReleaseApprovalVerifier(source=ras_source)
     return WriterReceiptV2Adapters(
         receipt_source=S3ReceiptV2Source(
             s3_client=s3,
             bucket=os.environ["GW_N2E_RECEIPT_V2_BUCKET"].strip(),
             prefix=os.environ.get("GW_N2E_RECEIPT_V2_PREFIX", "provider-installation-receipts-v2"),
         ),
-        receipt_trust=AwsKmsReceiptTrust(
-            kms_client=kms,
-            key_id=os.environ["GW_N2E_RECEIPT_V2_KEY_ID"].strip(),
-            kms_key_id=os.environ["GW_N2E_RECEIPT_V2_KMS_KEY_ARN"].strip(),
-            fingerprint=os.environ["GW_N2E_RECEIPT_V2_PUBLIC_KEY_SHA256"].strip().lower(),
-            status=os.environ["GW_N2E_RECEIPT_V2_KEY_STATUS"].strip().upper(),
-        ),
         inventory_source=S3InventoryV2Source(
             s3_client=s3,
             bucket=os.environ["GW_N2E_INVENTORY_V2_BUCKET"].strip(),
             prefix=os.environ.get("GW_N2E_INVENTORY_V2_PREFIX", "installed-inventories"),
         ),
-        sequence_state=DynamoDbReceiptV2SequenceState(
-            client=boto3.client("dynamodb"),
-            table_name=os.environ["GW_N2E_RECEIPT_V2_STATE_TABLE"].strip(),
-        ),
-        trust_bundle_verifier=trust_bundle_verifier,
+        sequence_state=state,
+        trust_bundle_verifier=trust_verifier,
         ras_verifier=ras_verifier,
     )
+
 
 
 def create_writer_manifest_trust_registry() -> AwsKmsTrustRegistry:
@@ -621,11 +732,9 @@ class WriterComposition:
             receipt = load_receipt_v2(raw)
             verify_receipt_v2(
                 receipt,
-                trust=adapters.receipt_trust,
-                verified_ras=None,
                 trust_bundle_verifier=adapters.trust_bundle_verifier,
                 ras_verifier=adapters.ras_verifier,
-                inventory=None,
+                provider_policy=provider_policy,
                 install_root=install_root,
                 expected_target_context_sha256=expected_target_context_sha256,
                 expected_target=expected_target,
@@ -669,23 +778,29 @@ class WriterComposition:
 
 def create_writer_composition(
     *,
-    trust_bundle_verifier: Any = None,
-    ras_verifier: Any = None,
+    trust_root_id: str | None = None,
+    trust_root_key_id: str | None = None,
+    trust_root_public_key: bytes | None = None,
+    trust_root_public_key_sha256: str | None = None,
+    trust_bundle_public_key_decoder: Callable[[str], bytes] | None = None,
 ) -> WriterComposition:
-    """Compose Writer adapters; v2 requires explicit authenticated Trust/RAS verifiers.
-
-    Construction does not install a Provider, start a runtime, access an operational
-    database, provision AWS resources, or authorize production acceptance.
-    """
+    """Compose Writer adapters without provisioning resources or enabling production."""
     from .factory import create_provider
 
-    if (trust_bundle_verifier is None) != (ras_verifier is None):
-        raise AwsKmsProviderError("Trust Bundle and RAS verifiers must be supplied together")
+    v2_values = (
+        trust_root_id, trust_root_key_id, trust_root_public_key,
+        trust_root_public_key_sha256, trust_bundle_public_key_decoder,
+    )
     receipt_v2_adapters = None
-    if trust_bundle_verifier is not None:
+    if any(value is not None for value in v2_values):
+        if any(value is None for value in v2_values):
+            raise AwsKmsProviderError("all pinned Trust Bundle bootstrap inputs are required for Receipt v2")
         receipt_v2_adapters = create_writer_receipt_v2_adapters(
-            trust_bundle_verifier=trust_bundle_verifier,
-            ras_verifier=ras_verifier,
+            trust_root_id=trust_root_id,
+            trust_root_key_id=trust_root_key_id,
+            trust_root_public_key=trust_root_public_key,
+            trust_root_public_key_sha256=trust_root_public_key_sha256,
+            trust_bundle_public_key_decoder=trust_bundle_public_key_decoder,
         )
     return WriterComposition(
         manifest_signer_provider_factory=create_provider,
