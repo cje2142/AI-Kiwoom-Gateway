@@ -189,18 +189,94 @@ def test_directory_evidence_rejects_identity_change_on_same_handle(monkeypatch, 
         security._read_directory_evidence(tmp_path, policy)
 
 
-def test_unknown_or_non_integer_acl_masks_fail_closed():
+@pytest.mark.parametrize("field,value", [
+    ("installer_write_mask", True),
+    ("installer_write_mask", "1"),
+    ("installer_write_mask", -1),
+    ("installer_write_mask", 0x1_0000_0000),
+    ("writer_forbidden_mask", False),
+    ("untrusted_forbidden_mask", -1),
+])
+def test_invalid_acl_policy_masks_fail_closed(field, value):
+    values = {
+        "system_sid": "S-1-5-18",
+        "administrators_sid": "S-1-5-32-544",
+        "installer_sid": "S-1-5-21-100-200-300-1001",
+        "writer_sid": "S-1-5-21-100-200-300-1002",
+        "allowed_owner_sids": frozenset({"S-1-5-18", "S-1-5-32-544"}),
+        "installer_write_mask": security.WRITE_LIKE | security.READ_EXECUTE,
+        "writer_forbidden_mask": security.WRITE_LIKE,
+        "untrusted_forbidden_mask": security.WRITE_LIKE,
+    }
+    values[field] = value
+    policy = security.AclPolicy(**values)
+    with pytest.raises(security.WindowsSecurityError):
+        security._validate_policy(policy)
+        security.verify_acl(_acl(), policy)
+
+
+def test_invalid_or_duplicate_acl_policy_sids_fail_closed():
     policy = _policy()
-    for bad in (True, "1", -1):
-        invalid = security.AclPolicy(
-            system_sid=policy.system_sid,
-            administrators_sid=policy.administrators_sid,
-            installer_sid=policy.installer_sid,
-            writer_sid=policy.writer_sid,
-            allowed_owner_sids=policy.allowed_owner_sids,
-            installer_write_mask=bad,
-            writer_forbidden_mask=policy.writer_forbidden_mask,
-            untrusted_forbidden_mask=policy.untrusted_forbidden_mask,
-        )
-        with pytest.raises(security.WindowsSecurityError):
-            security.verify_windows_install_root("C:\\n2e", invalid) if security.sys.platform == "win32" else security._validate_policy(invalid)
+    duplicate = security.AclPolicy(
+        system_sid=policy.system_sid,
+        administrators_sid=policy.system_sid,
+        installer_sid=policy.installer_sid,
+        writer_sid=policy.writer_sid,
+        allowed_owner_sids=policy.allowed_owner_sids,
+        installer_write_mask=policy.installer_write_mask,
+        writer_forbidden_mask=policy.writer_forbidden_mask,
+        untrusted_forbidden_mask=policy.untrusted_forbidden_mask,
+    )
+    with pytest.raises(security.WindowsSecurityError, match="distinct"):
+        security._validate_policy(duplicate)
+    empty_owners = security.AclPolicy(
+        system_sid=policy.system_sid,
+        administrators_sid=policy.administrators_sid,
+        installer_sid=policy.installer_sid,
+        writer_sid=policy.writer_sid,
+        allowed_owner_sids=frozenset(),
+        installer_write_mask=policy.installer_write_mask,
+        writer_forbidden_mask=policy.writer_forbidden_mask,
+        untrusted_forbidden_mask=policy.untrusted_forbidden_mask,
+    )
+    with pytest.raises(security.WindowsSecurityError, match="allowed owner"):
+        security._validate_policy(empty_owners)
+
+
+def test_directory_evidence_reads_identity_and_acl_from_same_handle(monkeypatch, tmp_path):
+    policy = _policy()
+    handle = object()
+    calls = []
+    identity = security.FileIdentity(7, "a" * 32)
+    monkeypatch.setattr(security, "_open_handle", lambda *_args, **_kwargs: ("kernel", handle))
+    monkeypatch.setattr(
+        security, "_read_handle_identity",
+        lambda kernel, opened: calls.append(("identity", kernel, opened)) or (identity, 0),
+    )
+    monkeypatch.setattr(
+        security, "_read_acl_from_handle",
+        lambda opened: calls.append(("acl", opened)) or _acl(),
+    )
+    monkeypatch.setattr(security, "_close_handle", lambda kernel, opened: calls.append(("close", kernel, opened)))
+    result = security._read_directory_evidence(tmp_path, policy)
+    assert result == (identity, _acl())
+    assert calls == [
+        ("identity", "kernel", handle),
+        ("acl", handle),
+        ("identity", "kernel", handle),
+        ("close", "kernel", handle),
+    ]
+
+
+def test_directory_evidence_rejects_identity_change_on_same_handle(monkeypatch, tmp_path):
+    policy = _policy()
+    handle = object()
+    before = security.FileIdentity(7, "a" * 32)
+    after = security.FileIdentity(7, "b" * 32)
+    identities = iter(((before, 0), (after, 0)))
+    monkeypatch.setattr(security, "_open_handle", lambda *_args, **_kwargs: ("kernel", handle))
+    monkeypatch.setattr(security, "_read_handle_identity", lambda *_args: next(identities))
+    monkeypatch.setattr(security, "_read_acl_from_handle", lambda _handle: _acl())
+    monkeypatch.setattr(security, "_close_handle", lambda *_args: None)
+    with pytest.raises(security.WindowsSecurityError, match="identity changed"):
+        security._read_directory_evidence(tmp_path, policy)
