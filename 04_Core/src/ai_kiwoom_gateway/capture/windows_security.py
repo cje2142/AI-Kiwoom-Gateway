@@ -475,7 +475,7 @@ def _nt_open_relative(parent_handle, component: str):
     name = UNICODE_STRING()
     name.Length = len(component.encode("utf-16-le"))
     name.MaximumLength = name.Length + 2
-    name.Buffer = ctypes.cast(name_buffer, ctypes.c_void_p)
+    name.Buffer = ctypes.cast(name_buffer, wintypes.LPWSTR)
     attributes = OBJECT_ATTRIBUTES()
     attributes.Length = ctypes.sizeof(OBJECT_ATTRIBUTES)
     attributes.RootDirectory = parent_handle
