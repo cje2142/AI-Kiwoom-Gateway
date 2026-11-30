@@ -115,12 +115,40 @@ def load_manifest_signer_provider(
     receipt_source: ProviderInstallationReceiptSource | None = None,
     receipt_trust: ProviderInstallationReceiptTrust | None = None,
     installation_state: ProviderInstallationState | None = None,
+    receipt_version: int = 1,
+    receipt_v2_verifier: Callable[[], None] | None = None,
 ) -> ManifestSignerProvider:
     """Load the one Writer signer Provider only after signed receipt verification.
 
     Trust roots, authenticated receipt source and monotonic state are all
     deployment-owned. This function supplies no default backend or trust root.
     """
+    if receipt_version not in (1, 2) or isinstance(receipt_version, bool):
+        raise ManifestSignerProviderError("unsupported installation Receipt version")
+    if receipt_version == 2:
+        # Receipt v2 is a separate installed-artifact acceptance contract.
+        # Do not silently fall back to preparation-only Receipt v1.
+        if not callable(receipt_v2_verifier):
+            raise ManifestSignerProviderError(
+                "Receipt v2 verifier and authenticated RAS/Trust Bundle/Inventory adapters "
+                "are required; fail closed before Entry Point discovery"
+            )
+        try:
+            receipt_v2_verifier()
+        except Exception as exc:
+            raise ManifestSignerProviderError(
+                "Receipt v2 pre-load verification failed; Provider loading blocked"
+            ) from exc
+        if any(value is None for value in (
+            policy, installation_context, receipt_source, receipt_trust, installation_state
+        )):
+            raise ManifestSignerProviderError(
+                "legacy Provider identity inputs are required after Receipt v2 verification"
+            )
+        raise ManifestSignerProviderError(
+            "Receipt v2 passed its injected pre-load verifier, but the existing v1 Provider "
+            "provenance/consumption path is not a v2 acceptance adapter; Provider loading remains blocked"
+        )
     if any(value is None for value in (
         policy, installation_context, receipt_source, receipt_trust, installation_state
     )):
