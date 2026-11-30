@@ -103,6 +103,7 @@ DIRECTORY_ATTRIBUTE = 0x10
 FILE_FLAG_OPEN_REPARSE_POINT = 0x00200000
 FILE_FLAG_BACKUP_SEMANTICS = 0x02000000
 FILE_READ_ATTRIBUTES_ACCESS = 0x00000080
+FILE_TRAVERSE_ACCESS = 0x00000020
 FILE_READ_DATA_ACCESS = 0x80000000
 FILE_SHARE_READ = 0x1
 FILE_SHARE_WRITE = 0x2
@@ -155,7 +156,7 @@ def _open_handle(path: str, *, directory: bool = False, read_data: bool = False)
         wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE,
     ]
     create_file.restype = wintypes.HANDLE
-    access = FILE_READ_ATTRIBUTES_ACCESS | (FILE_READ_DATA_ACCESS if read_data else 0)
+    access = FILE_READ_ATTRIBUTES_ACCESS | FILE_TRAVERSE_ACCESS | SYNCHRONIZE | (FILE_READ_DATA_ACCESS if read_data else 0)
     flags = FILE_FLAG_OPEN_REPARSE_POINT
     if directory:
         flags |= FILE_FLAG_BACKUP_SEMANTICS
@@ -171,6 +172,16 @@ def _open_handle(path: str, *, directory: bool = False, read_data: bool = False)
 def _close_handle(kernel32, handle) -> None:
     if not kernel32.CloseHandle(handle):
         raise _winerror("CloseHandle")
+
+
+def _nt_close_handle(ntdll, handle) -> int:
+    """Close an NtCreateFile handle with a pointer-sized HANDLE argument."""
+    from ctypes import wintypes
+
+    close_file = ntdll.NtClose
+    close_file.argtypes = [wintypes.HANDLE]
+    close_file.restype = wintypes.LONG
+    return int(close_file(handle))
 
 
 def _read_handle_identity(kernel32, handle) -> tuple[FileIdentity, int]:
@@ -474,7 +485,7 @@ def _nt_open_relative(parent_handle, component: str):
     child = wintypes.HANDLE()
     status = int(nt_create_file(
         ctypes.byref(child),
-        FILE_READ_ATTRIBUTES_NT | FILE_READ_CONTROL_NT | SYNCHRONIZE,
+        FILE_READ_ATTRIBUTES_NT | FILE_READ_CONTROL_NT | FILE_TRAVERSE_ACCESS | SYNCHRONIZE,
         ctypes.byref(attributes), ctypes.byref(iosb),
         None,
         FILE_SHARE_READ_NT | FILE_SHARE_WRITE_NT | FILE_SHARE_DELETE_NT,
@@ -491,7 +502,7 @@ def _nt_open_relative(parent_handle, component: str):
         raise WindowsSecurityError("NtCreateFile returned success without a child HANDLE")
     io_status = int(iosb.StatusOrPointer.Status)
     if io_status < 0:
-        close_status = int(ntdll.NtClose(child))
+        close_status = _nt_close_handle(ntdll, child)
         raise WindowsSecurityError(
             "NtCreateFile I/O status reported failure "
             f"0x{io_status & 0xFFFFFFFF:08x}; "
@@ -607,7 +618,7 @@ def verify_windows_install_root(path: str | os.PathLike[str], policy: AclPolicy)
         for handle_api, opened, handle_kind in reversed(handles):
             try:
                 if handle_kind == "nt":
-                    close_status = int(handle_api.NtClose(opened))
+                    close_status = _nt_close_handle(handle_api, opened)
                     if close_status < 0:
                         raise WindowsSecurityError(
                             f"NtClose failed with NTSTATUS 0x{close_status & 0xFFFFFFFF:08x}"
