@@ -447,3 +447,231 @@ def test_writer_composition_delegates_provider_loading_and_signer_resolution(mon
 
     assert bundle.resolve_manifest_signer("provider") == "signer"
     assert calls["resolve"] == ("provider", registry)
+
+
+
+def test_v2_s3_sources_use_content_addressed_keys_and_reject_unsafe_inventory_ref():
+    import io
+    from aws_kms_writer_provider.provider import (
+        S3InventoryV2Source,
+        S3ReceiptV2Source,
+        S3ReleaseApprovalSource,
+        S3TrustBundleSource,
+        AwsKmsProviderError,
+    )
+
+    class FakeS3:
+        def __init__(self):
+            self.calls = []
+
+        def get_object(self, *, Bucket, Key):
+            self.calls.append((Bucket, Key))
+            return {"Body": io.BytesIO(b"synthetic-object")}
+
+    s3 = FakeS3()
+    trust = S3TrustBundleSource(s3_client=s3, bucket="trust-bucket", prefix="bundles")
+    ras = S3ReleaseApprovalSource(s3_client=s3, bucket="ras-bucket", prefix="releases")
+    receipt = S3ReceiptV2Source(s3_client=s3, bucket="receipt-bucket", prefix="receipts")
+    inventory = S3InventoryV2Source(s3_client=s3, bucket="inventory-bucket", prefix="inventories")
+
+    assert trust.read_trust_bundle("root-1", 4) == b"synthetic-object"
+    assert ras.read_release_approval("a" * 64) == b"synthetic-object"
+    assert receipt.read_receipt_v2("install-1") == b"synthetic-object"
+    assert inventory.read_inventory("install-1/inventory.json", "b" * 64) == b"synthetic-object"
+    assert s3.calls == [
+        ("trust-bucket", "bundles/root-1/4.json"),
+        ("ras-bucket", f"releases/{'a' * 64}.json"),
+        ("receipt-bucket", "receipts/install-1.json"),
+        ("inventory-bucket", "inventories/install-1/inventory.json"),
+    ]
+    with pytest.raises(AwsKmsProviderError, match="safe object key"):
+        inventory.read_inventory("../outside.json", "b" * 64)
+
+
+def test_v2_dynamodb_sequence_state_reads_checkpoint_and_transacts_independent_scopes():
+    import hashlib
+    from aws_kms_writer_provider.provider import DynamoDbReceiptV2SequenceState
+
+    class FakeDynamo:
+        def __init__(self):
+            self.items = {}
+            self.transaction = None
+
+        def get_item(self, **kwargs):
+            key = kwargs["Key"]["state_id"]["S"]
+            return {"Item": self.items.get(key, {})}
+
+        def transact_write_items(self, *, TransactItems):
+            self.transaction = TransactItems
+            for item in TransactItems:
+                state_id = item["Put"]["Item"]["state_id"]["S"]
+                self.items[state_id] = item["Put"]["Item"]
+
+    client = FakeDynamo()
+    state = DynamoDbReceiptV2SequenceState(client=client, table_name="v2-sequence-state")
+    assert state.get_trust_bundle_checkpoint("root-1") == (0, None)
+
+    accepted = state.accept_verified(
+        root_id="root-1",
+        trust_bundle_sequence=2,
+        trust_bundle_sha256="a" * 64,
+        release_scope="stable:example-provider",
+        release_sequence=5,
+        release_approval_sha256="b" * 64,
+        install_scope="install-1:target-1",
+        install_sequence=9,
+        receipt_id="receipt-1",
+        receipt_sha256="c" * 64,
+    )
+    assert accepted is True
+    assert len(client.transaction) == 4
+    state_ids = [item["Put"]["Item"]["state_id"]["S"] for item in client.transaction]
+    assert state_ids == [
+        "v2#trust#root-1",
+        "v2#release#" + hashlib.sha256(b"stable:example-provider").hexdigest(),
+        "v2#install#" + hashlib.sha256(b"install-1:target-1").hexdigest(),
+        "v2#receipt#receipt-1",
+    ]
+    assert state.get_trust_bundle_checkpoint("root-1") == (2, "a" * 64)
+    assert all(
+        "attribute_not_exists(#sequence)" in item["Put"]["ConditionExpression"]
+        or "attribute_not_exists(#digest)" in item["Put"]["ConditionExpression"]
+        for item in client.transaction
+    )
+
+
+def test_v2_dynamodb_sequence_state_returns_false_for_conditional_replay():
+    from aws_kms_writer_provider.provider import DynamoDbReceiptV2SequenceState
+
+    class ConditionalFailure(Exception):
+        response = {
+            "Error": {"Code": "TransactionCanceledException"},
+            "CancellationReasons": [
+                {"Code": "ConditionalCheckFailed"},
+                {"Code": "None"},
+                {"Code": "None"},
+                {"Code": "None"},
+            ],
+        }
+
+    class FakeDynamo:
+        def transact_write_items(self, **_kwargs):
+            raise ConditionalFailure()
+
+    state = DynamoDbReceiptV2SequenceState(
+        client=FakeDynamo(), table_name="v2-sequence-state"
+    )
+    assert state.accept_verified(
+        root_id="root-1",
+        trust_bundle_sequence=1,
+        trust_bundle_sha256="a" * 64,
+        release_scope="stable:example-provider",
+        release_sequence=1,
+        release_approval_sha256="b" * 64,
+        install_scope="install-1:target-1",
+        install_sequence=1,
+        receipt_id="receipt-1",
+        receipt_sha256="c" * 64,
+    ) is False
+
+
+
+def test_v2_writer_composition_rejects_v1_provider_load_path(monkeypatch):
+    from aws_kms_writer_provider import provider as module
+    import ai_kiwoom_gateway.capture.manifest_signing as signing
+
+    bundle = module.WriterComposition(
+        manifest_signer_provider_factory=object(),
+        manifest_trust_registry=object(),
+        receipt_adapters=object(),
+        receipt_v2_adapters=object(),
+    )
+    monkeypatch.setattr(
+        signing,
+        "load_manifest_signer_provider",
+        lambda **_kwargs: pytest.fail("v1 Entry Point loading must not run in v2 composition"),
+    )
+    with pytest.raises(module.AwsKmsProviderError, match="disabled in a Receipt v2 Writer composition"):
+        bundle.load_manifest_signer_provider(policy=object(), installation_context=object())
+
+
+def test_v2_writer_composition_fails_before_provider_loader_when_adapters_missing(monkeypatch):
+    from aws_kms_writer_provider import provider as module
+    import ai_kiwoom_gateway.capture.manifest_signing as signing
+
+    bundle = module.WriterComposition(
+        manifest_signer_provider_factory=object(),
+        manifest_trust_registry=object(),
+        receipt_adapters=None,
+        receipt_v2_adapters=None,
+    )
+    monkeypatch.setattr(
+        signing,
+        "load_manifest_signer_provider",
+        lambda **_kwargs: pytest.fail("provider loader must not run without v2 adapters"),
+    )
+    with pytest.raises(module.AwsKmsProviderError, match="Receipt v1 adapters are not configured"):
+        bundle.load_manifest_signer_provider(policy=object(), installation_context=object())
+
+def test_create_writer_composition_selects_v2_without_v1_adapters(monkeypatch):
+    from aws_kms_writer_provider import provider as module
+
+    calls = []
+    monkeypatch.setattr(
+        module, "create_writer_receipt_v2_adapters",
+        lambda **kwargs: calls.append(("v2", kwargs)) or object(),
+    )
+    monkeypatch.setattr(
+        module, "create_writer_manifest_trust_registry",
+        lambda: calls.append(("trust", None)) or object(),
+    )
+    monkeypatch.setattr(
+        module, "create_writer_receipt_verification_adapters",
+        lambda: pytest.fail("Receipt v1 adapters must not be constructed for v2"),
+    )
+
+    decoder = lambda value: b"decoded"
+    composition = module.create_writer_composition(
+        receipt_version=2,
+        trust_root_id="root-1",
+        trust_root_key_id="root-key",
+        trust_root_public_key=b"r" * 32,
+        trust_root_public_key_sha256="a" * 64,
+        trust_bundle_public_key_decoder=decoder,
+    )
+    assert composition.receipt_v2_adapters is not None
+    assert composition.receipt_adapters is None
+    assert [call[0] for call in calls] == ["v2", "trust"]
+    assert calls[0][1]["trust_bundle_public_key_decoder"] is decoder
+
+
+def test_create_writer_composition_v2_requires_all_pinned_root_inputs(monkeypatch):
+    from aws_kms_writer_provider import provider as module
+
+    monkeypatch.setattr(
+        module, "create_writer_receipt_v2_adapters",
+        lambda **_kwargs: pytest.fail("incomplete Trust Root must fail before adapter creation"),
+    )
+    with pytest.raises(module.AwsKmsProviderError, match="all pinned Trust Bundle"):
+        module.create_writer_composition(
+            receipt_version=2,
+            trust_root_id="root-1",
+        )
+
+
+def test_create_writer_composition_rejects_v1_with_v2_trust_bootstrap(monkeypatch):
+    from aws_kms_writer_provider import provider as module
+
+    monkeypatch.setattr(
+        module, "create_writer_receipt_verification_adapters",
+        lambda: object(),
+    )
+    monkeypatch.setattr(
+        module, "create_writer_manifest_trust_registry",
+        lambda: object(),
+    )
+    with pytest.raises(module.AwsKmsProviderError, match="only for Receipt v2"):
+        module.create_writer_composition(
+            receipt_version=1,
+            trust_root_id="root-1",
+        )

@@ -34,6 +34,7 @@ from ai_kiwoom_gateway.capture.provider_provenance import (
     ProviderInstallationReceiptSource,
     ProviderInstallationReceiptTrust,
     ProviderInstallationState,
+    canonical_distribution_name,
     verify_provider_installation_provenance,
     verify_provider_installation_receipt,
 )
@@ -115,12 +116,69 @@ def load_manifest_signer_provider(
     receipt_source: ProviderInstallationReceiptSource | None = None,
     receipt_trust: ProviderInstallationReceiptTrust | None = None,
     installation_state: ProviderInstallationState | None = None,
+    receipt_version: int = 1,
+    receipt_v2_verifier: Callable[[], None] | None = None,
 ) -> ManifestSignerProvider:
     """Load the one Writer signer Provider only after signed receipt verification.
 
     Trust roots, authenticated receipt source and monotonic state are all
     deployment-owned. This function supplies no default backend or trust root.
     """
+    if receipt_version not in (1, 2) or isinstance(receipt_version, bool):
+        raise ManifestSignerProviderError("unsupported installation Receipt version")
+    if receipt_version == 2:
+        # Receipt v2 is a separate installed-artifact acceptance contract.
+        # Do not silently fall back to preparation-only Receipt v1.
+        if not callable(receipt_v2_verifier):
+            raise ManifestSignerProviderError(
+                "Receipt v2 verifier and authenticated RAS/Trust Bundle/Inventory adapters "
+                "are required; fail closed before Entry Point discovery"
+            )
+        try:
+            receipt_v2_verifier()
+        except Exception as exc:
+            raise ManifestSignerProviderError(
+                "Receipt v2 pre-load verification failed; Provider loading blocked"
+            ) from exc
+        if policy is None:
+            raise ManifestSignerProviderError(
+                "Receipt v2 Provider metadata policy is required"
+            )
+        try:
+            candidates = list(entry_points(group=MANIFEST_SIGNER_PROVIDER_ENTRY_POINT))
+            if len(candidates) != 1:
+                raise ManifestSignerProviderError(
+                    "exactly one protected Writer manifest signer provider must be installed"
+                )
+            candidate = candidates[0]
+            distribution = getattr(candidate, "dist", None)
+            if (
+                getattr(candidate, "group", None) != policy.entry_point_group
+                or getattr(candidate, "name", None) != policy.entry_point_name
+                or getattr(candidate, "value", None) != policy.entry_point_value
+                or distribution is None
+                or canonical_distribution_name(distribution.metadata.get("Name"))
+                    != canonical_distribution_name(policy.distribution_name)
+                or distribution.version != policy.distribution_version
+            ):
+                raise ManifestSignerProviderError(
+                    "Receipt v2 installed distribution or Entry Point does not match policy"
+                )
+            factory = candidate.load()
+            if not callable(factory):
+                raise TypeError("provider entry point is not a factory")
+            provider = factory()
+            if not callable(getattr(provider, "get_manifest_signer", None)):
+                raise ManifestSignerProviderError(
+                    "Receipt v2 protected Provider has an invalid interface"
+                )
+            return cast(ManifestSignerProvider, provider)
+        except ManifestSignerProviderError:
+            raise
+        except Exception as exc:
+            raise ManifestSignerProviderError(
+                "Receipt v2 verified Provider could not be loaded"
+            ) from exc
     if any(value is None for value in (
         policy, installation_context, receipt_source, receipt_trust, installation_state
     )):

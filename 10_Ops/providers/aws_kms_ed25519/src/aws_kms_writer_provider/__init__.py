@@ -2,6 +2,13 @@
 
 from .provider import (
     AwsKmsEd25519Signer,
+    S3ReceiptV2Source,
+    S3InventoryV2Source,
+    S3TrustBundleSource,
+    S3ReleaseApprovalSource,
+    DynamoDbReceiptV2SequenceState,
+    WriterReceiptV2Adapters,
+    create_writer_receipt_v2_adapters,
     AwsKmsWriterManifestProvider,
     AwsKmsTrustRegistry,
     AwsKmsReceiptTrust,
@@ -16,6 +23,13 @@ from .provider import (
 
 __all__ = [
     "AwsKmsEd25519Signer",
+    "S3ReceiptV2Source",
+    "S3InventoryV2Source",
+    "S3TrustBundleSource",
+    "S3ReleaseApprovalSource",
+    "DynamoDbReceiptV2SequenceState",
+    "WriterReceiptV2Adapters",
+    "create_writer_receipt_v2_adapters",
     "AwsKmsWriterManifestProvider",
     "AwsKmsTrustRegistry",
     "AwsKmsReceiptTrust",

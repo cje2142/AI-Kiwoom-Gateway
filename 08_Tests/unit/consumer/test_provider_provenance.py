@@ -731,3 +731,73 @@ def test_prepare_provider_installation_rejects_missing_or_invalid_wheel_entry_po
         )
     assert issuer.calls == 0
 
+
+
+
+def test_loader_v2_policy_requires_complete_verifier_before_entry_point_discovery(monkeypatch):
+    import ai_kiwoom_gateway.capture.manifest_signing as signing
+
+    discovered = {"calls": 0}
+
+    def forbidden_discovery(**_kwargs):
+        discovered["calls"] += 1
+        pytest.fail("Entry Point discovery must not occur without complete v2 trust adapters")
+
+    monkeypatch.setattr(signing, "entry_points", forbidden_discovery)
+    with pytest.raises(signing.ManifestSignerProviderError, match="Receipt v2 verifier"):
+        signing.load_manifest_signer_provider(receipt_version=2)
+    assert discovered["calls"] == 0
+
+
+def test_loader_v2_policy_runs_injected_gate_before_any_entry_point_discovery(monkeypatch):
+    import ai_kiwoom_gateway.capture.manifest_signing as signing
+
+    calls = []
+
+    def gate():
+        calls.append("v2-gate")
+        raise ValueError("synthetic RAS/Inventory rejection")
+
+    monkeypatch.setattr(
+        signing, "entry_points",
+        lambda **_kwargs: pytest.fail("Entry Point discovery must not occur after v2 gate failure"),
+    )
+    with pytest.raises(signing.ManifestSignerProviderError, match="pre-load verification failed"):
+        signing.load_manifest_signer_provider(
+            receipt_version=2,
+            receipt_v2_verifier=gate,
+        )
+    assert calls == ["v2-gate"]
+
+
+def test_loader_v2_loads_provider_only_after_injected_gate_passes(monkeypatch):
+    import ai_kiwoom_gateway.capture.manifest_signing as signing
+
+    calls = []
+    provider = SimpleNamespace(get_manifest_signer=lambda: object())
+
+    class FakeEntryPoint:
+        group = POLICY.entry_point_group
+        name = POLICY.entry_point_name
+        value = POLICY.entry_point_value
+        dist = _Distribution()
+        load_calls = 0
+
+        def load(self):
+            self.load_calls += 1
+            return lambda: provider
+
+    entry_point = FakeEntryPoint()
+
+    def gate():
+        calls.append("v2-gate")
+
+    monkeypatch.setattr(signing, "entry_points", lambda **_kwargs: [entry_point])
+    result = signing.load_manifest_signer_provider(
+        policy=POLICY,
+        receipt_version=2,
+        receipt_v2_verifier=gate,
+    )
+    assert calls == ["v2-gate"]
+    assert result is provider
+    assert entry_point.load_calls == 1
