@@ -475,7 +475,7 @@ def _nt_open_relative(parent_handle, component: str):
     name = UNICODE_STRING()
     name.Length = len(component.encode("utf-16-le"))
     name.MaximumLength = name.Length + 2
-    name.Buffer = ctypes.cast(name_buffer, wintypes.LPWSTR)
+    name.Buffer = ctypes.cast(name_buffer, ctypes.c_void_p)
     attributes = OBJECT_ATTRIBUTES()
     attributes.Length = ctypes.sizeof(OBJECT_ATTRIBUTES)
     attributes.RootDirectory = parent_handle
@@ -483,6 +483,7 @@ def _nt_open_relative(parent_handle, component: str):
     attributes.Attributes = OBJ_CASE_INSENSITIVE
     iosb = IO_STATUS_BLOCK()
     child = wintypes.HANDLE()
+    # Keep the native output fields available for exact failure diagnostics.
     status = int(nt_create_file(
         ctypes.byref(child),
         FILE_READ_ATTRIBUTES_NT | FILE_READ_CONTROL_NT | FILE_TRAVERSE_ACCESS | SYNCHRONIZE,
@@ -497,7 +498,17 @@ def _nt_open_relative(parent_handle, component: str):
     ))
     # NT_SUCCESS(status) is true for all non-negative NTSTATUS values.
     if status < 0:
-        raise WindowsSecurityError(f"NtCreateFile(relative child) failed with NTSTATUS 0x{status & 0xFFFFFFFF:08x}")
+        io_status_value = int(iosb.StatusOrPointer.Status) & 0xFFFFFFFF
+        information_value = int(iosb.Information)
+        raise WindowsSecurityError(
+            "NtCreateFile(relative child) failed: "
+            f"NTSTATUS=0x{status & 0xFFFFFFFF:08x}, "
+            f"IO_STATUS_BLOCK.Status=0x{io_status_value:08x}, "
+            f"IO_STATUS_BLOCK.Information={information_value}, "
+            f"OBJECT_ATTRIBUTES.Length={attributes.Length}, "
+            f"UNICODE_STRING.Length={name.Length}, "
+            f"UNICODE_STRING.MaximumLength={name.MaximumLength}"
+        )
     if not child.value:
         raise WindowsSecurityError("NtCreateFile returned success without a child HANDLE")
     io_status = int(iosb.StatusOrPointer.Status)
