@@ -113,7 +113,7 @@ def _winerror(operation: str) -> WindowsSecurityError:
     return WindowsSecurityError(f"{operation} failed with Win32 error {err}")
 
 
-def _open_handle(path: str, *, directory: bool = False):
+def _open_handle(path: str, *, directory: bool = False, read_data: bool = False):
     _require_windows()
     from ctypes import wintypes
 
@@ -124,19 +124,17 @@ def _open_handle(path: str, *, directory: bool = False):
         wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE,
     ]
     create_file.restype = wintypes.HANDLE
-    FILE_READ_ATTRIBUTES = 0x0080
-    SHARE_READ = 0x1
-    SHARE_WRITE = 0x2
-    SHARE_DELETE = 0x4
-    OPEN_EXISTING = 3
-    FILE_FLAG_BACKUP_SEMANTICS = 0x02000000
-    FILE_FLAG_OPEN_REPARSE_POINT = 0x00200000
-    flags = FILE_FLAG_OPEN_REPARSE_POINT
-    if directory:
-        flags |= FILE_FLAG_BACKUP_SEMANTICS
+    desired_access = 0x0080 | (0x80000000 if read_data else 0)
+    share_read = 0x1
+    share_write = 0x2
+    share_delete = 0x4
+    open_existing = 3
+    backup_semantics = 0x02000000
+    open_reparse_point = 0x00200000
+    flags = open_reparse_point | (backup_semantics if directory else 0)
     handle = create_file(
-        path, FILE_READ_ATTRIBUTES, SHARE_READ | SHARE_WRITE | SHARE_DELETE,
-        None, OPEN_EXISTING, flags, None,
+        path, desired_access, share_read | share_write | share_delete,
+        None, open_existing, flags, None,
     )
     invalid = ctypes.c_void_p(-1).value
     if handle == invalid:
@@ -426,7 +424,7 @@ def hash_open_file_stable(path: str | os.PathLike[str], *, maximum_bytes: int = 
     if maximum_bytes < 0:
         raise ValueError("maximum_bytes must be non-negative")
     raw = os.fspath(path)
-    kernel32, handle = _open_handle(raw, directory=False)
+    kernel32, handle = _open_handle(raw, directory=False, read_data=True)
     try:
         from ctypes import wintypes
 
