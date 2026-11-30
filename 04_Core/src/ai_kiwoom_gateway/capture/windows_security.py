@@ -589,9 +589,9 @@ def verify_windows_install_root(path: str | os.PathLike[str], policy: AclPolicy)
         parent_handle = root_handle
         for index, component in enumerate(components):
             ntdll, child_handle = _nt_open_relative(parent_handle, component)
-            # NtCreateFile handles are ordinary kernel HANDLEs and are closed
-            # through kernel32. Retain parent handles until all descendants
-            # are verified, preventing parent-handle lifetime races.
+            # NtCreateFile handles must be closed through ntdll.NtClose.
+            # Retain parent handles until all descendants are verified,
+            # preventing parent-handle lifetime races.
             handles.append((ntdll, child_handle, "nt"))
             identity, acl = _verify_open_directory_handle(
                 child_handle, policy, root=(index == len(components) - 1),
