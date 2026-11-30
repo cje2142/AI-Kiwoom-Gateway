@@ -548,16 +548,7 @@ def test_writer_main_receipt_v2_calls_explicit_composition_before_runtime(tmp_pa
         "install_root": str(tmp_path),
         "deployment_id": "deployment-1",
         "environment_id": "test",
-        "expected_target": {
-            "python_implementation": "CPython", "python_version": "3.12.10",
-            "abi": "cp312", "platform": "win_amd64",
-        },
         "expected_install_root_id": "root-1",
-        "expected_inventory_target": {
-            "python_implementation": "CPython", "python_version": "3.12.10",
-            "abi": "cp312", "platform": "win_amd64", "os_build": "test",
-            "filesystem_identity": "synthetic-volume",
-        },
         "trust_root_id": "root-1",
     }
 

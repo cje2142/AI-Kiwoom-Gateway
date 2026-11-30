@@ -327,8 +327,8 @@ def main(
         elif writer_v2_composition is not None and isinstance(writer_v2_context, dict):
             required_context = {
                 "provider_policy", "installation_id", "target_id", "install_root",
-                "deployment_id", "environment_id", "expected_target",
-                "expected_install_root_id", "expected_inventory_target", "trust_root_id",
+                "deployment_id", "environment_id", "expected_install_root_id",
+                "trust_root_id",
             }
             if set(writer_v2_context) != required_context:
                 raise SystemExit(

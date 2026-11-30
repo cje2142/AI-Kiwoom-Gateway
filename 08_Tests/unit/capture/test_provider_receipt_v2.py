@@ -831,6 +831,24 @@ def test_writer_composition_receipt_v2_preload_entrypoint_and_signer_integration
         receipt_v2_adapters=adapters,
     )
 
+    # WriterComposition imports the observer into its own module namespace;
+    # patch that binding so the synthetic host context is the one consumed.
+    from aws_kms_writer_provider import provider as provider_module
+
+    monkeypatch.setattr(
+        provider_module,
+        "observe_windows_target",
+        lambda _root: SimpleNamespace(
+            expected_target=dict(target),
+            expected_inventory_target={
+                **target,
+                "os_build": inventory_target["os_build"],
+                "filesystem_identity": "volume-test-01",
+            },
+            install_root_observation="a" * 64,
+        ),
+    )
+
     provider = composition.load_manifest_signer_provider_v2(
         provider_policy=provider_policy,
         installation_id="install-1",
