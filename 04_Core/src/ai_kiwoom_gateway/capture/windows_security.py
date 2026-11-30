@@ -428,9 +428,8 @@ def _nt_open_relative(parent_handle, component: str):
     from ctypes import wintypes
 
     if parent_handle is None:
-        # The initial drive root must also be opened by NtCreateFile so every
-        # RootDirectory used below is a native file handle.
-        if not component.startswith("\\??\\") or "\x00" in component:
+        # The initial root path must be an exact NT path with a single \??\ prefix.
+        if not component.startswith("\\??\\") or "\x00" in component or "\\??\\??\\" in component:
             raise WindowsSecurityError("native root name must be a fully-qualified NT path")
     elif not component or component in (".", "..") or "\\" in component or "/" in component or ":" in component:
         raise WindowsSecurityError("relative child name is not a single safe component")
@@ -491,7 +490,7 @@ def _nt_open_relative(parent_handle, component: str):
     # Keep the native output fields available for exact failure diagnostics.
     status = int(nt_create_file(
         ctypes.byref(child),
-        FILE_READ_ATTRIBUTES_NT | FILE_READ_CONTROL_NT | FILE_TRAVERSE_ACCESS | SYNCHRONIZE,
+        FILE_READ_ATTRIBUTES_NT | FILE_READ_CONTROL_NT | SYNCHRONIZE,
         ctypes.byref(attributes), ctypes.byref(iosb),
         None,
         FILE_SHARE_READ_NT | FILE_SHARE_WRITE_NT | FILE_SHARE_DELETE_NT,
