@@ -262,7 +262,14 @@ def test_relative_traversal_uses_each_parent_handle_and_retains_open_chain(monke
     opens = []
     verified = []
     closed = []
-    handles = iter((("ntdll-a", child_a), ("ntdll-b", child_b)))
+    class FakeNtDll:
+        def __init__(self, label):
+            self.label = label
+        def NtClose(self, _handle):
+            closed.append(self.label)
+            return 0
+
+    handles = iter(((FakeNtDll("nt-child-a"), child_a), (FakeNtDll("nt-child-b"), child_b)))
     identities = {
         root_handle: security.FileIdentity(1, "1" * 32),
         child_a: security.FileIdentity(1, "2" * 32),
@@ -286,14 +293,14 @@ def test_relative_traversal_uses_each_parent_handle_and_retains_open_chain(monke
         security, "_read_handle_identity",
         lambda _kernel, handle: (identities[handle], 0),
     )
-    monkeypatch.setattr(security, "_close_handle", lambda _kernel, handle: closed.append(handle))
+    monkeypatch.setattr(security, "_close_handle", lambda _kernel, handle: closed.append("root"))
     monkeypatch.setattr(security.os.path, "abspath", lambda value: str(value))
     result = security.verify_windows_install_root("C:\\install\\nested", policy)
     assert opens == [(root_handle, "install"), (child_a, "nested")]
     assert verified == [(root_handle, False), (child_a, False), (child_b, True)]
     assert result.identity == identities[child_b]
     assert result.parent_identities == (identities[child_a], identities[root_handle])
-    assert closed == [child_b, child_a, root_handle]
+    assert closed == ["nt-child-b", "nt-child-a", "root"]
 
 
 def test_relative_traversal_fails_closed_when_nt_open_fails(monkeypatch):
