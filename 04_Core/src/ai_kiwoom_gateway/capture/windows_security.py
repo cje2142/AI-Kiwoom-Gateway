@@ -375,7 +375,9 @@ def verify_windows_install_root(path: str | os.PathLike[str], policy: AclPolicy)
         raise WindowsSecurityError("UNC/device namespace paths are prohibited")
     if re.match(r"^[A-Za-z]:[^\\/]", raw):
         raise WindowsSecurityError("drive-relative paths are prohibited")
-    if ":" in (raw[2:] if re.match(r"^[A-Za-z]:", raw) else raw):
+    drive_absolute = bool(re.match(r"^[A-Za-z]:[\\/]", raw))
+    path_without_drive = raw[2:] if drive_absolute else raw
+    if ":" in path_without_drive:
         raise WindowsSecurityError("alternate data stream paths are prohibited")
     root = Path(raw)
     if not root.is_absolute():
