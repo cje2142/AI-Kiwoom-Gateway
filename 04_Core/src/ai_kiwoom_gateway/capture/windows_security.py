@@ -347,13 +347,36 @@ def _assert_no_reparse_path(path: Path) -> tuple[FileIdentity, ...]:
     return tuple(identities)
 
 
+def _verify_ancestor_acl(observation: AclObservation, policy: AclPolicy) -> None:
+    """Ancestor directories must not grant write/control to Writer or unknown SIDs."""
+    if observation.owner_sid not in policy.allowed_owner_sids:
+        raise WindowsSecurityError("ancestor directory owner SID is not allowlisted")
+    if not observation.dacl_present or not observation.dacl_protected:
+        raise WindowsSecurityError("ancestor directory DACL is absent or inheritable")
+    allowed = {
+        policy.system_sid: policy.installer_write_mask,
+        policy.administrators_sid: policy.installer_write_mask,
+        policy.installer_sid: policy.installer_write_mask,
+        policy.writer_sid: READ_EXECUTE,
+    }
+    for ace in observation.aces:
+        if ace.sid not in allowed:
+            raise WindowsSecurityError(f"unknown ancestor ACL principal: {ace.sid}")
+        if ace.ace_type != "ALLOW":
+            raise WindowsSecurityError("deny or unsupported ancestor ACE is not accepted")
+        if ace.mask & ~allowed[ace.sid]:
+            raise WindowsSecurityError("ancestor ACL grants rights outside allowlist")
+        if ace.sid == policy.writer_sid and ace.mask & policy.writer_forbidden_mask:
+            raise WindowsSecurityError("Writer can modify an ancestor directory")
+
+
 def verify_windows_install_root(path: str | os.PathLike[str], policy: AclPolicy) -> VerifiedDirectory:
     """Verify root and ancestors; failures never degrade into diagnostic PASS."""
     _require_windows()
     raw = os.fspath(path)
     if not isinstance(raw, str) or not raw:
         raise WindowsSecurityError("install root path is invalid")
-    if raw.startswith(("\\\\", "\\?\", "\\.\")):
+    if raw.startswith(("\\\\", "\\\\?\\", "\\\\.\\")):
         raise WindowsSecurityError("UNC/device namespace paths are prohibited")
     if re.match(r"^[A-Za-z]:[^\\/]", raw):
         raise WindowsSecurityError("drive-relative paths are prohibited")
@@ -368,23 +391,13 @@ def verify_windows_install_root(path: str | os.PathLike[str], policy: AclPolicy)
     parent_identity = identities[-2] if len(identities) > 1 else None
     acl = _read_acl(str(resolved))
     verify_acl(acl, policy)
-    # Every ancestor must be non-reparse and non-writable by identities
-    # outside the explicit maintenance allowlist. A production policy may
-    # provide narrower per-ancestor rules; absent such rules, reject if proof
-    # is unavailable. The exact root policy is not inferred from path names.
     for parent in resolved.parents:
-        parent_acl = _read_acl(str(parent))
-        verify_acl(parent_acl, policy)
-        # Directory identity chain is retained as evidence; root identity is
-        # rechecked below after every ancestor security descriptor was read.
-    # Re-open root after ACL inspection and require stable directory identity.
+        _verify_ancestor_acl(_read_acl(str(parent)), policy)
     root_identity_after, attrs_after = _read_file_identity(str(resolved), directory=True)
     if attrs_after & REPARSE_ATTRIBUTE or not identity_matches(root_identity, root_identity_after):
         raise WindowsSecurityError("install root identity changed during ACL verification")
     if parent_identity is not None:
-        # Ensure the immediate parent still has its original volume/file ID.
-        immediate_parent = resolved.parent
-        parent_after, parent_attrs = _read_file_identity(str(immediate_parent), directory=True)
+        parent_after, parent_attrs = _read_file_identity(str(resolved.parent), directory=True)
         if parent_attrs & REPARSE_ATTRIBUTE or not identity_matches(parent_identity, parent_after):
             raise WindowsSecurityError("install-root parent identity changed during ACL verification")
     return VerifiedDirectory(
