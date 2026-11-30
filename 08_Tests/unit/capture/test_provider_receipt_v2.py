@@ -831,6 +831,22 @@ def test_writer_composition_receipt_v2_preload_entrypoint_and_signer_integration
         receipt_v2_adapters=adapters,
     )
 
+    from ai_kiwoom_gateway.capture import windows_target_context as host_context
+
+    monkeypatch.setattr(
+        host_context,
+        "observe_windows_target",
+        lambda _root: SimpleNamespace(
+            expected_target=dict(target),
+            expected_inventory_target={
+                **target,
+                "os_build": inventory_target["os_build"],
+                "filesystem_identity": "volume-test-01",
+            },
+            install_root_observation="a" * 64,
+        ),
+    )
+
     provider = composition.load_manifest_signer_provider_v2(
         provider_policy=provider_policy,
         installation_id="install-1",
