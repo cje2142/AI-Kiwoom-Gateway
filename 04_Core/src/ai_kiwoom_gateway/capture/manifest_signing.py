@@ -118,6 +118,7 @@ def load_manifest_signer_provider(
     installation_state: ProviderInstallationState | None = None,
     receipt_version: int = 1,
     receipt_v2_verifier: Callable[[], None] | None = None,
+    receipt_v2_preload_guard: Callable[[], None] | None = None,
 ) -> ManifestSignerProvider:
     """Load the one Writer signer Provider only after signed receipt verification.
 
@@ -164,6 +165,13 @@ def load_manifest_signer_provider(
                 raise ManifestSignerProviderError(
                     "Receipt v2 installed distribution or Entry Point does not match policy"
                 )
+            if receipt_v2_preload_guard is not None:
+                try:
+                    receipt_v2_preload_guard()
+                except Exception as exc:
+                    raise ManifestSignerProviderError(
+                        "Receipt v2 filesystem pre-load guard failed; Provider loading blocked"
+                    ) from exc
             factory = candidate.load()
             if not callable(factory):
                 raise TypeError("provider entry point is not a factory")
