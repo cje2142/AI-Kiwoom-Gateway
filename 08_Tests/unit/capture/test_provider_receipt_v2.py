@@ -414,3 +414,317 @@ def test_signed_ras_rejects_tampered_signature():
             approval_id="approval-1",
             trust_snapshot=fixture["bundle"],
         )
+
+
+
+def test_receipt_v2_full_preload_verification_binds_trust_ras_inventory_and_sequence(tmp_path):
+    import base64
+    import hashlib
+    import json
+    from datetime import datetime, timedelta, timezone
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from ai_kiwoom_gateway.capture.provider_inventory import (
+        build_installed_inventory,
+        installed_inventory_sha256,
+        canonical_inventory_bytes,
+    )
+    from ai_kiwoom_gateway.capture.provider_provenance import ProviderArtifactPolicy
+    from ai_kiwoom_gateway.capture.provider_receipt_v2 import (
+        load_receipt_v2,
+        verify_receipt_v2,
+    )
+
+    fixture = _signed_trust_bundle_and_ras()
+    now = datetime.now(timezone.utc)
+    stamp = lambda value: value.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    digest = lambda value: hashlib.sha256(value).hexdigest()
+    canonical = lambda value: json.dumps(
+        value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
+    ).encode("utf-8")
+    root_key = fixture["root_key"]
+    root_public = fixture["root_public"]
+    bundle_verifier = fixture["bundle_verifier"]
+    ras_verifier = fixture["ras_verifier"]
+    ras_payload = fixture["ras_payload"]
+    ras_digest = fixture["ras_digest"]
+
+    # Build the exact package tree represented by the signed Inventory.
+    package_root = tmp_path / "provider"
+    package_root.mkdir()
+    (package_root / "approved_signer.py").write_text(
+        "def create_provider():\n    return object()\n", encoding="utf-8"
+    )
+    dist_info = package_root / "example_provider-1.0.0.dist-info"
+    dist_info.mkdir()
+    (dist_info / "METADATA").write_text(
+        "Metadata-Version: 2.1\nName: example-provider\nVersion: 1.0.0\n",
+        encoding="utf-8",
+    )
+    (dist_info / "entry_points.txt").write_text(
+        "[ai_kiwoom_gateway.writer_manifest_signer_provider]\n"
+        "approved = approved_signer:create_provider\n",
+        encoding="utf-8",
+    )
+    target = {
+        "python_implementation": "CPython",
+        "python_version": "3.12.10",
+        "abi": "cp312",
+        "platform": "win_amd64",
+    }
+    inventory_target = {
+        **target,
+        "os_build": "Windows-11-test",
+        "filesystem_identity": "volume-test-01",
+    }
+    entry_point = {
+        "group": "ai_kiwoom_gateway.writer_manifest_signer_provider",
+        "name": "approved",
+        "value": "approved_signer:create_provider",
+    }
+    inventory = build_installed_inventory(
+        package_root,
+        installation_id="install-1",
+        target_id="target-1",
+        install_root_id="root-1",
+        distribution_name="example-provider",
+        distribution_version="1.0.0",
+        wheel_sha256="a" * 64,
+        target=inventory_target,
+        entry_point=entry_point,
+        generated_at=now - timedelta(seconds=30),
+    )
+    inventory_bytes = canonical_inventory_bytes(inventory)
+    inventory_digest = installed_inventory_sha256(inventory)
+    transaction_toolchain = "d" * 64
+    target_context = {
+        "installation_id": "install-1",
+        "target_id": "target-1",
+        "install_root_id": "root-1",
+        "deployment_id": "deployment-1",
+        "environment_id": "environment-1",
+        **inventory_target,
+    }
+    target_context_digest = digest(canonical(target_context))
+
+    # Sign the Trust Bundle with both Receipt and RAS verifier keys.
+    bundle_key = Ed25519PrivateKey.generate()
+    receipt_key = Ed25519PrivateKey.generate()
+    release_key = Ed25519PrivateKey.generate()
+    pub = lambda key: key.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw
+    )
+    before = stamp(now - timedelta(minutes=2))
+    after = stamp(now + timedelta(days=1))
+    policy_sha = "e" * 64
+    bundle_payload = {
+        "schema": "n2e.trust-bundle.v1",
+        "bundle_id": "bundle-1",
+        "root_id": "root-1",
+        "sequence": 1,
+        "issued_at": before,
+        "not_before": before,
+        "expires_at": after,
+        "previous_bundle_sha256": None,
+        "keys": [
+            {
+                "key_id": "receipt-key",
+                "purpose": "INSTALLATION_RECEIPT",
+                "algorithm": "Ed25519",
+                "public_key": base64.b64encode(pub(receipt_key)).decode("ascii"),
+                "public_key_sha256": digest(pub(receipt_key)),
+                "status": "ACTIVE",
+                "not_before": before,
+                "not_after": after,
+                "issuer_id": "installer-issuer",
+                "allowed_operations": ["SIGN_INSTALLATION_RECEIPT"],
+            },
+            {
+                "key_id": "release-key",
+                "purpose": "RELEASE_APPROVAL",
+                "algorithm": "Ed25519",
+                "public_key": base64.b64encode(pub(release_key)).decode("ascii"),
+                "public_key_sha256": digest(pub(release_key)),
+                "status": "ACTIVE",
+                "not_before": before,
+                "not_after": after,
+                "issuer_id": "release-issuer",
+                "allowed_operations": ["SIGN_RELEASE_APPROVAL"],
+            },
+        ],
+        "policies": [{
+            "policy_id": "policy-test",
+            "revision": 1,
+            "sha256": policy_sha,
+            "status": "ACTIVE",
+        }],
+    }
+    bundle_canonical = canonical(bundle_payload)
+    bundle_raw = canonical({
+        "payload": bundle_payload,
+        "envelope": {
+            "algorithm": "Ed25519",
+            "root_key_id": "root-key",
+            "value": base64.urlsafe_b64encode(
+                root_key.sign(bundle_canonical)
+            ).decode("ascii").rstrip("="),
+        },
+    })
+
+    class BundleSource:
+        def read_trust_bundle(self, _root, _sequence):
+            return bundle_raw
+
+    class SequenceState:
+        def __init__(self):
+            self.accepted = None
+        def get_trust_bundle_checkpoint(self, _root):
+            return 0, None
+        def accept_verified(self, **kwargs):
+            self.accepted = kwargs
+            return True
+
+    state = SequenceState()
+    root_pinned = pub(root_key)
+    from ai_kiwoom_gateway.capture.provider_receipt_v2 import (
+        SignedTrustBundleVerifier,
+        SignedReleaseApprovalVerifier,
+    )
+    trust_verifier = SignedTrustBundleVerifier(
+        source=BundleSource(),
+        state=state,
+        root_id="root-1",
+        root_key_id="root-key",
+        root_public_key=root_pinned,
+        root_public_key_sha256=digest(root_pinned),
+        public_key_decoder=lambda value: base64.b64decode(value, validate=True),
+        clock=lambda: now,
+    )
+
+    # RAS target and package approval are exact and signed.
+    ras_payload["target"] = dict(target)
+    ras_payload["issued_at"] = stamp(now - timedelta(minutes=2))
+    ras_payload["not_before"] = before
+    ras_payload["expires_at"] = after
+    ras_canonical = canonical(ras_payload)
+    ras_digest = digest(ras_canonical)
+    ras_raw = canonical({
+        "payload": ras_payload,
+        "envelope": {
+            "algorithm": "Ed25519",
+            "key_id": "release-key",
+            "value": base64.urlsafe_b64encode(
+                release_key.sign(ras_canonical)
+            ).decode("ascii").rstrip("="),
+        },
+    })
+    class RasSource:
+        def read_release_approval(self, _digest):
+            return ras_raw
+    ras_verifier = SignedReleaseApprovalVerifier(source=RasSource(), clock=lambda: now)
+
+    # Receipt claims bind the signed RAS, full Inventory, target and installation.
+    receipt_payload = {
+        "schema": "n2e.installation-receipt.v2",
+        "receipt_id": "receipt-1",
+        "issuer_id": "installer-issuer",
+        "issued_at": stamp(now),
+        "approval": {
+            "approval_id": "approval-1",
+            "ras_sha256": ras_digest,
+            "release_sequence": 3,
+            "trust_bundle_sequence": 1,
+        },
+        "artifact": {
+            "package_name": "example-provider",
+            "package_version": "1.0.0",
+            "wheel_sha256": "a" * 64,
+            "wheel_size": 123,
+            "dependency_lock_sha256": "d" * 64,
+        },
+        "installation": {
+            "installation_id": "install-1",
+            "target_id": "target-1",
+            "target_context_sha256": target_context_digest,
+            "install_sequence": 5,
+            "toolchain_sha256": transaction_toolchain,
+        },
+        "inventory": {
+            "schema": "n2e.installed-inventory.v1",
+            "sha256": inventory_digest,
+            "file_count": inventory["summary"]["file_count"],
+            "total_bytes": inventory["summary"]["total_bytes"],
+            "entry_point": entry_point,
+            "generated_at": inventory["generated_at"],
+            "manifest_ref": "install-1/inventory.json",
+            "normalization_version": inventory["normalization"]["id"],
+        },
+        "policy": {"policy_id": "policy-test", "revision": 1, "sha256": policy_sha},
+        "source": {"source_id": "source-1", "revision": "b" * 40},
+        "build": {
+            "build_id": "build-1",
+            "commit": "b" * 40,
+            "provenance_sha256": "c" * 64,
+        },
+        "target": {**target, "install_root_id": "root-1"},
+        "transaction": {
+            "transaction_id": "transaction-1",
+            "installer_build_id": "installer-build-1",
+            "toolchain_sha256": transaction_toolchain,
+            "started_at": stamp(now - timedelta(minutes=1)),
+            "completed_at": stamp(now - timedelta(seconds=45)),
+        },
+        "validity": {
+            "not_before": stamp(now - timedelta(seconds=1)),
+            "expires_at": stamp(now + timedelta(minutes=10)),
+        },
+    }
+    receipt_canonical = canonical_receipt_v2_payload(receipt_payload)
+    receipt_raw = canonical({
+        "payload": receipt_payload,
+        "envelope": {
+            "algorithm": "Ed25519",
+            "key_id": "receipt-key",
+            "value": base64.urlsafe_b64encode(
+                receipt_key.sign(receipt_canonical)
+            ).decode("ascii").rstrip("="),
+        },
+    })
+    receipt = load_receipt_v2(receipt_raw)
+
+    class InventorySource:
+        def read_inventory(self, manifest_ref, expected_sha256):
+            assert manifest_ref == "install-1/inventory.json"
+            assert expected_sha256 == inventory_digest
+            return inventory_bytes
+
+    provider_policy = ProviderArtifactPolicy(
+        distribution_name="example-provider",
+        distribution_version="1.0.0",
+        entry_point_group=entry_point["group"],
+        entry_point_name=entry_point["name"],
+        entry_point_value=entry_point["value"],
+    )
+    verify_receipt_v2(
+        receipt,
+        trust_bundle_verifier=trust_verifier,
+        ras_verifier=ras_verifier,
+        provider_policy=provider_policy,
+        install_root=package_root,
+        expected_deployment_id="deployment-1",
+        expected_environment_id="environment-1",
+        expected_target=target,
+        expected_installation_id="install-1",
+        expected_target_id="target-1",
+        expected_install_root_id="root-1",
+        expected_inventory_target=inventory_target,
+        state=state,
+        trust_root_id="root-1",
+        inventory_source=InventorySource(),
+        now=now,
+    )
+    assert state.accepted is not None
+    assert state.accepted["trust_bundle_sequence"] == 1
+    assert state.accepted["release_sequence"] == 3
+    assert state.accepted["install_sequence"] == 5
+    assert state.accepted["receipt_sha256"] == receipt.raw_sha256
