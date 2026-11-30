@@ -322,9 +322,11 @@ def main(
         raise SystemExit("independent Writer Manifest trust registry is required; fail closed")
     receipt_version = getattr(args, "provider_receipt_version", 1)
     if receipt_version == 2:
-        if callable(provider_loader):
-            load_v2_provider = provider_loader
-        elif writer_v2_composition is not None and isinstance(writer_v2_context, dict):
+        if provider_loader is not None:
+            raise SystemExit(
+                "arbitrary Receipt v2 provider_loader is not accepted; use the authenticated Writer composition"
+            )
+        if writer_v2_composition is not None and isinstance(writer_v2_context, dict):
             required_context = {
                 "provider_policy", "installation_id", "target_id", "install_root",
                 "deployment_id", "environment_id", "expected_target",
