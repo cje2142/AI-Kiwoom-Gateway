@@ -211,7 +211,7 @@ def _signed_trust_bundle_and_ras():
     bundle_canonical = canonical(bundle_payload)
     root_public = public_bytes(root_key)
     bundle_document = {
-        "payload": bundle_payload,
+        **bundle_payload,
         "envelope": {
             "algorithm": "Ed25519",
             "root_key_id": "root-key",
