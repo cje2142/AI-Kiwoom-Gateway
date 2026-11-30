@@ -97,6 +97,7 @@ def parse_args() -> argparse.Namespace:
         help="Exact immutable Writer source/build identity to bind into the signed manifest.",
     )
     p.add_argument("--ack-read-only-production", action="store_true")
+    p.add_argument("--provider-receipt-version", type=int, choices=(1, 2), default=1)
     add_secret_provider_argument(p)
     return p.parse_args()
 
@@ -317,22 +318,37 @@ def main(
     provider_installation_receipt_source: ProviderInstallationReceiptSource | None = None,
     provider_installation_receipt_trust: ProviderInstallationReceiptTrust | None = None,
     provider_installation_state: ProviderInstallationState | None = None,
+    provider_loader: Callable[[], ManifestSignerProvider] | None = None,
 ) -> int:
     args = parse_args()
     if not args.ack_read_only_production:
         raise SystemExit("production validation requires --ack-read-only-production")
     if manifest_trust_registry is None:
         raise SystemExit("independent Writer Manifest trust registry is required; fail closed")
-    try:
-        provider = load_manifest_signer_provider(
-            policy=provider_artifact_policy,
-            installation_context=provider_installation_context,
-            receipt_source=provider_installation_receipt_source,
-            receipt_trust=provider_installation_receipt_trust,
-            installation_state=provider_installation_state,
-        )
-    except ManifestSignerProviderError as exc:
-        raise SystemExit(str(exc)) from exc
+    receipt_version = getattr(args, "provider_receipt_version", 1)
+    if receipt_version == 2:
+        if not callable(provider_loader):
+            raise SystemExit(
+                "Receipt v2 is required but no verified Writer v2 composition was supplied; v1 fallback is forbidden"
+            )
+        try:
+            provider = provider_loader()
+        except Exception as exc:
+            raise SystemExit("Receipt v2 Writer pre-load verification failed; fail closed") from exc
+    elif receipt_version == 1:
+        try:
+            provider = load_manifest_signer_provider(
+                policy=provider_artifact_policy,
+                installation_context=provider_installation_context,
+                receipt_source=provider_installation_receipt_source,
+                receipt_trust=provider_installation_receipt_trust,
+                installation_state=provider_installation_state,
+                receipt_version=1,
+            )
+        except ManifestSignerProviderError as exc:
+            raise SystemExit(str(exc)) from exc
+    else:
+        raise SystemExit("unsupported Provider installation Receipt version")
     return asyncio.run(
         run(
             args,
