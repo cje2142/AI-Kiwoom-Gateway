@@ -382,7 +382,7 @@ def verify_acl(observation: AclObservation, policy: AclPolicy) -> None:
 def _assert_absolute_local_path(raw: str) -> Path:
     if not raw or "\x00" in raw or any(ord(ch) < 32 for ch in raw):
         raise WindowsSecurityError("install root path is invalid")
-    if raw.startswith((r"\\", r"\\?\", r"\\.\")):
+    if raw.startswith("\\\\") or raw.startswith("\\\\?\\") or raw.startswith("\\\\.\\"):
         raise WindowsSecurityError("UNC/device namespace paths are prohibited")
     if re.match(r"^[A-Za-z]:[^\\/]", raw):
         raise WindowsSecurityError("drive-relative paths are prohibited")
