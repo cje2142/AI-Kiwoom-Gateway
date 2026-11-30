@@ -345,3 +345,10 @@ def test_native_ntstatus_success_boundary():
         assert status < 0x80000000
     for status in (0x80000005, 0xC0000005, 0xFFFFFFFF):
         assert status >= 0x80000000
+
+
+def test_native_relative_open_uses_documented_create_options():
+    assert not (
+        security.FILE_SYNCHRONOUS_IO_NONALERT
+        | security.FILE_OPEN_REPARSE_POINT
+    ) & security.FILE_DIRECTORY_FILE
