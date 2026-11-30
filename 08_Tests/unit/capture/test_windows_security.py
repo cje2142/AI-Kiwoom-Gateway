@@ -126,3 +126,19 @@ def test_windows_install_root_rejects_unsafe_path_forms_off_windows(monkeypatch,
     monkeypatch.setattr(security.sys, "platform", "linux")
     with pytest.raises(security.WindowsSecurityError, match="requires Windows"):
         security.verify_windows_install_root(path, _policy())
+
+
+
+def test_acl_rejects_duplicate_ace():
+    policy = _policy()
+    ace = security.AceObservation(policy.writer_sid, "ALLOW", security.READ_EXECUTE, False)
+    with pytest.raises(security.WindowsSecurityError, match="duplicate"):
+        security.verify_acl(_acl((ace, ace)))
+
+
+def test_acl_rejects_generic_write_for_administrative_principal_outside_policy():
+    policy = _policy()
+    with pytest.raises(security.WindowsSecurityError):
+        security.verify_acl(_acl((
+            security.AceObservation(policy.system_sid, "ALLOW", security.GENERIC_ALL, False),
+        )), policy)
