@@ -508,16 +508,16 @@ def test_writer_composition_receipt_v2_preload_entrypoint_and_signer_integration
     package_root = tmp_path / "provider"
     package_root.mkdir()
     (package_root / "approved_signer.py").write_text(
-        "def configure(kms):\\n"
-        "    global _KMS\\n"
-        "    _KMS = kms\\n"
-        "\\n"
-        "def create_provider():\\n"
-        "    from aws_kms_writer_provider.provider import AwsKmsWriterManifestProvider\\n"
-        "    return AwsKmsWriterManifestProvider(\\n"
-        "        kms_client=_KMS, logical_key_id='writer-key', kms_key_id='kms-key',\\n"
-        f"        expected_public_key_sha256='{manifest_fingerprint}',\\n"
-        "    )\\n",
+        "def configure(kms):\n"
+        "    global _KMS\n"
+        "    _KMS = kms\n"
+        "\n"
+        "def create_provider():\n"
+        "    from aws_kms_writer_provider.provider import AwsKmsWriterManifestProvider\n"
+        "    return AwsKmsWriterManifestProvider(\n"
+        "        kms_client=_KMS, logical_key_id='writer-key', kms_key_id='kms-key',\n"
+        f"        expected_public_key_sha256='{manifest_fingerprint}',\n"
+        "    )\n",
         encoding="utf-8",
     )
     dist_info = package_root / "example_provider-1.0.0.dist-info"
