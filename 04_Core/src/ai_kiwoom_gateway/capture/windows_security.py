@@ -435,10 +435,10 @@ def _nt_open_relative(parent_handle, component: str):
         ]
 
     class IO_STATUS_BLOCK_UNION(ctypes.Union):
-        _fields_ = [("Status", ctypes.c_void_p), ("Pointer", ctypes.c_void_p)]
+        _fields_ = [("Status", wintypes.LONG), ("Pointer", ctypes.c_void_p)]
 
     class IO_STATUS_BLOCK(ctypes.Structure):
-        _fields_ = [("u", IO_STATUS_BLOCK_UNION), ("Information", ctypes.c_size_t)]
+        _fields_ = [("StatusOrPointer", IO_STATUS_BLOCK_UNION), ("Information", ctypes.c_size_t)]
 
     ntdll = ctypes.WinDLL("ntdll", use_last_error=True)
     nt_create_file = ntdll.NtCreateFile
@@ -474,8 +474,18 @@ def _nt_open_relative(parent_handle, component: str):
         None,
         0,
     ))
-    if status < 0 or not child.value:
+    # NT_SUCCESS(status) is true for all non-negative NTSTATUS values.
+    if status < 0:
         raise WindowsSecurityError(f"NtCreateFile(relative child) failed with NTSTATUS 0x{status & 0xFFFFFFFF:08x}")
+    if not child.value:
+        raise WindowsSecurityError("NtCreateFile returned success without a child HANDLE")
+    if int(iosb.StatusOrPointer.Status) < 0:
+        close_status = int(ntdll.NtClose(child))
+        raise WindowsSecurityError(
+            "NtCreateFile I/O status reported failure "
+            f"0x{int(iosb.StatusOrPointer.Status) & 0xFFFFFFFF:08x}; "
+            f"NtClose status 0x{close_status & 0xFFFFFFFF:08x}"
+        )
     return ntdll, child
 
 
@@ -531,7 +541,7 @@ def verify_windows_install_root(path: str | os.PathLike[str], policy: AclPolicy)
     drive_root, components = _path_components(root)
 
     kernel32, root_handle = _open_handle(drive_root, directory=True)
-    handles: list[tuple[object, object]] = [(kernel32, root_handle)]
+    handles: list[tuple[object, object, str]] = [(kernel32, root_handle, "win32")]
     evidence: list[tuple[FileIdentity, AclObservation]] = []
     try:
         evidence.append(_verify_open_directory_handle(root_handle, policy, root=not components))
@@ -541,7 +551,7 @@ def verify_windows_install_root(path: str | os.PathLike[str], policy: AclPolicy)
             # NtCreateFile handles are ordinary kernel HANDLEs and are closed
             # through kernel32. Retain parent handles until all descendants
             # are verified, preventing parent-handle lifetime races.
-            handles.append((kernel32, child_handle))
+            handles.append((ntdll, child_handle, "nt"))
             identity, acl = _verify_open_directory_handle(
                 child_handle, policy, root=(index == len(components) - 1),
             )
@@ -549,8 +559,8 @@ def verify_windows_install_root(path: str | os.PathLike[str], policy: AclPolicy)
             parent_handle = child_handle
 
         # Recheck every open handle after the final child has been reached.
-        for (handle_kernel, opened), (expected_identity, _expected_acl) in zip(handles, evidence):
-            identity_after, attributes_after = _read_handle_identity(handle_kernel, opened)
+        for (handle_kernel, opened, _kind), (expected_identity, _expected_acl) in zip(handles, evidence):
+            identity_after, attributes_after = _read_handle_identity(kernel32, opened)
             if attributes_after & REPARSE_ATTRIBUTE or not identity_matches(expected_identity, identity_after):
                 raise WindowsSecurityError("directory chain changed during final handle revalidation")
 
@@ -564,9 +574,16 @@ def verify_windows_install_root(path: str | os.PathLike[str], policy: AclPolicy)
         )
     finally:
         close_errors: list[str] = []
-        for handle_kernel, opened in reversed(handles):
+        for handle_api, opened, handle_kind in reversed(handles):
             try:
-                _close_handle(handle_kernel, opened)
+                if handle_kind == "nt":
+                    close_status = int(handle_api.NtClose(opened))
+                    if close_status < 0:
+                        raise WindowsSecurityError(
+                            f"NtClose failed with NTSTATUS 0x{close_status & 0xFFFFFFFF:08x}"
+                        )
+                else:
+                    _close_handle(handle_api, opened)
             except Exception as exc:  # pragma: no cover - native cleanup failure
                 close_errors.append(str(exc))
         if close_errors:
