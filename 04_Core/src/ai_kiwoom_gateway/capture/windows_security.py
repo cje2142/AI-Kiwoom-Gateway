@@ -408,11 +408,12 @@ def _path_components(root: Path) -> tuple[str, tuple[str, ...]]:
 def _nt_open_relative(parent_handle, component: str):
     """Open one child relative to an already-verified directory HANDLE.
 
-    Uses NtCreateFile(ObjectAttributes.RootDirectory=parent_handle) and asks
-    the object manager to open the final component itself as a directory while
-    opening, but not traversing, a final reparse point. It fails closed on
-    any NTSTATUS error and never falls back to CreateFileW on an absolute path.
+    NtCreateFile uses ObjectAttributes.RootDirectory=parent_handle. The final
+    object is opened with FILE_OPEN_REPARSE_POINT (without the incompatible
+    FILE_DIRECTORY_FILE option), then its attributes are read from that same
+    handle and it is accepted only if it is a non-reparse directory.
     """
+
     from ctypes import wintypes
 
     if not component or component in (".", "..") or "\\" in component or "/" in component or ":" in component:
