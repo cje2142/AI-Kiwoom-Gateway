@@ -612,3 +612,66 @@ def test_v2_writer_composition_fails_before_provider_loader_when_adapters_missin
     )
     with pytest.raises(module.AwsKmsProviderError, match="Receipt v1 adapters are not configured"):
         bundle.load_manifest_signer_provider(policy=object(), installation_context=object())
+
+def test_create_writer_composition_selects_v2_without_v1_adapters(monkeypatch):
+    from aws_kms_writer_provider import provider as module
+
+    calls = []
+    monkeypatch.setattr(
+        module, "create_writer_receipt_v2_adapters",
+        lambda **kwargs: calls.append(("v2", kwargs)) or object(),
+    )
+    monkeypatch.setattr(
+        module, "create_writer_manifest_trust_registry",
+        lambda: calls.append(("trust", None)) or object(),
+    )
+    monkeypatch.setattr(
+        module, "create_writer_receipt_verification_adapters",
+        lambda: pytest.fail("Receipt v1 adapters must not be constructed for v2"),
+    )
+
+    decoder = lambda value: b"decoded"
+    composition = module.create_writer_composition(
+        receipt_version=2,
+        trust_root_id="root-1",
+        trust_root_key_id="root-key",
+        trust_root_public_key=b"r" * 32,
+        trust_root_public_key_sha256="a" * 64,
+        trust_bundle_public_key_decoder=decoder,
+    )
+    assert composition.receipt_v2_adapters is not None
+    assert composition.receipt_adapters is None
+    assert [call[0] for call in calls] == ["v2", "trust"]
+    assert calls[0][1]["trust_bundle_public_key_decoder"] is decoder
+
+
+def test_create_writer_composition_v2_requires_all_pinned_root_inputs(monkeypatch):
+    from aws_kms_writer_provider import provider as module
+
+    monkeypatch.setattr(
+        module, "create_writer_receipt_v2_adapters",
+        lambda **_kwargs: pytest.fail("incomplete Trust Root must fail before adapter creation"),
+    )
+    with pytest.raises(module.AwsKmsProviderError, match="all pinned Trust Bundle"):
+        module.create_writer_composition(
+            receipt_version=2,
+            trust_root_id="root-1",
+        )
+
+
+def test_create_writer_composition_rejects_v1_with_v2_trust_bootstrap(monkeypatch):
+    from aws_kms_writer_provider import provider as module
+
+    monkeypatch.setattr(
+        module, "create_writer_receipt_verification_adapters",
+        lambda: object(),
+    )
+    monkeypatch.setattr(
+        module, "create_writer_manifest_trust_registry",
+        lambda: object(),
+    )
+    with pytest.raises(module.AwsKmsProviderError, match="only for Receipt v2"):
+        module.create_writer_composition(
+            receipt_version=1,
+            trust_root_id="root-1",
+        )
