@@ -106,6 +106,7 @@ class VerifiedReleaseApproval:
     entry_point_group: str
     entry_point_name: str
     entry_point_value: str
+    channel: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -247,6 +248,7 @@ def verify_receipt_v2(
     expected_installation_id: str,
     expected_target_id: str,
     expected_install_root_id: str,
+    expected_inventory_target: Mapping[str, str],
     state: ReceiptV2SequenceState,
     trust_root_id: str,
     now: datetime | None = None,
@@ -271,6 +273,7 @@ def verify_receipt_v2(
         policy = payload["policy"]
         entry = payload["inventory"]["entry_point"]
         ras_expected = {
+            "channel": verified_ras.channel,
             "canonical_sha256": approval["ras_sha256"],
             "approval_id": approval["approval_id"],
             "issuer_id": payload["issuer_id"],
@@ -293,6 +296,8 @@ def verify_receipt_v2(
         for field, expected in ras_expected.items():
             if getattr(verified_ras, field) != expected:
                 raise ProviderInstallationReceiptV2Error(f"Receipt/RAS binding mismatch: {field}")
+        if build["commit"] != source["revision"]:
+            raise ProviderInstallationReceiptV2Error("Receipt source/build commit mismatch")
         if (
             entry["group"] != verified_ras.entry_point_group
             or entry["name"] != verified_ras.entry_point_name
@@ -334,6 +339,7 @@ def verify_receipt_v2(
             or inventory_doc["installation"]["installation_id"] != expected_installation_id
             or inventory_doc["installation"]["target_id"] != expected_target_id
             or inventory_doc["installation"]["install_root_id"] != expected_install_root_id
+            or any(inventory_doc["target"].get(key) != value for key, value in expected_inventory_target.items())
             or inventory_doc["distribution"]["name"].lower().replace("_", "-") != artifact["package_name"].lower().replace("_", "-")
             or inventory_doc["distribution"]["version"] != artifact["package_version"]
             or inventory_doc["artifact"]["wheel_sha256"] != artifact["wheel_sha256"]
@@ -345,7 +351,7 @@ def verify_receipt_v2(
             if not state.accept_verified(
                 root_id=trust_root_id,
                 trust_bundle_sequence=approval["trust_bundle_sequence"],
-                release_scope=f"{artifact['package_name']}:{payload.get('channel', 'stable')}",
+                release_scope=f"{artifact['package_name']}:{verified_ras.channel}",
                 release_sequence=approval["release_sequence"],
                 install_scope=f"{expected_installation_id}:{expected_target_id}",
                 install_sequence=installation["install_sequence"],
