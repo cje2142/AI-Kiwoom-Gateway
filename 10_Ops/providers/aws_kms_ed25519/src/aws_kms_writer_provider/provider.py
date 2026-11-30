@@ -728,10 +728,20 @@ class WriterComposition:
         install_root: str, deployment_id: str, environment_id: str,
         expected_target: Any, expected_install_root_id: str,
         expected_inventory_target: Any, trust_root_id: str,
+        filesystem_root_binding: Any,
     ):
         from ai_kiwoom_gateway.capture.manifest_signing import load_manifest_signer_provider
         from ai_kiwoom_gateway.capture.provider_receipt_v2 import (
             load_receipt_v2, verify_receipt_v2,
+        )
+        from ai_kiwoom_gateway.capture.windows_security import (
+            AuthenticatedWindowsRootBinding,
+            identity_matches,
+            verify_windows_install_root,
+        )
+        from ai_kiwoom_gateway.capture.windows_target_context import (
+            WindowsTargetContextError,
+            observe_windows_target,
         )
 
         adapters = self.receipt_v2_adapters
@@ -739,8 +749,57 @@ class WriterComposition:
             raise AwsKmsProviderError("Receipt v2 adapters are not configured")
         if not isinstance(installation_id, str) or not _ID.fullmatch(installation_id):
             raise AwsKmsProviderError("Receipt v2 installation ID is invalid")
+        if not isinstance(filesystem_root_binding, AuthenticatedWindowsRootBinding):
+            raise AwsKmsProviderError(
+                "independently authenticated Windows filesystem root binding is required"
+            )
+
+        def verify_authenticated_windows_root() -> None:
+            try:
+                if filesystem_root_binding.install_root_id != expected_install_root_id:
+                    raise AwsKmsProviderError(
+                        "authenticated filesystem root ID differs from Receipt target binding"
+                    )
+                expected_inventory = dict(expected_inventory_target)
+                if (
+                    expected_inventory.get("filesystem_identity")
+                    != filesystem_root_binding.inventory_filesystem_identity
+                ):
+                    raise AwsKmsProviderError(
+                        "authenticated filesystem identity differs from Inventory target binding"
+                    )
+                observed_host = observe_windows_target(install_root)
+                if dict(expected_target) != observed_host.expected_target:
+                    raise AwsKmsProviderError(
+                        "Receipt v2 Python/ABI/platform target differs from the running Writer"
+                    )
+                for key, value in observed_host.expected_inventory_target.items():
+                    if key == "filesystem_identity":
+                        continue
+                    if expected_inventory.get(key) != value:
+                        raise AwsKmsProviderError(
+                            f"Receipt v2 host inventory target differs from running Writer: {key}"
+                        )
+                observed_root = verify_windows_install_root(
+                    install_root, filesystem_root_binding.acl_policy
+                )
+                if not identity_matches(
+                    filesystem_root_binding.expected_identity,
+                    observed_root.identity,
+                ):
+                    raise AwsKmsProviderError(
+                        "Windows install-root volume/file identity differs from authenticated bootstrap"
+                    )
+            except AwsKmsProviderError:
+                raise
+            except (WindowsTargetContextError, Exception) as exc:
+                raise AwsKmsProviderError(
+                    "Receipt v2 Windows filesystem identity/ACL verification failed closed"
+                ) from exc
 
         def verify_before_provider_load() -> None:
+            # First check is before any Receipt/Trust/Inventory source is read.
+            verify_authenticated_windows_root()
             raw = adapters.receipt_source.read_receipt_v2(installation_id)
             receipt = load_receipt_v2(raw)
             verify_receipt_v2(
@@ -766,6 +825,9 @@ class WriterComposition:
             policy=provider_policy,
             receipt_version=2,
             receipt_v2_verifier=verify_before_provider_load,
+            # Re-check after Entry Point metadata validation and immediately
+            # before EntryPoint.load(); never rely on the earlier path observation.
+            receipt_v2_preload_guard=verify_authenticated_windows_root,
         )
 
     def load_manifest_signer_provider(self, *, policy: Any, installation_context: Any):
