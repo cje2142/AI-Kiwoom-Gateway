@@ -180,8 +180,10 @@ class AwsKmsReceiptTrust:
         self._kms, self._id, self._arn = kms_client, key_id, kms_key_id
         self._fingerprint, self._status = fingerprint, status
 
-    def get_public_key(self, key_id: str) -> bytes | None:
+    def get_public_key(self, key_id: str, purpose: str | None = None) -> bytes | None:
         if key_id != self._id or self._status != "ACTIVE":
+            return None
+        if purpose is not None and purpose != "INSTALLATION_RECEIPT":
             return None
         return _public_key(self._kms, self._arn, self._fingerprint)
 
@@ -598,17 +600,49 @@ class WriterComposition:
     receipt_v2_adapters: WriterReceiptV2Adapters | None = None
 
     def load_manifest_signer_provider_v2(
-        self, *, provider_policy: Any, receipt_v2_verifier: Any
+        self, *, provider_policy: Any, installation_id: str, target_id: str,
+        install_root: str, expected_target_context_sha256: str,
+        expected_target: Any, expected_install_root_id: str,
+        expected_inventory_target: Any, trust_root_id: str,
     ):
         from ai_kiwoom_gateway.capture.manifest_signing import load_manifest_signer_provider
-        if self.receipt_v2_adapters is None:
+        from ai_kiwoom_gateway.capture.provider_receipt_v2 import (
+            load_receipt_v2, verify_receipt_v2,
+        )
+
+        adapters = self.receipt_v2_adapters
+        if adapters is None:
             raise AwsKmsProviderError("Receipt v2 adapters are not configured")
-        if not callable(receipt_v2_verifier):
-            raise AwsKmsProviderError("complete Receipt v2 verifier callback is required")
+        if not isinstance(installation_id, str) or not _ID.fullmatch(installation_id):
+            raise AwsKmsProviderError("Receipt v2 installation ID is invalid")
+
+        def verify_before_provider_load() -> None:
+            raw = adapters.receipt_source.read_receipt_v2(installation_id)
+            receipt = load_receipt_v2(raw)
+            verify_receipt_v2(
+                receipt,
+                trust=adapters.receipt_trust,
+                verified_ras=None,
+                trust_bundle_verifier=adapters.trust_bundle_verifier,
+                ras_verifier=adapters.ras_verifier,
+                inventory=None,
+                install_root=install_root,
+                expected_target_context_sha256=expected_target_context_sha256,
+                expected_target=expected_target,
+                expected_installation_id=installation_id,
+                expected_target_id=target_id,
+                expected_install_root_id=expected_install_root_id,
+                expected_inventory_target=expected_inventory_target,
+                state=adapters.sequence_state,
+                trust_root_id=trust_root_id,
+                inventory_source=adapters.inventory_source,
+                commit_state=True,
+            )
+
         return load_manifest_signer_provider(
             policy=provider_policy,
             receipt_version=2,
-            receipt_v2_verifier=receipt_v2_verifier,
+            receipt_v2_verifier=verify_before_provider_load,
         )
 
     def load_manifest_signer_provider(self, *, policy: Any, installation_context: Any):
@@ -633,18 +667,29 @@ class WriterComposition:
         )
 
 
-def create_writer_composition() -> WriterComposition:
-    """Compose the existing Writer signer, trust and Receipt verification adapters.
+def create_writer_composition(
+    *,
+    trust_bundle_verifier: Any = None,
+    ras_verifier: Any = None,
+) -> WriterComposition:
+    """Compose Writer adapters; v2 requires explicit authenticated Trust/RAS verifiers.
 
-    This is a construction-only helper. It does not install a Provider, start a
-    Writer/Consumer runtime, access an operational database, or perform signing.
-    Runtime callers must pass the returned dependencies explicitly into the
-    existing manifest_signing APIs. Deployment IAM separation remains external.
+    Construction does not install a Provider, start a runtime, access an operational
+    database, provision AWS resources, or authorize production acceptance.
     """
     from .factory import create_provider
 
+    if (trust_bundle_verifier is None) != (ras_verifier is None):
+        raise AwsKmsProviderError("Trust Bundle and RAS verifiers must be supplied together")
+    receipt_v2_adapters = None
+    if trust_bundle_verifier is not None:
+        receipt_v2_adapters = create_writer_receipt_v2_adapters(
+            trust_bundle_verifier=trust_bundle_verifier,
+            ras_verifier=ras_verifier,
+        )
     return WriterComposition(
         manifest_signer_provider_factory=create_provider,
         manifest_trust_registry=create_writer_manifest_trust_registry(),
         receipt_adapters=create_writer_receipt_verification_adapters(),
+        receipt_v2_adapters=receipt_v2_adapters,
     )
