@@ -88,3 +88,41 @@ def test_native_windows_verification_fails_closed_off_windows(monkeypatch, tmp_p
     monkeypatch.setattr(security.sys, "platform", "linux")
     with pytest.raises(security.WindowsSecurityError, match="requires Windows"):
         security.verify_windows_install_root(tmp_path, _policy())
+
+
+
+def test_acl_rejects_unprotected_dacl():
+    policy = _policy()
+    observation = _acl((
+        security.AceObservation(policy.writer_sid, "ALLOW", security.READ_EXECUTE, False),
+    ))
+    observation = security.AclObservation(
+        owner_sid=observation.owner_sid,
+        dacl_present=True,
+        dacl_protected=False,
+        aces=observation.aces,
+        descriptor_sha256=observation.descriptor_sha256,
+    )
+    with pytest.raises(security.WindowsSecurityError, match="not protected"):
+        security.verify_acl(observation, policy)
+
+
+def test_acl_rejects_write_rights_for_every_unapproved_principal():
+    policy = _policy()
+    for sid in ("S-1-1-0", "S-1-5-11"):
+        with pytest.raises(security.WindowsSecurityError):
+            security.verify_acl(_acl((
+                security.AceObservation(sid, "ALLOW", security.FILE_WRITE_DATA, False),
+            )), policy)
+
+
+@pytest.mark.parametrize("path", [
+    r"\\\\server\\share",
+    r"\\\\?\\C:\\device",
+    r"\\\\.\\PhysicalDrive0",
+    r"C:relative\\install",
+])
+def test_windows_install_root_rejects_unsafe_path_forms_off_windows(monkeypatch, path):
+    monkeypatch.setattr(security.sys, "platform", "linux")
+    with pytest.raises(security.WindowsSecurityError, match="requires Windows"):
+        security.verify_windows_install_root(path, _policy())
