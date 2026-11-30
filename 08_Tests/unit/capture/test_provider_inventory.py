@@ -119,8 +119,12 @@ def test_rejects_windows_unsafe_inventory_paths(tmp_path, path):
 
 
 def test_rejects_casefold_colliding_paths(tmp_path):
-    (tmp_path / "Module.py").write_text("one", encoding="utf-8")
-    (tmp_path / "module.py").write_text("two", encoding="utf-8")
+    upper = tmp_path / "Module.py"
+    lower = tmp_path / "module.py"
+    upper.write_text("one", encoding="utf-8")
+    lower.write_text("two", encoding="utf-8")
+    if not upper.exists() or not lower.exists() or upper.samefile(lower):
+        pytest.skip("host filesystem is case-insensitive")
 
     with pytest.raises(InstalledInventoryError, match="collision"):
         _build(tmp_path)
