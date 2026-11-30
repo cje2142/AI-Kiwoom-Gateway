@@ -183,7 +183,7 @@ def _signed_trust_bundle_and_ras():
                 "status": "ACTIVE",
                 "not_before": before,
                 "not_after": after,
-                "issuer_id": "installer-issuer",
+                "issuer_id": "release-issuer",
                 "allowed_operations": ["SIGN_INSTALLATION_RECEIPT"],
             },
             {
