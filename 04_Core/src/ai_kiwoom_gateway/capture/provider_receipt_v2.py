@@ -331,6 +331,7 @@ def verify_receipt_v2(
         if current < _parse_time(payload["validity"]["not_before"], "not_before") or current >= _parse_time(payload["validity"]["expires_at"], "expires_at"):
             raise ProviderInstallationReceiptV2Error("Receipt is outside its validity window")
 
+        inv_claim = payload["inventory"]
         if inventory_source is not None:
             manifest_ref = inv_claim.get("manifest_ref")
             if not isinstance(manifest_ref, str) or not manifest_ref:
@@ -344,7 +345,6 @@ def verify_receipt_v2(
         else:
             inventory_doc = inventory
         inventory_digest = installed_inventory_sha256(inventory_doc)
-        inv_claim = payload["inventory"]
         if (
             inventory_digest != inv_claim["sha256"]
             or len(inventory_doc["files"]) != inv_claim["file_count"]
