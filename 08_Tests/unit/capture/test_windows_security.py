@@ -142,18 +142,3 @@ def test_acl_rejects_generic_write_for_administrative_principal_outside_policy()
         security.verify_acl(_acl((
             security.AceObservation(policy.system_sid, "ALLOW", security.GENERIC_ALL, False),
         )), policy)
-
-
-def test_acl_rejects_duplicate_ace():
-    policy = _policy()
-    ace = security.AceObservation(policy.writer_sid, "ALLOW", security.READ_EXECUTE, False)
-    with pytest.raises(security.WindowsSecurityError, match="duplicate"):
-        security.verify_acl(_acl((ace, ace)))
-
-
-def test_acl_rejects_generic_write_for_administrative_principal_outside_policy():
-    policy = _policy()
-    with pytest.raises(security.WindowsSecurityError):
-        security.verify_acl(_acl((
-            security.AceObservation(policy.system_sid, "ALLOW", security.GENERIC_ALL, False),
-        )), policy)
