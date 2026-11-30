@@ -183,7 +183,7 @@ def _signed_trust_bundle_and_ras():
                 "status": "ACTIVE",
                 "not_before": before,
                 "not_after": after,
-                "issuer_id": "release-issuer",
+                "issuer_id": "installer-issuer",
                 "allowed_operations": ["SIGN_INSTALLATION_RECEIPT"],
             },
             {
@@ -548,7 +548,7 @@ def test_receipt_v2_full_preload_verification_binds_trust_ras_inventory_and_sequ
                 "status": "ACTIVE",
                 "not_before": before,
                 "not_after": after,
-                "issuer_id": "release-issuer",
+                "issuer_id": "installer-issuer",
                 "allowed_operations": ["SIGN_RELEASE_APPROVAL"],
             },
         ],
