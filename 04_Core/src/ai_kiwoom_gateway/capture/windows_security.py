@@ -371,6 +371,14 @@ def verify_windows_install_root(path: str | os.PathLike[str], policy: AclPolicy)
     raw = os.fspath(path)
     if not isinstance(raw, str) or not raw:
         raise WindowsSecurityError("install root path is invalid")
+    for sid in (
+        policy.system_sid, policy.administrators_sid, policy.installer_sid,
+        policy.writer_sid, *tuple(policy.allowed_owner_sids),
+    ):
+        if not isinstance(sid, str) or not re.fullmatch(r"S-1-(?:[0-9]+-)*[0-9]+", sid):
+            raise WindowsSecurityError("ACL policy contains an invalid or missing SID")
+    if policy.installer_write_mask < 0 or policy.writer_forbidden_mask < 0:
+        raise WindowsSecurityError("ACL policy access masks must be non-negative")
     if raw.startswith(("\\\\", "\\\\?\\", "\\\\.\\")):
         raise WindowsSecurityError("UNC/device namespace paths are prohibited")
     if re.match(r"^[A-Za-z]:[^\\/]", raw):
