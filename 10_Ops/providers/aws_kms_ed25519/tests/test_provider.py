@@ -865,7 +865,9 @@ def test_v2_writer_composition_blocks_before_receipt_read_when_root_file_id_drif
         receipt_adapters=None,
         receipt_v2_adapters=adapters,
     )
-    with pytest.raises(module.AwsKmsProviderError, match="identity differs"):
+    from ai_kiwoom_gateway.capture.manifest_signing import ManifestSignerProviderError
+
+    with pytest.raises(ManifestSignerProviderError, match="pre-load verification failed"):
         bundle.load_manifest_signer_provider_v2(
             provider_policy=object(),
             installation_id="install-1",
