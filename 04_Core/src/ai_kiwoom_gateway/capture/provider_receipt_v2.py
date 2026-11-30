@@ -206,7 +206,10 @@ def canonical_receipt_v2_payload(payload: Mapping[str, Any]) -> bytes:
             if name.endswith(("sha256",)) and (not isinstance(item, str) or not _SHA256.fullmatch(item)):
                 raise ProviderInstallationReceiptV2Error(f"invalid SHA-256 field: {section}.{name}")
             if name in {"release_sequence", "trust_bundle_sequence", "install_sequence", "revision", "wheel_size", "file_count", "total_bytes"}:
-                if isinstance(item, bool) or not isinstance(item, int) or item < 1:
+                if section == "source" and name == "revision":
+                    if not isinstance(item, str) or re.fullmatch(r"[0-9a-f]{40,64}", item) is None:
+                        raise ProviderInstallationReceiptV2Error("invalid source revision")
+                elif isinstance(item, bool) or not isinstance(item, int) or item < 1:
                     raise ProviderInstallationReceiptV2Error(f"invalid positive integer: {section}.{name}")
             if isinstance(item, str) and (not item or item != item.strip()):
                 raise ProviderInstallationReceiptV2Error(f"non-canonical text: {section}.{name}")
