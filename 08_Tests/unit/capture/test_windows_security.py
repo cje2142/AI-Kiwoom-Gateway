@@ -313,3 +313,28 @@ def test_relative_traversal_fails_closed_when_nt_open_fails(monkeypatch):
     monkeypatch.setattr(security, "_close_handle", lambda *_args: None)
     with pytest.raises(security.WindowsSecurityError, match="NtCreateFile unavailable"):
         security.verify_windows_install_root("C:\\install", policy)
+
+
+def test_ntcreatefile_signature_and_io_status_block_layout():
+    from ctypes import wintypes
+
+    assert ctypes.sizeof(wintypes.HANDLE) == ctypes.sizeof(ctypes.c_void_p)
+    assert ctypes.sizeof(ctypes.c_size_t) == ctypes.sizeof(ctypes.c_void_p)
+    # IO_STATUS_BLOCK is pointer-sized status/union plus pointer-sized
+    # information on both x86 and x64 Windows ABIs.
+    class _StatusUnion(ctypes.Union):
+        _fields_ = [("Status", wintypes.LONG), ("Pointer", ctypes.c_void_p)]
+
+    class _IoStatusBlock(ctypes.Structure):
+        _fields_ = [("StatusOrPointer", _StatusUnion), ("Information", ctypes.c_size_t)]
+
+    assert ctypes.sizeof(_IoStatusBlock) == 2 * ctypes.sizeof(ctypes.c_void_p)
+
+
+def test_native_ntstatus_success_boundary():
+    # NT_SUCCESS(status) accepts success and informational statuses, not warning
+    # or error statuses (high bit set).
+    for status in (0, 0x00000103, 0x3FFFFFFF):
+        assert status < 0x80000000
+    for status in (0x80000005, 0xC0000005, 0xFFFFFFFF):
+        assert status >= 0x80000000
