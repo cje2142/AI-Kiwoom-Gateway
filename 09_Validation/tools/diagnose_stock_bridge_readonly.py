@@ -231,6 +231,27 @@ def analyze_event(event: dict[str, Any], normalize: Any) -> dict[str, Any]:
     }
 
 
+def summarize_consumer_quality(payload: dict[str, Any]) -> dict[str, Any]:
+    """Extract the actual Consumer quality_state response shape without raw data."""
+    allowed = (
+        "event_type", "data_quality", "gate_action", "source_time",
+        "received_at", "continuity_status", "store_sequence",
+    )
+    rows = payload.get("events")
+    if not isinstance(rows, list):
+        return {"status": "UNAVAILABLE", "reason": "QUALITY_EVENTS_NOT_FOUND", "events": []}
+    events = [
+        {key: row.get(key) for key in allowed if key in row}
+        for row in rows[:4]
+        if isinstance(row, dict)
+    ]
+    return {
+        "asset": payload.get("asset") if payload.get("asset") == "stock" else None,
+        "symbol": payload.get("symbol") if isinstance(payload.get("symbol"), str) else None,
+        "events": events,
+    }
+
+
 def offline_check() -> dict[str, Any]:
     normalize, _, _, verification_cap = import_project_functions()
     results = []
@@ -238,9 +259,31 @@ def offline_check() -> dict[str, Any]:
         for event_type in ("STOCK_TRADE_RAW", "STOCK_ORDERBOOK_RAW"):
             event = synthetic_event(event_type, symbol)
             results.append(analyze_event(event, normalize))
+    quality_shape = summarize_consumer_quality({
+        "asset": "stock",
+        "symbol": "005930",
+        "events": [{
+            "event_type": "ORDERBOOK_SNAPSHOT",
+            "data_quality": "PARTIAL",
+            "gate_action": "DEGRADED",
+            "source_time": "2026-11-25T16:00:00+09:00",
+            "received_at": "2026-11-25T07:00:00Z",
+            "continuity_status": "CONTIGUOUS",
+            "store_sequence": 123,
+            "raw_fid_values": {"21": "160000"},
+        }],
+    })
+    quality_shape_pass = (
+        quality_shape.get("asset") == "stock"
+        and quality_shape.get("symbol") == "005930"
+        and len(quality_shape.get("events", [])) == 1
+        and "raw_fid_values" not in quality_shape["events"][0]
+    )
     return {
-        "status": "PASS" if len(results) == 4 and all(r.get("normalization_status") == "OK" for r in results) else "PARTIAL",
+        "status": "PASS" if len(results) == 4 and all(r.get("normalization_status") == "OK" for r in results) and quality_shape_pass else "PARTIAL",
         "fixture_count": len(results),
+        "quality_api_shape_check": "PASS" if quality_shape_pass else "FAIL",
+        "quality_api_fixture_raw_fields_emitted": False,
         "results": results,
         "verification_policy_pending_cap": verification_cap.get("PENDING_DIRECT_RUNTIME"),
         "production_data_used": False,
@@ -291,14 +334,7 @@ def live_check(adapter: str, consumer: str) -> dict[str, Any]:
         payload, status = safe_json_get(consumer + f"/v1/quality/stock/{symbol}")
         quality[symbol] = {
             "status": status,
-            "payload": {
-                key: value
-                for key, value in payload.items()
-                if key in (
-                    "event_type", "data_quality", "gate_action", "source_time",
-                    "received_at", "continuity_status", "store_sequence",
-                )
-            } if payload is not None else None,
+            "payload": summarize_consumer_quality(payload) if payload is not None else None,
         }
 
     event_analysis: dict[str, Any] = {}
