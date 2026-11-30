@@ -138,7 +138,11 @@ def test_acl_rejects_duplicate_ace():
 
 def test_acl_rejects_generic_write_for_administrative_principal_outside_policy():
     policy = _policy()
+    # Administrators and SYSTEM are not implicitly granted GENERIC_ALL;
+    # this mask is intentionally outside the deployment's installer allowlist.
     with pytest.raises(security.WindowsSecurityError):
         security.verify_acl(_acl((
-            security.AceObservation(policy.system_sid, "ALLOW", security.GENERIC_ALL, False),
+            security.AceObservation(
+                policy.administrators_sid, "ALLOW", security.GENERIC_ALL, False
+            ),
         )), policy)
