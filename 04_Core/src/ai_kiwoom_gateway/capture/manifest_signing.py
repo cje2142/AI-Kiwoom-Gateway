@@ -139,11 +139,9 @@ def load_manifest_signer_provider(
             raise ManifestSignerProviderError(
                 "Receipt v2 pre-load verification failed; Provider loading blocked"
             ) from exc
-        if any(value is None for value in (
-            policy, installation_context, receipt_source, receipt_trust, installation_state
-        )):
+        if policy is None:
             raise ManifestSignerProviderError(
-                "Receipt v2 Provider metadata policy and installation context are required"
+                "Receipt v2 Provider metadata policy is required"
             )
         try:
             candidates = list(entry_points(group=MANIFEST_SIGNER_PROVIDER_ENTRY_POINT))
