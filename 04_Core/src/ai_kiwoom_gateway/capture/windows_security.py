@@ -619,7 +619,8 @@ def verify_windows_install_root(path: str | os.PathLike[str], policy: AclPolicy)
             parent_handle = child_handle
 
         # Recheck every open handle after the final child has been reached.
-        for (handle_kernel, opened, _kind), (expected_identity, _expected_acl) in zip(handles, evidence):
+        kernel32 = _kernel32()
+        for (_handle_api, opened, _kind), (expected_identity, _expected_acl) in zip(handles, evidence):
             identity_after, attributes_after = _read_handle_identity(kernel32, opened)
             if attributes_after & REPARSE_ATTRIBUTE or not identity_matches(expected_identity, identity_after):
                 raise WindowsSecurityError("directory chain changed during final handle revalidation")
