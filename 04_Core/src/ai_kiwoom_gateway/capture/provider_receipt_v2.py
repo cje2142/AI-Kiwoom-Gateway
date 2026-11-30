@@ -177,6 +177,8 @@ def load_receipt_v2(raw: str | bytes) -> ProviderInstallationReceiptV2:
 def canonical_receipt_v2_payload(payload: Mapping[str, Any]) -> bytes:
     if not isinstance(payload, Mapping) or set(payload) != _TOP:
         raise ProviderInstallationReceiptV2Error("Receipt v2 payload fields do not match the frozen contract")
+    if payload.get("schema") != "n2e.installation-receipt.v2":
+        raise ProviderInstallationReceiptV2Error("unsupported Receipt schema")
     for section, fields in _CHILD_FIELDS.items():
         value: Any = payload
         for part in section.split("."):
@@ -213,7 +215,7 @@ def canonical_receipt_v2_payload(payload: Mapping[str, Any]) -> bytes:
     started = _parse_time(payload["transaction"]["started_at"], "transaction.started_at")
     completed = _parse_time(payload["transaction"]["completed_at"], "transaction.completed_at")
     _parse_time(payload["inventory"]["generated_at"], "inventory.generated_at")
-    if not (issued <= started <= completed and not_before <= issued < expires):
+    if not (started <= completed <= issued and not_before <= issued < expires):
         raise ProviderInstallationReceiptV2Error("Receipt timestamps are inconsistent")
     try:
         return json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
