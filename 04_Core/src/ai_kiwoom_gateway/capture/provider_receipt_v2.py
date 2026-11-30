@@ -71,6 +71,29 @@ class ReceiptV2Trust(Protocol):
     def get_public_key(self, key_id: str, purpose: str) -> bytes | None: ...
 
 
+class ReceiptV2TrustBundleVerifier(Protocol):
+    """Authenticate the current root-signed Trust Bundle."""
+
+    def verify_current_bundle(
+        self, *, expected_root_id: str, expected_sequence: int
+    ) -> "VerifiedTrustBundle": ...
+
+
+class ReceiptV2ReleaseApprovalVerifier(Protocol):
+    """Authenticate an immutable RAS using one accepted Trust Bundle."""
+
+    def verify_release_approval(
+        self, *, ras_sha256: str, approval_id: str, trust_snapshot: "VerifiedTrustBundle"
+    ) -> VerifiedReleaseApproval: ...
+
+
+@dataclass(frozen=True, slots=True)
+class VerifiedTrustBundle:
+    root_id: str
+    sequence: int
+    authenticated: bool
+
+
 class ReceiptV2InventorySource(Protocol):
     """Read-only immutable inventory retrieval bound to its signed reference and digest."""
 
@@ -251,8 +274,10 @@ def verify_receipt_v2(
     receipt: ProviderInstallationReceiptV2,
     *,
     trust: ReceiptV2Trust,
-    verified_ras: VerifiedReleaseApproval,
-    inventory: Mapping[str, Any] | str | bytes,
+    verified_ras: VerifiedReleaseApproval | None,
+    trust_bundle_verifier: ReceiptV2TrustBundleVerifier,
+    ras_verifier: ReceiptV2ReleaseApprovalVerifier,
+    inventory: Mapping[str, Any] | str | bytes | None,
     install_root: str | Path,
     expected_target_context_sha256: str,
     expected_target: Mapping[str, str],
@@ -262,13 +287,35 @@ def verify_receipt_v2(
     expected_inventory_target: Mapping[str, str],
     state: ReceiptV2SequenceState,
     trust_root_id: str,
-    inventory_source: "ReceiptV2InventorySource" | None = None,
+    inventory_source: "ReceiptV2InventorySource",
     now: datetime | None = None,
     commit_state: bool = True,
 ) -> None:
     """Verify Receipt, its previously authenticated RAS binding and real file inventory."""
     try:
+        if trust_bundle_verifier is None or ras_verifier is None or inventory_source is None:
+            raise ProviderInstallationReceiptV2Error(
+                "Trust Bundle verifier, RAS verifier, and authenticated Inventory source are required"
+            )
         payload = receipt.payload
+        trust_snapshot = trust_bundle_verifier.verify_current_bundle(
+            expected_root_id=trust_root_id,
+            expected_sequence=payload["approval"]["trust_bundle_sequence"],
+        )
+        if (
+            not isinstance(trust_snapshot, VerifiedTrustBundle)
+            or trust_snapshot.authenticated is not True
+            or trust_snapshot.root_id != trust_root_id
+            or trust_snapshot.sequence != payload["approval"]["trust_bundle_sequence"]
+        ):
+            raise ProviderInstallationReceiptV2Error("Trust Bundle identity, authenticity, or sequence mismatch")
+        verified_ras = ras_verifier.verify_release_approval(
+            ras_sha256=payload["approval"]["ras_sha256"],
+            approval_id=payload["approval"]["approval_id"],
+            trust_snapshot=trust_snapshot,
+        )
+        if not isinstance(verified_ras, VerifiedReleaseApproval):
+            raise ProviderInstallationReceiptV2Error("RAS verifier did not return authenticated approval")
         canonical = canonical_receipt_v2_payload(payload)
         signature = base64.urlsafe_b64decode(receipt.envelope.value + "=" * ((4 - len(receipt.envelope.value) % 4) % 4))
         if len(signature) != 64:
@@ -343,18 +390,12 @@ def verify_receipt_v2(
             raise ProviderInstallationReceiptV2Error("Receipt is outside its validity window")
 
         inv_claim = payload["inventory"]
-        if inventory_source is not None:
-            manifest_ref = inv_claim.get("manifest_ref")
-            if not isinstance(manifest_ref, str) or not manifest_ref:
-                raise ProviderInstallationReceiptV2Error("authenticated Inventory reference is missing")
-            inventory_raw = inventory_source.read_inventory(manifest_ref, inv_claim["sha256"])
-            from ai_kiwoom_gateway.capture.provider_inventory import load_inventory_json
-            inventory_doc = load_inventory_json(inventory_raw)
-        elif isinstance(inventory, (str, bytes)):
-            from ai_kiwoom_gateway.capture.provider_inventory import load_inventory_json
-            inventory_doc = load_inventory_json(inventory)
-        else:
-            inventory_doc = inventory
+        manifest_ref = inv_claim.get("manifest_ref")
+        if not isinstance(manifest_ref, str) or not manifest_ref:
+            raise ProviderInstallationReceiptV2Error("authenticated Inventory reference is missing")
+        inventory_raw = inventory_source.read_inventory(manifest_ref, inv_claim["sha256"])
+        from ai_kiwoom_gateway.capture.provider_inventory import load_inventory_json
+        inventory_doc = load_inventory_json(inventory_raw)
         inventory_digest = installed_inventory_sha256(inventory_doc)
         if (
             inventory_digest != inv_claim["sha256"]
