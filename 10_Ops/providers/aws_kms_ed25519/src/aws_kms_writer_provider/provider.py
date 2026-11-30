@@ -712,7 +712,7 @@ class WriterComposition:
 
     def load_manifest_signer_provider_v2(
         self, *, provider_policy: Any, installation_id: str, target_id: str,
-        install_root: str, expected_target_context_sha256: str,
+        install_root: str, deployment_id: str, environment_id: str,
         expected_target: Any, expected_install_root_id: str,
         expected_inventory_target: Any, trust_root_id: str,
     ):
@@ -736,7 +736,8 @@ class WriterComposition:
                 ras_verifier=adapters.ras_verifier,
                 provider_policy=provider_policy,
                 install_root=install_root,
-                expected_target_context_sha256=expected_target_context_sha256,
+                expected_deployment_id=deployment_id,
+                expected_environment_id=environment_id,
                 expected_target=expected_target,
                 expected_installation_id=installation_id,
                 expected_target_id=target_id,
