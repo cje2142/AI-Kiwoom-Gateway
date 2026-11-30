@@ -15,7 +15,6 @@ import sys
 import msvcrt
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable
 
 
 class WindowsSecurityError(RuntimeError):
@@ -271,11 +270,18 @@ def _read_acl(path: str) -> AclObservation:
             get_control.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ushort), ctypes.POINTER(wintypes.DWORD)]
             get_control.restype = wintypes.BOOL
             # The security descriptor is obtained by GetSecurityInfo; DACL_PROTECTED=0x1000
-            if not get_control(descriptor, ctypes.byref(control), ctypes.byref(wintypes.DWORD())):
+            control_arg = wintypes.DWORD()
+            if not get_control(descriptor, ctypes.byref(control), ctypes.byref(control_arg)):
                 raise _winerror("GetSecurityDescriptorControl")
             protected = bool(control.value & 0x1000)
+            get_length = advapi32.GetSecurityDescriptorLength
+            get_length.argtypes = [ctypes.c_void_p]
+            get_length.restype = wintypes.DWORD
+            descriptor_length = int(get_length(descriptor))
+            if descriptor_length <= 0 or descriptor_length > 1024 * 1024:
+                raise WindowsSecurityError("security descriptor length is invalid")
             descriptor_digest = hashlib.sha256(
-                ctypes.string_at(descriptor, 20)
+                ctypes.string_at(descriptor, descriptor_length)
             ).hexdigest()
             return AclObservation(
                 owner_sid=owner_sid,
@@ -306,17 +312,18 @@ def verify_acl(observation: AclObservation, policy: AclPolicy) -> None:
         policy.writer_sid: READ_EXECUTE,
     }
     known = set(allowed)
+    seen_aces: set[tuple[str, str, int, bool]] = set()
     for ace in observation.aces:
+        ace_key = (ace.sid, ace.ace_type, ace.mask, ace.inherited)
+        if ace_key in seen_aces:
+            raise WindowsSecurityError("duplicate ACL ACE detected")
+        seen_aces.add(ace_key)
         if ace.sid not in known:
             raise WindowsSecurityError(f"unknown ACL principal: {ace.sid}")
         if ace.ace_type == "DENY" and policy.reject_deny_aces:
             raise WindowsSecurityError("deny ACE present; explicit policy review required")
         if ace.ace_type != "ALLOW":
             raise WindowsSecurityError("unsupported ACE semantics")
-        if ace.sid == policy.writer_sid and ace.mask & policy.writer_forbidden_mask:
-            raise WindowsSecurityError("Writer principal has forbidden write/control rights")
-        if ace.sid not in known:
-            raise WindowsSecurityError("untrusted ACL principal")
         allowed_mask = allowed[ace.sid]
         if ace.mask & ~int(allowed_mask):
             raise WindowsSecurityError(f"ACL principal {ace.sid} grants rights outside its allowlist")
@@ -389,9 +396,6 @@ def hash_open_file_stable(path: str | os.PathLike[str], *, maximum_bytes: int = 
     if maximum_bytes < 0:
         raise ValueError("maximum_bytes must be non-negative")
     raw = os.fspath(path)
-    identity_before, attributes = _read_file_identity(raw, directory=False)
-    if attributes & REPARSE_ATTRIBUTE:
-        raise WindowsSecurityError("file is a reparse point")
     kernel32, handle = _open_handle(raw, directory=False)
     try:
         # Transfer a duplicate handle to a Python file object; hash actual handle bytes.
@@ -415,9 +419,28 @@ def hash_open_file_stable(path: str | os.PathLike[str], *, maximum_bytes: int = 
                 if total > maximum_bytes:
                     raise WindowsSecurityError("file exceeds configured hash size bound")
                 digest.update(chunk)
-        identity_after, attrs_after = _read_file_identity(raw, directory=False)
-        if attrs_after & REPARSE_ATTRIBUTE or not identity_matches(identity_before, identity_after):
+        from ctypes import wintypes
+        class FILE_ID_128(ctypes.Structure):
+            _fields_ = [("Identifier", ctypes.c_ubyte * 16)]
+        class FILE_ID_INFO(ctypes.Structure):
+            _fields_ = [("VolumeSerialNumber", ctypes.c_ulonglong), ("FileId", FILE_ID_128)]
+        class FILE_ATTRIBUTE_TAG_INFO(ctypes.Structure):
+            _fields_ = [("FileAttributes", wintypes.DWORD), ("ReparseTag", wintypes.DWORD)]
+        get_info = kernel32.GetFileInformationByHandleEx
+        info_after = FILE_ID_INFO()
+        tag_after = FILE_ATTRIBUTE_TAG_INFO()
+        if not get_info(handle, 18, ctypes.byref(info_after), ctypes.sizeof(info_after)):
+            raise _winerror("GetFileInformationByHandleEx(FileIdInfo) after hash")
+        if not get_info(handle, 9, ctypes.byref(tag_after), ctypes.sizeof(tag_after)):
+            raise _winerror("GetFileInformationByHandleEx(FileAttributeTagInfo) after hash")
+        identity_after = FileIdentity(
+            int(info_after.VolumeSerialNumber), bytes(info_after.FileId.Identifier).hex()
+        )
+        if tag_after.FileAttributes & REPARSE_ATTRIBUTE or not identity_matches(identity_before, identity_after):
             raise WindowsSecurityError("file identity changed during hashing")
+        path_identity, path_attrs = _read_file_identity(raw, directory=False)
+        if path_attrs & REPARSE_ATTRIBUTE or not identity_matches(identity_before, path_identity):
+            raise WindowsSecurityError("file path was replaced during hashing")
         return identity_before, digest.hexdigest(), total
     finally:
         _close_handle(kernel32, handle)
