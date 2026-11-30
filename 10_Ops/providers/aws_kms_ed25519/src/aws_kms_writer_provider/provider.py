@@ -306,14 +306,18 @@ class S3InventoryV2Source:
 
 
 class DynamoDbReceiptV2SequenceState:
-    """Atomic three-scope CAS for Trust Bundle, release and installation sequences.
+    """Atomic independent-scope CAS using one DynamoDB transaction.
 
-    The configured table must be a separately approved v2 table with partition key
-    state_id (String). This adapter never reuses the v1 installation-state table.
+    Uses three distinct state_id items so release and installation scopes do not
+    accidentally share a high-water mark. The table must be a separately
+    approved v2 table; the v1 state table is never reused.
     """
 
-    def __init__(self, *, table: Any) -> None:
-        self._table = table
+    def __init__(self, *, client: Any, table_name: str) -> None:
+        if not isinstance(table_name, str) or not table_name.strip():
+            raise ValueError("Receipt v2 sequence table name is required")
+        self._client = client
+        self._table_name = table_name.strip()
 
     def accept_verified(self, *, root_id: str, trust_bundle_sequence: int,
                         release_scope: str, release_sequence: int,
@@ -327,30 +331,37 @@ class DynamoDbReceiptV2SequenceState:
             raise AwsKmsProviderError("Receipt v2 sequence scopes are required")
         if any(not _ID.fullmatch(value) for value in (root_id, receipt_id)):
             raise AwsKmsProviderError("Receipt v2 root or receipt ID is invalid")
-        state_id = f"v2#{root_id}#{release_scope}#{install_scope}"
+
+        scope_values = (
+            (f"v2#trust#{root_id}", "trust_bundle_sequence", trust_bundle_sequence),
+            (f"v2#release#{release_scope}", "release_sequence", release_sequence),
+            (f"v2#install#{install_scope}", "install_sequence", install_sequence),
+        )
+        transact_items = []
+        for state_id, attribute, sequence in scope_values:
+            transact_items.append({
+                "Put": {
+                    "TableName": self._table_name,
+                    "Item": {
+                        "state_id": {"S": state_id},
+                        attribute: {"N": str(sequence)},
+                        "receipt_id": {"S": receipt_id},
+                    },
+                    "ConditionExpression": (
+                        "attribute_not_exists(#sequence) OR #sequence < :sequence"
+                    ),
+                    "ExpressionAttributeNames": {"#sequence": attribute},
+                    "ExpressionAttributeValues": {":sequence": {"N": str(sequence)}},
+                }
+            })
         try:
-            self._table.update_item(
-                Key={"state_id": state_id},
-                UpdateExpression=(
-                    "SET trust_bundle_sequence = :trust, release_sequence = :release, "
-                    "install_sequence = :install, receipt_id = :receipt"
-                ),
-                ConditionExpression=(
-                    "(attribute_not_exists(trust_bundle_sequence) OR trust_bundle_sequence < :trust) "
-                    "AND (attribute_not_exists(release_sequence) OR release_sequence < :release) "
-                    "AND (attribute_not_exists(install_sequence) OR install_sequence < :install)"
-                ),
-                ExpressionAttributeValues={
-                    ":trust": trust_bundle_sequence, ":release": release_sequence,
-                    ":install": install_sequence, ":receipt": receipt_id,
-                },
-            )
+            self._client.transact_write_items(TransactItems=transact_items)
             return True
         except Exception as exc:
             error = getattr(exc, "response", {}).get("Error", {}).get("Code")
-            if error == "ConditionalCheckFailedException":
+            if error in {"TransactionCanceledException", "ConditionalCheckFailedException"}:
                 return False
-            raise AwsKmsProviderError("Receipt v2 sequence compare-and-set failed") from exc
+            raise AwsKmsProviderError("Receipt v2 atomic sequence transaction failed") from exc
 
 
 class S3InstallationReceiptSource:
