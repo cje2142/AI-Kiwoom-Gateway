@@ -248,7 +248,6 @@ def verify_receipt_v2(
     trust: ReceiptV2Trust,
     verified_ras: VerifiedReleaseApproval,
     inventory: Mapping[str, Any] | str | bytes,
-    inventory_source: "ReceiptV2InventorySource" | None = None,
     install_root: str | Path,
     expected_target_context_sha256: str,
     expected_target: Mapping[str, str],
@@ -256,6 +255,7 @@ def verify_receipt_v2(
     expected_target_id: str,
     expected_install_root_id: str,
     expected_inventory_target: Mapping[str, str],
+    inventory_source: "ReceiptV2InventorySource" | None = None,
     state: ReceiptV2SequenceState,
     trust_root_id: str,
     now: datetime | None = None,
@@ -332,7 +332,10 @@ def verify_receipt_v2(
             raise ProviderInstallationReceiptV2Error("Receipt is outside its validity window")
 
         if inventory_source is not None:
-            inventory_raw = inventory_source.read_inventory(inv_claim["manifest_ref"], inv_claim["sha256"])
+            manifest_ref = inv_claim.get("manifest_ref")
+            if not isinstance(manifest_ref, str) or not manifest_ref:
+                raise ProviderInstallationReceiptV2Error("authenticated Inventory reference is missing")
+            inventory_raw = inventory_source.read_inventory(manifest_ref, inv_claim["sha256"])
             from ai_kiwoom_gateway.capture.provider_inventory import load_inventory_json
             inventory_doc = load_inventory_json(inventory_raw)
         elif isinstance(inventory, (str, bytes)):
