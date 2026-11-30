@@ -628,7 +628,7 @@ def test_receipt_v2_full_preload_verification_binds_trust_ras_inventory_and_sequ
         "schema": "n2e.installation-receipt.v2",
         "receipt_id": "receipt-1",
         "issuer_id": "installer-issuer",
-        "issued_at": stamp(now),
+        "issued_at": stamp(now - timedelta(seconds=5)),
         "approval": {
             "approval_id": "approval-1",
             "ras_sha256": ras_digest,
@@ -675,7 +675,7 @@ def test_receipt_v2_full_preload_verification_binds_trust_ras_inventory_and_sequ
             "completed_at": stamp(now - timedelta(seconds=35)),
         },
         "validity": {
-            "not_before": stamp(now),
+            "not_before": stamp(now - timedelta(seconds=5)),
             "expires_at": stamp(now + timedelta(minutes=10)),
         },
     }
