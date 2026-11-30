@@ -311,24 +311,22 @@ def verify_acl(observation: AclObservation, policy: AclPolicy) -> None:
         policy.installer_sid: policy.installer_write_mask,
         policy.writer_sid: READ_EXECUTE,
     }
-    known = set(allowed)
     seen_aces: set[tuple[str, str, int, bool]] = set()
     for ace in observation.aces:
         ace_key = (ace.sid, ace.ace_type, ace.mask, ace.inherited)
         if ace_key in seen_aces:
             raise WindowsSecurityError("duplicate ACL ACE detected")
         seen_aces.add(ace_key)
-        if ace.sid not in known:
+        if ace.sid not in allowed:
             raise WindowsSecurityError(f"unknown ACL principal: {ace.sid}")
         if ace.ace_type == "DENY" and policy.reject_deny_aces:
             raise WindowsSecurityError("deny ACE present; explicit policy review required")
         if ace.ace_type != "ALLOW":
             raise WindowsSecurityError("unsupported ACE semantics")
-        allowed_mask = allowed[ace.sid]
-        if ace.mask & ~int(allowed_mask):
-            raise WindowsSecurityError(f"ACL principal {ace.sid} grants rights outside its allowlist")
         if ace.sid == policy.writer_sid and ace.mask & policy.writer_forbidden_mask:
             raise WindowsSecurityError("Writer principal has forbidden write/control rights")
+        if ace.mask & ~int(allowed[ace.sid]):
+            raise WindowsSecurityError(f"ACL principal {ace.sid} grants rights outside its allowlist")
 
 
 def _assert_no_reparse_path(path: Path) -> tuple[FileIdentity, ...]:
