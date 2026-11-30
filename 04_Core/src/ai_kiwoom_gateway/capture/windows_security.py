@@ -332,7 +332,31 @@ def _allowed_acl_masks(policy: AclPolicy) -> dict[str, int]:
     }
 
 
+
+def _validate_policy(policy: AclPolicy) -> None:
+    """Validate every security-policy input before opening any Windows object."""
+    sids = (
+        policy.system_sid, policy.administrators_sid, policy.installer_sid,
+        policy.writer_sid, *tuple(policy.allowed_owner_sids),
+    )
+    if not policy.allowed_owner_sids:
+        raise WindowsSecurityError("ACL policy must specify at least one allowed owner SID")
+    if any(not isinstance(sid, str) or not re.fullmatch(r"S-1-(?:[0-9]+-)*[0-9]+", sid) for sid in sids):
+        raise WindowsSecurityError("ACL policy contains an invalid or missing SID")
+    if len({policy.system_sid, policy.administrators_sid, policy.installer_sid, policy.writer_sid}) != 4:
+        raise WindowsSecurityError("ACL policy principals must be distinct")
+    masks = (
+        policy.installer_write_mask, policy.writer_forbidden_mask,
+        policy.untrusted_forbidden_mask,
+    )
+    if any(isinstance(mask, bool) or not isinstance(mask, int) or mask < 0 or mask > 0xFFFFFFFF for mask in masks):
+        raise WindowsSecurityError("ACL policy access masks must be unsigned 32-bit integers")
+    if not isinstance(policy.reject_deny_aces, bool):
+        raise WindowsSecurityError("ACL deny policy flag must be boolean")
+
+
 def verify_acl(observation: AclObservation, policy: AclPolicy) -> None:
+    _validate_policy(policy)
     """Conservatively verify owner and every allow/deny ACE against explicit SIDs."""
     if observation.owner_sid not in policy.allowed_owner_sids:
         raise WindowsSecurityError("installation root owner SID is not allowlisted")
@@ -424,19 +448,7 @@ def verify_windows_install_root(path: str | os.PathLike[str], policy: AclPolicy)
     if not isinstance(raw, str):
         raise WindowsSecurityError("install root path must be text")
     root = _assert_absolute_local_path(raw)
-    for sid in (
-        policy.system_sid, policy.administrators_sid, policy.installer_sid,
-        policy.writer_sid, *tuple(policy.allowed_owner_sids),
-    ):
-        if not isinstance(sid, str) or not re.fullmatch(r"S-1-(?:[0-9]+-)*[0-9]+", sid):
-            raise WindowsSecurityError("ACL policy contains an invalid or missing SID")
-    if any(
-        isinstance(mask, bool) or not isinstance(mask, int) or mask < 0
-        for mask in (policy.installer_write_mask, policy.writer_forbidden_mask, policy.untrusted_forbidden_mask)
-    ):
-        raise WindowsSecurityError("ACL policy access masks must be non-negative integers")
-    if not policy.allowed_owner_sids:
-        raise WindowsSecurityError("ACL policy must specify at least one allowed owner SID")
+    _validate_policy(policy)
 
     chain = _path_chain(root)
     evidence: list[tuple[Path, FileIdentity, AclObservation]] = []
