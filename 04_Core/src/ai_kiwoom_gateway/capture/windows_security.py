@@ -391,24 +391,60 @@ def identity_matches(first: FileIdentity, second: FileIdentity) -> bool:
 
 
 def hash_open_file_stable(path: str | os.PathLike[str], *, maximum_bytes: int = 512 * 1024 * 1024) -> tuple[FileIdentity, str, int]:
-    """Hash bytes read from an opened Windows handle and compare identity before/after."""
+    """Hash bytes read from a stable no-follow Windows handle."""
     _require_windows()
     if maximum_bytes < 0:
         raise ValueError("maximum_bytes must be non-negative")
     raw = os.fspath(path)
     kernel32, handle = _open_handle(raw, directory=False)
     try:
-        # Transfer a duplicate handle to a Python file object; hash actual handle bytes.
+        from ctypes import wintypes
+
+        class FILE_ID_128(ctypes.Structure):
+            _fields_ = [("Identifier", ctypes.c_ubyte * 16)]
+
+        class FILE_ID_INFO(ctypes.Structure):
+            _fields_ = [("VolumeSerialNumber", ctypes.c_ulonglong), ("FileId", FILE_ID_128)]
+
+        class FILE_ATTRIBUTE_TAG_INFO(ctypes.Structure):
+            _fields_ = [("FileAttributes", wintypes.DWORD), ("ReparseTag", wintypes.DWORD)]
+
+        get_info = kernel32.GetFileInformationByHandleEx
+        get_info.argtypes = [wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD]
+        get_info.restype = wintypes.BOOL
+
+        def read_handle_identity() -> tuple[FileIdentity, int]:
+            file_info = FILE_ID_INFO()
+            tag_info = FILE_ATTRIBUTE_TAG_INFO()
+            if not get_info(handle, 18, ctypes.byref(file_info), ctypes.sizeof(file_info)):
+                raise _winerror("GetFileInformationByHandleEx(FileIdInfo)")
+            if not get_info(handle, 9, ctypes.byref(tag_info), ctypes.sizeof(tag_info)):
+                raise _winerror("GetFileInformationByHandleEx(FileAttributeTagInfo)")
+            return (
+                FileIdentity(
+                    int(file_info.VolumeSerialNumber),
+                    bytes(file_info.FileId.Identifier).hex(),
+                ),
+                int(tag_info.FileAttributes),
+            )
+
+        identity_before, attributes_before = read_handle_identity()
+        if attributes_before & REPARSE_ATTRIBUTE:
+            raise WindowsSecurityError("file is a reparse point")
+
         duplicate = ctypes.c_void_p()
         current = kernel32.GetCurrentProcess()
         duplicate_handle = kernel32.DuplicateHandle
-        duplicate_handle.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
-                                     ctypes.POINTER(ctypes.c_void_p), ctypes.c_ulong,
-                                     ctypes.c_int, ctypes.c_ulong]
-        duplicate_handle.restype = ctypes.c_int
+        duplicate_handle.argtypes = [
+            wintypes.HANDLE, wintypes.HANDLE, wintypes.HANDLE,
+            ctypes.POINTER(wintypes.HANDLE), wintypes.DWORD, wintypes.BOOL, wintypes.DWORD,
+        ]
+        duplicate_handle.restype = wintypes.BOOL
         if not duplicate_handle(current, handle, current, ctypes.byref(duplicate), 0, False, 2):
             raise _winerror("DuplicateHandle")
-        with os.fdopen(msvcrt.open_osfhandle(int(duplicate.value), os.O_RDONLY), "rb") as stream:
+
+        fd = msvcrt.open_osfhandle(int(duplicate.value), os.O_RDONLY | os.O_BINARY)
+        with os.fdopen(fd, "rb", closefd=True) as stream:
             digest = hashlib.sha256()
             total = 0
             while True:
@@ -419,40 +455,12 @@ def hash_open_file_stable(path: str | os.PathLike[str], *, maximum_bytes: int = 
                 if total > maximum_bytes:
                     raise WindowsSecurityError("file exceeds configured hash size bound")
                 digest.update(chunk)
-        from ctypes import wintypes
-        class FILE_ID_128(ctypes.Structure):
-            _fields_ = [("Identifier", ctypes.c_ubyte * 16)]
-        class FILE_ID_INFO(ctypes.Structure):
-            _fields_ = [("VolumeSerialNumber", ctypes.c_ulonglong), ("FileId", FILE_ID_128)]
-        class FILE_ATTRIBUTE_TAG_INFO(ctypes.Structure):
-            _fields_ = [("FileAttributes", wintypes.DWORD), ("ReparseTag", wintypes.DWORD)]
-        get_info = kernel32.GetFileInformationByHandleEx
-        get_info.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_ulong]
-        get_info.restype = ctypes.c_int
-        info_before = FILE_ID_INFO()
-        tag_before = FILE_ATTRIBUTE_TAG_INFO()
-        if not get_info(handle, 18, ctypes.byref(info_before), ctypes.sizeof(info_before)):
-            raise _winerror("GetFileInformationByHandleEx(FileIdInfo) before hash")
-        if not get_info(handle, 9, ctypes.byref(tag_before), ctypes.sizeof(tag_before)):
-            raise _winerror("GetFileInformationByHandleEx(FileAttributeTagInfo) before hash")
-        if tag_before.FileAttributes & REPARSE_ATTRIBUTE:
-            raise WindowsSecurityError("file is a reparse point")
-        identity_before = FileIdentity(
-            int(info_before.VolumeSerialNumber), bytes(info_before.FileId.Identifier).hex()
-        )
-        info_after = FILE_ID_INFO()
-        tag_after = FILE_ATTRIBUTE_TAG_INFO()
-        if not get_info(handle, 18, ctypes.byref(info_after), ctypes.sizeof(info_after)):
-            raise _winerror("GetFileInformationByHandleEx(FileIdInfo) after hash")
-        if not get_info(handle, 9, ctypes.byref(tag_after), ctypes.sizeof(tag_after)):
-            raise _winerror("GetFileInformationByHandleEx(FileAttributeTagInfo) after hash")
-        identity_after = FileIdentity(
-            int(info_after.VolumeSerialNumber), bytes(info_after.FileId.Identifier).hex()
-        )
-        if tag_after.FileAttributes & REPARSE_ATTRIBUTE or not identity_matches(identity_before, identity_after):
+
+        identity_after, attributes_after = read_handle_identity()
+        if attributes_after & REPARSE_ATTRIBUTE or not identity_matches(identity_before, identity_after):
             raise WindowsSecurityError("file identity changed during hashing")
-        path_identity, path_attrs = _read_file_identity(raw, directory=False)
-        if path_attrs & REPARSE_ATTRIBUTE or not identity_matches(identity_before, path_identity):
+        path_identity, path_attributes = _read_file_identity(raw, directory=False)
+        if path_attributes & REPARSE_ATTRIBUTE or not identity_matches(identity_before, path_identity):
             raise WindowsSecurityError("file path was replaced during hashing")
         return identity_before, digest.hexdigest(), total
     finally:
