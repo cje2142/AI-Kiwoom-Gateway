@@ -675,3 +675,120 @@ def test_create_writer_composition_rejects_v1_with_v2_trust_bootstrap(monkeypatc
             receipt_version=1,
             trust_root_id="root-1",
         )
+
+
+def test_writer_receipt_v2_blocks_before_receipt_read_without_windows_identity_proof(monkeypatch, tmp_path):
+    from aws_kms_writer_provider import provider as module
+
+    class ReceiptSource:
+        def read_receipt_v2(self, _installation_id):
+            pytest.fail("Receipt must not be read before host identity/ACL proof")
+
+    class Adapters:
+        receipt_source = ReceiptSource()
+
+    composition = module.WriterComposition(
+        manifest_signer_provider_factory=object(),
+        manifest_trust_registry=object(),
+        receipt_adapters=None,
+        receipt_v2_adapters=Adapters(),
+    )
+    monkeypatch.setattr(
+        module,
+        "observe_windows_target",
+        lambda _root: SimpleNamespace(
+            expected_target={
+                "python_implementation": "CPython",
+                "python_version": "3.12.10",
+                "abi": "cp312-win_amd64",
+                "platform": "win_amd64",
+            },
+            expected_inventory_target={
+                "python_implementation": "CPython",
+                "python_version": "3.12.10",
+                "abi": "cp312-win_amd64",
+                "platform": "win_amd64",
+                "os_build": "22631",
+                "filesystem_identity": "UNPROVEN",
+            },
+            install_root_observation="a" * 64,
+        ),
+    )
+
+    with pytest.raises(module.AwsKmsProviderError, match="identity/ACL proof is not implemented"):
+        composition.load_manifest_signer_provider_v2(
+            provider_policy=object(),
+            installation_id="install-1",
+            target_id="target-1",
+            install_root=str(tmp_path),
+            deployment_id="deployment-1",
+            environment_id="test",
+            expected_target={
+                "python_implementation": "CPython",
+                "python_version": "3.12.10",
+                "abi": "cp312-win_amd64",
+                "platform": "win_amd64",
+            },
+            expected_install_root_id="authenticated-root-1",
+            expected_inventory_target={
+                "python_implementation": "CPython",
+                "python_version": "3.12.10",
+                "abi": "cp312-win_amd64",
+                "platform": "win_amd64",
+                "os_build": "22631",
+                "filesystem_identity": "UNPROVEN",
+            },
+            trust_root_id="offline-root-1",
+        )
+
+
+def test_writer_receipt_v2_rejects_caller_host_context_mismatch(monkeypatch, tmp_path):
+    from aws_kms_writer_provider import provider as module
+
+    class ReceiptSource:
+        def read_receipt_v2(self, _installation_id):
+            pytest.fail("Receipt must not be read after host context mismatch")
+
+    class Adapters:
+        receipt_source = ReceiptSource()
+
+    composition = module.WriterComposition(
+        manifest_signer_provider_factory=object(),
+        manifest_trust_registry=object(),
+        receipt_adapters=None,
+        receipt_v2_adapters=Adapters(),
+    )
+    monkeypatch.setattr(
+        module,
+        "observe_windows_target",
+        lambda _root: SimpleNamespace(
+            expected_target={
+                "python_implementation": "CPython",
+                "python_version": "3.12.10",
+                "abi": "cp312-win_amd64",
+                "platform": "win_amd64",
+            },
+            expected_inventory_target={
+                "python_implementation": "CPython",
+                "python_version": "3.12.10",
+                "abi": "cp312-win_amd64",
+                "platform": "win_amd64",
+                "os_build": "22631",
+                "filesystem_identity": "UNPROVEN",
+            },
+            install_root_observation="a" * 64,
+        ),
+    )
+    with pytest.raises(module.AwsKmsProviderError, match="differs from independently observed"):
+        composition.load_manifest_signer_provider_v2(
+            provider_policy=object(),
+            installation_id="install-1",
+            target_id="target-1",
+            install_root=str(tmp_path),
+            deployment_id="deployment-1",
+            environment_id="test",
+            expected_target={"python_implementation": "CallerControlled"},
+            expected_install_root_id="authenticated-root-1",
+            expected_inventory_target={"filesystem_identity": "UNPROVEN"},
+            trust_root_id="offline-root-1",
+        )
