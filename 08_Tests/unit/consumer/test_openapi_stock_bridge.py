@@ -72,6 +72,23 @@ def test_normalize_stock_adapter_events_preserves_pending_verification_gate():
     assert book["quality_report"]["gate_action"] == "DEGRADED"
 
 
+def test_normalize_stock_adapter_event_rejects_unsupported_or_mismatched_types():
+    unsupported_event_type = stock_trade_event()
+    unsupported_event_type["EventType"] = "UNSUPPORTED_STOCK_RAW"
+    with pytest.raises(ValueError, match="unsupported stock Adapter event type"):
+        normalize_stock_adapter_event(unsupported_event_type)
+
+    mismatched_trade_real_type = stock_trade_event()
+    mismatched_trade_real_type["RealType"] = "주식호가잔량"
+    with pytest.raises(ValueError, match="unsupported stock Adapter event type"):
+        normalize_stock_adapter_event(mismatched_trade_real_type)
+
+    mismatched_book_event_type = stock_book_event()
+    mismatched_book_event_type["EventType"] = "STOCK_TRADE_RAW"
+    with pytest.raises(ValueError, match="unsupported stock Adapter event type"):
+        normalize_stock_adapter_event(mismatched_book_event_type)
+
+
 def test_stock_bridge_polls_adapter_and_ingests_quality_enriched_events():
     async def scenario():
         runtime = ConsumerRuntime()
