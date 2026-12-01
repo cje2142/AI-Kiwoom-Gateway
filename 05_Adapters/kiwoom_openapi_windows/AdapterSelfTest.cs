@@ -158,6 +158,24 @@ internal static class AdapterSelfTest
                 || retainedWindow.Contains("\"AdapterSequence\":1", StringComparison.Ordinal))
                 return Fail("stock_fifo_retained_window");
 
+            var retainedSequences = new List<long>();
+            for (var afterSequence = 1L; afterSequence < 4097; afterSequence += 1000)
+            {
+                var page = boundaryStore.QueryAfter(afterSequence, 1000);
+                var pageJson = JsonSerializer.Serialize(page);
+                if (pageJson.Contains("\"overflow_detected\":true", StringComparison.Ordinal))
+                    return Fail("stock_fifo_retained_page_overflow");
+                var pageEvents = (IEnumerable<StockRealtimeEvent>)page.GetType()
+                    .GetProperty("events")!
+                    .GetValue(page)!;
+                retainedSequences.AddRange(pageEvents.Select(x => x.AdapterSequence));
+            }
+            if (retainedSequences.Count != 4096
+                || retainedSequences[0] != 2
+                || retainedSequences[^1] != 4097
+                || retainedSequences.Distinct().Count() != 4096)
+                return Fail("stock_fifo_all_retained_sequences");
+
             var exactCapacityStore = new StockRealtimeEventStore(stockOptions.StockSymbols);
             for (var i = 0; i < 4096; i++)
             {
