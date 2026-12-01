@@ -67,6 +67,45 @@ def create_app(
             "ingestor": ingestor.diagnostics(),
         }
 
+    @app.get("/v1/diagnostics/stock-bridge")
+    async def stock_bridge_diagnostics() -> dict:
+        """Read existing Bridge counters only; never poll or control the Bridge."""
+        bridge = getattr(app.state, "openapi_stock_bridge", None)
+        if bridge is None:
+            return {
+                "status": "UNAVAILABLE",
+                "reason": "stock_bridge_reference_not_registered",
+                "read_only": True,
+                "execution_enabled": False,
+            }
+
+        symbols: dict[str, dict] = {}
+        for symbol in ("005930", "000660"):
+            quality = consumer.quality_state(asset="stock", symbol=symbol)
+            key = ("stock", symbol)
+            symbols[symbol] = {
+                "generation": consumer._generation.get(key, 0),
+                "snapshot_generation": consumer._snapshot_generation.get(key, 0),
+                "snapshot_present": consumer.stock_snapshot(symbol) is not None,
+                "quality_events": quality.get("events", []),
+            }
+
+        return {
+            "status": "AVAILABLE",
+            "read_only": True,
+            "execution_enabled": False,
+            "bridge": bridge.diagnostics(),
+            "consumer": {"symbols": symbols, "runtime_state": "IN_MEMORY_ONLY"},
+            "interpretation": {
+                "cursor": "Bridge high-water mark; not a durable database cursor",
+                "ingested": "events accepted by ConsumerRuntime.ingest_event",
+                "rejected": "duplicate/out-of-order or deterministic ConsumerRuntime policy rejection",
+                "generation": "Runtime ingest attempts recorded by symbol",
+                "snapshot_generation": "snapshots published by symbol",
+                "store_sequence": "quality lineage field; not proof of shared physical DB identity",
+            },
+        }
+
     @app.get("/v1/stocks/{symbol}/snapshot")
     async def stock_snapshot(symbol: str) -> dict:
         value = _safe_symbol(symbol)
