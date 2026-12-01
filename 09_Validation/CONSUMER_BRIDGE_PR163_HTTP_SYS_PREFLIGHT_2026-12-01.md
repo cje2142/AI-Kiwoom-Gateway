@@ -25,84 +25,90 @@ Run in PowerShell. It does not stop/start processes, write PID files, call HTTP 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-$Repo = 'D:\\chatgpr\\AI-Kiwoom-Gateway'
-$Worktree = 'D:\\chatgpr\\AI-Kiwoom-Gateway-Bridge-RUNTIME-DIAG-VERIFY-2'
-$Expected = '567846e99c5b0ea5e0c2104cd1f0b2a82350b906'
-$AdapterPid = 16480
-$ConsumerPid = 4308
+try {
+    $Repo = 'D:\chatgpr\AI-Kiwoom-Gateway'
+    $Worktree = 'D:\chatgpr\AI-Kiwoom-Gateway-Bridge-RUNTIME-DIAG-VERIFY-2'
+    $Expected = '567846e99c5b0ea5e0c2104cd1f0b2a82350b906'
+    $AdapterPid = 16480
+    $ConsumerPid = 4308
 
-# Exact PR worktree source
-$Head = (git -C $Worktree rev-parse HEAD).Trim()
-if ($LASTEXITCODE -ne 0 -or $Head -ne $Expected) { throw "PR_HEAD_MISMATCH: $Head" }
+    # Exact PR worktree source
+    $Head = (git -C $Worktree rev-parse HEAD).Trim()
+    if ($LASTEXITCODE -ne 0) { throw 'GIT_REV_PARSE_FAILED' }
+    if ($Head -ne $Expected) { throw "PR_HEAD_MISMATCH: $Head" }
 
-$Runner = Join-Path $Worktree '09_Validation\\tools\\run_consumer_api.py'
-$Core = Join-Path $Worktree '04_Core\\src'
-if (-not (Test-Path -LiteralPath $Runner)) { throw 'PR_RUNNER_MISSING' }
-if (-not (Test-Path -LiteralPath $Core)) { throw 'PR_CORE_MISSING' }
+    $Runner = Join-Path $Worktree '09_Validation\tools\run_consumer_api.py'
+    $Core = Join-Path $Worktree '04_Core\src'
+    if (-not (Test-Path -LiteralPath $Runner)) { throw 'PR_RUNNER_MISSING' }
+    if (-not (Test-Path -LiteralPath $Core)) { throw 'PR_CORE_MISSING' }
 
-# Current Consumer identity and canonical PID metadata
-$Consumer = Get-CimInstance Win32_Process -Filter "ProcessId = $ConsumerPid"
-if (-not $Consumer) { throw 'CURRENT_CONSUMER_NOT_FOUND' }
-if ($Consumer.CommandLine -notmatch 'run_consumer_api\\.py') { throw 'CURRENT_CONSUMER_COMMAND_MISMATCH' }
+    # Current Consumer identity and canonical PID metadata
+    $Consumer = Get-CimInstance Win32_Process -Filter "ProcessId = $ConsumerPid"
+    if (-not $Consumer) { throw 'CURRENT_CONSUMER_NOT_FOUND' }
+    if ($Consumer.CommandLine -notmatch 'run_consumer_api[.]py') { throw "CURRENT_CONSUMER_COMMAND_MISMATCH: $($Consumer.CommandLine)" }
 
-$PidPath = Join-Path $Repo 'runtime_data\\ops\\pids\\consumer.json'
-$PidRecord = Get-Content -LiteralPath $PidPath -Raw | ConvertFrom-Json
-if ([int]$PidRecord.pid -ne $ConsumerPid) { throw 'CANONICAL_CONSUMER_PID_RECORD_MISMATCH' }
-if ($PidRecord.marker -and $PidRecord.marker -notmatch 'run_consumer_api\\.py') { throw 'CANONICAL_CONSUMER_PID_MARKER_MISMATCH' }
+    $PidPath = Join-Path $Repo 'runtime_data\ops\pids\consumer.json'
+    $PidRecord = Get-Content -LiteralPath $PidPath -Raw | ConvertFrom-Json
+    if ([int]$PidRecord.pid -ne $ConsumerPid) { throw 'CANONICAL_CONSUMER_PID_RECORD_MISMATCH' }
+    if ($PidRecord.marker -and $PidRecord.marker -notmatch 'run_consumer_api[.]py') { throw "CANONICAL_CONSUMER_PID_MARKER_MISMATCH: $($PidRecord.marker)" }
 
-# Adapter process identity
-$Adapter = Get-CimInstance Win32_Process -Filter "ProcessId = $AdapterPid"
-if (-not $Adapter) { throw 'ADAPTER_PROCESS_NOT_FOUND' }
-if ($Adapter.Name -ne 'AI.Kiwoom.OpenApi.WindowsAdapter.exe') { throw 'ADAPTER_PROCESS_NAME_MISMATCH' }
-if ($Adapter.ExecutablePath -notlike '*AI-Kiwoom-Gateway*05_Adapters*AI.Kiwoom.OpenApi.WindowsAdapter.exe') { throw 'ADAPTER_IMAGE_PATH_MISMATCH' }
+    # Adapter process identity
+    $Adapter = Get-CimInstance Win32_Process -Filter "ProcessId = $AdapterPid"
+    if (-not $Adapter) { throw 'ADAPTER_PROCESS_NOT_FOUND' }
+    if ($Adapter.Name -ne 'AI.Kiwoom.OpenApi.WindowsAdapter.exe') { throw 'ADAPTER_PROCESS_NAME_MISMATCH' }
+    if ($Adapter.ExecutablePath -notlike '*AI-Kiwoom-Gateway*05_Adapters*AI.Kiwoom.OpenApi.WindowsAdapter.exe') { throw 'ADAPTER_IMAGE_PATH_MISMATCH' }
 
-# Safety/config assertions
-$Config = Get-Content (Join-Path $Repo '10_Ops\\config\\ops_config_v0.1.json') -Raw | ConvertFrom-Json
-if ($Config.mode -ne 'READ_ONLY') { throw 'MODE_NOT_READ_ONLY' }
-if ($Config.safety.execution_enabled -ne $false) { throw 'EXECUTION_NOT_DISABLED' }
-if ($Config.safety.orders_authorized -ne $false) { throw 'ORDERS_NOT_DISABLED' }
-if ($Config.consumer.enabled -ne $true) { throw 'CONSUMER_NOT_ENABLED' }
-if ($Config.consumer.bind_host -ne '127.0.0.1' -or [int]$Config.consumer.port -ne 18766) { throw 'CONSUMER_BIND_MISMATCH' }
-if ($Config.consumer.market_capture.enabled -ne $false) { throw 'MARKET_CAPTURE_MUST_REMAIN_DISABLED' }
-if ($Config.rest.mode -ne 'ON_DEMAND_READ_ONLY') { throw 'REST_MODE_MISMATCH' }
+    # Safety/config assertions
+    $Config = Get-Content (Join-Path $Repo '10_Ops\config\ops_config_v0.1.json') -Raw | ConvertFrom-Json
+    if ($Config.mode -ne 'READ_ONLY') { throw 'MODE_NOT_READ_ONLY' }
+    if ($Config.safety.execution_enabled -ne $false) { throw 'EXECUTION_NOT_DISABLED' }
+    if ($Config.safety.orders_authorized -ne $false) { throw 'ORDERS_NOT_DISABLED' }
+    if ($Config.consumer.enabled -ne $true) { throw 'CONSUMER_NOT_ENABLED' }
+    if ($Config.consumer.bind_host -ne '127.0.0.1' -or [int]$Config.consumer.port -ne 18766) { throw 'CONSUMER_BIND_MISMATCH' }
+    if ($Config.consumer.market_capture.enabled -ne $false) { throw 'MARKET_CAPTURE_MUST_REMAIN_DISABLED' }
+    if ($Config.rest.mode -ne 'ON_DEMAND_READ_ONLY') { throw 'REST_MODE_MISMATCH' }
 
-# Consumer TCP listener must be PID 4308
-$ConsumerListeners = @(Get-NetTCPConnection -LocalPort 18766 -State Listen -ErrorAction Stop)
-if ($ConsumerListeners.Count -ne 1) { throw "CONSUMER_LISTENER_COUNT: $($ConsumerListeners.Count)" }
-if ($ConsumerListeners[0].LocalAddress -ne '127.0.0.1') { throw 'CONSUMER_LISTENER_ADDRESS_MISMATCH' }
-if ([int]$ConsumerListeners[0].OwningProcess -ne $ConsumerPid) { throw "CONSUMER_LISTENER_PID_MISMATCH: $($ConsumerListeners[0].OwningProcess)" }
+    # Consumer TCP listener must be PID 4308
+    $ConsumerListeners = @(Get-NetTCPConnection -LocalPort 18766 -State Listen -ErrorAction Stop)
+    if ($ConsumerListeners.Count -ne 1) { throw "CONSUMER_LISTENER_COUNT: $($ConsumerListeners.Count)" }
+    if ($ConsumerListeners[0].LocalAddress -ne '127.0.0.1') { throw 'CONSUMER_LISTENER_ADDRESS_MISMATCH' }
+    if ([int]$ConsumerListeners[0].OwningProcess -ne $ConsumerPid) { throw "CONSUMER_LISTENER_PID_MISMATCH: $($ConsumerListeners[0].OwningProcess)" }
 
-# Adapter TCP listener is HTTP.sys PID 4. Bind it to the Adapter request queue and exact URL.
-$AdapterListeners = @(Get-NetTCPConnection -LocalPort 18765 -State Listen -ErrorAction Stop)
-if ($AdapterListeners.Count -ne 1) { throw "ADAPTER_LISTENER_COUNT: $($AdapterListeners.Count)" }
-if ($AdapterListeners[0].LocalAddress -ne '127.0.0.1') { throw 'ADAPTER_LISTENER_ADDRESS_MISMATCH' }
-if ([int]$AdapterListeners[0].OwningProcess -ne 4) { throw "ADAPTER_HTTP_SYS_LISTENER_EXPECTED_PID4: $($AdapterListeners[0].OwningProcess)" }
+    # Adapter TCP listener is HTTP.sys PID 4, bound to the Adapter request queue.
+    $AdapterListeners = @(Get-NetTCPConnection -LocalPort 18765 -State Listen -ErrorAction Stop)
+    if ($AdapterListeners.Count -ne 1) { throw "ADAPTER_LISTENER_COUNT: $($AdapterListeners.Count)" }
+    if ($AdapterListeners[0].LocalAddress -ne '127.0.0.1') { throw 'ADAPTER_LISTENER_ADDRESS_MISMATCH' }
+    if ([int]$AdapterListeners[0].OwningProcess -ne 4) { throw "ADAPTER_HTTP_SYS_LISTENER_EXPECTED_PID4: $($AdapterListeners[0].OwningProcess)" }
 
-$HttpState = (& netsh http show servicestate view=requestq verbose=yes 2>&1 | Out-String)
-if ($LASTEXITCODE -ne 0) { throw 'HTTP_SYS_SERVICESTATE_QUERY_FAILED' }
-if ($HttpState -notmatch '(?m)ID:\\s*16480') { throw 'HTTP_SYS_ADAPTER_PID_NOT_FOUND' }
-if ($HttpState -notmatch '(?im)HTTP://127\\.0\\.0\\.1:18765') { throw 'HTTP_SYS_ADAPTER_URL_NOT_FOUND' }
-if ($HttpState -notmatch '(?im)AI\\.Kiwoom\\.OpenApi\\.WindowsAdapter\\.exe') { throw 'HTTP_SYS_ADAPTER_IMAGE_NOT_FOUND' }
+    $HttpState = (& netsh http show servicestate view=requestq verbose=yes 2>&1 | Out-String)
+    if ($LASTEXITCODE -ne 0) { throw 'HTTP_SYS_SERVICESTATE_QUERY_FAILED' }
+    if ($HttpState -notmatch '(?m)ID:\s*16480') { throw 'HTTP_SYS_ADAPTER_PID_NOT_FOUND' }
+    if ($HttpState -notmatch '(?im)HTTP://127[.]0[.]0[.]1:18765') { throw 'HTTP_SYS_ADAPTER_URL_NOT_FOUND' }
+    if ($HttpState -notmatch '(?im)AI[.]Kiwoom[.]OpenApi[.]WindowsAdapter[.]exe') { throw 'HTTP_SYS_ADAPTER_IMAGE_NOT_FOUND' }
 
-# Report exact findings only after every assertion passed.
-[pscustomobject]@{
-    result = 'READ_ONLY_PREFLIGHT_PASS'
-    pr_head = $Head
-    consumer_pid = $ConsumerPid
-    consumer_listener_pid = [int]$ConsumerListeners[0].OwningProcess
-    adapter_pid = $AdapterPid
-    adapter_tcp_listener_pid = [int]$AdapterListeners[0].OwningProcess
-    adapter_http_sys_queue_pid = $AdapterPid
-    adapter_http_sys_url = 'http://127.0.0.1:18765/'
-    execution_enabled = $Config.safety.execution_enabled
-    orders_authorized = $Config.safety.orders_authorized
-    market_capture_enabled = $Config.consumer.market_capture.enabled
-    canonical_pid_file = $PidPath
-    pr_runner = $Runner
-    pr_core = $Core
-} | Format-List
+    [pscustomobject]@{
+        result = 'READ_ONLY_PREFLIGHT_PASS'
+        pr_head = $Head
+        consumer_pid = $ConsumerPid
+        consumer_listener_pid = [int]$ConsumerListeners[0].OwningProcess
+        adapter_pid = $AdapterPid
+        adapter_tcp_listener_pid = [int]$AdapterListeners[0].OwningProcess
+        adapter_http_sys_queue_pid = $AdapterPid
+        adapter_http_sys_url = 'http://127.0.0.1:18765/'
+        execution_enabled = $Config.safety.execution_enabled
+        orders_authorized = $Config.safety.orders_authorized
+        market_capture_enabled = $Config.consumer.market_capture.enabled
+        canonical_pid_file = $PidPath
+        pr_runner = $Runner
+        pr_core = $Core
+    } | Format-List
 
-'NO_LIFECYCLE_OR_HTTP_REQUEST_PERFORMED'
+    Write-Host 'NO_LIFECYCLE_OR_HTTP_REQUEST_PERFORMED' -ForegroundColor Green
+}
+catch {
+    Write-Error -ErrorRecord $_
+    throw
+}
 ```
 
 ## What a PASS means
