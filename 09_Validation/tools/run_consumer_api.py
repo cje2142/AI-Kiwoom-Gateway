@@ -58,6 +58,19 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     try:
+        # Force the production Consumer modules to load before fingerprinting.
+        # This reports their import origins; memory byte identity is not claimed.
+        from ai_kiwoom_gateway.consumer import openapi_stock_bridge as _stock_bridge_module
+        from ai_kiwoom_gateway.consumer import runtime as _runtime_module
+        from ai_kiwoom_gateway.consumer import app as _app_module
+        from ai_kiwoom_gateway.quality import realtime_common as _quality_module
+
+        _ = (
+            _stock_bridge_module,
+            _runtime_module,
+            _app_module,
+            _quality_module,
+        )
         print(
             "CONSUMER_SOURCE_IDENTITY "
             + format_source_identity(build_source_identity()),
