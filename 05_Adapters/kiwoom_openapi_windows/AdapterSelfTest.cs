@@ -161,14 +161,12 @@ internal static class AdapterSelfTest
             var retainedSequences = new List<long>();
             for (var afterSequence = 1L; afterSequence < 4097; afterSequence += 1000)
             {
-                var page = boundaryStore.QueryAfter(afterSequence, 1000);
-                var pageJson = JsonSerializer.Serialize(page);
+                var pageJson = JsonSerializer.Serialize(boundaryStore.QueryAfter(afterSequence, 1000));
                 if (pageJson.Contains("\"overflow_detected\":true", StringComparison.Ordinal))
                     return Fail("stock_fifo_retained_page_overflow");
-                var pageEvents = (IEnumerable<StockRealtimeEvent>)page.GetType()
-                    .GetProperty("events")!
-                    .GetValue(page)!;
-                retainedSequences.AddRange(pageEvents.Select(x => x.AdapterSequence));
+                using var pageDocument = JsonDocument.Parse(pageJson);
+                foreach (var item in pageDocument.RootElement.GetProperty("events").EnumerateArray())
+                    retainedSequences.Add(item.GetProperty("AdapterSequence").GetInt64());
             }
             if (retainedSequences.Count != 4096
                 || retainedSequences[0] != 2
