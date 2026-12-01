@@ -161,7 +161,8 @@ internal static class AdapterSelfTest
                     return Fail("stock_fifo_retained_window_count");
                 var firstRetained = retainedWindowRoot.GetProperty("events")[0]
                     .GetProperty("AdapterSequence").GetInt64();
-                var lastRetained = retainedWindowRoot.GetProperty("events")[^1]
+                var retainedItems = retainedWindowRoot.GetProperty("events");
+                var lastRetained = retainedItems[retainedItems.GetArrayLength() - 1]
                     .GetProperty("AdapterSequence").GetInt64();
                 if (firstRetained != 2 || lastRetained != 1001)
                     return Fail("stock_fifo_retained_window_sequence_range");
