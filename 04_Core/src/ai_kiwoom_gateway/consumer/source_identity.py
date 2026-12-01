@@ -100,7 +100,8 @@ def _module_report(name: str, root: Path) -> dict[str, Any]:
 
 def build_source_identity(root: str | Path | None = None) -> dict[str, Any]:
     """Build one bounded, read-only report for the current Python process."""
-    repo = Path(root or Path(__file__).resolve().parents[4]).resolve()
+    default_root = Path(__file__).resolve().parents[4]
+    repo = Path(root or default_root).resolve()
     python_path = Path(sys.executable).resolve()
     try:
         python_bytes = python_path.read_bytes()
