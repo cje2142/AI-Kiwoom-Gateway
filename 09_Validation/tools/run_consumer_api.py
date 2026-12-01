@@ -105,6 +105,8 @@ def main() -> int:
         app.state.market_capture_ingestor = None
         app.state.market_capture_poller = None
 
+    app.state.openapi_stock_bridge = stock_bridge
+
     @app.on_event("startup")
     async def _start_bridge() -> None:
         app.state.openapi_futures_bridge_task = asyncio.create_task(bridge.run())
