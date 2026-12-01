@@ -109,10 +109,15 @@ def build_source_identity(root: str | Path | None = None) -> dict[str, Any]:
         python_sha256 = None
 
     sys_path_rows = []
-    for entry in sys.path:
+    for index, entry in enumerate(sys.path):
         normalized = entry or os.getcwd()
-        sys_path_rows.append(_relative_or_external(normalized, repo))
+        sys_path_rows.append({
+            "index": index,
+            "path": _relative_or_external(normalized, repo),
+        })
 
+    # Import each explicitly declared Consumer module in this process before
+    # taking its identity snapshot; this mirrors the modules used by the Runner.
     modules = [_module_report(name, repo) for name in MODULES]
     git_head = _git_value(repo, "rev-parse", "HEAD")
     git_branch = _git_value(repo, "branch", "--show-current")
