@@ -154,9 +154,18 @@ internal static class AdapterSelfTest
                 return Fail("stock_fifo_dropped_through_boundary_cursor");
 
             var retainedWindow = JsonSerializer.Serialize(boundaryStore.QueryAfter(1, 1000));
-            if (!retainedWindow.Contains("\"event_count\":1000", StringComparison.Ordinal)
-                || retainedWindow.Contains("\"AdapterSequence\":1", StringComparison.Ordinal))
-                return Fail("stock_fifo_retained_window");
+            using (var retainedWindowDocument = JsonDocument.Parse(retainedWindow))
+            {
+                var retainedWindowRoot = retainedWindowDocument.RootElement;
+                if (retainedWindowRoot.GetProperty("event_count").GetInt32() != 1000)
+                    return Fail("stock_fifo_retained_window_count");
+                var firstRetained = retainedWindowRoot.GetProperty("events")[0]
+                    .GetProperty("AdapterSequence").GetInt64();
+                var lastRetained = retainedWindowRoot.GetProperty("events")[^1]
+                    .GetProperty("AdapterSequence").GetInt64();
+                if (firstRetained != 2 || lastRetained != 1001)
+                    return Fail("stock_fifo_retained_window_sequence_range");
+            }
 
             var retainedSequences = new List<long>();
             for (var afterSequence = 1L; afterSequence < 4097; afterSequence += 1000)
