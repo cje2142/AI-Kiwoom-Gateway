@@ -79,16 +79,7 @@ def create_app(
                 "execution_enabled": False,
             }
 
-        symbols: dict[str, dict] = {}
-        for symbol in ("005930", "000660"):
-            quality = consumer.quality_state(asset="stock", symbol=symbol)
-            key = ("stock", symbol)
-            symbols[symbol] = {
-                "generation": consumer._generation.get(key, 0),
-                "snapshot_generation": consumer._snapshot_generation.get(key, 0),
-                "snapshot_present": consumer.stock_snapshot(symbol) is not None,
-                "quality_events": quality.get("events", []),
-            }
+        symbols = consumer.stock_bridge_runtime_diagnostics(("005930", "000660"))
 
         return {
             "status": "AVAILABLE",
