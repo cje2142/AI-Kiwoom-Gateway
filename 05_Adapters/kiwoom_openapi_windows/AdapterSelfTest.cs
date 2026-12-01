@@ -121,6 +121,65 @@ internal static class AdapterSelfTest
                 || !stockStatus.Contains("\"execution_enabled\":false", StringComparison.Ordinal))
                 return Fail("stock_subscription_status");
 
+            // Exercise the actual C# stock FIFO at its exact capacity boundary.
+            // Keep this synthetic and OCX-free; sequence starts at one in this store.
+            var boundaryStore = new StockRealtimeEventStore(stockOptions.StockSymbols);
+            var boundaryFields = new Dictionary<string, string> { ["10"] = "+20800" };
+            for (var i = 0; i < 4097; i++)
+            {
+                var sequence = boundaryStore.NextSequence();
+                boundaryStore.Publish(new StockRealtimeEvent(
+                    SchemaVersion: "0.1",
+                    EventType: "STOCK_TRADE_RAW",
+                    Symbol: "005930",
+                    RealType: StockRealtimeSpec.TradeRealType,
+                    AdapterSequence: sequence,
+                    ReceivedAt: DateTimeOffset.UtcNow,
+                    Fields: boundaryFields,
+                    SourceVerification: "SYNTHETIC_SELF_TEST",
+                    ExecutionEnabled: false));
+            }
+
+            var beforeDropBoundary = JsonSerializer.Serialize(boundaryStore.QueryAfter(0, 1));
+            if (!beforeDropBoundary.Contains("\"oldest_sequence\":2", StringComparison.Ordinal)
+                || !beforeDropBoundary.Contains("\"latest_sequence\":4097", StringComparison.Ordinal)
+                || !beforeDropBoundary.Contains("\"event_count\":1", StringComparison.Ordinal)
+                || !beforeDropBoundary.Contains("\"overflow_detected\":true", StringComparison.Ordinal))
+                return Fail("stock_fifo_capacity_plus_one_oldest_cursor");
+
+            var atDropBoundary = JsonSerializer.Serialize(boundaryStore.QueryAfter(1, 1));
+            if (!atDropBoundary.Contains("\"oldest_sequence\":2", StringComparison.Ordinal)
+                || !atDropBoundary.Contains("\"latest_sequence\":4097", StringComparison.Ordinal)
+                || !atDropBoundary.Contains("\"overflow_detected\":false", StringComparison.Ordinal))
+                return Fail("stock_fifo_dropped_through_boundary_cursor");
+
+            var retainedWindow = JsonSerializer.Serialize(boundaryStore.QueryAfter(1, 1000));
+            if (!retainedWindow.Contains("\"event_count\":1000", StringComparison.Ordinal)
+                || retainedWindow.Contains("\"AdapterSequence\":1", StringComparison.Ordinal))
+                return Fail("stock_fifo_retained_window");
+
+            var exactCapacityStore = new StockRealtimeEventStore(stockOptions.StockSymbols);
+            for (var i = 0; i < 4096; i++)
+            {
+                var sequence = exactCapacityStore.NextSequence();
+                exactCapacityStore.Publish(new StockRealtimeEvent(
+                    SchemaVersion: "0.1",
+                    EventType: "STOCK_TRADE_RAW",
+                    Symbol: "005930",
+                    RealType: StockRealtimeSpec.TradeRealType,
+                    AdapterSequence: sequence,
+                    ReceivedAt: DateTimeOffset.UtcNow,
+                    Fields: boundaryFields,
+                    SourceVerification: "SYNTHETIC_SELF_TEST",
+                    ExecutionEnabled: false));
+            }
+
+            var exactCapacity = JsonSerializer.Serialize(exactCapacityStore.QueryAfter(0, 1));
+            if (!exactCapacity.Contains("\"oldest_sequence\":1", StringComparison.Ordinal)
+                || !exactCapacity.Contains("\"latest_sequence\":4096", StringComparison.Ordinal)
+                || !exactCapacity.Contains("\"overflow_detected\":false", StringComparison.Ordinal))
+                return Fail("stock_fifo_exact_capacity");
+
             var fakeFields = new Dictionary<int, string>
             {
                 [20] = "100001",
