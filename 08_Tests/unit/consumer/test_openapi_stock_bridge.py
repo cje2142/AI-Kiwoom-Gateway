@@ -303,6 +303,60 @@ def test_stock_bridge_duplicate_sequence_is_rejected_without_reingestion():
     asyncio.run(scenario())
 
 
+def test_stock_bridge_rejects_out_of_order_event_without_cursor_regression():
+    async def scenario():
+        calls = {"count": 0}
+        batches = [
+            [stock_trade_event(1), stock_trade_event(2), stock_trade_event(3)],
+            [stock_trade_event(2), stock_trade_event(4)],
+        ]
+
+        class CountingRuntime:
+            def __init__(self):
+                self.sequences = []
+
+            async def ingest_event(self, event):
+                self.sequences.append(event["lineage"]["store_sequence"])
+                return True
+
+        def fetch(url: str, timeout: float) -> dict:
+            calls["count"] += 1
+            if calls["count"] == 1:
+                return {
+                    "oldest_sequence": None,
+                    "latest_sequence": 0,
+                    "events": [],
+                    "overflow_detected": False,
+                }
+            batch = batches[min(calls["count"] - 2, len(batches) - 1)]
+            return {
+                "oldest_sequence": 1,
+                "latest_sequence": 4,
+                "events": batch,
+                "overflow_detected": False,
+            }
+
+        runtime = CountingRuntime()
+        bridge = OpenApiStockConsumerBridge(runtime, fetch_json=fetch)
+        await bridge.initialize_cursor()
+
+        assert await bridge.poll_once() == 3
+        assert bridge.cursor == 3
+        assert runtime.sequences == [1, 2, 3]
+
+        # Sequence 2 is strictly older than cursor 3 (not an exact duplicate).
+        # It must be rejected without re-ingestion or cursor regression; sequence 4
+        # in the same batch must still be processed under the existing policy.
+        assert await bridge.poll_once() == 1
+        assert bridge.cursor == 4
+        assert runtime.sequences == [1, 2, 3, 4]
+        assert bridge.rejected == 1
+        assert bridge.sequence_gap_detected is False
+        assert bridge.continuity_status == "CONTIGUOUS"
+
+    asyncio.run(scenario())
+
+
 def test_stock_bridge_records_fetch_error_and_retains_cursor():
     async def scenario():
         calls = {"count": 0}
