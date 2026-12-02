@@ -305,6 +305,39 @@ class ConsumerRuntime:
             ),
         }
 
+    def stock_bridge_runtime_diagnostics(self, symbols: tuple[str, ...]) -> dict[str, Any]:
+        """Return allow-listed, in-memory stock processing correlation metadata."""
+        allowed_quality_fields = (
+            "event_type",
+            "data_quality",
+            "gate_action",
+            "source_time",
+            "received_at",
+            "continuity_status",
+            "store_sequence",
+        )
+        result: dict[str, Any] = {}
+        for raw_symbol in symbols:
+            symbol = normalize_consumer_symbol(raw_symbol)
+            key = ("stock", symbol)
+            quality = self.quality_state(asset="stock", symbol=symbol)
+            safe_events = [
+                {
+                    field: row.get(field)
+                    for field in allowed_quality_fields
+                    if field in row
+                }
+                for row in quality.get("events", [])
+                if isinstance(row, Mapping)
+            ]
+            result[symbol] = {
+                "generation": self._generation.get(key, 0),
+                "snapshot_generation": self._snapshot_generation.get(key, 0),
+                "snapshot_present": self.stock_snapshot(symbol) is not None,
+                "quality_events": safe_events,
+            }
+        return result
+
     def bundle(
         self,
         *,
