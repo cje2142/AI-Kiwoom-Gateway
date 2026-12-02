@@ -221,11 +221,16 @@ class OpenApiStockConsumerBridge:
             self.cursor = max(0, (self.last_oldest_sequence or 1) - 1)
         else:
             self.cursor = self.last_latest_sequence or 0
-        self._record_transition(
-            "RESET_REQUIRED" if self.last_overflow_detected else "CONTIGUOUS",
-            "INITIALIZATION_OVERFLOW" if self.last_overflow_detected else "INITIALIZED_CONTIGUOUS",
-            cursor_before=cursor_before,
-        )
+        # RESET_REQUIRED is sticky for this Bridge instance. Refreshing Adapter
+        # metadata may advance the operational cursor, but a non-overflow
+        # initialization is not evidence that the earlier sequence loss was
+        # repaired. Recovery requires a separate explicit reset policy.
+        if self.continuity_status != "RESET_REQUIRED":
+            self._record_transition(
+                "RESET_REQUIRED" if self.last_overflow_detected else "CONTIGUOUS",
+                "INITIALIZATION_OVERFLOW" if self.last_overflow_detected else "INITIALIZED_CONTIGUOUS",
+                cursor_before=cursor_before,
+            )
         self.last_error = None
 
     def diagnostics(self) -> dict[str, Any]:
