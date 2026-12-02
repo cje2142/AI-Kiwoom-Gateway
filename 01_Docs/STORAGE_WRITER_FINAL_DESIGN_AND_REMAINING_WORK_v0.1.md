@@ -90,6 +90,22 @@ P3 구현 메모(2026-12-03):
 3. Consumer Stock Bridge, Adapter HTTP ingress, existing in-memory ConsumerRuntime과 분리 유지.
 4. Ops 실행은 이 구성과 synthetic integration validation이 통과한 뒤에만 별도 검토. 지금 단계에서는 Ops 시작 경로를 변경하지 않는다.
 
+### P4 — Runtime composition root
+
+P4 implementation note (2026-12-03):
+
+- Added `runtime/storage_ingestion.py` with an explicit `StorageIngestionConfig`, `StorageIngestionComponents`, and `StorageIngestionRuntime`.
+- The composition root owns exactly one `SQLiteStore` connection, one `StoreSequenceAllocator`, one `RealtimeSegmentStorageWriter`, and one `StorageWriter`. The allocator receives `store.connection` by identity; it must not open or own a second SQLite connection.
+- The existing REST collector injection point receives the single `StorageWriter` instance. The existing realtime collector callback receives the bound `StorageWriter.submit` method. Both families therefore enqueue into the same bounded queue, worker, sequence allocator, backend dispatcher, and ACK contract.
+- Existing collectors/transports are constructed outside this composition root and passed in explicitly. The root does not create TokenManager, acquire OAuth tokens, instantiate network transports, connect/reconnect WebSocket sessions, send subscriptions, or start/stop collector runners. Existing runner/network lifecycle remains with its current host.
+- All database/schema/realtime paths, session metadata, queue capacity, and sequence range size are explicit config inputs. There is no environment/config autodiscovery and no production defaults.
+- Startup is explicit: schema initialization -> capture_session creation -> allocator/backend/writer construction -> writer start -> collector submitter injection. Collector injection points are validated before opening the database.
+- Shutdown is a single shared task: replace collector intake callbacks with rejecting submitters -> drain/stop Central Writer -> close realtime segments only if writer closed cleanly -> finalize capture_session CLOSED or CRASHED -> close the one Store connection. A failed drain does not close realtime segments.
+- Startup failure attempts writer stop, realtime close only after a clean writer stop, CRASHED session finalization, and Store close. Errors are propagated; no success state is returned.
+- Consumer Stock Bridge, Adapter HTTP ingress, and ConsumerRuntime are not imported or modified. Ops scripts, production startup paths, live process state, and order/execution paths are not wired.
+- Added synthetic integration coverage for one-writer injection, same-connection allocator ownership, a persisted Raw capture, idempotent/concurrent stop and session finalization, invalid injection-point rejection before DB open, and startup writer failure cleanup. These tests are source additions only until Windows execution is reported.
+- P4 state: **IMPLEMENTED — WINDOWS VALIDATION PENDING**. Do not enable Ops or production collector startup before the exact branch HEAD passes Windows compilation and targeted P4 + P1/P2/P3 regression tests.
+
 ### P5 — 수용 테스트 및 운영 게이트
 - REST SQLite success/failure.
 - Realtime NDJSON append, rotation, close.
@@ -121,6 +137,10 @@ P3 구현 메모(2026-12-03):
 - 사용자 로컬 Windows PowerShell은 사용자가 실행한다. 미실행 작업을 실행 완료로 서술하지 않는다.
 
 ## 8. 현재 진행상태
+- P3 Windows targeted validation (2026-12-03), exact HEAD `16b58eb73d94a8e939b681b4c6116b6d23127c5b`: compileall PASS and realtime catalog + storage writer lifecycle tests **18 passed / 0 failed (0.71s)**. This closes P3 targeted Windows validation; it is not a full-suite or Ops validation.
+- P4 implementation is isolated on `feat/runtime-composition-p4-20261203`, branched from the P3 validated HEAD above. Initial source adds `StorageIngestionRuntime`; targeted tests and design notes are being added. It has not been Windows-validated and does not alter main or PR #179.
+
+
 
 - 최종 설계 방향 및 P1~P5 남은 필수작업을 이 문서에 고정.
 - 기존 13-test baseline PASS는 이전 사용자 실행 결과이며, 신규 변경 검증과 구분한다.
