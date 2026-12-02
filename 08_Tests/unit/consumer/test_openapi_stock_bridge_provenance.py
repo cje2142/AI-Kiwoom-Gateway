@@ -59,6 +59,39 @@ def test_initialization_overflow_records_first_reset_once():
     asyncio.run(scenario())
 
 
+def test_reinitialization_without_overflow_does_not_clear_reset_required():
+    async def scenario():
+        calls = {"n": 0}
+
+        def fetch(*_):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return _payload(oldest=10, latest=20, overflow=True)
+            return _payload(oldest=21, latest=30, overflow=False)
+
+        bridge = OpenApiStockConsumerBridge(
+            ConsumerRuntime(),
+            fetch_json=fetch,
+        )
+
+        await bridge.initialize_cursor()
+        first = bridge.diagnostics()["provenance"]["first_reset_required"]
+        assert bridge.continuity_status == "RESET_REQUIRED"
+        assert bridge.cursor == 20
+
+        await bridge.initialize_cursor()
+        provenance = bridge.diagnostics()["provenance"]
+
+        assert bridge.continuity_status == "RESET_REQUIRED"
+        assert provenance["first_reset_required"] == first
+        assert provenance["transition_count"] == 1
+        assert provenance["transitions"][0]["reason"] == "INITIALIZATION_OVERFLOW"
+        assert provenance["transitions"][0]["new_status"] == "RESET_REQUIRED"
+        assert bridge.cursor == 30
+
+    asyncio.run(scenario())
+
+
 def test_poll_overflow_records_first_reset_and_later_flags_do_not_replace_it():
     async def scenario():
         calls = {"n": 0}
