@@ -218,3 +218,92 @@ def test_bridge_raw_persistence_can_remain_explicitly_disabled_for_legacy_mode()
         assert bridge.diagnostics()["raw_persistence_configured"] is False
         assert runtime.stock_snapshot("005930") is not None
     asyncio.run(scenario())
+
+
+def test_bridge_retry_reuses_same_raw_capture_id_until_persisted():
+    async def scenario():
+        runtime = ConsumerRuntime()
+        event = _event("0B", 9)
+        submitted = []
+        calls = {"count": 0}
+
+        async def submit(capture):
+            calls["count"] += 1
+            submitted.append(capture)
+            if calls["count"] == 1:
+                raise OSError("synthetic append/catalog uncertainty")
+            return StorageAck(
+                status="PERSISTED",
+                capture_id=capture.capture_id,
+                store_sequence=901,
+                storage_location="NDJSON:/synthetic/retry.ndjson",
+            )
+
+        def fetch(url, timeout):
+            if url.endswith("after_sequence=0&limit=1"):
+                return {"oldest_sequence": None, "latest_sequence": 8,
+                        "events": [], "overflow_detected": False}
+            return {"oldest_sequence": 9, "latest_sequence": 9,
+                    "events": [event], "overflow_detected": False}
+
+        bridge = OpenApiStockConsumerBridge(
+            runtime, fetch_json=fetch, raw_submitter=submit,
+            raw_session_id="synthetic-session", require_raw_persistence=True,
+        )
+        await bridge.initialize_cursor()
+        assert bridge.cursor == 8
+        assert await bridge.poll_once() == 0
+        assert bridge.cursor == 8
+        assert bridge.blocked_event is True
+        assert bridge.diagnostics()["pending_raw_count"] == 1
+        first_id = submitted[0].capture_id
+
+        assert bridge.retry_blocked_event() == 9
+        assert await bridge.poll_once() == 1
+        assert len(submitted) == 2
+        assert submitted[1].capture_id == first_id
+        assert submitted[1] is submitted[0]
+        assert bridge.cursor == 9
+        assert bridge.diagnostics()["pending_raw_count"] == 0
+        assert bridge.raw_persisted == 1
+
+    asyncio.run(scenario())
+
+
+def test_bridge_rejects_changed_event_for_pending_adapter_sequence():
+    async def scenario():
+        runtime = ConsumerRuntime()
+        event = _event("0B", 12)
+        submitted = []
+
+        async def submit(capture):
+            submitted.append(capture)
+            raise OSError("synthetic persistence failure")
+
+        def fetch(url, timeout):
+            if url.endswith("after_sequence=0&limit=1"):
+                return {"oldest_sequence": None, "latest_sequence": 11,
+                        "events": [], "overflow_detected": False}
+            return {"oldest_sequence": 12, "latest_sequence": 12,
+                    "events": [event], "overflow_detected": False}
+
+        bridge = OpenApiStockConsumerBridge(
+            runtime, fetch_json=fetch, raw_submitter=submit,
+            raw_session_id="synthetic-session", require_raw_persistence=True,
+        )
+        await bridge.initialize_cursor()
+        await bridge.poll_once()
+        assert bridge.blocked_event is True
+        changed = dict(event)
+        changed["Fields"] = dict(event["Fields"])
+        changed["Fields"]["15"] = "+999"
+        from ai_kiwoom_gateway.ingress.realtime_source_contract_v02 import build_realtime_ingress_identity
+        with pytest.raises(RuntimeError, match="PENDING_ADAPTER_SEQUENCE_EVENT_CONFLICT"):
+            await bridge._persist_raw(
+                changed,
+                build_realtime_ingress_identity(changed),
+            )
+        assert len(submitted) == 1
+        assert bridge.diagnostics()["pending_raw_count"] == 1
+
+    asyncio.run(scenario())
