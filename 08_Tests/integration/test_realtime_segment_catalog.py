@@ -210,3 +210,39 @@ async def test_append_failure_quarantines_segment(tmp_path, monkeypatch) -> None
     )
     store.close()
 
+@pytest.mark.asyncio
+async def test_read_only_reconciliation_reports_clean_and_mismatch_without_mutation(
+    tmp_path,
+) -> None:
+    store = SQLiteStore.open(tmp_path / "reconcile.sqlite3")
+    store.initialize_schema("04_Core/storage/schema_v0.1.sql")
+    store.create_session(
+        session_id="reconcile-session",
+        gateway_version="0.1.0",
+        config_hash="cfg",
+        host_instance_id="test",
+    )
+    writer = RealtimeSegmentStorageWriter(
+        store=store,
+        root=tmp_path / "raw",
+        max_events=1,
+    )
+    writer.append(_capture("reconcile-session", 1), store_sequence=7)
+    row = store.list_raw_segments("reconcile-session")[0]
+    path = __import__("pathlib").Path(row["file_path"])
+    before = path.read_bytes()
+    clean = writer.reconcile_session("reconcile-session")
+    assert len(clean) == 1
+    assert clean[0]["status"] == "CLEAN"
+    assert clean[0]["issues"] == []
+    assert path.read_bytes() == before
+
+    path.write_bytes(before + b'{"capture_id":"tampered","store_sequence":8}')
+    tampered = path.read_bytes()
+    mismatch = writer.reconcile_session("reconcile-session")
+    assert mismatch[0]["status"] == "MISMATCH"
+    assert "TRAILING_PARTIAL_LINE" in mismatch[0]["issues"]
+    assert "EVENT_COUNT_MISMATCH" in mismatch[0]["issues"]
+    assert path.read_bytes() == tampered
+    store.close()
+
