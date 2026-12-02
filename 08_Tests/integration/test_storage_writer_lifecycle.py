@@ -178,7 +178,11 @@ async def test_worker_fatal_error_settles_current_and_queued_requests(tmp_path):
         first = asyncio.create_task(writer.submit(_capture("fatal-current")))
         await allocator.entered.wait()
         second = asyncio.create_task(writer.submit(_capture("fatal-queued")))
-        await asyncio.sleep(0)
+        for _ in range(20):
+            if writer.queue_size == 1:
+                break
+            await asyncio.sleep(0)
+        assert writer.queue_size == 1
         allocator.release.set()
         a1, a2 = await asyncio.wait_for(
             asyncio.gather(first, second),
@@ -343,6 +347,56 @@ async def test_worker_cancellation_settles_current_and_queued_requests(tmp_path)
         with pytest.raises(StorageError, match="worker failed"):
             await writer.stop()
     finally:
+        task = getattr(writer, "_task", None)
+        if task is not None and not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+        store.close()
+
+
+@pytest.mark.asyncio
+async def test_stop_and_worker_failure_race_completes_without_hanging(tmp_path):
+    store = _store(tmp_path)
+
+    class FatalAllocator:
+        def __init__(self):
+            self.entered = asyncio.Event()
+            self.release = asyncio.Event()
+
+        async def next_sequence(self):
+            self.entered.set()
+            await self.release.wait()
+            raise RuntimeError("stop-race-worker-failure")
+
+    allocator = FatalAllocator()
+    writer = _writer(store, queue_maxsize=1, allocator=allocator)
+    try:
+        await writer.start()
+        first = asyncio.create_task(writer.submit(_capture("stop-race-current")))
+        await allocator.entered.wait()
+        second = asyncio.create_task(writer.submit(_capture("stop-race-queued")))
+        for _ in range(20):
+            if writer.queue_size == 1:
+                break
+            await asyncio.sleep(0)
+        assert writer.queue_size == 1
+        stopper = asyncio.create_task(writer.stop())
+        await asyncio.sleep(0)
+        assert writer.state == "CLOSING"
+        allocator.release.set()
+
+        a1, a2 = await asyncio.wait_for(
+            asyncio.gather(first, second),
+            timeout=2,
+        )
+        with pytest.raises(StorageError, match="worker failed"):
+            await asyncio.wait_for(stopper, timeout=2)
+        assert a1.error_code == "StorageWriterWorkerFailed"
+        assert a2.error_code == "StorageWriterWorkerFailed"
+        assert writer.state == "FAILED"
+        assert writer.queue_size == 0
+    finally:
+        allocator.release.set()
         task = getattr(writer, "_task", None)
         if task is not None and not task.done():
             task.cancel()
