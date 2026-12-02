@@ -8,6 +8,7 @@ from enum import Enum
 
 from ai_kiwoom_gateway.capture.models import PendingRawCapture
 from ai_kiwoom_gateway.errors import StorageError
+from ai_kiwoom_gateway.errors import AmbiguousStorageCommitError
 from ai_kiwoom_gateway.observability.runtime_metrics import (
     RuntimeMetricsRecorder,
     get_process_runtime_metrics,
@@ -306,7 +307,11 @@ class StorageWriter:
                 capture_id=item.capture.capture_id,
                 store_sequence=store_sequence,
                 storage_location=None,
-                error_code=type(exc).__name__,
+                error_code=(
+                    "AmbiguousStorageCommit"
+                    if isinstance(exc, AmbiguousStorageCommitError)
+                    else type(exc).__name__
+                ),
             )
         if not item.future.done():
             item.future.set_result(ack)
