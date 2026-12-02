@@ -111,7 +111,10 @@ Collectors
 ## 8. 현재 진행상태
 
 - 최종 설계 방향 및 P1~P5 남은 필수작업을 이 문서에 고정.
-- 기존 13-test baseline PASS는 이전 사용자 실행 결과.
-- 이번 작업에서 운영 실행, DB 접근, Actions 실행, Windows 테스트는 수행하지 않는다.
-- 다음 구현 단위는 **P1: backend contract + SQLite catalog state/audit safety**.
-- P1 완료 전 P2~P5 및 Ops wiring으로 범위를 확장하지 않는다.
+- 기존 13-test baseline PASS는 이전 사용자 실행 결과이며, 신규 변경 검증과 구분한다.
+- P1 초기 변경은 별도 브랜치에 반영됨: SQLite raw_segment progress/close rowcount 및 OPEN 상태 검사, 선택적 atomic audit insert, Realtime audit metadata 전달, close 실패 시 in-memory active tracking 보존.
+- 추가한 synthetic tests: segment missing/closed conflict, duplicate close, audit transaction rollback, close tracking retention.
+- GitHub 원격에서 소스와 diff를 읽어 검토했지만 Python/pytest/Windows 실행은 하지 않았다. P1 상태는 **IMPLEMENTED — LOCAL VALIDATION PENDING**.
+- 현재 P1에 포함하지 않은 사항: backend Protocol/dispatch, bounded queue/lifecycle, allocator 통합, recovery scanner, Runtime composition root.
+- 다음 진행: 사용자 Windows 격리 worktree에서 신규 P1 test와 기존 realtime segment/catalog/storage failure/finalization 회귀 테스트 실행. 통과 결과를 확인한 뒤 P1을 닫고 P2로 이동한다.
+- P1 로컬 검증 완료 전 P2~P5 및 Ops wiring으로 범위를 확장하지 않는다.
