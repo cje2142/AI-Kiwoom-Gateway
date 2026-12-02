@@ -1,0 +1,299 @@
+"""Explicit composition root for the in-process Raw storage ingestion runtime.
+
+This module wires existing REST and realtime collector objects to one bounded
+StorageWriter. It does not construct transports, acquire tokens, connect to
+Kiwoom, or start any Ops process.
+"""
+from __future__ import annotations
+
+import asyncio
+import sqlite3
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Callable, Iterable
+
+from ai_kiwoom_gateway.errors import StorageError
+from ai_kiwoom_gateway.storage.realtime_catalog_writer import (
+    RealtimeSegmentStorageWriter,
+)
+from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
+from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
+from ai_kiwoom_gateway.storage.writer import StorageWriter
+
+
+@dataclass(frozen=True)
+class StorageIngestionConfig:
+    """Explicit local storage/session configuration; no environment lookup."""
+
+    database_path: str | Path
+    schema_path: str | Path
+    realtime_root: str | Path
+    session_id: str
+    gateway_version: str
+    config_hash: str
+    host_instance_id: str
+    gateway_commit: str | None = None
+    queue_maxsize: int = 1024
+    sequence_range_size: int = 10_000
+    realtime_max_events: int | None = None
+
+    def __post_init__(self) -> None:
+        if not self.session_id.strip():
+            raise ValueError("session_id must not be empty")
+        if not self.gateway_version.strip():
+            raise ValueError("gateway_version must not be empty")
+        if not self.config_hash.strip():
+            raise ValueError("config_hash must not be empty")
+        if not self.host_instance_id.strip():
+            raise ValueError("host_instance_id must not be empty")
+        if self.queue_maxsize <= 0:
+            raise ValueError("queue_maxsize must be > 0")
+        if self.sequence_range_size <= 0:
+            raise ValueError("sequence_range_size must be > 0")
+        if self.realtime_max_events is not None and self.realtime_max_events <= 0:
+            raise ValueError("realtime_max_events must be > 0 when set")
+
+
+@dataclass(frozen=True)
+class StorageIngestionComponents:
+    """Already-constructed collectors; composition never starts network I/O."""
+
+    rest_collectors: tuple[Any, ...] = ()
+    realtime_collectors: tuple[Any, ...] = ()
+
+
+class StorageIngestionRuntime:
+    """Owns one DB connection, allocator, backends and Central StorageWriter.
+
+    Lifecycle:
+      start: initialize schema/session, start writer, inject the same submit
+             callable into both collector families.
+      stop: disable intake, drain writer, close realtime segments, finalize
+            session and close the sole database connection.
+    """
+
+    def __init__(
+        self,
+        config: StorageIngestionConfig,
+        *,
+        components: StorageIngestionComponents = StorageIngestionComponents(),
+        store_factory: Callable[..., SQLiteStore] = SQLiteStore.open,
+        allocator_factory: Callable[..., StoreSequenceAllocator] = StoreSequenceAllocator,
+        realtime_backend_factory: Callable[..., RealtimeSegmentStorageWriter] = RealtimeSegmentStorageWriter,
+        writer_factory: Callable[..., StorageWriter] = StorageWriter,
+    ) -> None:
+        self._config = config
+        self._components = components
+        self._store_factory = store_factory
+        self._allocator_factory = allocator_factory
+        self._realtime_backend_factory = realtime_backend_factory
+        self._writer_factory = writer_factory
+        self._store: SQLiteStore | None = None
+        self._allocator: StoreSequenceAllocator | None = None
+        self._realtime_backend: RealtimeSegmentStorageWriter | None = None
+        self._writer: StorageWriter | None = None
+        self._state = "NEW"
+        self._lifecycle_lock = asyncio.Lock()
+        self._stop_complete = asyncio.Event()
+        self._stop_error: BaseException | None = None
+        self._session_created = False
+
+    @property
+    def state(self) -> str:
+        return self._state
+
+    @property
+    def writer(self) -> StorageWriter:
+        if self._writer is None:
+            raise StorageError("StorageIngestionRuntime is not started")
+        return self._writer
+
+    @property
+    def store(self) -> SQLiteStore:
+        if self._store is None:
+            raise StorageError("StorageIngestionRuntime is not started")
+        return self._store
+
+    async def start(self) -> None:
+        async with self._lifecycle_lock:
+            if self._state == "RUNNING":
+                return
+            if self._state != "NEW":
+                raise StorageError(
+                    f"StorageIngestionRuntime cannot start from {self._state}"
+                )
+            self._state = "STARTING"
+            try:
+                cfg = self._config
+                self._store = self._store_factory(cfg.database_path)
+                self._store.initialize_schema(cfg.schema_path)
+                self._store.create_session(
+                    session_id=cfg.session_id,
+                    gateway_version=cfg.gateway_version,
+                    config_hash=cfg.config_hash,
+                    host_instance_id=cfg.host_instance_id,
+                    gateway_commit=cfg.gateway_commit,
+                )
+                self._session_created = True
+
+                # The allocator and SQLite raw backend MUST share the exact
+                # same connection, owned and closed by this composition root.
+                self._allocator = self._allocator_factory(
+                    self._store.connection,
+                    range_size=cfg.sequence_range_size,
+                )
+                self._realtime_backend = self._realtime_backend_factory(
+                    store=self._store,
+                    root=cfg.realtime_root,
+                    max_events=cfg.realtime_max_events,
+                )
+                self._writer = self._writer_factory(
+                    self._store,
+                    self._allocator,
+                    queue_maxsize=cfg.queue_maxsize,
+                    realtime_backend=self._realtime_backend,
+                )
+                await self._writer.start()
+
+                # Existing collectors have no start/stop ownership here.
+                # REST expects a StorageWriter object; realtime expects the
+                # async submit method. Both receive the same writer instance.
+                for collector in self._components.rest_collectors:
+                    self._set_required_attribute(collector, "_storage_writer", self._writer)
+                for collector in self._components.realtime_collectors:
+                    self._set_required_attribute(
+                        collector, "_storage_submitter", self._writer.submit
+                    )
+                self._state = "RUNNING"
+            except BaseException as exc:
+                self._state = "FAILED"
+                await self._cleanup_start_failure(exc)
+                raise
+
+    @staticmethod
+    def _set_required_attribute(target: Any, name: str, value: Any) -> None:
+        if not hasattr(target, name):
+            raise TypeError(
+                f"{type(target).__name__} does not expose expected {name} injection point"
+            )
+        setattr(target, name, value)
+
+    async def submit(self, capture: Any):
+        if self._state != "RUNNING" or self._writer is None:
+            raise StorageError(
+                f"StorageIngestionRuntime does not accept submissions in {self._state}"
+            )
+        return await self._writer.submit(capture)
+
+    async def stop(self, *, notes: str | None = None) -> None:
+        async with self._lifecycle_lock:
+            if self._state == "CLOSED":
+                return
+            if self._state == "NEW":
+                self._state = "CLOSED"
+                self._stop_complete.set()
+                return
+            if self._state == "STOPPING":
+                wait_for_other = True
+            else:
+                wait_for_other = False
+                self._state = "STOPPING"
+
+        if wait_for_other:
+            await self._stop_complete.wait()
+            if self._stop_error is not None:
+                raise StorageError("StorageIngestionRuntime shutdown failed") from self._stop_error
+            return
+
+        errors: list[BaseException] = []
+        # Disable collector-side injection before draining. Existing collector
+        # instances are not stopped or closed here; their transport lifecycle
+        # remains owned by their existing runner/host.
+        for collector in self._components.rest_collectors:
+            if hasattr(collector, "_storage_writer"):
+                collector._storage_writer = _RejectingStorageWriter()
+        for collector in self._components.realtime_collectors:
+            if hasattr(collector, "_storage_submitter"):
+                collector._storage_submitter = _reject_storage_submit
+
+        try:
+            if self._writer is not None:
+                await self._writer.stop()
+        except BaseException as exc:
+            errors.append(exc)
+
+        # Never close a segment if accepted writer work could not be drained.
+        writer_stopped = self._writer is None or self._writer.state == "CLOSED"
+        if writer_stopped and self._realtime_backend is not None:
+            try:
+                self._realtime_backend.close_all()
+            except BaseException as exc:
+                errors.append(exc)
+        elif self._realtime_backend is not None:
+            errors.append(StorageError("writer did not close cleanly; realtime segments left open"))
+
+        if self._session_created and self._store is not None:
+            try:
+                self._store.finish_session(
+                    session_id=self._config.session_id,
+                    status="CLOSED" if not errors else "CRASHED",
+                    notes=notes or ("; ".join(type(e).__name__ for e in errors) or None),
+                )
+            except BaseException as exc:
+                errors.append(exc)
+
+        if self._store is not None:
+            try:
+                self._store.close()
+            except BaseException as exc:
+                errors.append(exc)
+
+        async with self._lifecycle_lock:
+            self._stop_error = errors[0] if errors else None
+            self._state = "FAILED" if errors else "CLOSED"
+            self._stop_complete.set()
+
+        if errors:
+            raise StorageError("StorageIngestionRuntime shutdown failed") from errors[0]
+
+    async def _cleanup_start_failure(self, original: BaseException) -> None:
+        errors: list[BaseException] = []
+        if self._writer is not None:
+            try:
+                await self._writer.stop()
+            except BaseException as exc:
+                errors.append(exc)
+        if (
+            self._realtime_backend is not None
+            and (self._writer is None or self._writer.state == "CLOSED")
+        ):
+            try:
+                self._realtime_backend.close_all()
+            except BaseException as exc:
+                errors.append(exc)
+        if self._session_created and self._store is not None:
+            try:
+                self._store.finish_session(
+                    session_id=self._config.session_id,
+                    status="CRASHED",
+                    notes=f"startup failed: {type(original).__name__}",
+                )
+            except BaseException as exc:
+                errors.append(exc)
+        if self._store is not None:
+            try:
+                self._store.close()
+            except BaseException as exc:
+                errors.append(exc)
+        self._stop_error = errors[0] if errors else original
+        self._stop_complete.set()
+
+
+class _RejectingStorageWriter:
+    async def submit(self, capture: Any):
+        raise StorageError("StorageIngestionRuntime is stopping")
+
+
+async def _reject_storage_submit(capture: Any):
+    raise StorageError("StorageIngestionRuntime is stopping")
