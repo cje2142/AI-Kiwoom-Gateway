@@ -150,6 +150,7 @@ class OpenApiStockConsumerBridge:
         reason: str,
         *,
         observed_sequence: int | None = None,
+        cursor_before: int | None = None,
     ) -> None:
         previous = self.continuity_status
         if previous == new_status:
@@ -161,7 +162,7 @@ class OpenApiStockConsumerBridge:
             "previous_status": previous,
             "new_status": new_status,
             "reason": reason,
-            "cursor_before": self.cursor,
+            "cursor_before": self.cursor if cursor_before is None else cursor_before,
             "observed_adapter_sequence": observed_sequence,
             "oldest_sequence": self.last_oldest_sequence,
             "latest_sequence": self.last_latest_sequence,
@@ -199,6 +200,9 @@ class OpenApiStockConsumerBridge:
         return self._initialize_cursor_impl()
 
     async def _initialize_cursor_impl(self) -> None:
+        # Capture the pre-initialization high-water mark before applying Adapter
+        # metadata so INITIALIZATION_* provenance records the true prior cursor.
+        cursor_before = self.cursor
         try:
             payload = await asyncio.to_thread(
                 self.fetch_json,
@@ -221,6 +225,7 @@ class OpenApiStockConsumerBridge:
         self._record_transition(
             "RESET_REQUIRED" if self.last_overflow_detected else "CONTIGUOUS",
             "INITIALIZATION_OVERFLOW" if self.last_overflow_detected else "INITIALIZED_CONTIGUOUS",
+            cursor_before=cursor_before,
         )
         self.last_error = None
 
