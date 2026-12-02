@@ -122,7 +122,16 @@ class StorageWriter:
             # request; its done event is set for either clean or failed exit.
             await self._worker_done.wait()
             if task is not None:
-                await task
+                try:
+                    await task
+                except asyncio.CancelledError as exc:
+                    # The worker itself may have been cancelled. The stop
+                    # coordinator is shielded from caller cancellation.
+                    if self._worker_error is not None:
+                        raise StorageError(
+                            "StorageWriter worker failed"
+                        ) from self._worker_error
+                    raise exc
         except asyncio.CancelledError:
             raise
         except Exception:
@@ -169,7 +178,12 @@ class StorageWriter:
                 current = await self._queue.get()
                 try:
                     await self._persist_request(current)
-                finally:
+                except BaseException:
+                    # Keep current set until it has been settled by the fatal
+                    # worker path. Mark this dequeued item done exactly once.
+                    self._queue.task_done()
+                    raise
+                else:
                     self._queue.task_done()
                     current = None
 
