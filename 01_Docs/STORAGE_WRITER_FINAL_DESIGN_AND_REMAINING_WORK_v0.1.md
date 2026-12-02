@@ -241,6 +241,10 @@ P5 implementation note (2026-12-03):
 - Added `10_Ops/scripts/test_storage_host_preflight.ps1`; it reads and validates only the policy file and reports POLICY_VALID_DISABLED. It intentionally does not inspect or open a DB, process, or network endpoint.
 - Added Windows PowerShell policy tests under `08_Tests/unit/test_storage_host_preflight_policy.py`, including unsafe flag/path/capacity/disk-floor rejection. These are source additions pending user Windows execution.
 
+### 추가 검증 반영 (source-level; Windows 재실행 필요)
+- Added fake-transport integration coverage using the actual `RealtimeSubscriptionRunner`: startup connect/register, blocked receive, Host cancellation/close, no frame processing, and close-failure CRASHED finalization. The transport is synthetic and performs no network I/O.
+- This test exercises the existing runner's cancellation and `close()` contract but does not establish a graceful protocol-level unsubscribe or production transport behavior.
+
 ### 아직 미완료 / 검증 전
 - Host implementation has not yet been Windows compiled or executed. The new Host shutdown path and test code require local validation.
 - Existing RealtimeSubscriptionRunner.cancel/close behavior must be checked with a fake transport that blocks receive, and a close failure must remain a CRASHED session.
@@ -253,7 +257,7 @@ P5 implementation note (2026-12-03):
 
 ### Current step status
 1. Lifecycle-owning Host: initial generic binding implementation added; synthetic Windows validation pending.
-2. Atomic shutdown coordination: partial implementation and initial tests added; REST in-flight task ownership and runner cancellation/close race validation remain.
+2. Atomic shutdown coordination: Host operation drain tests exist; fake-transport validation for actual RealtimeSubscriptionRunner is added and awaits Windows execution. REST scheduler ownership remains external and not production-integrated.
 3. Startup rollback: storage-start failure prevents runner task start; synthetic test added; Windows validation pending.
 4. Ops fail-closed policy/preflight: disabled config and no-side-effect policy validator added; Windows PowerShell execution pending.
 5. Failure injection and sanitized runtime health: not complete.
