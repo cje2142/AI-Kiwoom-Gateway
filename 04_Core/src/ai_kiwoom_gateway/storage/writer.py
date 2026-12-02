@@ -221,6 +221,9 @@ class StorageWriter:
         except Exception as exc:
             self._record_worker_failure(exc, current)
         finally:
+            # A stop signal may already be queued when a fatal worker error
+            # occurs. Drain all queued writes and control items before
+            # publishing worker completion.
             self._fail_queued_requests()
             if self._worker_error is not None:
                 async with self._state_lock:
@@ -288,8 +291,7 @@ class StorageWriter:
             except asyncio.QueueEmpty:
                 break
             try:
-                if item is _STOP:
-                    continue
-                self._settle_failure(item, "StorageWriterWorkerFailed")
+                if item is not _STOP:
+                    self._settle_failure(item, "StorageWriterWorkerFailed")
             finally:
                 self._queue.task_done()
