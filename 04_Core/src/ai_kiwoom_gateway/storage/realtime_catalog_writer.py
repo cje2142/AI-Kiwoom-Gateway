@@ -67,8 +67,14 @@ class RealtimeSegmentStorageWriter:
         key = (capture.source_endpoint, trading_date, capture.symbol)
         segment = self._open.get(key)
         if segment is None:
-            # Ensure the catalog row exists before any NDJSON append. If it fails,
-            # there is no orphan file record to reconcile.
+            segment = self._recover_open_segment(
+                capture=capture,
+                trading_date=trading_date,
+            )
+            if segment is not None:
+                self._open[key] = segment
+
+        if segment is None:
             store_sequence = await self._allocator.next_sequence()
             segment = self._open_segment(
                 capture=capture,
@@ -114,6 +120,56 @@ class RealtimeSegmentStorageWriter:
             capture_id=capture.capture_id,
             store_sequence=result.store_sequence,
             storage_location=f"NDJSON:{result.file_path}",
+        )
+
+    def _recover_open_segment(
+        self,
+        *,
+        capture: PendingRawCapture,
+        trading_date: str,
+    ) -> _OpenSegment | None:
+        assert capture.symbol is not None
+        row = self._store.find_open_raw_segment(
+            source_endpoint=capture.source_endpoint,
+            trading_date=trading_date,
+            symbol=capture.symbol,
+        )
+        if row is None:
+            return None
+        filename = Path(str(row["file_path"])).stem
+        prefix = f"{capture.symbol}_"
+        if not filename.startswith(prefix):
+            raise ValueError("OPEN_SEGMENT_PATH_IDENTITY_MISMATCH")
+        segment_id = filename[len(prefix):]
+        writer = RealtimeNdjsonSegmentWriter(
+            root=self._root,
+            source_endpoint=capture.source_endpoint,
+            trading_date=trading_date,
+            symbol=capture.symbol,
+            segment_id=segment_id,
+        )
+        summary = writer.reconcile_summary()
+        first_received = datetime.fromisoformat(str(row["first_received_at"]))
+        last_received = (
+            datetime.fromisoformat(str(summary["last_received_at"]))
+            if summary["last_received_at"] else first_received
+        )
+        first_sequence = int(row["first_store_sequence"])
+        last_sequence = int(summary["last_store_sequence"] or first_sequence)
+        self._store.update_raw_segment_progress(
+            segment_id=str(row["segment_id"]),
+            last_store_sequence=last_sequence,
+            last_received_at=last_received,
+            event_count=int(summary["event_count"]),
+            file_size_bytes=int(summary["file_size_bytes"]),
+        )
+        return _OpenSegment(
+            segment_id=str(row["segment_id"]),
+            writer=writer,
+            first_store_sequence=first_sequence,
+            last_store_sequence=last_sequence,
+            first_received_at=first_received,
+            last_received_at=last_received,
         )
 
     async def _existing_or_next_sequence(
