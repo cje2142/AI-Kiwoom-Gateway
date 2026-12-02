@@ -297,3 +297,106 @@ async def test_catalog_writer_ack_sequence_matches_existing_capture_after_reconc
     assert writer._open[("0B", "20260924", "005930")].last_store_sequence == 1
     writer.close_all()
     store.close()
+
+
+
+def test_ndjson_append_calls_fsync_after_flush(tmp_path, monkeypatch) -> None:
+    from ai_kiwoom_gateway.storage import realtime_segment
+
+    capture = _capture("fsync-session", 1)
+    writer = realtime_segment.RealtimeNdjsonSegmentWriter(
+        root=tmp_path / "fsync-raw",
+        source_endpoint="0B",
+        trading_date="20260924",
+        symbol="005930",
+        segment_id="fsync-segment",
+    )
+    calls = []
+    real_fsync = realtime_segment.os.fsync
+
+    def record_fsync(fd: int) -> None:
+        calls.append(fd)
+        real_fsync(fd)
+
+    monkeypatch.setattr(realtime_segment.os, "fsync", record_fsync)
+    result = writer.append(capture, store_sequence=1)
+
+    assert result.store_sequence == 1
+    assert len(calls) == 1
+    assert writer.reconcile_summary()["event_count"] == 1
+
+
+def test_ndjson_append_fails_when_fsync_fails(tmp_path, monkeypatch) -> None:
+    from ai_kiwoom_gateway.errors import StorageError
+    from ai_kiwoom_gateway.storage import realtime_segment
+
+    writer = realtime_segment.RealtimeNdjsonSegmentWriter(
+        root=tmp_path / "fsync-failure-raw",
+        source_endpoint="0B",
+        trading_date="20260924",
+        symbol="005930",
+        segment_id="fsync-failure-segment",
+    )
+    monkeypatch.setattr(
+        realtime_segment.os,
+        "fsync",
+        lambda _fd: (_ for _ in ()).throw(OSError("synthetic fsync failure")),
+    )
+
+    with pytest.raises(StorageError, match="durably append"):
+        writer.append(_capture("fsync-failure-session", 1), store_sequence=1)
+
+
+def test_sqlite_store_enforces_full_synchronous_mode(tmp_path) -> None:
+    store = SQLiteStore.open(tmp_path / "synchronous-full.sqlite3")
+    try:
+        value = store.connection.execute("PRAGMA synchronous").fetchone()[0]
+        assert value == 2
+    finally:
+        store.close()
+
+
+@pytest.mark.asyncio
+async def test_writer_recovers_open_segment_after_store_and_writer_reopen(tmp_path) -> None:
+    db_path = tmp_path / "restart.sqlite3"
+    raw_root = tmp_path / "restart-raw"
+    store = SQLiteStore.open(db_path)
+    store.initialize_schema("04_Core/storage/schema_v0.1.sql")
+    store.create_session(
+        session_id="restart-session",
+        gateway_version="0.1.0",
+        config_hash="cfg",
+        host_instance_id="test",
+    )
+    first_capture = _capture("restart-session", 1)
+    writer = RealtimeSegmentStorageWriter(
+        store=store,
+        allocator=StoreSequenceAllocator(store.connection, range_size=10),
+        root=raw_root,
+    )
+    first_ack = await writer.submit(first_capture)
+    assert first_ack.status == "PERSISTED"
+    store.close()
+
+    # Simulate a new process by discarding all writer and SQLite connection state.
+    reopened_store = SQLiteStore.open(db_path)
+    recovered_writer = RealtimeSegmentStorageWriter(
+        store=reopened_store,
+        allocator=StoreSequenceAllocator(reopened_store.connection, range_size=10),
+        root=raw_root,
+    )
+    retry_ack = await recovered_writer.submit(first_capture)
+    assert retry_ack.status == "PERSISTED"
+    assert retry_ack.store_sequence == first_ack.store_sequence
+
+    row = reopened_store.find_open_raw_segment(
+        source_endpoint="0B",
+        trading_date="20260924",
+        symbol="005930",
+    )
+    assert row is not None
+    from pathlib import Path
+    segment_path = Path(row["file_path"])
+    assert len(segment_path.read_text(encoding="utf-8").splitlines()) == 1
+    recovered_writer.close_all()
+    reopened_store.close()
