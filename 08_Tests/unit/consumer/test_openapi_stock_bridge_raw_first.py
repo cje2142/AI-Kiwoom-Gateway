@@ -68,11 +68,13 @@ def test_adapter_builder_preserves_native_fids_and_source_lineage_for_0b_0d():
             collector_sequence=sequence + 100,
         )
         decoded = json.loads(capture.payload_raw.decode("utf-8"))
-        assert capture.source_channel == "WINDOWS_ADAPTER_LOCAL_HTTP"
-        assert capture.transport == "WINDOWS_ADAPTER_LOCAL_HTTP"
+        assert capture.source_channel == "KIWOOM_OPENAPI_PLUS"
+        assert capture.transport == "OCX_REALTIME"
         assert capture.source_endpoint == endpoint
         assert capture.collector_sequence == sequence + 100
         assert capture.request_context["adapter_sequence"] == sequence
+        assert capture.request_context["ingress"] == "WINDOWS_ADAPTER_LOCAL_HTTP"
+        assert capture.request_context["upstream"] == "KIWOOM_OPENAPI_PLUS_OCX"
         assert capture.source_time_raw == event["Fields"][clock_fid]
         assert decoded["values"] == event["Fields"]
         assert capture.payload_sha256 == hashlib.sha256(capture.payload_raw).hexdigest()

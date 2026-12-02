@@ -97,3 +97,80 @@ async def test_segment_partition_uses_explicit_seoul_trading_date(tmp_path) -> N
     row = store.list_raw_segments("s2")[0]
     assert "20260924" in row["file_path"].replace("\\", "/")
     store.close()
+
+@pytest.mark.asyncio
+async def test_catalog_writer_retry_after_catalog_progress_failure_does_not_duplicate_ndjson(tmp_path, monkeypatch) -> None:
+    store = SQLiteStore.open(tmp_path / "retry.sqlite3")
+    store.initialize_schema("04_Core/storage/schema_v0.1.sql")
+    store.create_session(
+        session_id="retry-session",
+        gateway_version="0.1.0",
+        config_hash="cfg",
+        host_instance_id="test",
+    )
+    writer = RealtimeSegmentStorageWriter(
+        store=store,
+        allocator=StoreSequenceAllocator(store.connection, range_size=10),
+        root=tmp_path / "retry-raw",
+    )
+    original_update = store.update_raw_segment_progress
+    calls = {"count": 0}
+
+    def fail_once(**kwargs):
+        calls["count"] += 1
+        if calls["count"] == 1:
+            raise RuntimeError("synthetic catalog progress failure")
+        return original_update(**kwargs)
+
+    monkeypatch.setattr(store, "update_raw_segment_progress", fail_once)
+    capture = _capture("retry-session", 1)
+    with pytest.raises(RuntimeError, match="synthetic catalog"):
+        await writer.submit(capture)
+
+    # The first append is present, but catalog progress has not advanced.
+    open_row = store.find_open_raw_segment(
+        source_endpoint="0B", trading_date="20260924", symbol="005930"
+    )
+    assert open_row is not None
+    segment_path = __import__("pathlib").Path(open_row["file_path"])
+    assert len(segment_path.read_text(encoding="utf-8").splitlines()) == 1
+
+    ack = await writer.submit(capture)
+    assert ack.status == "PERSISTED"
+    assert ack.store_sequence == 1
+    assert len(segment_path.read_text(encoding="utf-8").splitlines()) == 1
+    refreshed = store.find_open_raw_segment(
+        source_endpoint="0B", trading_date="20260924", symbol="005930"
+    )
+    assert refreshed["event_count"] == 1
+    assert refreshed["last_store_sequence"] == 1
+    writer.close_all()
+    store.close()
+
+
+@pytest.mark.asyncio
+async def test_catalog_writer_rejects_same_capture_id_with_different_payload(tmp_path) -> None:
+    store = SQLiteStore.open(tmp_path / "conflict.sqlite3")
+    store.initialize_schema("04_Core/storage/schema_v0.1.sql")
+    store.create_session(
+        session_id="conflict-session",
+        gateway_version="0.1.0",
+        config_hash="cfg",
+        host_instance_id="test",
+    )
+    writer = RealtimeSegmentStorageWriter(
+        store=store,
+        allocator=StoreSequenceAllocator(store.connection, range_size=10),
+        root=tmp_path / "conflict-raw",
+    )
+    first = _capture("conflict-session", 1)
+    await writer.submit(first)
+    changed = _capture("conflict-session", 2)
+    changed = __import__("dataclasses").replace(
+        changed,
+        capture_id=first.capture_id,
+    )
+    with pytest.raises(Exception, match="CAPTURE_ID_PAYLOAD_CONFLICT"):
+        await writer.submit(changed)
+    writer.close_all()
+    store.close()

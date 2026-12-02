@@ -296,6 +296,29 @@ class SQLiteStore:
             (segment_id,),
         ).fetchone()
 
+    def find_open_raw_segment(
+        self,
+        *,
+        source_endpoint: str,
+        trading_date: str,
+        symbol: str,
+    ) -> sqlite3.Row | None:
+        """Find the latest OPEN segment for one realtime partition."""
+        return self.connection.execute(
+            """SELECT * FROM raw_segment
+            WHERE source_endpoint = ?
+              AND symbol = ?
+              AND status = 'OPEN'
+              AND file_path LIKE ?
+            ORDER BY first_store_sequence DESC
+            LIMIT 1""",
+            (
+                source_endpoint,
+                symbol,
+                f"%/{source_endpoint}/{trading_date}/%",
+            ),
+        ).fetchone()
+
     def list_raw_segments(self, session_id: str) -> list[sqlite3.Row]:
         return list(
             self.connection.execute(

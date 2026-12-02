@@ -1,4 +1,4 @@
-"""Append-only NDJSON segment persistence for realtime Raw captures."""
+"""Append-only NDJSON segment persistence with capture-idempotent append."""
 
 from __future__ import annotations
 
@@ -29,6 +29,7 @@ class SegmentAppendResult:
     store_sequence: int
     event_sha256: str
     file_size_bytes: int
+    already_present: bool = False
 
 
 class RealtimeNdjsonSegmentWriter:
@@ -48,17 +49,8 @@ class RealtimeNdjsonSegmentWriter:
         if not symbol:
             raise ValueError("symbol is required")
 
-        filename = (
-            f"{symbol}_{segment_id}.ndjson"
-            if segment_id
-            else f"{symbol}.ndjson"
-        )
-        self._path = (
-            Path(root)
-            / source_endpoint
-            / trading_date
-            / filename
-        )
+        filename = f"{symbol}_{segment_id}.ndjson" if segment_id else f"{symbol}.ndjson"
+        self._path = Path(root) / source_endpoint / trading_date / filename
         self._path.parent.mkdir(parents=True, exist_ok=True)
         self._line_number = self._existing_line_count()
 
@@ -69,6 +61,24 @@ class RealtimeNdjsonSegmentWriter:
     @property
     def event_count(self) -> int:
         return self._line_number
+
+    def find_capture(self, capture_id: str) -> dict[str, Any] | None:
+        """Find one capture in this segment and reject malformed existing lines."""
+        if not self._path.exists():
+            return None
+        try:
+            with self._path.open("rb") as handle:
+                for line_number, raw_line in enumerate(handle, start=1):
+                    if not raw_line.strip():
+                        continue
+                    record = json.loads(raw_line.decode("utf-8"))
+                    if not isinstance(record, dict):
+                        raise StorageError("realtime segment contains a non-object record")
+                    if record.get("capture_id") == capture_id:
+                        return {"record": record, "line_number": line_number}
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise StorageError("failed to inspect realtime NDJSON segment") from exc
+        return None
 
     def append(
         self,
@@ -82,6 +92,27 @@ class RealtimeNdjsonSegmentWriter:
             raise StorageError("capture is not RAW_REALTIME_EVENT")
         if capture.symbol is None:
             raise StorageError("realtime capture symbol is required")
+
+        existing = self.find_capture(capture.capture_id)
+        if existing is not None:
+            record = existing["record"]
+            if record.get("payload_sha256") != capture.payload_sha256:
+                raise StorageError("CAPTURE_ID_PAYLOAD_CONFLICT")
+            existing_sequence = record.get("store_sequence")
+            if not isinstance(existing_sequence, int) or isinstance(existing_sequence, bool):
+                raise StorageError("EXISTING_CAPTURE_STORE_SEQUENCE_INVALID")
+            if existing_sequence != store_sequence:
+                raise StorageError("CAPTURE_ID_STORE_SEQUENCE_CONFLICT")
+            file_size = self._path.stat().st_size
+            self._line_number = self._existing_line_count()
+            return SegmentAppendResult(
+                file_path=str(self._path),
+                line_number=int(existing["line_number"]),
+                store_sequence=existing_sequence,
+                event_sha256="",
+                file_size_bytes=file_size,
+                already_present=True,
+            )
 
         record = {
             "raw_schema_version": "0.1",
@@ -116,12 +147,9 @@ class RealtimeNdjsonSegmentWriter:
             "metadata": dict(capture.metadata),
         }
         encoded = json.dumps(
-            record,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
+            record, ensure_ascii=False, sort_keys=True, separators=(",", ":")
         ).encode("utf-8")
-        line = encoded + b"\n"
+        line = encoded + b"\\n"
 
         try:
             with self._path.open("ab") as handle:
@@ -139,14 +167,42 @@ class RealtimeNdjsonSegmentWriter:
             file_size_bytes=self._path.stat().st_size,
         )
 
-    def close_summary(self) -> dict[str, Any]:
-        payload = self._path.read_bytes() if self._path.exists() else b""
+    def reconcile_summary(self) -> dict[str, Any]:
+        """Recompute file facts from the append-only segment contents."""
+        digest = hashlib.sha256()
+        event_count = 0
+        last_store_sequence: int | None = None
+        last_received_at: str | None = None
+        file_size = 0
+        if self._path.exists():
+            with self._path.open("rb") as handle:
+                for raw_line in handle:
+                    if not raw_line.endswith(b"\\n"):
+                        raise StorageError("REALTIME_SEGMENT_TRAILING_PARTIAL_LINE")
+                    decoded = raw_line[:-1]
+                    record = json.loads(decoded.decode("utf-8"))
+                    if not isinstance(record, dict):
+                        raise StorageError("REALTIME_SEGMENT_INVALID_RECORD")
+                    sequence = record.get("store_sequence")
+                    if isinstance(sequence, bool) or not isinstance(sequence, int):
+                        raise StorageError("REALTIME_SEGMENT_INVALID_SEQUENCE")
+                    event_count += 1
+                    last_store_sequence = sequence
+                    last_received_at = record.get("received_at")
+                    digest.update(raw_line)
+                    file_size += len(raw_line)
+        self._line_number = event_count
         return {
             "file_path": str(self._path),
-            "event_count": self._line_number,
-            "file_size_bytes": len(payload),
-            "segment_sha256": hashlib.sha256(payload).hexdigest(),
+            "event_count": event_count,
+            "last_store_sequence": last_store_sequence,
+            "last_received_at": last_received_at,
+            "file_size_bytes": file_size,
+            "segment_sha256": digest.hexdigest(),
         }
+
+    def close_summary(self) -> dict[str, Any]:
+        return self.reconcile_summary()
 
     def _existing_line_count(self) -> int:
         if not self._path.exists():
