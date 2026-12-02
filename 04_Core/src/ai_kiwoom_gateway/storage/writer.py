@@ -116,9 +116,25 @@ class StorageWriter:
             task = self._task
 
         if stop_task is not None:
-            await asyncio.shield(stop_task)
+            try:
+                await asyncio.shield(stop_task)
+            except asyncio.CancelledError as exc:
+                # A cancelled worker task propagates through the coordinator.
+                # Do not confuse it with cancellation of this caller.
+                if self._worker_error is not None:
+                    raise StorageError(
+                        "StorageWriter worker failed"
+                    ) from self._worker_error
+                raise exc
         elif task is not None:
-            await asyncio.shield(task)
+            try:
+                await asyncio.shield(task)
+            except asyncio.CancelledError as exc:
+                if self._worker_error is not None:
+                    raise StorageError(
+                        "StorageWriter worker failed"
+                    ) from self._worker_error
+                raise exc
 
         if self._worker_error is not None:
             raise StorageError("StorageWriter worker failed") from self._worker_error
@@ -272,7 +288,8 @@ class StorageWriter:
             except asyncio.QueueEmpty:
                 break
             try:
-                if isinstance(item, _WriteRequest):
-                    self._settle_failure(item, "StorageWriterWorkerFailed")
+                if item is _STOP:
+                    continue
+                self._settle_failure(item, "StorageWriterWorkerFailed")
             finally:
                 self._queue.task_done()
