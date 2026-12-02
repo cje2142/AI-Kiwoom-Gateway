@@ -174,3 +174,55 @@ P5 implementation note (2026-12-03):
 - 사용자 Windows 검증(2026-12-03 KST), P5 branch HEAD `afc649a65e16bd49f13a40914f8282b5ad31194f`: P5 acceptance test **5 passed / 0 failed**. Combined P1-P4 regression set reported **1 failed, 36 passed**; the only failure was the pre-existing P4 assertion in `test_storage_ingestion_runtime.py` expecting `"not started"`, while the P5 runtime's intentional RUNNING-only writer accessor raises `"not available"` in NEW state. This is a stale test expectation, not a runtime behavior failure. Updated that assertion on the P5 branch; rerun compileall, P5 acceptance, and the full combined regression set at the new HEAD before declaring P5 PASS. Pytest-asyncio fixture loop scope warning is non-failing.
 
 - 사용자 Windows 최종 검증(2026-12-03 KST), exact P5 source HEAD `4f92dccec158814af2c2a311fbb2558cf2b258d6`: `python -m compileall -q .\\04_Core\\src` PASS; `test_storage_acceptance_p5.py` **5 passed / 0 failed (0.29s)**; combined P1-P4 regression set (`test_storage_ingestion_runtime.py`, `test_storage_writer_lifecycle.py`, `test_realtime_segment_catalog.py`, `test_sqlite_segment_catalog_safety.py`, `test_storage_failure.py`, `test_raw_first_pipeline.py`, `test_capture_session_finalization.py`) **37 passed / 0 failed (1.27s)**. The pytest-asyncio fixture loop scope deprecation warning appeared in both pytest invocations but was non-failing. P5 status: **PASS — TARGETED WINDOWS ACCEPTANCE VALIDATION**. Scope remains synthetic isolated-path acceptance only; this does not authorize Ops wiring, live collectors, production DB access, or real trading operations.
+
+## 9. 운영 연결 검토 및 승인 경계 (2026-12-03 KST)
+
+### 9.1 검토 판정
+
+**P1~P5 Storage Pipeline 구현 및 합성 Windows 검증은 PASS. 운영 프로세스 연결은 아직 승인되지 않음.**
+
+근거:
+- P5 exact source HEAD `4f92dccec158814af2c2a311fbb2558cf2b258d6`: compileall PASS, P5 acceptance 5 passed, P1~P4 regression 37 passed. 이 검증은 synthetic capture와 isolated temporary DB/path를 사용한 targeted acceptance다.
+- `StorageIngestionRuntime`은 이미 생성된 REST/Realtime Collector 객체에 `_storage_writer` / `_storage_submitter`를 주입하지만 Collector/Runner의 start/stop을 소유하지 않는다.
+- `RealtimeSubscriptionRunner.run()`은 별도의 장기 수신·재연결·재구독 루프이며 composition root와 lifecycle coordination이 없다.
+- `10_Ops/scripts/start_gateway.ps1`는 Adapter와 Consumer만 시작한다. StorageIngestionRuntime 구성/기동/상태감시는 구현되어 있지 않다.
+- `stop_gateway.ps1`는 Consumer와 Adapter를 중지할 뿐, Collector intake stop -> Writer drain -> Realtime segment close -> session finalize -> Store close의 순서를 소유하지 않는다.
+- `status_gateway.ps1` 및 `stable_ops_readiness.ps1`는 StorageWriter/Runtime health, active session, queue depth, segment reconciliation 또는 disk pressure를 판정하지 않는다.
+- 현재 Ops config에 storage runtime의 경로·queue·sequence/session 설정과 운영 활성화 gate가 없다.
+- `BaseRestCollector.collect()`는 REST 호출 이후 persistence ACK를 기다린다. Realtime runner는 계속 frame을 수신하며, 저장 submitter 교체만으로 runner가 정지하거나 in-flight frame 처리가 끝났다고 증명되지 않는다.
+
+### 9.2 승인된 범위 — Host Integration 준비 작업만
+
+전용 브랜치 `feat/storage-ops-host-integration-gate-20261203`에서 다음 설계·구현·합성 검증을 진행할 수 있다.
+1. **Lifecycle-owning host:** collector/runner start, intake gate, in-flight task drain, runner close를 명시적으로 소유하는 host/composition contract.
+2. **Atomic shutdown order:** new intake 차단 -> REST/Realtime 수집 runner 중지 -> in-flight capture submit 완료 -> Central Writer drain -> Realtime segment close -> session finalize -> Store close. 중간 단계 실패 시 later success 단계로 진행하지 않고 FAILED/CRASHED와 evidence를 남긴다.
+3. **Startup rollback:** Storage Runtime이 RUNNING/healthy가 되기 전 collector/runner가 네트워크 수집을 시작하지 않게 한다. 부분 기동 실패 시 안전한 역순 cleanup.
+4. **Ops fail-closed gates:** 별도 storage config 및 explicit disabled-by-default activation switch, startup preflight, Runtime health/queue/session/disk evidence, stop integration을 설계한다. 기존 Ops 스크립트의 동작 변경은 synthetic tests와 diff review 후에만 별도 승인.
+5. **Adapter/Consumer boundary:** Consumer Stock Bridge, Adapter HTTP ingress, in-memory ConsumerRuntime은 기존대로 독립 유지. 주문/실행 경로, OAuth/login, production adapter process, live subscription은 변경 금지.
+6. **Failure injection:** storage startup fail, collector startup fail, runner failure, queue saturation, writer fatal, ambiguous append/catalog failure, close failure, disk/path/permission failure, concurrent stop/cancellation, process termination simulation.
+7. **Operational observability:** StorageRuntime lifecycle status, queue depth/capacity, accepted/rejected/persisted/failed counts, worker health, session status, open/quarantined segment counts, reconciliation result, free disk space. Secret/raw payload를 Ops status/log에 노출하지 않는다.
+8. **Isolation:** 우선 in-process fake transports/collectors와 synthetic DB/path만 사용. No production DB/WAL/SHM, no OAuth token, no real Adapter/Consumer process, no Kiwoom network/login, no live realtime subscription. No GitHub Actions.
+
+### 9.3 승인되지 않은 범위
+
+다음은 이번 승인에 포함되지 않는다.
+- 운영 Gateway에서 Storage Runtime 활성화 또는 `ops_config_v0.1.json`에 enable=true 설정
+- `start_gateway.ps1`, `stop_gateway.ps1`, `status_gateway.ps1`의 production behavior 변경
+- production path/DB open, migration 또는 기존 runtime data touch
+- Adapter/Consumer 기동·중단, OpenAPI+ login, token acquisition, live REST/Realtime request/subscription
+- 실제 운영 market data ingestion, retention/delete/replay apply, recovery automation
+- 주문/매매/execution, PR merge, main update, GitHub Actions
+- 검증 없는 READY 또는 production-ready 판정
+
+### 9.4 운영 연결을 다시 심사하기 위한 종료 기준
+
+모든 조건을 동일한 feature-branch HEAD에서 입증해야 한다.
+- Collector/Runner/Host lifecycle ownership과 in-flight drain 테스트 PASS.
+- Startup/stop/failure/cancellation/race failure-injection tests PASS.
+- Ops start/stop/status integration tests가 StorageRuntime을 fail-closed로 감시.
+- Runtime health와 disk/queue/session/segment state가 sanitized evidence에 나타나며 health blind spot 없음.
+- Existing Consumer/Adapter isolation and read-only execution-disabled invariants 회귀 테스트 PASS.
+- Windows isolated validation: compileall + 신규 host/Ops tests + P1~P5 regression PASS.
+- 운영 경로 수정은 해당 증거·diff 검토 후 별도 명시 승인을 받아야 한다. 이 섹션 자체는 production activation approval이 아니다.
+
+**결론:** 현재 StorageWriter는 synthetic acceptance를 통과했으나 Ops host가 lifecycle owner가 아니다. 지금 승인하는 것은 운영 연결을 위한 격리된 Host Integration Gate 작업뿐이다. 실제 운영 enable/수집 개시는 후속 검토 및 별도 승인 전까지 BLOCKED다.
