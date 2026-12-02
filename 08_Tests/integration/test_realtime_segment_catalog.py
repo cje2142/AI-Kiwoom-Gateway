@@ -97,3 +97,37 @@ async def test_segment_partition_uses_explicit_seoul_trading_date(tmp_path) -> N
     row = store.list_raw_segments("s2")[0]
     assert "20260924" in row["file_path"].replace("\\", "/")
     store.close()
+
+
+@pytest.mark.asyncio
+async def test_close_failure_preserves_open_segment_tracking(tmp_path, monkeypatch) -> None:
+    store = SQLiteStore.open(tmp_path / "close-failure.sqlite3")
+    store.initialize_schema("04_Core/storage/schema_v0.1.sql")
+    store.create_session(
+        session_id="close-failure-session",
+        gateway_version="0.1.0",
+        config_hash="cfg",
+        host_instance_id="test",
+    )
+    writer = RealtimeSegmentStorageWriter(
+        store=store,
+        allocator=StoreSequenceAllocator(store.connection, range_size=10),
+        root=tmp_path / "raw",
+    )
+    await writer.submit(_capture("close-failure-session", 1))
+    key = next(iter(writer._open))
+    original_close = store.close_raw_segment
+
+    def fail_close(**kwargs):
+        raise RuntimeError("synthetic catalog close failure")
+
+    monkeypatch.setattr(store, "close_raw_segment", fail_close)
+    with pytest.raises(RuntimeError, match="synthetic catalog close failure"):
+        writer._close_key(key)
+    assert key in writer._open
+
+    monkeypatch.setattr(store, "close_raw_segment", original_close)
+    writer.close_all()
+    assert writer._open == {}
+    assert store.fetch_raw_segment(writer._store.list_raw_segments("close-failure-session")[0]["segment_id"])["status"] == "CLOSED"
+    store.close()
