@@ -1,4 +1,4 @@
-"""Read-only stock realtime bridge from the shared Windows Adapter into ConsumerRuntime."""
+"""Read-only stock realtime bridge with optional fail-closed Raw persistence."""
 
 from __future__ import annotations
 
@@ -9,6 +9,11 @@ from typing import Any, Callable, Mapping
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
+from ai_kiwoom_gateway.capture.adapter_realtime_raw_builder import (
+    AdapterRealtimeRawCaptureBuilder,
+)
+from ai_kiwoom_gateway.capture.models import PendingRawCapture
+from ai_kiwoom_gateway.collectors.realtime.endpoint_registry import get_realtime_endpoint
 from ai_kiwoom_gateway.consumer.runtime import ConsumerRuntime
 from ai_kiwoom_gateway.ingress.realtime_source_contract_v02 import (
     IngressContractError,
@@ -19,6 +24,7 @@ from ai_kiwoom_gateway.normalizer.realtime_0b import normalize_0b_record
 from ai_kiwoom_gateway.normalizer.realtime_0d import normalize_0d_record
 from ai_kiwoom_gateway.quality.realtime_0b import evaluate_0b_candidate
 from ai_kiwoom_gateway.quality.realtime_0d import evaluate_0d_candidate
+from ai_kiwoom_gateway.storage.models import StorageAck
 
 
 def normalize_stock_adapter_event(
@@ -52,8 +58,6 @@ def normalize_stock_adapter_event(
         "payload_raw_utf8": json.dumps(native_entry, ensure_ascii=False, separators=(",", ":")),
     }
 
-    # Frozen v0.1 normalizers remain the semantic authority. Their historical
-    # source_channel/transport fields are intentionally not rewritten.
     clock = normalized_at or datetime.now(timezone.utc)
     if source_endpoint == "0B":
         candidate = normalize_0b_record(record, normalized_at=clock)
@@ -73,10 +77,7 @@ def normalize_stock_adapter_event(
     final_event = dict(candidate)
     final_event["data_quality"] = quality.data_quality
     final_event["quality_report"] = quality.quality_report
-    # Verify projection after normalization. Any mismatch fails closed in the
-    # bridge before ConsumerRuntime.ingest_event can observe the candidate.
-    final_event = verify_legacy_candidate_projection(identity, final_event)
-    return final_event
+    return verify_legacy_candidate_projection(identity, final_event)
 
 
 def _fetch_json(url: str, timeout_sec: float) -> dict[str, Any]:
@@ -85,7 +86,7 @@ def _fetch_json(url: str, timeout_sec: float) -> dict[str, Any]:
 
 
 class OpenApiStockConsumerBridge:
-    """Poll the Adapter's independent stock cursor; never opens a Kiwoom session."""
+    """Poll Adapter events; never owns Kiwoom login or subscription lifecycle."""
 
     def __init__(
         self,
@@ -96,19 +97,35 @@ class OpenApiStockConsumerBridge:
         fetch_timeout_sec: float = 2.0,
         fetch_json: Callable[[str, float], dict[str, Any]] = _fetch_json,
         replay_retained_events: bool = False,
+        raw_submitter: Callable[[PendingRawCapture], Any] | None = None,
+        raw_capture_builder: AdapterRealtimeRawCaptureBuilder | None = None,
+        raw_session_id: str | None = None,
+        raw_collector_id: str = "consumer-openapi-stock-bridge",
+        require_raw_persistence: bool = False,
     ) -> None:
+        if require_raw_persistence and raw_submitter is None:
+            raise ValueError("Raw persistence is required but no Raw submitter was configured")
         self.runtime = runtime
         self.adapter_base_url = adapter_base_url.rstrip("/")
         self.poll_interval_sec = poll_interval_sec
         self.fetch_timeout_sec = fetch_timeout_sec
         self.fetch_json = fetch_json
         self.replay_retained_events = replay_retained_events
+        self.raw_submitter = raw_submitter
+        self.raw_capture_builder = raw_capture_builder or AdapterRealtimeRawCaptureBuilder()
+        self.raw_session_id = raw_session_id
+        self.raw_collector_id = raw_collector_id
+        self.require_raw_persistence = require_raw_persistence
+        self._collector_sequence = 0
         self.cursor = 0
         self.running = False
         self.ingested = 0
         self.rejected = 0
         self.errors = 0
         self.malformed = 0
+        self.raw_persisted = 0
+        self.raw_failed = 0
+        self.last_raw_ack: dict[str, Any] | None = None
         self.last_error: str | None = None
         self.continuity_status = "UNKNOWN"
         self.last_overflow_detected = False
@@ -137,10 +154,9 @@ class OpenApiStockConsumerBridge:
         self.last_overflow_detected = bool(payload.get("overflow_detected", False))
         if self.replay_retained_events:
             self.cursor = max(0, (self.last_oldest_sequence or 1) - 1)
-            self.continuity_status = "RESET_REQUIRED" if self.last_overflow_detected else "CONTIGUOUS"
         else:
             self.cursor = self.last_latest_sequence or 0
-            self.continuity_status = "RESET_REQUIRED" if self.last_overflow_detected else "CONTIGUOUS"
+        self.continuity_status = "RESET_REQUIRED" if self.last_overflow_detected else "CONTIGUOUS"
         self.last_error = None
 
     def diagnostics(self) -> dict[str, Any]:
@@ -152,6 +168,10 @@ class OpenApiStockConsumerBridge:
             "rejected": self.rejected,
             "errors": self.errors,
             "malformed": self.malformed,
+            "raw_persistence_configured": self.raw_submitter is not None,
+            "raw_persisted": self.raw_persisted,
+            "raw_failed": self.raw_failed,
+            "last_raw_ack": self.last_raw_ack,
             "continuity_status": self.continuity_status,
             "overflow_detected": self.last_overflow_detected,
             "sequence_gap_detected": self.sequence_gap_detected,
@@ -172,6 +192,37 @@ class OpenApiStockConsumerBridge:
         self.blocked_event = False
         self.blocked_sequence = None
         return sequence
+
+    async def _persist_raw(self, event: Mapping[str, Any], identity: Any) -> StorageAck | None:
+        if self.raw_submitter is None:
+            if self.require_raw_persistence:
+                raise RuntimeError("RAW_STORAGE_NOT_CONFIGURED")
+            return None
+        if not self.raw_session_id:
+            raise RuntimeError("RAW_SESSION_ID_NOT_CONFIGURED")
+        self._collector_sequence += 1
+        capture = self.raw_capture_builder.build_capture(
+            event,
+            identity=identity,
+            session_id=self.raw_session_id,
+            collector_id=self.raw_collector_id,
+            collector_sequence=self._collector_sequence,
+        )
+        ack = await self.raw_submitter(capture)
+        if not isinstance(ack, StorageAck):
+            raise RuntimeError("RAW_STORAGE_ACK_INVALID")
+        self.last_raw_ack = {
+            "status": ack.status,
+            "capture_id": ack.capture_id,
+            "store_sequence": ack.store_sequence,
+            "storage_location": ack.storage_location,
+            "error_code": ack.error_code,
+        }
+        if ack.status != "PERSISTED" or not ack.storage_location or ack.store_sequence is None:
+            self.raw_failed += 1
+            raise RuntimeError(ack.error_code or "RAW_PERSISTENCE_NOT_CONFIRMED")
+        self.raw_persisted += 1
+        return ack
 
     async def poll_once(self) -> int:
         try:
@@ -206,8 +257,6 @@ class OpenApiStockConsumerBridge:
             raise ValueError("Adapter stock events payload is invalid")
         if overflow and not events:
             self.continuity_status = "RESET_REQUIRED"
-            if not self.blocked_event:
-                self.last_error = None
             return 0
         if self.blocked_event:
             return 0
@@ -223,14 +272,35 @@ class OpenApiStockConsumerBridge:
                 self.blocked_sequence = None
                 break
             sequence: int | None = None
+            identity = None
             try:
-                sequence = int(event["AdapterSequence"])
+                identity = build_realtime_ingress_identity(event)
+                sequence = identity.adapter_sequence
                 if sequence <= self.cursor:
                     self.rejected += 1
                     continue
                 if sequence > self.cursor + 1:
                     self.sequence_gap_detected = True
                     self.continuity_status = "RESET_REQUIRED"
+            except Exception as exc:
+                self.malformed += 1
+                self.errors += 1
+                self.last_error = f"event_ingress_identity:{type(exc).__name__}"
+                self.blocked_event = True
+                self.blocked_sequence = sequence
+                break
+
+            try:
+                raw_ack = await self._persist_raw(event, identity)
+            except Exception as exc:
+                self.errors += 1
+                self.last_error = f"raw_persist:{type(exc).__name__}"
+                self.blocked_event = True
+                self.blocked_sequence = sequence
+                # Do not advance cursor or send the event to ConsumerRuntime.
+                break
+
+            try:
                 final_event = normalize_stock_adapter_event(
                     event,
                     continuity_status=self.continuity_status,
@@ -238,18 +308,11 @@ class OpenApiStockConsumerBridge:
             except Exception as exc:
                 self.malformed += 1
                 self.errors += 1
-                error_name = (
-                    "RealtimeNormalizationError"
-                    if isinstance(exc, IngressContractError)
-                    and (
-                        "FID Fields must be an object" in str(exc)
-                        or "required source clock FID is missing" in str(exc)
-                    )
-                    else type(exc).__name__
-                )
-                self.last_error = f"event_normalization:{error_name}"
+                self.last_error = f"event_normalization:{type(exc).__name__}"
                 self.blocked_event = True
                 self.blocked_sequence = sequence
+                # Raw has already been persisted; preserve this fact and block
+                # further sequence advancement until operator investigation.
                 break
 
             try:
