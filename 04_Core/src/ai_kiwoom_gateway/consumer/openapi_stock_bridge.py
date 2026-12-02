@@ -303,7 +303,17 @@ class OpenApiStockConsumerBridge:
                 self.blocked_event = True
                 self.blocked_sequence = None
                 break
-            sequence: int | None = None
+            # Preserve the offending Adapter sequence for diagnostics even when
+            # the rest of the ingress envelope is malformed. Do not trust bool,
+            # strings, zero, or negative values as an event sequence.
+            raw_sequence = event.get("AdapterSequence")
+            sequence: int | None = (
+                raw_sequence
+                if isinstance(raw_sequence, int)
+                and not isinstance(raw_sequence, bool)
+                and raw_sequence > 0
+                else None
+            )
             identity = None
             try:
                 identity = build_realtime_ingress_identity(event)
