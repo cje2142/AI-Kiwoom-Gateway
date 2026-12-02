@@ -1,0 +1,117 @@
+# Central Storage Writer — Final Design and Required Work
+
+작성일: 2026-12-02 (KST)
+기준 저장소: `cje2142/AI-Kiwoom-Gateway`
+기준점: `main@69d64c5fbb0e1043c42a9cee2b4d873b720350a3`
+관련 보존 대상: PR #179 — Draft / Open / Unmerged
+작업 브랜치: `feat/central-storage-writer-p1-20261202`
+
+## 1. 목적과 범위
+
+Gateway v0.1의 Raw-first 저장 계약을 운영 Runtime에 연결한다. 이 작업은 새 Writer daemon을 추가하거나 Consumer Stock Bridge를 저장 Writer로 바꾸는 작업이 아니다. 단일 in-process ingestion Runtime이 공통 Queue와 Writer 수명주기를 소유하고, REST/system Raw 및 Realtime Raw를 목적지 Backend로 분기하는 작업이다.
+
+## 2. 최종 구조 — 확정
+
+```text
+Collectors
+  -> Raw Capture Builder
+  -> bounded Central Storage Queue
+  -> one in-process StorageWriter worker
+       -> SQLite backend: REST/system Raw
+       -> Realtime NDJSON backend: append-only Raw segments
+            + SQLite raw_segment catalog
+  -> StorageAck
+```
+
+- StoreSequenceAllocator는 Gateway 저장 파이프라인에서 단일 소유하며, 모든 capture에 대해 공통 Writer가 정확히 한 번 할당한다.
+- REST와 Realtime은 같은 queue, worker, global sequence ordering, ACK/failure contract를 사용한다.
+- Realtime backend는 NDJSON append와 segment catalog 갱신을 수행하지만, 별도 sequence allocator나 독립 Writer queue를 소유하지 않는다.
+- 동일 SQLite DB에 독립적인 두 writer를 동시에 운용하지 않는다.
+- 별도 OS daemon/process는 요구하지 않는다. Runtime composition root가 store, allocator, backend(s), queue, writer, collector lifecycle을 소유한다.
+- Consumer Stock Bridge는 Adapter HTTP -> in-memory ConsumerRuntime 경로를 유지한다. Writer DB와 결합하지 않는다.
+
+## 3. 저장·내구성·순서 계약
+
+- `store_sequence`는 DB allocator에서 원자적으로 예약하고, 단조 증가·unique·never-reuse를 보장한다. 실패로 생긴 gap은 허용한다.
+- Queue가 full이면 sequence를 할당하지 않는다. 즉시 `COLLECTED_NOT_PERSISTED`를 반환하고 overflow/rejection 원인을 진단 가능하게 한다.
+- SQLite 저장 성공은 commit 성공 이후에만 `PERSISTED`로 ACK한다.
+- NDJSON append 성공은 현재 구현의 write + flush 완료를 의미한다. 이는 `fsync` 또는 power-loss durability 보증과 동일하지 않다. 성능·내구성 검증 전 fsync 의무를 암묵적으로 추가하지 않는다.
+- 저장 payload 실제 bytes 기준 hash, closed segment의 event count / first·last sequence / size / SHA256을 유지한다.
+- replay는 `store_sequence ASC` 기준이고, corrupt/미검증 segment는 정상 replay 대상이 아니다.
+- retention/deletion은 사용량과 처리량을 측정하기 전 비활성 상태를 유지한다.
+
+## 4. 실패·복구 정책
+
+- Sequence allocation 실패, SQLite commit 실패, NDJSON append 실패는 저장 실패 ACK와 health/metric/audit 증거를 남긴다. 이미 할당된 sequence는 재사용하지 않는다.
+- NDJSON append 후 catalog progress 실패 등 결과가 모호한 경우 자동 append 재시도 금지. 동일 capture 중복 기록을 만들지 말고 recovery-required 상태로 남긴다.
+- 파일 append와 SQLite commit은 원자적 단일 트랜잭션이 될 수 없다. recovery scanner는 read-only로 JSON line shape, capture_id, sequence, payload hash, event count, file size, segment hash를 대조한다. 잘린 마지막 line과 metadata mismatch를 구분한다.
+- v0.1 schema의 `raw_segment.status` CHECK에 없는 `RECOVERY_REQUIRED`를 추가하지 않는다. 우선 기존 status와 `storage_audit.details_json`, Runtime health를 이용한다. 스키마 변경은 v0.1로 표현 불가능하다는 테스트 증거가 확보된 경우에만 별도 v0.2 설계로 다룬다.
+- Catalog progress/close는 대상 row 수가 정확히 1인지 검사한다. 상태전이는 OPEN에서만 허용하고, 누락·이미 닫힌 row를 성공으로 취급하지 않는다.
+- `close_all`은 catalog close 성공 전에 active segment tracking을 제거하지 않는다. close 실패 시 handle/tracking을 보존하고 shutdown 실패를 상위 Runtime에 전파한다.
+- Worker가 예기치 않게 중단될 경우 현재 처리 중인 요청과 대기 요청의 Future를 빠짐없이 settle하고, worker health를 FAILED로 기록한다.
+- shutdown은 intake/collector 중지 -> accepted queue drain -> realtime segment close -> capture_session finalize -> store close 순서를 따른다. close 오류를 정상 종료로 위장하지 않는다.
+
+## 5. 구현 단계 — 남은 필수작업
+
+### P1 — Storage Backend / SQLite catalog 안전성
+1. Backend protocol 및 backend 결과/ACK 경계를 정의한다. Writer가 sequence와 request lifecycle을 소유한다.
+2. SQLite catalog progress/close에 rowcount=1 및 OPEN 상태전이 검증을 추가한다.
+3. storage_audit 기록 API와 성공 상태변경에 대한 transactional audit 경계를 설계·구현한다. 실패 audit는 catalog rollback 이후 별도 기록 경로를 제공하되 audit 실패가 원래 저장 실패를 감추지 않도록 한다.
+4. 신규 단위 테스트: missing row, duplicate close, invalid transition, audit insert/commit failure, rollback.
+
+### P2 — Generic StorageWriter lifecycle
+1. bounded queue와 명시적 intake lifecycle(NEW/RUNNING/CLOSING/CLOSED/FAILED).
+2. start/stop 동시 호출, submit during close, queue full, cancellation/timeout, duplicate stop을 결정적으로 처리.
+3. 각 dequeued item에 task_done을 보장하고, worker fatal failure 때 현재·대기 Future를 모두 완료.
+4. queue full은 sequence 미할당, 즉시 COLLECTED_NOT_PERSISTED를 보장.
+
+### P3 — Realtime backend 통합
+1. RealtimeSegmentStorageWriter에서 독립 allocator/sequence 발급 제거.
+2. Central Writer가 준 sequence와 backend context만 사용.
+3. append -> catalog progress 실패를 ambiguous/recovery-needed로 기록하고 자동 재append 금지.
+4. close 실패 시 active segment tracking 유지.
+5. read-only reconciliation 검사 및 failure-injection 테스트 구현.
+
+### P4 — Runtime composition root
+1. 하나의 ingestion Runtime이 store/allocator/backends/writer/collectors lifecycle을 구성·소유.
+2. REST/system 및 Realtime collector 모두 공통 submit contract 연결.
+3. Consumer Stock Bridge, Adapter HTTP ingress, existing in-memory ConsumerRuntime과 분리 유지.
+4. Ops 실행은 이 구성과 synthetic integration validation이 통과한 뒤에만 별도 검토. 지금 단계에서는 Ops 시작 경로를 변경하지 않는다.
+
+### P5 — 수용 테스트 및 운영 게이트
+- REST SQLite success/failure.
+- Realtime NDJSON append, rotation, close.
+- mixed REST/Realtime 공통 queue와 global sequence ordering.
+- queue saturation 시 sequence 미할당 및 ACK.
+- NDJSON append success + catalog update failure: 중복 append 없음, recovery evidence 확보.
+- close failure: active tracking 보존 및 Runtime shutdown 실패.
+- worker fatal failure: pending Future 누락 없음.
+- start/stop race, submit-during-close, cancellation/timeout.
+- restart/recovery, sequence non-reuse, corrupt segment replay 차단.
+- 테스트는 synthetic fixtures 및 격리 DB/path만 사용.
+
+## 6. 단계별 완료 기준과 진행 게이트
+
+- 각 P단계는 변경 범위·blob SHA·테스트 수용 기준을 기록한다.
+- 사용자 Windows 환경 검증이 필요한 단계는 전용 worktree에서 사용자가 명령을 실행하고 결과를 제공한다. 원격 GitHub 소스 반영만으로 Windows PASS를 주장하지 않는다.
+- P1/P2/P3/P4는 각각 독립 검토 가능한 변경 단위로 분리한다. 통합 테스트가 통과하기 전 Ops 활성화 금지.
+- 현재 이전에 수행된 baseline 결과는 7개 storage 테스트 파일, 13 passed / 0 failed이며, 이는 기존 구현의 baseline 회귀 확인일 뿐 새 Writer 통합 완료 증거가 아니다.
+
+## 7. 보존·안전 가드레일
+
+- `main` 직접 변경·커밋·병합 금지.
+- PR #179 목적에 Storage Writer를 혼합하지 않는다. PR #179는 Draft/Open/Unmerged 유지.
+- GitHub Actions 실행 금지.
+- Adapter/Consumer 프로세스 제어, 신규 HTTP 진단 GET, relogin 금지.
+- 운영 DB/SQLite/WAL/SHM 파일 접근 금지. 신규 구현 검증은 synthetic isolated DB만 사용.
+- OAuth/provider credential, 주문·거래 실행, 신규 live realtime capture 금지.
+- Branch/worktree/backup/evidence 삭제, reset/clean/stash/prune 금지.
+- 사용자 로컬 Windows PowerShell은 사용자가 실행한다. 미실행 작업을 실행 완료로 서술하지 않는다.
+
+## 8. 현재 진행상태
+
+- 최종 설계 방향 및 P1~P5 남은 필수작업을 이 문서에 고정.
+- 기존 13-test baseline PASS는 이전 사용자 실행 결과.
+- 이번 작업에서 운영 실행, DB 접근, Actions 실행, Windows 테스트는 수행하지 않는다.
+- 다음 구현 단위는 **P1: backend contract + SQLite catalog state/audit safety**.
+- P1 완료 전 P2~P5 및 Ops wiring으로 범위를 확장하지 않는다.
