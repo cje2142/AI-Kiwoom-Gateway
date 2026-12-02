@@ -199,7 +199,7 @@ class StorageIngestionRuntime:
             writer = self._writer
         return await writer.submit(capture)
 
-    async def stop(self, *, notes: str | None = None) -> None:
+    async def stop(\n        self,\n        *,\n        notes: str | None = None,\n        force_crashed: bool = False,\n    ) -> None:
         async with self._lifecycle_lock:
             if self._state == "CLOSED":
                 return
@@ -209,7 +209,7 @@ class StorageIngestionRuntime:
             if self._stop_task is None:
                 self._state = "STOPPING"
                 self._stop_task = asyncio.create_task(
-                    self._finish_stop(notes=notes),
+                    self._finish_stop(notes=notes, force_crashed=force_crashed),
                     name="ai-kiwoom-storage-runtime-stop",
                 )
             stop_task = self._stop_task
@@ -218,7 +218,7 @@ class StorageIngestionRuntime:
         # interrupt shutdown while other callers are awaiting the same result.
         await asyncio.shield(stop_task)
 
-    async def _finish_stop(self, *, notes: str | None) -> None:
+    async def _finish_stop(\n        self,\n        *,\n        notes: str | None,\n        force_crashed: bool = False,\n    ) -> None:
         errors: list[BaseException] = []
         self._reject_collector_intake()
 
@@ -246,7 +246,7 @@ class StorageIngestionRuntime:
             try:
                 self._store.finish_session(
                     session_id=self._config.session_id,
-                    status="CLOSED" if not errors else "CRASHED",
+                    status="CLOSED" if not errors and not force_crashed else "CRASHED",
                     notes=notes or (
                         "; ".join(type(error).__name__ for error in errors) or None
                     ),
