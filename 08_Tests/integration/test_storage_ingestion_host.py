@@ -139,8 +139,7 @@ async def test_host_runner_close_failure_is_fail_closed_and_session_crashed(tmp_
             "SELECT status, notes FROM capture_session WHERE session_id = ?",
             ("host-close-fail",),
         ).fetchone()
-        # The storage runtime itself cannot infer a runner-close error unless
-        # it is passed in through notes; Host records its failure in that note.
+        # Host passes runner-close failure into Runtime finalization.
         assert row is not None
         assert row[0] == "CRASHED"
         assert "RuntimeError" in row[1]
