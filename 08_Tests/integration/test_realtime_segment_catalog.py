@@ -337,14 +337,25 @@ def test_ndjson_append_fails_when_fsync_fails(tmp_path, monkeypatch) -> None:
         symbol="005930",
         segment_id="fsync-failure-segment",
     )
-    monkeypatch.setattr(
-        realtime_segment.os,
-        "fsync",
-        lambda _fd: (_ for _ in ()).throw(OSError("synthetic fsync failure")),
-    )
+    real_fsync = realtime_segment.os.fsync
+    calls = {"count": 0}
 
+    def fail_once(fd: int) -> None:
+        calls["count"] += 1
+        if calls["count"] == 1:
+            raise OSError("synthetic fsync failure")
+        real_fsync(fd)
+
+    monkeypatch.setattr(realtime_segment.os, "fsync", fail_once)
+    capture = _capture("fsync-failure-session", 1)
     with pytest.raises(StorageError, match="durably append"):
-        writer.append(_capture("fsync-failure-session", 1), store_sequence=1)
+        writer.append(capture, store_sequence=1)
+
+    # A retry must re-sync bytes written before the first fsync failure.
+    retry = writer.append(capture, store_sequence=1)
+    assert retry.already_present is True
+    assert retry.store_sequence == 1
+    assert calls["count"] == 2
 
 
 def test_sqlite_store_enforces_full_synchronous_mode(tmp_path) -> None:
