@@ -615,3 +615,85 @@ def test_host_rejects_duplicate_or_invalid_rest_collector_registration(tmp_path)
     with pytest.raises(ValueError, match="non-empty _collector_id"):
         StorageIngestionHost(runtime, rest_collectors=(object(),))
 
+@pytest.mark.asyncio
+async def test_host_cancelled_stop_waiter_does_not_cancel_shared_shutdown(tmp_path):
+    runtime = StorageIngestionRuntime(_config(tmp_path, "host-stop-waiter-cancel"))
+    runner_started = asyncio.Event()
+    close_entered = asyncio.Event()
+    release_close = asyncio.Event()
+    events: list[str] = []
+
+    async def run():
+        runner_started.set()
+        await asyncio.Event().wait()
+
+    async def close():
+        events.append("close_entered")
+        close_entered.set()
+        await release_close.wait()
+        events.append("close_completed")
+
+    host = StorageIngestionHost(
+        runtime,
+        runners=(StorageRunnerBinding("cancel-waiter", run, close),),
+    )
+    await host.start()
+    await asyncio.wait_for(runner_started.wait(), timeout=1)
+
+    cancelled_waiter = asyncio.create_task(host.stop())
+    await asyncio.wait_for(close_entered.wait(), timeout=1)
+    cancelled_waiter.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await cancelled_waiter
+
+    surviving_waiter = asyncio.create_task(host.stop())
+    await asyncio.sleep(0)
+    assert host.state == "STOPPING"
+    assert not surviving_waiter.done()
+    assert runtime.state == "RUNNING"
+
+    release_close.set()
+    await surviving_waiter
+
+    assert host.state == "CLOSED"
+    assert runtime.state == "CLOSED"
+    assert events == ["close_entered", "close_completed"]
+
+
+@pytest.mark.asyncio
+async def test_host_start_failure_is_terminal_and_does_not_retry_runtime_start(tmp_path):
+    class CountingFailingRuntime:
+        def __init__(self):
+            self.state = "NEW"
+            self.start_calls = 0
+            self.stop_calls = 0
+
+        @property
+        def health_snapshot(self):
+            return {"healthy": False}
+
+        async def start(self):
+            self.start_calls += 1
+            self.state = "FAILED"
+            raise RuntimeError("synthetic startup failure")
+
+        async def stop(self, *, notes=None, force_crashed=False):
+            self.stop_calls += 1
+            self.state = "CLOSED"
+
+    runtime = CountingFailingRuntime()
+    host = StorageIngestionHost(runtime)  # type: ignore[arg-type]
+
+    with pytest.raises(RuntimeError, match="synthetic startup failure"):
+        await host.start()
+
+    assert host.state == "FAILED"
+    assert runtime.start_calls == 1
+    assert runtime.stop_calls == 1
+
+    with pytest.raises(StorageError, match="cannot start from FAILED"):
+        await host.start()
+
+    assert runtime.start_calls == 1
+    assert runtime.stop_calls == 1
+
