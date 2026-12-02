@@ -1,0 +1,34 @@
+name: Consumer Bundle Interleaving Regression
+
+on:
+  push:
+    branches:
+      - test/consumer-bundle-interleaving-2026-10-12
+  pull_request:
+    paths:
+      - "04_Core/**"
+      - "08_Tests/integration/test_consumer_bundle_interleaving.py"
+      - "pyproject.toml"
+      - ".github/workflows/consumer-bundle-interleaving.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  interleaving-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[test]"
+      - name: Run synthetic interleaving regression
+        run: |
+          python -m pytest -q 08_Tests/integration/test_consumer_bundle_interleaving.py
