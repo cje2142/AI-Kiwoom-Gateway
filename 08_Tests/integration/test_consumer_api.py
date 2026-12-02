@@ -79,3 +79,46 @@ def test_unknown_snapshot_is_404_and_bad_symbol_is_400() -> None:
     assert client.get(
         "/v1/stocks/INVALID%20SYMBOL/snapshot"
     ).status_code == 400
+
+
+def test_source_identity_is_read_only_and_reports_loaded_module_origins() -> None:
+    from pathlib import Path
+
+    from ai_kiwoom_gateway.consumer.source_identity import build_source_identity
+
+    report = build_source_identity(Path(__file__).resolve().parents[2])
+
+    assert report["schema_version"] == "consumer-source-identity-0.1"
+    assert report["status"] == "READ_ONLY_DIAGNOSTIC"
+    assert report["claim_scope"] == "IMPORT_ORIGIN_AND_CURRENT_DISK_FINGERPRINTS"
+    assert report["memory_byte_identity"] == "NOT_PROVEN"
+    assert report["secrets_or_environment_values_emitted"] is False
+    assert report["command_line_emitted"] is False
+    assert report["database_paths_emitted"] is False
+
+    modules = {row["module"]: row for row in report["modules"]}
+    assert set(modules) == {
+        "ai_kiwoom_gateway.consumer.openapi_stock_bridge",
+        "ai_kiwoom_gateway.consumer.runtime",
+        "ai_kiwoom_gateway.consumer.app",
+        "ai_kiwoom_gateway.quality.realtime_common",
+    }
+    for row in modules.values():
+        assert row["loaded_in_sys_modules"] is True
+        assert row["module_file"]["status"] == "PRESENT"
+        assert len(row["module_file"]["sha256"]) == 64
+        assert len(row["module_file"]["git_blob_sha1"]) == 40
+
+
+def test_source_identity_format_is_single_line_json() -> None:
+    import json
+
+    from ai_kiwoom_gateway.consumer.source_identity import (
+        build_source_identity,
+        format_source_identity,
+    )
+
+    rendered = format_source_identity(build_source_identity())
+    assert "\\n" not in rendered
+    parsed = json.loads(rendered)
+    assert parsed["status"] == "READ_ONLY_DIAGNOSTIC"

@@ -15,6 +15,10 @@ from ai_kiwoom_gateway.consumer.market_rest_bridge import (
 from ai_kiwoom_gateway.consumer.openapi_futures_bridge import OpenApiFuturesConsumerBridge
 from ai_kiwoom_gateway.consumer.openapi_stock_bridge import OpenApiStockConsumerBridge
 from ai_kiwoom_gateway.consumer.runtime import ConsumerRuntime
+from ai_kiwoom_gateway.consumer.source_identity import (
+    build_source_identity,
+    format_source_identity,
+)
 
 
 def parse_args() -> argparse.Namespace:
@@ -53,6 +57,37 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
+    try:
+        # Force the production Consumer modules to load before fingerprinting.
+        # This reports their import origins; memory byte identity is not claimed.
+        from ai_kiwoom_gateway.consumer import openapi_stock_bridge as _stock_bridge_module
+        from ai_kiwoom_gateway.consumer import runtime as _runtime_module
+        from ai_kiwoom_gateway.consumer import app as _app_module
+        from ai_kiwoom_gateway.quality import realtime_common as _quality_module
+
+        _ = (
+            _stock_bridge_module,
+            _runtime_module,
+            _app_module,
+            _quality_module,
+        )
+        print(
+            "CONSUMER_SOURCE_IDENTITY "
+            + format_source_identity(build_source_identity()),
+            flush=True,
+        )
+    except Exception as exc:
+        # A diagnostic failure must not silently alter the read-only service path.
+        print(
+            "CONSUMER_SOURCE_IDENTITY "
+            + format_source_identity({
+                "schema_version": "consumer-source-identity-0.1",
+                "status": "DIAGNOSTIC_ERROR",
+                "error_type": type(exc).__name__,
+                "memory_byte_identity": "NOT_PROVEN",
+            }),
+            flush=True,
+        )
     if args.bind not in {"127.0.0.1", "localhost"}:
         raise SystemExit(
             "Consumer API v0.1 is localhost-only; use 127.0.0.1 or localhost"
