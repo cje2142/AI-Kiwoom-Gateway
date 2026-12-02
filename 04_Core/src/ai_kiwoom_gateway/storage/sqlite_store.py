@@ -28,6 +28,15 @@ class SQLiteStore:
     ) -> None:
         self.connection = connection
         self._metrics = metrics or get_process_runtime_metrics()
+        try:
+            # Make the durability requirement explicit for every connection
+            # managed by this Store rather than relying on SQLite build defaults.
+            self.connection.execute("PRAGMA synchronous=FULL")
+            synchronous = self.connection.execute("PRAGMA synchronous").fetchone()[0]
+            if synchronous != 2:
+                raise StorageError("SQLITE_SYNCHRONOUS_FULL_NOT_ACTIVE")
+        except sqlite3.Error as exc:
+            raise StorageError("failed to enforce SQLite FULL synchronous mode") from exc
 
     @classmethod
     def open(
@@ -197,7 +206,7 @@ class SQLiteStore:
                     source_endpoint, market, symbol, file_path, format,
                     first_store_sequence, first_received_at,
                     event_count, status, created_at
-                ) VALUES (?, ?, ?, ?,
+                ) VALUES (?, ?, ?, ?, 
                     ?, ?, ?, ?, 'NDJSON',
                     ?, ?, 0, 'OPEN', ?
                 )""",
