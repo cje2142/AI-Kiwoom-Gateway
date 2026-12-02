@@ -136,10 +136,10 @@ class RealtimeSegmentStorageWriter:
                 try:
                     payload = path.read_bytes()
                     lines = payload.splitlines(keepends=True)
-                    if payload and not payload.endswith(b"\\n"):
+                    if payload and not payload.endswith(b"\n"):
                         issues.append("TRAILING_PARTIAL_LINE")
                     for index, line in enumerate(lines, start=1):
-                        if not line.endswith(b"\\n"):
+                        if not line.endswith(b"\n"):
                             continue
                         try:
                             record = json.loads(line.decode("utf-8"))
