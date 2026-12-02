@@ -15,6 +15,7 @@ from ai_kiwoom_gateway.observability.runtime_metrics import (
 from ai_kiwoom_gateway.storage.models import StorageAck
 from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
 from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
+from ai_kiwoom_gateway.storage.realtime_catalog_writer import RealtimeSegmentStorageWriter
 
 
 class _WriterState(str, Enum):
@@ -41,11 +42,13 @@ class StorageWriter:
         *,
         queue_maxsize: int = 1024,
         metrics: RuntimeMetricsRecorder | None = None,
+        realtime_backend: RealtimeSegmentStorageWriter | None = None,
     ) -> None:
         if queue_maxsize <= 0:
             raise ValueError("queue_maxsize must be > 0")
         self._store = store
         self._allocator = allocator
+        self._realtime_backend = realtime_backend
         self._queue: asyncio.Queue[_WriteRequest] = asyncio.Queue(
             maxsize=queue_maxsize
         )
@@ -275,15 +278,25 @@ class StorageWriter:
         store_sequence: int | None = None
         try:
             store_sequence = await self._allocator.next_sequence()
-            self._store.insert_raw_capture(
-                item.capture,
-                store_sequence=store_sequence,
-            )
+            if (
+                self._realtime_backend is not None
+                and item.capture.capture_type == "RAW_REALTIME_EVENT"
+            ):
+                storage_location = self._realtime_backend.append(
+                    item.capture,
+                    store_sequence=store_sequence,
+                )
+            else:
+                self._store.insert_raw_capture(
+                    item.capture,
+                    store_sequence=store_sequence,
+                )
+                storage_location = "SQLITE:raw_capture"
             ack = StorageAck(
                 status="PERSISTED",
                 capture_id=item.capture.capture_id,
                 store_sequence=store_sequence,
-                storage_location="SQLITE:raw_capture",
+                storage_location=storage_location,
             )
             self._metrics.record_storage_pipeline_success()
         except Exception as exc:
