@@ -58,11 +58,11 @@ class RealtimeSegmentStorageWriter:
             raise ValueError("store_sequence must be > 0")
         trading_date = capture.received_at.astimezone(ZoneInfo("Asia/Seoul")).strftime("%Y%m%d")
         key = (capture.source_endpoint, trading_date, capture.symbol)
-
         if key in self._ambiguous:
             raise AmbiguousStorageCommitError(
-                "Realtime segment is quarantined after an ambiguous catalog commit"
+                "Realtime segment is quarantined after an ambiguous storage failure"
             )
+
         segment = self._open.get(key)
         if segment is None:
             segment = self._open_segment(
@@ -72,10 +72,15 @@ class RealtimeSegmentStorageWriter:
             )
             self._open[key] = segment
 
-        result = segment.writer.append(
-            capture,
-            store_sequence=store_sequence,
-        )
+        try:
+            result = segment.writer.append(
+                capture,
+                store_sequence=store_sequence,
+            )
+        except Exception:
+            # Do not continue writing into a segment whose append outcome is unknown.
+            self._ambiguous.add(key)
+            raise
         try:
             self._store.update_raw_segment_progress(
                 segment_id=segment.segment_id,
