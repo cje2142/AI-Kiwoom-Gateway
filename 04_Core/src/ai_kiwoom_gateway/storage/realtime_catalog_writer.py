@@ -51,6 +51,8 @@ class RealtimeSegmentStorageWriter:
     ) -> str:
         if capture.source_endpoint not in REALTIME_SEGMENT_ENDPOINTS:
             raise StorageError("UNSUPPORTED_REALTIME_ENDPOINT")
+        if capture.capture_type != "RAW_REALTIME_EVENT":
+            raise StorageError("INVALID_REALTIME_CAPTURE_TYPE")
         if capture.symbol is None:
             raise StorageError("MISSING_SYMBOL")
 
