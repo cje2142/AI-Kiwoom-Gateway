@@ -31,6 +31,14 @@ class _WriteRequest:
     future: asyncio.Future[StorageAck]
 
 
+@dataclass(frozen=True)
+class _StopSignal:
+    """Private queue control item; it never consumes a store sequence."""
+
+
+_STOP = _StopSignal()
+
+
 class StorageWriter:
     """Owns a bounded intake queue and exactly one persistence worker."""
 
@@ -46,7 +54,7 @@ class StorageWriter:
             raise ValueError("queue_maxsize must be > 0")
         self._store = store
         self._allocator = allocator
-        self._queue: asyncio.Queue[_WriteRequest] = asyncio.Queue(
+        self._queue: asyncio.Queue[_WriteRequest | _StopSignal] = asyncio.Queue(
             maxsize=queue_maxsize
         )
         self._task: asyncio.Task[None] | None = None
@@ -118,8 +126,10 @@ class StorageWriter:
     async def _finish_stop(self) -> None:
         task = self._task
         try:
-            # Stop intake before waiting. The worker drains every accepted
-            # request; its done event is set for either clean or failed exit.
+            # Stop intake was closed under _state_lock. Awaiting queue.put
+            # applies backpressure if the bounded queue is full; the worker
+            # consumes accepted writes first and then exits on this signal.
+            await self._queue.put(_STOP)
             await self._worker_done.wait()
             if task is not None:
                 try:
@@ -175,22 +185,20 @@ class StorageWriter:
         current: _WriteRequest | None = None
         try:
             while True:
-                current = await self._queue.get()
+                item = await self._queue.get()
+                if item is _STOP:
+                    self._queue.task_done()
+                    return
+
+                current = item
                 try:
                     await self._persist_request(current)
                 except BaseException:
-                    # Keep current set until it has been settled by the fatal
-                    # worker path. Mark this dequeued item done exactly once.
                     self._queue.task_done()
                     raise
                 else:
                     self._queue.task_done()
                     current = None
-
-                # A stop transition and a new admission are serialized by
-                # _state_lock. Once CLOSING is visible, no new item can enter.
-                if self._state is _WriterState.CLOSING and self._queue.empty():
-                    return
         except asyncio.CancelledError as exc:
             self._record_worker_failure(exc, current)
             raise
@@ -264,6 +272,7 @@ class StorageWriter:
             except asyncio.QueueEmpty:
                 break
             try:
-                self._settle_failure(item, "StorageWriterWorkerFailed")
+                if isinstance(item, _WriteRequest):
+                    self._settle_failure(item, "StorageWriterWorkerFailed")
             finally:
                 self._queue.task_done()
