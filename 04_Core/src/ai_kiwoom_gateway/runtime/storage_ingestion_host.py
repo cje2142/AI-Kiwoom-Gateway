@@ -39,10 +39,19 @@ class StorageIngestionHost:
         names=[binding.name for binding in runners]
         if len(names) != len(set(names)):
             raise ValueError("runner names must be unique")
-        self._runtime=runtime
-        self._runners=runners
-        self._rest_collectors=rest_collectors
-        self._state="NEW"
+        self._runtime = runtime
+        self._runners = runners
+        self._rest_collectors: dict[str, Any] = {}
+        for collector in rest_collectors:
+            collector_id = str(getattr(collector, "_collector_id", "")).strip()
+            if not collector_id:
+                raise ValueError("REST collectors must expose a non-empty _collector_id")
+            if collector_id in self._rest_collectors:
+                raise ValueError(f"duplicate REST collector id: {collector_id}")
+            if not callable(getattr(collector, "collect", None)):
+                raise TypeError("REST collectors must expose collect(request)")
+            self._rest_collectors[collector_id] = collector
+        self._state = "NEW"
         self._lock=asyncio.Lock()
         self._operation_condition=asyncio.Condition()
         self._accept_operations=False
@@ -140,16 +149,34 @@ class StorageIngestionHost:
                 self._active_operations-=1
                 self._operation_condition.notify_all()
 
-    async def collect_rest(self, collector: Any, request: Any)->Any:
-        """Managed entry point for REST collection; scheduler must call this."""
-        collect=getattr(collector,"collect",None)
-        if not callable(collect):
-            raise TypeError("REST collector must expose collect(request)")
-        return await self.run_operation(lambda: collect(request))
+    async def collect_rest(self, collector: Any, request: Any) -> Any:
+        """Invoke only a collector explicitly registered with this Host."""
+        collector_id = str(getattr(collector, "_collector_id", "")).strip()
+        registered = self._rest_collectors.get(collector_id)
+        if registered is None or registered is not collector:
+            raise StorageError("REST collector is not registered with StorageIngestionHost")
+        return await self.run_operation(lambda: collector.collect(request))
 
-    def submitter_for(self, collector: Any)->Callable[[Any],Awaitable[Any]]:
+    def rest_submitter_for(self, collector: Any) -> Callable[[Any], Awaitable[Any]]:
+        """Install a Host-gated submit callback on one registered REST collector.
+
+        The collector's existing collect() entrypoint is not monkey-patched.
+        Callers must schedule collection through collect_rest(); this explicit
+        callback is provided for scheduler adapters that accept an operation.
+        """
+        collector_id = str(getattr(collector, "_collector_id", "")).strip()
+        registered = self._rest_collectors.get(collector_id)
+        if registered is None or registered is not collector:
+            raise StorageError("REST collector is not registered with StorageIngestionHost")
+
+        async def collect(request: Any) -> Any:
+            return await self.collect_rest(collector, request)
+
+        return collect
+
+    def submitter_for(self, collector: Any) -> Callable[[Any], Awaitable[Any]]:
         """Return a gated submit callback for non-runner realtime ingestion."""
-        async def submit(capture: Any)->Any:
+        async def submit(capture: Any) -> Any:
             return await self.run_operation(lambda: self._runtime.submit(capture))
         return submit
 
