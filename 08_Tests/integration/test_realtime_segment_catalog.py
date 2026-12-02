@@ -116,6 +116,7 @@ async def test_close_failure_preserves_open_segment_tracking(tmp_path, monkeypat
     )
     await writer.submit(_capture("close-failure-session", 1))
     key = next(iter(writer._open))
+    segment_id = writer._open[key].segment_id
     original_close = store.close_raw_segment
 
     def fail_close(**kwargs):
@@ -129,5 +130,5 @@ async def test_close_failure_preserves_open_segment_tracking(tmp_path, monkeypat
     monkeypatch.setattr(store, "close_raw_segment", original_close)
     writer.close_all()
     assert writer._open == {}
-    assert store.fetch_raw_segment(writer._store.list_raw_segments("close-failure-session")[0]["segment_id"])["status"] == "CLOSED"
+    assert store.fetch_raw_segment(segment_id)["status"] == "CLOSED"
     store.close()
