@@ -21,7 +21,7 @@ This change wires the v0.2 contract module into the existing stock Bridge normal
 
 ## Validation
 
-Windows exact-HEAD py_compile, focused pytest and diff-check are required. No GitHub Actions are run.
+Windows exact-HEAD py_compile, focused pytest and diff-check are required. The polling fixture explicitly sets its test cursor to 0 to bypass the production default-start-at-tip behavior. The 0D PARTIAL fixture removes an entire ask/bid depth level because omitted delta and optional FIDs alone do not make full-depth normalization PARTIAL. The legacy malformed-fields diagnostic class remains compatible with RealtimeNormalizationError. No GitHub Actions are run.
 
 ## Operational boundary
 
