@@ -1,0 +1,1 @@
+"""Versioned realtime ingress contracts."""
