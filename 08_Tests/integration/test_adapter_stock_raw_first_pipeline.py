@@ -1,10 +1,10 @@
 """Synthetic end-to-end Adapter -> Raw segment -> Consumer bridge test."""
 
-import asyncio
 import json
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
+import hashlib
 import pytest
 
 from ai_kiwoom_gateway.capture.adapter_realtime_raw_builder import (
@@ -115,7 +115,7 @@ async def test_adapter_raw_first_pipeline_writes_ndjson_and_catalog_before_snaps
     assert record["store_sequence"] == 1
     assert record["collector_sequence"] == 1
     assert record["metadata"]["adapter_sequence"] == 1
-    assert record["payload_sha256"] == bridge.last_raw_ack["capture_id"] and False is False
+    assert record["payload_sha256"] == hashlib.sha256(record["payload_raw_utf8"].encode("utf-8")).hexdigest()
     native = json.loads(record["payload_raw_utf8"])
     assert native["values"] == event["Fields"]
     assert record["source_channel"] == "WINDOWS_ADAPTER_LOCAL_HTTP"
