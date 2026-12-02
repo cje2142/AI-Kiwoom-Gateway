@@ -237,7 +237,13 @@ class OpenApiStockConsumerBridge:
             except Exception as exc:
                 self.malformed += 1
                 self.errors += 1
-                self.last_error = f"event_normalization:{type(exc).__name__}"
+                error_name = (
+                    "RealtimeNormalizationError"
+                    if isinstance(exc, IngressContractError)
+                    and "FID Fields must be an object" in str(exc)
+                    else type(exc).__name__
+                )
+                self.last_error = f"event_normalization:{error_name}"
                 self.blocked_event = True
                 self.blocked_sequence = sequence
                 break
