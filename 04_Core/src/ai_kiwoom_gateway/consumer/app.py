@@ -69,7 +69,7 @@ def create_app(
 
     @app.get("/v1/diagnostics/stock-bridge")
     async def stock_bridge_diagnostics() -> dict:
-        """Read existing Bridge counters only; never poll or control the Bridge."""
+        """Read the registered Bridge object only; never poll or control it."""
         bridge = getattr(app.state, "openapi_stock_bridge", None)
         if bridge is None:
             return {
@@ -80,12 +80,29 @@ def create_app(
             }
 
         symbols = consumer.stock_bridge_runtime_diagnostics(("005930", "000660"))
-
+        bridge_diagnostics = bridge.diagnostics()
+        provenance = bridge_diagnostics.get("provenance", {})
         return {
             "status": "AVAILABLE",
             "read_only": True,
             "execution_enabled": False,
-            "bridge": bridge.diagnostics(),
+            "bridge": bridge_diagnostics,
+            "provenance": {
+                "scope": provenance.get("scope", "UNAVAILABLE"),
+                "process_instance_id": provenance.get("process_instance_id"),
+                "transition_count": provenance.get("transition_count", 0),
+                "transition_history_limit": provenance.get("transition_history_limit", 64),
+                "transition_history_dropped": provenance.get("transition_history_dropped", 0),
+                "transition_history_truncated": provenance.get("transition_history_truncated", False),
+                "oldest_transition_index": provenance.get("oldest_transition_index"),
+                "newest_transition_index": provenance.get("newest_transition_index"),
+                "first_reset_required": provenance.get("first_reset_required"),
+                "transitions": provenance.get("transitions", []),
+                "blocked_incident_limit": provenance.get("blocked_incident_limit", 16),
+                "blocked_incidents": provenance.get("blocked_incidents", []),
+                "durable": False,
+                "read_only": True,
+            },
             "consumer": {"symbols": symbols, "runtime_state": "IN_MEMORY_ONLY"},
             "interpretation": {
                 "cursor": "Bridge high-water mark; not a durable database cursor",
@@ -94,6 +111,7 @@ def create_app(
                 "generation": "Runtime ingest attempts recorded by symbol",
                 "snapshot_generation": "snapshots published by symbol",
                 "store_sequence": "quality lineage field; not proof of shared physical DB identity",
+                "provenance": "in-memory transitions for this Bridge instance only; not durable and not retroactive",
             },
         }
 
