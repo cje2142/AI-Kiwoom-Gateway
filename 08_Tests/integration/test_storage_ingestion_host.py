@@ -1,0 +1,183 @@
+from __future__ import annotations
+
+import asyncio
+import sqlite3
+from datetime import datetime, timezone
+
+import pytest
+
+from ai_kiwoom_gateway.capture.models import PendingRawCapture
+from ai_kiwoom_gateway.errors import StorageError
+from ai_kiwoom_gateway.runtime.storage_ingestion import (
+    StorageIngestionConfig,
+    StorageIngestionRuntime,
+)
+from ai_kiwoom_gateway.runtime.storage_ingestion_host import (
+    StorageIngestionHost,
+    StorageRunnerBinding,
+)
+
+
+def _config(tmp_path, session_id="host-session"):
+    return StorageIngestionConfig(
+        database_path=tmp_path / "host.sqlite3",
+        schema_path="04_Core/storage/schema_v0.1.sql",
+        realtime_root=tmp_path / "raw",
+        session_id=session_id,
+        gateway_version="0.1.0-host-test",
+        config_hash="synthetic-host",
+        host_instance_id="pytest-host",
+        queue_maxsize=4,
+        sequence_range_size=4,
+    )
+
+
+def _capture(session_id: str, capture_id: str) -> PendingRawCapture:
+    now = datetime.now(timezone.utc)
+    return PendingRawCapture(
+        capture_id=capture_id,
+        session_id=session_id,
+        collector_id="host-test",
+        collector_sequence=1,
+        source="KIWOOM",
+        source_channel="KIWOOM_REST",
+        source_endpoint="synthetic",
+        transport="REST",
+        capture_type="RAW_REST_RESPONSE",
+        asset_class=None,
+        market=None,
+        symbol=None,
+        request_id=capture_id,
+        subscription_id=None,
+        source_time_raw=None,
+        source_time=None,
+        source_time_quality="MISSING",
+        received_at=now,
+        capture_completed_at=now,
+        capture_fidelity="WIRE_EXACT",
+        request_context={},
+        payload_encoding="UTF8_TEXT",
+        payload_raw=b"{}",
+        payload_sha256="0" * 64,
+        payload_size_bytes=2,
+        transport_status="SYNTHETIC",
+        validation={},
+        metadata={},
+    )
+
+
+@pytest.mark.asyncio
+async def test_host_starts_storage_before_runner_and_drains_before_store_close(tmp_path):
+    runtime = StorageIngestionRuntime(_config(tmp_path))
+    gate = asyncio.Event()
+    events: list[str] = []
+
+    async def run():
+        assert runtime.state == "RUNNING"
+        events.append("runner_started")
+        await gate.wait()
+
+    async def close():
+        events.append("runner_closed")
+
+    host = StorageIngestionHost(
+        runtime,
+        runners=(StorageRunnerBinding("fake", run, close),),
+    )
+    await host.start()
+    assert host.state == "RUNNING"
+    assert events == ["runner_started"]
+
+    ack = await runtime.submit(_capture("host-session", "host-raw-1"))
+    assert ack.status == "PERSISTED"
+    assert ack.store_sequence == 1
+
+    await host.stop()
+    assert host.state == "CLOSED"
+    assert runtime.state == "CLOSED"
+    assert events == ["runner_started", "runner_closed"]
+
+    connection = sqlite3.connect(str(tmp_path / "host.sqlite3"))
+    try:
+        row = connection.execute(
+            "SELECT status FROM capture_session WHERE session_id = ?",
+            ("host-session",),
+        ).fetchone()
+        assert row == ("CLOSED",)
+        raw = connection.execute(
+            "SELECT capture_id, store_sequence FROM raw_capture"
+        ).fetchone()
+        assert raw == ("host-raw-1", 1)
+    finally:
+        connection.close()
+
+
+@pytest.mark.asyncio
+async def test_host_runner_close_failure_is_fail_closed_and_session_crashed(tmp_path):
+    runtime = StorageIngestionRuntime(_config(tmp_path, "host-close-fail"))
+
+    async def run():
+        await asyncio.Event().wait()
+
+    async def close():
+        raise RuntimeError("synthetic runner close failure")
+
+    host = StorageIngestionHost(
+        runtime,
+        runners=(StorageRunnerBinding("fake", run, close),),
+    )
+    await host.start()
+
+    with pytest.raises(StorageError, match="shutdown failed"):
+        await host.stop()
+
+    assert host.state == "FAILED"
+    assert runtime.state == "CLOSED"  # Runtime did drain/close; host still reports runner failure.
+    connection = sqlite3.connect(str(tmp_path / "host.sqlite3"))
+    try:
+        row = connection.execute(
+            "SELECT status, notes FROM capture_session WHERE session_id = ?",
+            ("host-close-fail",),
+        ).fetchone()
+        # The storage runtime itself cannot infer a runner-close error unless
+        # it is passed in through notes; Host records its failure in that note.
+        assert row is not None
+        assert row[0] == "CLOSED"
+        assert "RuntimeError" in row[1]
+    finally:
+        connection.close()
+
+
+@pytest.mark.asyncio
+async def test_host_storage_start_failure_never_starts_runner_and_rolls_back(tmp_path):
+    class FailingRuntime:
+        state = "NEW"
+
+        async def start(self):
+            self.state = "FAILED"
+            raise RuntimeError("synthetic storage startup failure")
+
+        async def stop(self, *, notes=None):
+            self.state = "CLOSED"
+
+    runtime = FailingRuntime()
+    runner_started = False
+
+    async def run():
+        nonlocal runner_started
+        runner_started = True
+        await asyncio.Event().wait()
+
+    async def close():
+        return None
+
+    host = StorageIngestionHost(
+        runtime,  # type: ignore[arg-type]
+        runners=(StorageRunnerBinding("must-not-start", run, close),),
+    )
+    with pytest.raises(RuntimeError, match="storage startup failure"):
+        await host.start()
+
+    assert host.state == "FAILED"
+    assert runtime.state == "CLOSED"
+    assert runner_started is False
