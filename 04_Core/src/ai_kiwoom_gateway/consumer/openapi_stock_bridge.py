@@ -341,8 +341,6 @@ class OpenApiStockConsumerBridge:
                         self.blocked_event = True
                         self.blocked_sequence = sequence
                         break
-                    # If the normalizer unexpectedly accepts this payload, keep
-                    # the original contract failure as the fail-closed result.
                 self.malformed += 1
                 self.errors += 1
                 self.last_error = f"event_ingress_identity:{type(exc).__name__}"
