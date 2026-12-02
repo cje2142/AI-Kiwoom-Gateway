@@ -86,7 +86,7 @@ def test_source_identity_is_read_only_and_reports_loaded_module_origins() -> Non
 
     from ai_kiwoom_gateway.consumer.source_identity import build_source_identity
 
-    report = build_source_identity(Path(__file__).resolve().parents[3])
+    report = build_source_identity(Path(__file__).resolve().parents[2])
 
     assert report["schema_version"] == "consumer-source-identity-0.1"
     assert report["status"] == "READ_ONLY_DIAGNOSTIC"
