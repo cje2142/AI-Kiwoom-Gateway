@@ -36,7 +36,11 @@ class SQLiteStore:
             if synchronous != 2:
                 raise StorageError("SQLITE_SYNCHRONOUS_FULL_NOT_ACTIVE")
         except sqlite3.Error as exc:
+            self.connection.close()
             raise StorageError("failed to enforce SQLite FULL synchronous mode") from exc
+        except StorageError:
+            self.connection.close()
+            raise
 
     @classmethod
     def open(
