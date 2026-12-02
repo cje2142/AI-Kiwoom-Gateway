@@ -31,14 +31,6 @@ class _WriteRequest:
     future: asyncio.Future[StorageAck]
 
 
-@dataclass(frozen=True)
-class _StopSignal:
-    """Private queue control item; it never consumes a store sequence."""
-
-
-_STOP = _StopSignal()
-
-
 class StorageWriter:
     """Owns a bounded intake queue and exactly one persistence worker."""
 
@@ -54,13 +46,14 @@ class StorageWriter:
             raise ValueError("queue_maxsize must be > 0")
         self._store = store
         self._allocator = allocator
-        self._queue: asyncio.Queue[_WriteRequest | _StopSignal] = asyncio.Queue(
+        self._queue: asyncio.Queue[_WriteRequest] = asyncio.Queue(
             maxsize=queue_maxsize
         )
         self._task: asyncio.Task[None] | None = None
         self._state = _WriterState.NEW
         self._state_lock = asyncio.Lock()
         self._worker_done = asyncio.Event()
+        self._closing_event = asyncio.Event()
         self._stop_task: asyncio.Task[None] | None = None
         self._worker_error: BaseException | None = None
         self._metrics = metrics or get_process_runtime_metrics()
@@ -87,6 +80,7 @@ class StorageWriter:
                 )
             self._state = _WriterState.RUNNING
             self._worker_done.clear()
+            self._closing_event.clear()
             try:
                 self._task = asyncio.create_task(
                     self._run(),
@@ -108,6 +102,7 @@ class StorageWriter:
 
             if self._state is _WriterState.RUNNING:
                 self._state = _WriterState.CLOSING
+                self._closing_event.set()
                 self._stop_task = asyncio.create_task(
                     self._finish_stop(),
                     name="ai-kiwoom-storage-writer-stop",
@@ -142,10 +137,10 @@ class StorageWriter:
     async def _finish_stop(self) -> None:
         task = self._task
         try:
-            # Stop intake was closed under _state_lock. Awaiting queue.put
-            # applies backpressure if the bounded queue is full; the worker
-            # consumes accepted writes first and then exits on this signal.
-            await self._queue.put(_STOP)
+            # Intake closure and the wake event are published under the same
+            # lock used by submit(). The worker drains accepted requests and
+            # exits once the queue is empty; no control item can race behind
+            # a worker that has already failed.
             await self._worker_done.wait()
             if task is not None:
                 try:
@@ -201,9 +196,8 @@ class StorageWriter:
         current: _WriteRequest | None = None
         try:
             while True:
-                item = await self._queue.get()
-                if item is _STOP:
-                    self._queue.task_done()
+                item = await self._next_request()
+                if item is None:
                     return
 
                 current = item
@@ -221,14 +215,48 @@ class StorageWriter:
         except Exception as exc:
             self._record_worker_failure(exc, current)
         finally:
-            # A stop signal may already be queued when a fatal worker error
-            # occurs. Drain all queued writes and control items before
-            # publishing worker completion.
+            # Drain every accepted request if the worker exits unexpectedly.
+            # The queue contains writes only; shutdown has no control markers.
             self._fail_queued_requests()
             if self._worker_error is not None:
                 async with self._state_lock:
                     self._state = _WriterState.FAILED
             self._worker_done.set()
+
+    async def _next_request(self) -> _WriteRequest | None:
+        """Get work, or wake on close without injecting a queue sentinel."""
+        if self._closing_event.is_set():
+            if self._queue.empty():
+                return None
+            return await self._queue.get()
+
+        get_task = asyncio.create_task(self._queue.get())
+        closing_task = asyncio.create_task(self._closing_event.wait())
+        try:
+            done, _pending = await asyncio.wait(
+                (get_task, closing_task),
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            if get_task in done:
+                return get_task.result()
+
+            # Intake is already closed. No new request can be admitted, so
+            # after cancelling the pending get we can safely inspect/drain.
+            get_task.cancel()
+            await asyncio.gather(get_task, return_exceptions=True)
+            if self._queue.empty():
+                return None
+            return await self._queue.get()
+        finally:
+            if not get_task.done():
+                get_task.cancel()
+            if not closing_task.done():
+                closing_task.cancel()
+            await asyncio.gather(
+                get_task,
+                closing_task,
+                return_exceptions=True,
+            )
 
     def _record_worker_failure(
         self,
@@ -291,7 +319,6 @@ class StorageWriter:
             except asyncio.QueueEmpty:
                 break
             try:
-                if item is not _STOP:
-                    self._settle_failure(item, "StorageWriterWorkerFailed")
+                self._settle_failure(item, "StorageWriterWorkerFailed")
             finally:
                 self._queue.task_done()
