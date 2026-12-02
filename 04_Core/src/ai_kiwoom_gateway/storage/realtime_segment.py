@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -103,6 +104,16 @@ class RealtimeNdjsonSegmentWriter:
                 raise StorageError("EXISTING_CAPTURE_STORE_SEQUENCE_INVALID")
             if existing_sequence != store_sequence:
                 raise StorageError("CAPTURE_ID_STORE_SEQUENCE_CONFLICT")
+            # A prior append may have written bytes before fsync failed.
+            # Re-sync the existing file before acknowledging a retry as durable.
+            try:
+                with self._path.open("ab") as handle:
+                    handle.flush()
+                    os.fsync(handle.fileno())
+            except OSError as exc:
+                raise StorageError(
+                    "failed to durably confirm existing realtime NDJSON capture"
+                ) from exc
             file_size = self._path.stat().st_size
             self._line_number = self._existing_line_count()
             return SegmentAppendResult(
@@ -155,8 +166,11 @@ class RealtimeNdjsonSegmentWriter:
             with self._path.open("ab") as handle:
                 handle.write(line)
                 handle.flush()
+                # flush() transfers Python-buffered bytes to the OS; fsync()
+                # requests that the OS commit file data/metadata to storage.
+                os.fsync(handle.fileno())
         except OSError as exc:
-            raise StorageError("failed to append realtime NDJSON segment") from exc
+            raise StorageError("failed to durably append realtime NDJSON segment") from exc
 
         self._line_number += 1
         return SegmentAppendResult(
