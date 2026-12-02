@@ -157,33 +157,28 @@ async def test_cancelled_submitter_does_not_cancel_accepted_write(tmp_path):
 async def test_worker_fatal_error_settles_current_and_queued_requests(tmp_path):
     store = _store(tmp_path)
 
-    class FatalAllocator:
-        def __init__(self):
-            self.calls = 0
-            self.entered = asyncio.Event()
-            self.release = asyncio.Event()
-
-        async def next_sequence(self):
-            self.calls += 1
-            if self.calls == 1:
-                self.entered.set()
-                await self.release.wait()
-                raise RuntimeError("synthetic worker-fatal")
-            return self.calls
-
-    allocator = FatalAllocator()
+    allocator = StoreSequenceAllocator(store.connection, range_size=8)
     writer = _writer(store, queue_maxsize=4, allocator=allocator)
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    async def fatal_persist(_request):
+        entered.set()
+        await release.wait()
+        raise RuntimeError("synthetic worker-fatal")
+
+    writer._persist_request = fatal_persist
     try:
         await writer.start()
         first = asyncio.create_task(writer.submit(_capture("fatal-current")))
-        await allocator.entered.wait()
+        await entered.wait()
         second = asyncio.create_task(writer.submit(_capture("fatal-queued")))
         for _ in range(20):
             if writer.queue_size == 1:
                 break
             await asyncio.sleep(0)
         assert writer.queue_size == 1
-        allocator.release.set()
+        release.set()
         a1, a2 = await asyncio.wait_for(
             asyncio.gather(first, second),
             timeout=2,
@@ -199,7 +194,7 @@ async def test_worker_fatal_error_settles_current_and_queued_requests(tmp_path):
             await writer.stop()
         assert writer.state == "FAILED"
     finally:
-        allocator.release.set()
+        release.set()
         task = getattr(writer, "_task", None)
         if task is not None and not task.done():
             task.cancel()
@@ -264,7 +259,7 @@ async def test_invalid_queue_capacity_is_rejected(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_stop_drains_full_queue_before_sentinel(tmp_path):
+async def test_stop_drains_full_queue_before_close(tmp_path):
     store = _store(tmp_path)
 
     class BlockingAllocator:
@@ -358,22 +353,21 @@ async def test_worker_cancellation_settles_current_and_queued_requests(tmp_path)
 async def test_stop_and_worker_failure_race_completes_without_hanging(tmp_path):
     store = _store(tmp_path)
 
-    class FatalAllocator:
-        def __init__(self):
-            self.entered = asyncio.Event()
-            self.release = asyncio.Event()
-
-        async def next_sequence(self):
-            self.entered.set()
-            await self.release.wait()
-            raise RuntimeError("stop-race-worker-failure")
-
-    allocator = FatalAllocator()
+    allocator = StoreSequenceAllocator(store.connection, range_size=8)
     writer = _writer(store, queue_maxsize=1, allocator=allocator)
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    async def fatal_persist(_request):
+        entered.set()
+        await release.wait()
+        raise RuntimeError("stop-race-worker-failure")
+
+    writer._persist_request = fatal_persist
     try:
         await writer.start()
         first = asyncio.create_task(writer.submit(_capture("stop-race-current")))
-        await allocator.entered.wait()
+        await entered.wait()
         second = asyncio.create_task(writer.submit(_capture("stop-race-queued")))
         for _ in range(20):
             if writer.queue_size == 1:
@@ -387,7 +381,7 @@ async def test_stop_and_worker_failure_race_completes_without_hanging(tmp_path):
                 break
             await asyncio.sleep(0)
         assert writer.state == "CLOSING"
-        allocator.release.set()
+        release.set()
 
         a1, a2 = await asyncio.wait_for(
             asyncio.gather(first, second),
@@ -400,7 +394,7 @@ async def test_stop_and_worker_failure_race_completes_without_hanging(tmp_path):
         assert writer.state == "FAILED"
         assert writer.queue_size == 0
     finally:
-        allocator.release.set()
+        release.set()
         task = getattr(writer, "_task", None)
         if task is not None and not task.done():
             task.cancel()
