@@ -256,3 +256,95 @@ async def test_invalid_queue_capacity_is_rejected(tmp_path):
             StorageWriter(store, allocator, queue_maxsize=0)
     finally:
         store.close()
+
+
+
+@pytest.mark.asyncio
+async def test_stop_drains_full_queue_before_sentinel(tmp_path):
+    store = _store(tmp_path)
+
+    class BlockingAllocator:
+        def __init__(self):
+            self.calls = 0
+            self.entered = asyncio.Event()
+            self.release = asyncio.Event()
+            self.real = StoreSequenceAllocator(store.connection, range_size=8)
+
+        async def next_sequence(self):
+            self.calls += 1
+            self.entered.set()
+            await self.release.wait()
+            return await self.real.next_sequence()
+
+    allocator = BlockingAllocator()
+    writer = _writer(store, queue_maxsize=1, allocator=allocator)
+    try:
+        await writer.start()
+        first = asyncio.create_task(writer.submit(_capture("stop-first")))
+        await allocator.entered.wait()
+        second = asyncio.create_task(writer.submit(_capture("stop-second")))
+        for _ in range(20):
+            if writer.queue_size == 1:
+                break
+            await asyncio.sleep(0)
+        assert writer.queue_size == 1
+        stopper = asyncio.create_task(writer.stop())
+        await asyncio.sleep(0)
+        assert writer.state == "CLOSING"
+        allocator.release.set()
+        a1, a2 = await asyncio.wait_for(
+            asyncio.gather(first, second),
+            timeout=2,
+        )
+        await asyncio.wait_for(stopper, timeout=2)
+        assert [a1.store_sequence, a2.store_sequence] == [1, 2]
+        assert writer.state == "CLOSED"
+    finally:
+        allocator.release.set()
+        if writer.state == "RUNNING":
+            await writer.stop()
+        store.close()
+
+
+@pytest.mark.asyncio
+async def test_worker_cancellation_settles_current_and_queued_requests(tmp_path):
+    store = _store(tmp_path)
+
+    class BlockingAllocator:
+        def __init__(self):
+            self.entered = asyncio.Event()
+            self.block = asyncio.Event()
+
+        async def next_sequence(self):
+            self.entered.set()
+            await self.block.wait()
+            return 1
+
+    allocator = BlockingAllocator()
+    writer = _writer(store, queue_maxsize=2, allocator=allocator)
+    try:
+        await writer.start()
+        first = asyncio.create_task(writer.submit(_capture("cancel-current")))
+        await allocator.entered.wait()
+        second = asyncio.create_task(writer.submit(_capture("cancel-queued")))
+        for _ in range(20):
+            if writer.queue_size == 1:
+                break
+            await asyncio.sleep(0)
+        assert writer.queue_size == 1
+        writer._task.cancel()
+        a1, a2 = await asyncio.wait_for(
+            asyncio.gather(first, second),
+            timeout=2,
+        )
+        assert a1.error_code == "StorageWriterWorkerFailed"
+        assert a2.error_code == "StorageWriterWorkerFailed"
+        assert writer.state == "FAILED"
+        with pytest.raises(StorageError, match="worker failed"):
+            await writer.stop()
+    finally:
+        task = getattr(writer, "_task", None)
+        if task is not None and not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+        store.close()
