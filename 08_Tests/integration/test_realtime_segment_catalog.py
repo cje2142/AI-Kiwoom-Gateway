@@ -408,7 +408,7 @@ os._exit(74)
     next_ack = await recovered_writer.submit(_capture("crash-after-append", 2))
     assert next_ack.status == "PERSISTED"
     assert next_ack.store_sequence > ack.store_sequence
-    assert segment_path.read_bytes().count(b"\\n") == 2
+    assert segment_path.read_bytes().count(b"\n") == 2
     recovered_writer.close_all()
     reopened_store.close()
 
