@@ -241,7 +241,12 @@ class StorageIngestionRuntime:
             writer = self._writer
         return await writer.submit(capture)
 
-    async def stop(\n        self,\n        *,\n        notes: str | None = None,\n        force_crashed: bool = False,\n    ) -> None:
+    async def stop(
+        self,
+        *,
+        notes: str | None = None,
+        force_crashed: bool = False,
+    ) -> None:
         async with self._lifecycle_lock:
             if self._state == "CLOSED":
                 return
@@ -260,7 +265,12 @@ class StorageIngestionRuntime:
         # interrupt shutdown while other callers are awaiting the same result.
         await asyncio.shield(stop_task)
 
-    async def _finish_stop(\n        self,\n        *,\n        notes: str | None,\n        force_crashed: bool = False,\n    ) -> None:
+    async def _finish_stop(
+        self,
+        *,
+        notes: str | None,
+        force_crashed: bool = False,
+    ) -> None:
         errors: list[BaseException] = []
         self._reject_collector_intake()
 
