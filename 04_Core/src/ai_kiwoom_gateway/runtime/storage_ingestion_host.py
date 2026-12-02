@@ -1,8 +1,6 @@
-"""Lifecycle owner for StorageIngestionRuntime and collector runner tasks.
+"""Lifecycle owner for storage ingestion, collector operations and runner tasks.
 
-The host accepts already-constructed, offline-capable runner bindings. It does
-not create transports, obtain tokens, connect to providers, or launch Ops
-processes. Production wiring remains a separate approval gate.
+No transports, tokens, network sessions, or Ops processes are constructed here.
 """
 from __future__ import annotations
 
@@ -19,8 +17,6 @@ RunnerFactory = Callable[[], Awaitable[Any]]
 
 @dataclass(frozen=True)
 class StorageRunnerBinding:
-    """A named async runner task factory plus its explicit async close hook."""
-
     name: str
     run: RunnerFactory
     close: Callable[[], Awaitable[None]]
@@ -31,137 +27,159 @@ class StorageRunnerBinding:
 
 
 class StorageIngestionHost:
-    """Own runner tasks and enforce storage-safe startup and shutdown order.
-
-    Startup: storage runtime healthy -> launch runner tasks.
-    Shutdown: reject new runner launches -> cancel runner tasks -> invoke each
-    runner close hook -> wait for in-flight frame/capture handlers -> stop the
-    storage runtime (which drains Writer and closes segments/session/store).
-    """
+    """Own active operations, runner tasks, and storage-safe shutdown."""
 
     def __init__(
         self,
         runtime: StorageIngestionRuntime,
         *,
         runners: tuple[StorageRunnerBinding, ...] = (),
+        rest_collectors: tuple[Any, ...] = (),
     ) -> None:
-        self._runtime = runtime
-        self._runners = runners
-        self._state = "NEW"
-        self._lock = asyncio.Lock()
-        self._tasks: dict[str, asyncio.Task[Any]] = {}
-        self._stop_task: asyncio.Task[None] | None = None
-        self._runner_errors: list[BaseException] = []
+        names=[binding.name for binding in runners]
+        if len(names) != len(set(names)):
+            raise ValueError("runner names must be unique")
+        self._runtime=runtime
+        self._runners=runners
+        self._rest_collectors=rest_collectors
+        self._state="NEW"
+        self._lock=asyncio.Lock()
+        self._operation_condition=asyncio.Condition()
+        self._accept_operations=False
+        self._active_operations=0
+        self._tasks:dict[str,asyncio.Task[Any]]={}
+        self._stop_task:asyncio.Task[None]|None=None
+        self._runner_errors:list[BaseException]=[]
 
     @property
-    def state(self) -> str:
+    def state(self)->str:
         return self._state
 
     @property
-    def runner_states(self) -> dict[str, str]:
-        return {
-            name: (
-                "DONE" if task.done()
-                else "RUNNING" if not task.cancelled()
-                else "CANCELLED"
-            )
-            for name, task in self._tasks.items()
-        }
+    def active_operations(self)->int:
+        return self._active_operations
 
-    async def start(self) -> None:
+    @property
+    def runner_states(self)->dict[str,str]:
+        result={}
+        for name,task in self._tasks.items():
+            if task.cancelled():
+                result[name]="CANCELLED"
+            elif task.done():
+                result[name]="FAILED" if task.exception() else "DONE"
+            else:
+                result[name]="RUNNING"
+        return result
+
+    async def start(self)->None:
         async with self._lock:
-            if self._state == "RUNNING":
+            if self._state=="RUNNING":
                 return
-            if self._state != "NEW":
+            if self._state!="NEW":
                 raise StorageError(f"StorageIngestionHost cannot start from {self._state}")
-            self._state = "STARTING"
-
+            self._state="STARTING"
         try:
-            # No runner task is allowed to receive frames before storage is
-            # fully initialized and the single writer reports RUNNING.
             await self._runtime.start()
-            if self._runtime.state != "RUNNING":
+            if self._runtime.state!="RUNNING":
                 raise StorageError("storage runtime did not reach RUNNING")
+            async with self._operation_condition:
+                self._accept_operations=True
+                self._operation_condition.notify_all()
             async with self._lock:
                 for binding in self._runners:
-                    task = asyncio.create_task(
-                        binding.run(),
-                        name=f"storage-runner-{binding.name}",
+                    self._tasks[binding.name]=asyncio.create_task(
+                        binding.run(), name=f"storage-runner-{binding.name}"
                     )
-                    self._tasks[binding.name] = task
-                self._state = "RUNNING"
+                self._state="RUNNING"
         except BaseException as exc:
-            self._state = "FAILED"
-            cleanup_error: BaseException | None = None
+            self._state="FAILED"
+            self._reject_operations()
+            rollback_error=None
             try:
                 await self._runtime.stop(
-                    notes=f"host startup failed: {type(exc).__name__}"
+                    force_crashed=True,
+                    notes=f"host startup failed: {type(exc).__name__}",
                 )
             except BaseException as stop_exc:
-                cleanup_error = stop_exc
-            if cleanup_error is not None:
-                raise StorageError("host startup and storage rollback failed") from cleanup_error
+                rollback_error=stop_exc
+            if rollback_error is not None:
+                raise StorageError("host startup and storage rollback failed") from rollback_error
             raise
 
-    async def stop(self, *, notes: str | None = None) -> None:
+    def _reject_operations(self)->None:
+        self._accept_operations=False
+
+    async def run_operation(self, operation: Callable[[], Awaitable[Any]])->Any:
+        """Run one external REST/scheduled operation under the host intake gate."""
+        async with self._operation_condition:
+            if not self._accept_operations or self._state!="RUNNING":
+                raise StorageError("StorageIngestionHost is not accepting operations")
+            self._active_operations+=1
+        try:
+            return await operation()
+        finally:
+            async with self._operation_condition:
+                self._active_operations-=1
+                self._operation_condition.notify_all()
+
+    async def wait_for_operations(self)->None:
+        async with self._operation_condition:
+            await self._operation_condition.wait_for(lambda:self._active_operations==0)
+
+    async def stop(self,*,notes:str|None=None)->None:
         async with self._lock:
-            if self._state == "CLOSED":
+            if self._state=="CLOSED":
                 return
-            if self._state == "NEW":
-                self._state = "CLOSED"
+            if self._state=="NEW":
+                self._state="CLOSED"
                 return
             if self._stop_task is None:
-                self._state = "STOPPING"
-                self._stop_task = asyncio.create_task(
-                    self._finish_stop(notes=notes),
-                    name="storage-ingestion-host-stop",
+                self._state="STOPPING"
+                self._stop_task=asyncio.create_task(
+                    self._finish_stop(notes=notes),name="storage-ingestion-host-stop"
                 )
-            task = self._stop_task
+            task=self._stop_task
         await asyncio.shield(task)
 
-    async def _finish_stop(self, *, notes: str | None) -> None:
-        errors: list[BaseException] = []
-        # Stop intake first: runner task cancellation prevents new frames from
-        # entering collectors. Existing frame handlers may still be awaiting
-        # a StorageAck and are awaited below before Writer shutdown.
-        tasks = list(self._tasks.values())
-        for task in tasks:
+    async def _finish_stop(self,*,notes:str|None)->None:
+        errors:list[BaseException]=[]
+        self._reject_operations()
+
+        # Stop all periodic runner loops and close their transports.
+        for task in self._tasks.values():
             if not task.done():
                 task.cancel()
-
-        if tasks:
-            results = await asyncio.gather(*tasks, return_exceptions=True)
+        if self._tasks:
+            results=await asyncio.gather(*self._tasks.values(),return_exceptions=True)
             for result in results:
-                if isinstance(result, BaseException) and not isinstance(
-                    result, asyncio.CancelledError
-                ):
+                if isinstance(result,BaseException) and not isinstance(result,asyncio.CancelledError):
                     errors.append(result)
 
-        # Explicit close is required even when run() was cancelled while
-        # receive() was blocked. A failed close must not be hidden.
         for binding in reversed(self._runners):
             try:
                 await binding.close()
             except BaseException as exc:
                 errors.append(exc)
 
-        # Every runner task is now complete, so frame processing and accepted
-        # storage submits have settled. The Runtime owns Writer drain, segment
-        # close, session finalization, and DB connection close.
+        # Scheduled REST operations are independently tracked because they
+        # may not be owned by a long-running runner task.
+        try:
+            await self.wait_for_operations()
+        except BaseException as exc:
+            errors.append(exc)
+
         try:
             await self._runtime.stop(
                 force_crashed=bool(errors),
                 notes=notes or (
                     "; ".join(type(exc).__name__ for exc in errors)
                     if errors else "host shutdown"
-                )
+                ),
             )
         except BaseException as exc:
             errors.append(exc)
 
-        self._runner_errors = errors
-        self._state = "FAILED" if errors or self._runtime.state != "CLOSED" else "CLOSED"
-        if self._state == "FAILED":
-            raise StorageError("StorageIngestionHost shutdown failed") from (
-                errors[0] if errors else None
-            )
+        self._runner_errors=errors
+        self._state="FAILED" if errors or self._runtime.state!="CLOSED" else "CLOSED"
+        if self._state=="FAILED":
+            raise StorageError("StorageIngestionHost shutdown failed") from (errors[0] if errors else None)
