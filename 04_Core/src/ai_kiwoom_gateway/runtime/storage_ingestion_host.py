@@ -60,6 +60,24 @@ class StorageIngestionHost:
         return self._active_operations
 
     @property
+    def health_snapshot(self)->dict[str,object]:
+        runtime_health=self._runtime.health_snapshot
+        runners=self.runner_states
+        runner_healthy=all(value=="RUNNING" for value in runners.values())
+        return {
+            "host_state": self._state,
+            "runtime": runtime_health,
+            "active_operations": self._active_operations,
+            "runners": runners,
+            "runners_healthy": runner_healthy,
+            "healthy": (
+                self._state=="RUNNING"
+                and bool(runtime_health.get("healthy"))
+                and runner_healthy
+            ),
+        }
+
+    @property
     def runner_states(self)->dict[str,str]:
         result={}
         for name,task in self._tasks.items():
