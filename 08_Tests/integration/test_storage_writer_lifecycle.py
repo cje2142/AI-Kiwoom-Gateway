@@ -101,7 +101,8 @@ async def test_writer_start_stop_diagnostics_only(tmp_path, capsys):
               "stop_task_done=", stop_task.done(),
               "stop_task_name=", stop_task.get_name(),
               "queue_size=", writer.queue_size, flush=True)
-        print("DIAG phase=stop_signal_enqueued_or_blocked state=", writer.state,
+        print("DIAG phase=close_event_wakeup_wait state=", writer.state,
+              "closing_event=", writer._closing_event.is_set(),
               "queue_size=", writer.queue_size,
               "worker_task_stack=",
               [f"{frame.f_code.co_name}:{frame.f_lineno}"
@@ -156,6 +157,8 @@ async def test_writer_start_stop_is_idempotent_and_terminal(tmp_path):
         assert writer.state == "RUNNING"
         await asyncio.gather(writer.stop(), writer.stop())
         assert writer.state == "CLOSED"
+        assert writer.queue_size == 0
+        await asyncio.wait_for(writer._queue.join(), timeout=1)
         await writer.stop()
         with pytest.raises(StorageError, match="cannot start from CLOSED"):
             await writer.start()
@@ -303,6 +306,8 @@ async def test_submit_racing_stop_is_either_accepted_or_rejected(tmp_path):
             for item in accepted
         )
         assert writer.state == "CLOSED"
+        assert writer.queue_size == 0
+        await asyncio.wait_for(writer._queue.join(), timeout=1)
         rows = store.connection.execute(
             "SELECT capture_id, store_sequence FROM raw_capture"
         ).fetchall()
@@ -387,6 +392,8 @@ async def test_stop_drains_full_queue_before_close(tmp_path):
         await asyncio.wait_for(stopper, timeout=2)
         assert [a1.store_sequence, a2.store_sequence] == [1, 2]
         assert writer.state == "CLOSED"
+        assert writer.queue_size == 0
+        await asyncio.wait_for(writer._queue.join(), timeout=1)
     finally:
         allocator.release.set()
         if writer.state == "RUNNING":
@@ -428,6 +435,8 @@ async def test_worker_cancellation_settles_current_and_queued_requests(tmp_path)
         assert a1.error_code == "StorageWriterWorkerFailed"
         assert a2.error_code == "StorageWriterWorkerFailed"
         assert writer.state == "FAILED"
+        assert writer.queue_size == 0
+        await asyncio.wait_for(writer._queue.join(), timeout=1)
         with pytest.raises(StorageError, match="worker failed"):
             await writer.stop()
     finally:
@@ -482,6 +491,7 @@ async def test_stop_and_worker_failure_race_completes_without_hanging(tmp_path):
         assert a2.error_code == "StorageWriterWorkerFailed"
         assert writer.state == "FAILED"
         assert writer.queue_size == 0
+        await asyncio.wait_for(writer._queue.join(), timeout=1)
     finally:
         release.set()
         task = getattr(writer, "_task", None)
