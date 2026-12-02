@@ -324,6 +324,29 @@ class OpenApiStockConsumerBridge:
                 if sequence > self.cursor + 1:
                     self.sequence_gap_detected = True
                     self.continuity_status = "RESET_REQUIRED"
+            except IngressContractError as exc:
+                # FID-content defects belong to the source normalizer's error
+                # classification. The provenance envelope still must be valid.
+                message = str(exc)
+                if message == "required source clock FID is missing":
+                    try:
+                        normalize_stock_adapter_event(
+                            event,
+                            continuity_status=self.continuity_status,
+                        )
+                    except Exception as normalization_exc:
+                        self.malformed += 1
+                        self.errors += 1
+                        self.last_error = f"event_normalization:{type(normalization_exc).__name__}"
+                        self.blocked_event = True
+                        self.blocked_sequence = sequence
+                        break
+                self.malformed += 1
+                self.errors += 1
+                self.last_error = f"event_ingress_identity:{type(exc).__name__}"
+                self.blocked_event = True
+                self.blocked_sequence = sequence
+                break
             except Exception as exc:
                 self.malformed += 1
                 self.errors += 1
@@ -332,9 +355,8 @@ class OpenApiStockConsumerBridge:
                 self.blocked_sequence = sequence
                 break
 
-            # Validate/normalize the source record before optional Raw persistence.
-            # This preserves the legacy normalization error classification and
-            # prevents malformed FID payloads from being written as accepted Raw.
+            # Normalize successfully before optional Raw persistence so malformed
+            # source payloads never reach the Raw writer.
             try:
                 final_event = normalize_stock_adapter_event(
                     event,
