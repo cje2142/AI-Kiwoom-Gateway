@@ -88,7 +88,7 @@ async def test_composition_root_injects_one_writer_and_persists_synthetic_raw(tm
     )
 
     assert runtime.state == "NEW"
-    with pytest.raises(StorageError, match="not started"):
+    with pytest.raises(StorageError, match="not available"):
         _ = runtime.writer
 
     await runtime.start()
