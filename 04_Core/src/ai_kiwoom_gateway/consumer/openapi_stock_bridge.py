@@ -329,11 +329,37 @@ class OpenApiStockConsumerBridge:
                 # classification. The provenance envelope still must be valid.
                 message = str(exc)
                 if message == "required source clock FID is missing":
+                    # The ingress contract rejects a missing source clock before
+                    # normalizer execution. Run the legacy endpoint normalizer
+                    # directly so source-payload defects retain their established
+                    # RealtimeNormalizationError classification.
                     try:
-                        normalize_stock_adapter_event(
-                            event,
-                            continuity_status=self.continuity_status,
-                        )
+                        endpoint = "0B" if event.get("EventType") == "STOCK_TRADE_RAW" else "0D"
+                        real_type = "TRADE_PRINT" if endpoint == "0B" else "ORDERBOOK_SNAPSHOT"
+                        native_entry = {
+                            "type": endpoint,
+                            "name": event.get("RealType"),
+                            "item": event.get("Symbol"),
+                            "values": {
+                                str(key): str(value)
+                                for key, value in event.get("Fields", {}).items()
+                            },
+                        }
+                        legacy_record = {
+                            "source_endpoint": endpoint,
+                            "received_at": event.get("ReceivedAt"),
+                            "payload_raw_utf8": json.dumps(
+                                native_entry, ensure_ascii=False, separators=(",", ":")
+                            ),
+                            "capture_id": f"validation-{endpoint}-{sequence}",
+                            "collector_id": "consumer-openapi-stock-bridge",
+                            "collector_sequence": sequence or 1,
+                            "store_sequence": sequence or 1,
+                        }
+                        if endpoint == "0B":
+                            normalize_0b_record(legacy_record)
+                        else:
+                            normalize_0d_record(legacy_record)
                     except Exception as normalization_exc:
                         self.malformed += 1
                         self.errors += 1
