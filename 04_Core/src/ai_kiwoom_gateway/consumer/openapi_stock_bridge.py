@@ -117,6 +117,9 @@ class OpenApiStockConsumerBridge:
         self.raw_collector_id = raw_collector_id
         self.require_raw_persistence = require_raw_persistence
         self._collector_sequence = 0
+        # Same-process retry cache only; deliberately not restart-durable.
+        self._pending_raw: dict[int, tuple[str, PendingRawCapture]] = {}
+        self._max_pending_raw = 4096
         self.cursor = 0
         self.running = False
         self.ingested = 0
@@ -171,6 +174,8 @@ class OpenApiStockConsumerBridge:
             "raw_persistence_configured": self.raw_submitter is not None,
             "raw_persisted": self.raw_persisted,
             "raw_failed": self.raw_failed,
+            "pending_raw_count": len(self._pending_raw),
+            "pending_raw_scope": "IN_PROCESS_ONLY",
             "last_raw_ack": self.last_raw_ack,
             "continuity_status": self.continuity_status,
             "overflow_detected": self.last_overflow_detected,
@@ -200,14 +205,36 @@ class OpenApiStockConsumerBridge:
             return None
         if not self.raw_session_id:
             raise RuntimeError("RAW_SESSION_ID_NOT_CONFIGURED")
-        self._collector_sequence += 1
-        capture = self.raw_capture_builder.build_capture(
-            event,
-            identity=identity,
-            session_id=self.raw_session_id,
-            collector_id=self.raw_collector_id,
-            collector_sequence=self._collector_sequence,
+        sequence = identity.adapter_sequence
+        event_fingerprint = json.dumps(
+            {
+                "event_type": identity.event_type,
+                "source_endpoint": identity.source_endpoint,
+                "symbol": identity.symbol,
+                "received_at": identity.received_at,
+                "fields": {str(key): str(value) for key, value in event["Fields"].items()},
+            },
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
         )
+        pending = self._pending_raw.get(sequence)
+        if pending is not None:
+            previous_fingerprint, capture = pending
+            if previous_fingerprint != event_fingerprint:
+                raise RuntimeError("PENDING_ADAPTER_SEQUENCE_EVENT_CONFLICT")
+        else:
+            if len(self._pending_raw) >= self._max_pending_raw:
+                raise RuntimeError("PENDING_RAW_CAPTURE_CAPACITY_EXCEEDED")
+            self._collector_sequence += 1
+            capture = self.raw_capture_builder.build_capture(
+                event,
+                identity=identity,
+                session_id=self.raw_session_id,
+                collector_id=self.raw_collector_id,
+                collector_sequence=self._collector_sequence,
+            )
+            self._pending_raw[sequence] = (event_fingerprint, capture)
         ack = await self.raw_submitter(capture)
         if not isinstance(ack, StorageAck):
             raise RuntimeError("RAW_STORAGE_ACK_INVALID")
@@ -222,6 +249,7 @@ class OpenApiStockConsumerBridge:
             self.raw_failed += 1
             raise RuntimeError(ack.error_code or "RAW_PERSISTENCE_NOT_CONFIRMED")
         self.raw_persisted += 1
+        self._pending_raw.pop(sequence, None)
         return ack
 
     async def poll_once(self) -> int:
