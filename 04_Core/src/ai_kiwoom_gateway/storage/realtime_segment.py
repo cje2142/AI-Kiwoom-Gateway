@@ -150,7 +150,7 @@ class RealtimeNdjsonSegmentWriter:
         encoded = json.dumps(
             record, ensure_ascii=False, sort_keys=True, separators=(",", ":")
         ).encode("utf-8")
-        line = encoded + b"\\n"
+        line = encoded + b"\n"
 
         try:
             with self._path.open("ab") as handle:
@@ -183,7 +183,7 @@ class RealtimeNdjsonSegmentWriter:
         if self._path.exists():
             with self._path.open("rb") as handle:
                 for raw_line in handle:
-                    if not raw_line.endswith(b"\\n"):
+                    if not raw_line.endswith(b"\n"):
                         raise StorageError("REALTIME_SEGMENT_TRAILING_PARTIAL_LINE")
                     decoded = raw_line[:-1]
                     record = json.loads(decoded.decode("utf-8"))
