@@ -46,11 +46,14 @@ def test_initialization_overflow_records_first_reset_once():
             ConsumerRuntime(),
             fetch_json=lambda *_: _payload(oldest=50, latest=100, overflow=True),
         )
+        bridge.cursor = 7
         await bridge._initialize_cursor_impl()
         diag = bridge.diagnostics()["provenance"]
         assert diag["transition_count"] == 1
         assert diag["first_reset_required"]["reason"] == "INITIALIZATION_OVERFLOW"
-        assert diag["first_reset_required"]["cursor_before"] == 0
+        assert diag["first_reset_required"]["cursor_before"] == 7
+        assert diag["transitions"][0]["cursor_before"] == 7
+        assert bridge.cursor == 100
         assert diag["transitions"][0]["new_status"] == "RESET_REQUIRED"
 
     asyncio.run(scenario())
