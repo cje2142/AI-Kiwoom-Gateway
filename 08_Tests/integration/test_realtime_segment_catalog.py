@@ -154,7 +154,7 @@ async def test_catalog_progress_failure_quarantines_segment_without_reappend(
 
     monkeypatch.setattr(store, "update_raw_segment_progress", fail_first_progress)
     capture = _capture("ambiguous-session", 1)
-    with pytest.raises(AmbiguousStorageCommitError, match="automatic reappend is forbidden"):
+    with pytest.raises(AmbiguousStorageCommitError, match="segment quarantined pending read-only reconciliation"):
         writer.append(capture, store_sequence=1)
 
     key = next(iter(writer._open))
