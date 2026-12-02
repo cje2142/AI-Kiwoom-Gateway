@@ -180,7 +180,18 @@ class StorageWriter:
                 finally:
                     self._queue.task_done()
                     current = None
-        except BaseException as exc:
+        except asyncio.CancelledError as exc:
+            self._worker_error = exc
+            self._metrics.record_storage_pipeline_failure(
+                "StorageWriterWorker:Cancelled"
+            )
+            if current is not None:
+                self._settle_failure(current, "StorageWriterWorkerFailed")
+            self._fail_queued_requests()
+            async with self._state_lock:
+                self._state = _WriterState.FAILED
+            raise
+        except Exception as exc:
             self._worker_error = exc
             self._metrics.record_storage_pipeline_failure(
                 f"StorageWriterWorker:{type(exc).__name__}"
@@ -190,8 +201,6 @@ class StorageWriter:
             self._fail_queued_requests()
             async with self._state_lock:
                 self._state = _WriterState.FAILED
-            if isinstance(exc, asyncio.CancelledError):
-                raise
 
     async def _persist_request(self, item: _WriteRequest) -> None:
         store_sequence: int | None = None
