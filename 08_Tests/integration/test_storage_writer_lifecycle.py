@@ -554,7 +554,13 @@ async def test_central_writer_routes_mixed_sqlite_and_realtime_with_one_sequence
         assert segment_rows[0]["first_store_sequence"] == 2
         assert segment_rows[0]["last_store_sequence"] == 2
         assert segment_rows[0]["event_count"] == 1
-        assert segment_rows[0]["status"] == "CLOSED"
+        assert segment_rows[0]["status"] == "OPEN"
+        assert backend._open
+        backend.close_all()
+        closed_rows = store.connection.execute(
+            "SELECT status FROM raw_segment"
+        ).fetchall()
+        assert [row["status"] for row in closed_rows] == ["CLOSED"]
     finally:
         if writer.state == "RUNNING":
             await writer.stop()
