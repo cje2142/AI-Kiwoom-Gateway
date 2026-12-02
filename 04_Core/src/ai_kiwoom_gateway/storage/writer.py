@@ -32,12 +32,7 @@ class _WriteRequest:
 
 
 class StorageWriter:
-    """Owns a bounded intake queue and one persistence worker.
-
-    A request is accepted only when it has been placed on the queue. Sequence
-    allocation happens later, inside the worker, so queue saturation never
-    consumes a store_sequence value.
-    """
+    """Owns a bounded intake queue and exactly one persistence worker."""
 
     def __init__(
         self,
@@ -51,12 +46,13 @@ class StorageWriter:
             raise ValueError("queue_maxsize must be > 0")
         self._store = store
         self._allocator = allocator
-        self._queue: asyncio.Queue[_WriteRequest | None] = asyncio.Queue(
+        self._queue: asyncio.Queue[_WriteRequest] = asyncio.Queue(
             maxsize=queue_maxsize
         )
         self._task: asyncio.Task[None] | None = None
         self._state = _WriterState.NEW
         self._state_lock = asyncio.Lock()
+        self._worker_done = asyncio.Event()
         self._stop_task: asyncio.Task[None] | None = None
         self._worker_error: BaseException | None = None
         self._metrics = metrics or get_process_runtime_metrics()
@@ -82,6 +78,7 @@ class StorageWriter:
                     f"StorageWriter cannot start from {self._state.value}"
                 )
             self._state = _WriterState.RUNNING
+            self._worker_done.clear()
             try:
                 self._task = asyncio.create_task(
                     self._run(),
@@ -89,6 +86,7 @@ class StorageWriter:
                 )
             except BaseException:
                 self._state = _WriterState.FAILED
+                self._worker_done.set()
                 raise
 
     async def stop(self) -> None:
@@ -97,21 +95,17 @@ class StorageWriter:
                 return
             if self._state is _WriterState.NEW:
                 self._state = _WriterState.CLOSED
+                self._worker_done.set()
                 return
-            if self._state is _WriterState.FAILED:
-                task = self._task
-                stop_task = None
-            elif self._state is _WriterState.RUNNING:
+
+            if self._state is _WriterState.RUNNING:
                 self._state = _WriterState.CLOSING
-                task = self._task
                 self._stop_task = asyncio.create_task(
-                    self._finish_stop(task),
+                    self._finish_stop(),
                     name="ai-kiwoom-storage-writer-stop",
                 )
-                stop_task = self._stop_task
-            else:
-                task = self._task
-                stop_task = self._stop_task
+            stop_task = self._stop_task
+            task = self._task
 
         if stop_task is not None:
             await asyncio.shield(stop_task)
@@ -121,37 +115,33 @@ class StorageWriter:
         if self._worker_error is not None:
             raise StorageError("StorageWriter worker failed") from self._worker_error
 
-    async def _finish_stop(self, task: asyncio.Task[None] | None) -> None:
-        if task is None:
-            async with self._state_lock:
-                self._state = _WriterState.CLOSED
-            return
-
+    async def _finish_stop(self) -> None:
+        task = self._task
         try:
-            if not task.done():
-                # Wait for already accepted requests without inserting a
-                # sentinel into a possibly full bounded queue. Once drained,
-                # the worker is idle and the sentinel admission is immediate.
-                await self._queue.join()
-                await self._queue.put(None)
-            await task
-        except BaseException:
+            # Stop intake before waiting. The worker drains every accepted
+            # request; its done event is set for either clean or failed exit.
+            await self._worker_done.wait()
+            if task is not None:
+                await task
+        except asyncio.CancelledError:
+            raise
+        except Exception:
             async with self._state_lock:
-                if self._state is not _WriterState.FAILED:
-                    self._state = _WriterState.FAILED
+                self._state = _WriterState.FAILED
             raise
         else:
             async with self._state_lock:
-                if self._state is not _WriterState.FAILED:
+                if self._worker_error is None:
                     self._state = _WriterState.CLOSED
+                else:
+                    self._state = _WriterState.FAILED
 
     async def submit(self, capture: PendingRawCapture) -> StorageAck:
         loop = asyncio.get_running_loop()
         future: asyncio.Future[StorageAck] = loop.create_future()
         request = _WriteRequest(capture, future)
 
-        # Non-blocking admission is deliberate: queue saturation is an
-        # immediate persistence rejection, not an unbounded wait.
+        # Admission and transition to CLOSING are serialized by the same lock.
         async with self._state_lock:
             if self._state is not _WriterState.RUNNING:
                 raise StorageError(
@@ -169,44 +159,46 @@ class StorageWriter:
                     error_code="StorageQueueFull",
                 )
 
-        # A caller cancellation does not cancel the accepted persistence
-        # request. The worker still settles the Future after processing.
+        # Cancellation belongs to the caller, not to an already accepted write.
         return await asyncio.shield(future)
 
     async def _run(self) -> None:
         current: _WriteRequest | None = None
         try:
             while True:
-                item = await self._queue.get()
-                current = item if item is not None else None
+                current = await self._queue.get()
                 try:
-                    if item is None:
-                        return
-                    await self._persist_request(item)
+                    await self._persist_request(current)
                 finally:
                     self._queue.task_done()
                     current = None
+
+                # CLOSING is set before stop waits for this event. Once all
+                # accepted queue entries have drained, the worker exits.
+                if self._state is _WriterState.CLOSING and self._queue.empty():
+                    return
         except asyncio.CancelledError as exc:
-            self._worker_error = exc
-            self._metrics.record_storage_pipeline_failure(
-                "StorageWriterWorker:Cancelled"
-            )
-            if current is not None:
-                self._settle_failure(current, "StorageWriterWorkerFailed")
-            self._fail_queued_requests()
-            async with self._state_lock:
-                self._state = _WriterState.FAILED
+            self._record_worker_failure(exc, current)
             raise
         except Exception as exc:
-            self._worker_error = exc
-            self._metrics.record_storage_pipeline_failure(
-                f"StorageWriterWorker:{type(exc).__name__}"
-            )
-            if current is not None:
-                self._settle_failure(current, "StorageWriterWorkerFailed")
+            self._record_worker_failure(exc, current)
+        finally:
             self._fail_queued_requests()
-            async with self._state_lock:
-                self._state = _WriterState.FAILED
+            self._worker_done.set()
+
+    def _record_worker_failure(
+        self,
+        exc: BaseException,
+        current: _WriteRequest | None,
+    ) -> None:
+        self._worker_error = exc
+        self._metrics.record_storage_pipeline_failure(
+            f"StorageWriterWorker:{type(exc).__name__}"
+        )
+        if current is not None:
+            self._settle_failure(current, "StorageWriterWorkerFailed")
+        # State transition is finalized in _run's finally block without
+        # awaiting the state lock, avoiding a worker/stop lock dependency.
 
     async def _persist_request(self, item: _WriteRequest) -> None:
         store_sequence: int | None = None
@@ -253,9 +245,8 @@ class StorageWriter:
             try:
                 item = self._queue.get_nowait()
             except asyncio.QueueEmpty:
-                return
+                break
             try:
-                if item is not None:
-                    self._settle_failure(item, "StorageWriterWorkerFailed")
+                self._settle_failure(item, "StorageWriterWorkerFailed")
             finally:
                 self._queue.task_done()
