@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 from datetime import datetime, timezone
 from typing import Any, Callable, Mapping
@@ -117,6 +118,9 @@ class OpenApiStockConsumerBridge:
         self.raw_collector_id = raw_collector_id
         self.require_raw_persistence = require_raw_persistence
         self._collector_sequence = 0
+        # Same-process retry cache only; deliberately not restart-durable.
+        self._pending_raw: dict[int, tuple[str, PendingRawCapture]] = {}
+        self._max_pending_raw = 4096
         self.cursor = 0
         self.running = False
         self.ingested = 0
@@ -171,6 +175,8 @@ class OpenApiStockConsumerBridge:
             "raw_persistence_configured": self.raw_submitter is not None,
             "raw_persisted": self.raw_persisted,
             "raw_failed": self.raw_failed,
+            "pending_raw_count": len(self._pending_raw),
+            "pending_raw_scope": "IN_PROCESS_ONLY",
             "last_raw_ack": self.last_raw_ack,
             "continuity_status": self.continuity_status,
             "overflow_detected": self.last_overflow_detected,
@@ -200,14 +206,39 @@ class OpenApiStockConsumerBridge:
             return None
         if not self.raw_session_id:
             raise RuntimeError("RAW_SESSION_ID_NOT_CONFIGURED")
-        self._collector_sequence += 1
-        capture = self.raw_capture_builder.build_capture(
-            event,
-            identity=identity,
-            session_id=self.raw_session_id,
-            collector_id=self.raw_collector_id,
-            collector_sequence=self._collector_sequence,
-        )
+        sequence = identity.adapter_sequence
+        canonical_event = {
+            "event_type": identity.event_type,
+            "source_endpoint": identity.source_endpoint,
+            "symbol": identity.symbol,
+            "received_at": identity.received_at,
+            "fields": {str(key): str(value) for key, value in event["Fields"].items()},
+        }
+        event_fingerprint = hashlib.sha256(
+            json.dumps(
+                canonical_event,
+                ensure_ascii=False,
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode("utf-8")
+        ).hexdigest()
+        pending = self._pending_raw.get(sequence)
+        if pending is not None:
+            previous_fingerprint, capture = pending
+            if previous_fingerprint != event_fingerprint:
+                raise RuntimeError("PENDING_ADAPTER_SEQUENCE_EVENT_CONFLICT")
+        else:
+            if len(self._pending_raw) >= self._max_pending_raw:
+                raise RuntimeError("PENDING_RAW_CAPTURE_CAPACITY_EXCEEDED")
+            self._collector_sequence += 1
+            capture = self.raw_capture_builder.build_capture(
+                event,
+                identity=identity,
+                session_id=self.raw_session_id,
+                collector_id=self.raw_collector_id,
+                collector_sequence=self._collector_sequence,
+            )
+            self._pending_raw[sequence] = (event_fingerprint, capture)
         ack = await self.raw_submitter(capture)
         if not isinstance(ack, StorageAck):
             raise RuntimeError("RAW_STORAGE_ACK_INVALID")
@@ -222,6 +253,7 @@ class OpenApiStockConsumerBridge:
             self.raw_failed += 1
             raise RuntimeError(ack.error_code or "RAW_PERSISTENCE_NOT_CONFIRMED")
         self.raw_persisted += 1
+        self._pending_raw.pop(sequence, None)
         return ack
 
     async def poll_once(self) -> int:
@@ -271,7 +303,17 @@ class OpenApiStockConsumerBridge:
                 self.blocked_event = True
                 self.blocked_sequence = None
                 break
-            sequence: int | None = None
+            # Preserve the offending Adapter sequence for diagnostics even when
+            # the rest of the ingress envelope is malformed. Do not trust bool,
+            # strings, zero, or negative values as an event sequence.
+            raw_sequence = event.get("AdapterSequence")
+            sequence: int | None = (
+                raw_sequence
+                if isinstance(raw_sequence, int)
+                and not isinstance(raw_sequence, bool)
+                and raw_sequence > 0
+                else None
+            )
             identity = None
             try:
                 identity = build_realtime_ingress_identity(event)
@@ -282,10 +324,81 @@ class OpenApiStockConsumerBridge:
                 if sequence > self.cursor + 1:
                     self.sequence_gap_detected = True
                     self.continuity_status = "RESET_REQUIRED"
+            except IngressContractError as exc:
+                # FID-content defects belong to the source normalizer's error
+                # classification. The provenance envelope still must be valid.
+                message = str(exc)
+                if message == "required source clock FID is missing":
+                    # The ingress contract rejects a missing source clock before
+                    # normalizer execution. Run the legacy endpoint normalizer
+                    # directly so source-payload defects retain their established
+                    # RealtimeNormalizationError classification.
+                    try:
+                        endpoint = "0B" if event.get("EventType") == "STOCK_TRADE_RAW" else "0D"
+                        real_type = "TRADE_PRINT" if endpoint == "0B" else "ORDERBOOK_SNAPSHOT"
+                        native_entry = {
+                            "type": endpoint,
+                            "name": event.get("RealType"),
+                            "item": event.get("Symbol"),
+                            "values": {
+                                str(key): str(value)
+                                for key, value in event.get("Fields", {}).items()
+                            },
+                        }
+                        legacy_record = {
+                            "source_endpoint": endpoint,
+                            "received_at": event.get("ReceivedAt"),
+                            "payload_raw_utf8": json.dumps(
+                                native_entry, ensure_ascii=False, separators=(",", ":")
+                            ),
+                            "capture_id": f"validation-{endpoint}-{sequence}",
+                            "collector_id": "consumer-openapi-stock-bridge",
+                            "collector_sequence": sequence or 1,
+                            "store_sequence": sequence or 1,
+                        }
+                        if endpoint == "0B":
+                            normalize_0b_record(legacy_record)
+                        else:
+                            normalize_0d_record(legacy_record)
+                    except Exception as normalization_exc:
+                        self.malformed += 1
+                        self.errors += 1
+                        self.last_error = f"event_normalization:{type(normalization_exc).__name__}"
+                        self.blocked_event = True
+                        self.blocked_sequence = sequence
+                        break
+                    else:
+                        self.malformed += 1
+                        self.errors += 1
+                        self.last_error = f"event_ingress_identity:{type(exc).__name__}"
+                        self.blocked_event = True
+                        self.blocked_sequence = sequence
+                        break
+                self.malformed += 1
+                self.errors += 1
+                self.last_error = f"event_ingress_identity:{type(exc).__name__}"
+                self.blocked_event = True
+                self.blocked_sequence = sequence
+                break
             except Exception as exc:
                 self.malformed += 1
                 self.errors += 1
                 self.last_error = f"event_ingress_identity:{type(exc).__name__}"
+                self.blocked_event = True
+                self.blocked_sequence = sequence
+                break
+
+            # Normalize successfully before optional Raw persistence so malformed
+            # source payloads never reach the Raw writer.
+            try:
+                final_event = normalize_stock_adapter_event(
+                    event,
+                    continuity_status=self.continuity_status,
+                )
+            except Exception as exc:
+                self.malformed += 1
+                self.errors += 1
+                self.last_error = f"event_normalization:{type(exc).__name__}"
                 self.blocked_event = True
                 self.blocked_sequence = sequence
                 break
@@ -298,21 +411,6 @@ class OpenApiStockConsumerBridge:
                 self.blocked_event = True
                 self.blocked_sequence = sequence
                 # Do not advance cursor or send the event to ConsumerRuntime.
-                break
-
-            try:
-                final_event = normalize_stock_adapter_event(
-                    event,
-                    continuity_status=self.continuity_status,
-                )
-            except Exception as exc:
-                self.malformed += 1
-                self.errors += 1
-                self.last_error = f"event_normalization:{type(exc).__name__}"
-                self.blocked_event = True
-                self.blocked_sequence = sequence
-                # Raw has already been persisted; preserve this fact and block
-                # further sequence advancement until operator investigation.
                 break
 
             try:
