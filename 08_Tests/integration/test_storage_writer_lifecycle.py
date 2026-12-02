@@ -1,0 +1,225 @@
+from __future__ import annotations
+
+import asyncio
+from datetime import datetime, timezone
+
+import pytest
+
+from ai_kiwoom_gateway.capture.models import PendingRawCapture
+from ai_kiwoom_gateway.errors import StorageError
+from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
+from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
+from ai_kiwoom_gateway.storage.writer import StorageWriter
+
+
+def _capture(capture_id: str) -> PendingRawCapture:
+    now = datetime.now(timezone.utc)
+    return PendingRawCapture(
+        capture_id=capture_id,
+        session_id="writer-session",
+        collector_id="writer-test",
+        collector_sequence=1,
+        source="KIWOOM",
+        source_channel="KIWOOM_REST",
+        source_endpoint="synthetic",
+        transport="REST",
+        capture_type="RAW_REST_RESPONSE",
+        asset_class=None,
+        market=None,
+        symbol=None,
+        request_id=capture_id,
+        subscription_id=None,
+        source_time_raw=None,
+        source_time=None,
+        source_time_quality="MISSING",
+        received_at=now,
+        capture_completed_at=now,
+        capture_fidelity="WIRE_EXACT",
+        request_context={},
+        payload_encoding="UTF8_TEXT",
+        payload_raw=b"{}",
+        payload_sha256="0" * 64,
+        payload_size_bytes=2,
+        transport_status="HTTP_200",
+        validation={},
+        metadata={},
+    )
+
+
+def _store(tmp_path):
+    store = SQLiteStore.open(tmp_path / "writer.sqlite3")
+    store.initialize_schema("04_Core/storage/schema_v0.1.sql")
+    store.create_session(
+        session_id="writer-session",
+        gateway_version="0.1.0",
+        config_hash="test",
+        host_instance_id="test-host",
+    )
+    return store
+
+
+def _writer(store, *, queue_maxsize=4, allocator=None):
+    return StorageWriter(
+        store,
+        allocator or StoreSequenceAllocator(store.connection, range_size=8),
+        queue_maxsize=queue_maxsize,
+    )
+
+
+@pytest.mark.asyncio
+async def test_writer_start_stop_is_idempotent_and_terminal(tmp_path):
+    store = _store(tmp_path)
+    writer = _writer(store)
+    try:
+        await writer.start()
+        await writer.start()
+        assert writer.state == "RUNNING"
+        await asyncio.gather(writer.stop(), writer.stop())
+        assert writer.state == "CLOSED"
+        await writer.stop()
+        with pytest.raises(StorageError, match="cannot start from CLOSED"):
+            await writer.start()
+        with pytest.raises(StorageError, match="CLOSED"):
+            await writer.submit(_capture("closed-submit"))
+    finally:
+        store.close()
+
+
+@pytest.mark.asyncio
+async def test_queue_full_rejects_without_allocating_sequence(tmp_path):
+    store = _store(tmp_path)
+
+    class BlockingAllocator:
+        def __init__(self):
+            self.calls = 0
+            self.entered = asyncio.Event()
+            self.release = asyncio.Event()
+            self.real = StoreSequenceAllocator(store.connection, range_size=8)
+
+        async def next_sequence(self):
+            self.calls += 1
+            self.entered.set()
+            await self.release.wait()
+            return await self.real.next_sequence()
+
+    allocator = BlockingAllocator()
+    writer = _writer(store, queue_maxsize=1, allocator=allocator)
+    try:
+        await writer.start()
+        first = asyncio.create_task(writer.submit(_capture("first")))
+        await allocator.entered.wait()
+        second = asyncio.create_task(writer.submit(_capture("second")))
+        await asyncio.sleep(0)
+        rejected = await writer.submit(_capture("third"))
+        assert rejected.status == "COLLECTED_NOT_PERSISTED"
+        assert rejected.error_code == "StorageQueueFull"
+        assert rejected.store_sequence is None
+        assert allocator.calls == 1
+        allocator.release.set()
+        a1, a2 = await asyncio.gather(first, second)
+        assert [a1.store_sequence, a2.store_sequence] == [1, 2]
+        await writer.stop()
+    finally:
+        allocator.release.set()
+        if writer.state == "RUNNING":
+            await writer.stop()
+        store.close()
+
+
+@pytest.mark.asyncio
+async def test_cancelled_submitter_does_not_cancel_accepted_write(tmp_path):
+    store = _store(tmp_path)
+    writer = _writer(store)
+    try:
+        await writer.start()
+        task = asyncio.create_task(writer.submit(_capture("cancel-caller")))
+        await asyncio.sleep(0)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        await writer.stop()
+        row = store.connection.execute(
+            "SELECT capture_id, store_sequence FROM raw_capture"
+        ).fetchone()
+        assert row["capture_id"] == "cancel-caller"
+        assert row["store_sequence"] == 1
+    finally:
+        if writer.state == "RUNNING":
+            await writer.stop()
+        store.close()
+
+
+@pytest.mark.asyncio
+async def test_worker_fatal_error_settles_current_and_queued_requests(tmp_path):
+    store = _store(tmp_path)
+
+    class FatalAllocator:
+        def __init__(self):
+            self.calls = 0
+            self.entered = asyncio.Event()
+            self.release = asyncio.Event()
+
+        async def next_sequence(self):
+            self.calls += 1
+            if self.calls == 1:
+                self.entered.set()
+                await self.release.wait()
+                raise KeyboardInterrupt("synthetic worker-fatal")
+            return self.calls
+
+    allocator = FatalAllocator()
+    writer = _writer(store, queue_maxsize=4, allocator=allocator)
+    try:
+        await writer.start()
+        first = asyncio.create_task(writer.submit(_capture("fatal-current")))
+        await allocator.entered.wait()
+        second = asyncio.create_task(writer.submit(_capture("fatal-queued")))
+        await asyncio.sleep(0)
+        allocator.release.set()
+        a1, a2 = await asyncio.wait_for(
+            asyncio.gather(first, second),
+            timeout=2,
+        )
+        assert a1.status == "COLLECTED_NOT_PERSISTED"
+        assert a1.error_code == "StorageWriterWorkerFailed"
+        assert a2.status == "COLLECTED_NOT_PERSISTED"
+        assert a2.error_code == "StorageWriterWorkerFailed"
+        assert writer.state == "FAILED"
+        with pytest.raises(StorageError, match="FAILED"):
+            await writer.submit(_capture("after-failure"))
+        with pytest.raises(StorageError, match="worker failed"):
+            await writer.stop()
+    finally:
+        allocator.release.set()
+        task = getattr(writer, "_task", None)
+        if task is not None and not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+        store.close()
+
+
+@pytest.mark.asyncio
+async def test_submit_racing_stop_is_either_accepted_or_rejected(tmp_path):
+    store = _store(tmp_path)
+    writer = _writer(store)
+    try:
+        await writer.start()
+        submissions = [
+            asyncio.create_task(writer.submit(_capture(f"race-{i}")))
+            for i in range(20)
+        ]
+        stopper = asyncio.create_task(writer.stop())
+        results = await asyncio.gather(*submissions, return_exceptions=True)
+        await stopper
+        accepted = [item for item in results if not isinstance(item, BaseException)]
+        rejected = [item for item in results if isinstance(item, StorageError)]
+        assert len(accepted) + len(rejected) == len(submissions)
+        assert all(item.status == "PERSISTED" for item in accepted)
+        assert writer.state == "CLOSED"
+        assert store.connection.execute(
+            "SELECT COUNT(*) FROM raw_capture"
+        ).fetchone()[0] == len(accepted)
+    finally:
+        if writer.state == "RUNNING":
+            await writer.stop()
+        store.close()
