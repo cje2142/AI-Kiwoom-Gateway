@@ -126,12 +126,19 @@ async def test_composition_root_stop_is_idempotent_and_finalizes_session(tmp_pat
     )
 
     assert runtime.state == "CLOSED"
-    row = runtime.store.connection.execute(
-        "SELECT status FROM capture_session WHERE session_id = ?",
-        ("composition-session",),
-    ).fetchone() if runtime._store is not None else None
-    # Store is intentionally closed by the owner after finalization.
-    assert row is None
+    with pytest.raises(StorageError, match="not started"):
+        _ = runtime.store
+
+    connection = sqlite3.connect(str(tmp_path / "composition.sqlite3"))
+    try:
+        row = connection.execute(
+            "SELECT status, notes FROM capture_session WHERE session_id = ?",
+            ("composition-session",),
+        ).fetchone()
+        assert row is not None
+        assert row[0] == "CLOSED"
+    finally:
+        connection.close()
 
 
 @pytest.mark.asyncio
