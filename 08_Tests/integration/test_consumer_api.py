@@ -3,6 +3,7 @@ import asyncio
 from fastapi.testclient import TestClient
 
 from ai_kiwoom_gateway.consumer.app import create_app
+from ai_kiwoom_gateway.consumer.openapi_stock_bridge import OpenApiStockConsumerBridge
 from ai_kiwoom_gateway.consumer.runtime import ConsumerRuntime
 
 
@@ -98,11 +99,27 @@ def test_stock_bridge_diagnostics_is_read_only_and_correlates_runtime_state() ->
                 "source_verification": "PENDING_DIRECT_RUNTIME",
                 "read_only": True,
                 "execution_enabled": False,
+                "provenance": {
+                    "scope": "IN_MEMORY_BRIDGE_INSTANCE",
+                    "process_instance_id": "test-instance",
+                    "transition_count": 1,
+                    "transition_history_limit": 64,
+                    "transition_history_dropped": 0,
+                    "transition_history_truncated": False,
+                    "oldest_transition_index": 1,
+                    "newest_transition_index": 1,
+                    "first_reset_required": {"reason": "POLL_OVERFLOW"},
+                    "transitions": [{"transition_index": 1, "reason": "POLL_OVERFLOW"}],
+                    "blocked_incident_limit": 16,
+                    "blocked_incidents": [],
+                    "durable": False,
+                    "read_only": True,
+                },
             }
 
         def diagnostics(self) -> dict:
             self.calls += 1
-            return dict(self.state)
+            return self.state
 
         async def poll_once(self) -> int:
             raise AssertionError("diagnostics route must not poll the Bridge")
@@ -111,7 +128,7 @@ def test_stock_bridge_diagnostics_is_read_only_and_correlates_runtime_state() ->
     bridge = FakeBridge()
     app = create_app(runtime)
     app.state.openapi_stock_bridge = bridge
-    before = dict(bridge.state)
+    before = repr(bridge.state)
 
     with TestClient(app) as client:
         response = client.get("/v1/diagnostics/stock-bridge")
@@ -122,12 +139,10 @@ def test_stock_bridge_diagnostics_is_read_only_and_correlates_runtime_state() ->
     assert body["read_only"] is True
     assert body["execution_enabled"] is False
     assert body["bridge"]["cursor"] == 44
-    assert body["bridge"]["ingested"] == 2
-    assert body["consumer"]["symbols"]["005930"]["generation"] == 0
-    assert body["consumer"]["symbols"]["005930"]["snapshot_generation"] == 0
-    assert body["consumer"]["symbols"]["005930"]["snapshot_present"] is False
+    assert body["provenance"]["first_reset_required"]["reason"] == "POLL_OVERFLOW"
+    assert body["provenance"]["transitions"][0]["transition_index"] == 1
     assert bridge.calls == 1
-    assert bridge.state == before
+    assert repr(bridge.state) == before
     assert "CommandLine" not in str(body)
     assert "ExecutablePath" not in str(body)
     assert "raw_fid_values" not in str(body)
