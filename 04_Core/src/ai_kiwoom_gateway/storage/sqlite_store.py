@@ -220,6 +220,60 @@ class SQLiteStore:
             self._rollback_write_failure(exc)
             raise StorageError("failed to create raw segment catalog row") from exc
 
+    def _insert_storage_audit(
+        self,
+        *,
+        action: str,
+        session_id: str | None,
+        segment_id: str | None,
+        capture_id: str | None,
+        severity: str,
+        details: dict[str, object] | None,
+        occurred_at: datetime | None = None,
+    ) -> None:
+        self.connection.execute(
+            """INSERT INTO storage_audit(
+                occurred_at, action, session_id, segment_id,
+                capture_id, severity, details_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (
+                (occurred_at or datetime.now(timezone.utc)).isoformat(),
+                action,
+                session_id,
+                segment_id,
+                capture_id,
+                severity,
+                json.dumps(details or {}, ensure_ascii=False, sort_keys=True),
+            ),
+        )
+
+    def record_storage_audit(
+        self,
+        *,
+        action: str,
+        session_id: str | None = None,
+        segment_id: str | None = None,
+        capture_id: str | None = None,
+        severity: str = "INFO",
+        details: dict[str, object] | None = None,
+        occurred_at: datetime | None = None,
+    ) -> None:
+        """Persist a standalone audit record using the store's write boundary."""
+        try:
+            self._insert_storage_audit(
+                action=action,
+                session_id=session_id,
+                segment_id=segment_id,
+                capture_id=capture_id,
+                severity=severity,
+                details=details,
+                occurred_at=occurred_at,
+            )
+            self._commit_write()
+        except sqlite3.Error as exc:
+            self._rollback_write_failure(exc)
+            raise StorageError("failed to record storage audit") from exc
+
     def update_raw_segment_progress(
         self,
         *,
@@ -228,6 +282,7 @@ class SQLiteStore:
         last_received_at: datetime,
         event_count: int,
         file_size_bytes: int,
+        audit_details: dict[str, object] | None = None,
     ) -> None:
         try:
             cursor = self.connection.execute(
@@ -253,6 +308,16 @@ class SQLiteStore:
                 raise StorageError(
                     "raw segment is missing or not OPEN"
                 )
+            if audit_details is not None:
+                segment = self.fetch_raw_segment(segment_id)
+                self._insert_storage_audit(
+                    action="RAW_SEGMENT_PROGRESS",
+                    session_id=segment["session_id"],
+                    segment_id=segment_id,
+                    capture_id=audit_details.get("capture_id"),
+                    severity=str(audit_details.get("severity", "INFO")),
+                    details=audit_details,
+                )
             self._commit_write()
         except sqlite3.Error as exc:
             self._rollback_write_failure(exc)
@@ -268,6 +333,7 @@ class SQLiteStore:
         file_size_bytes: int,
         segment_sha256: str,
         status: str = "CLOSED",
+        audit_details: dict[str, object] | None = None,
     ) -> None:
         if status not in {"CLOSED", "VERIFIED", "RECOVERED", "CORRUPT", "ARCHIVED"}:
             raise ValueError("unsupported raw segment close status")
@@ -300,6 +366,16 @@ class SQLiteStore:
                 )
                 raise StorageError(
                     "raw segment is missing or not OPEN"
+                )
+            if audit_details is not None:
+                segment = self.fetch_raw_segment(segment_id)
+                self._insert_storage_audit(
+                    action="RAW_SEGMENT_CLOSED",
+                    session_id=segment["session_id"],
+                    segment_id=segment_id,
+                    capture_id=audit_details.get("capture_id"),
+                    severity=str(audit_details.get("severity", "INFO")),
+                    details=audit_details,
                 )
             self._commit_write()
         except sqlite3.Error as exc:
