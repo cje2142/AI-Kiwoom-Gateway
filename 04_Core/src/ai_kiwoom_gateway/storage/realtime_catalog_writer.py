@@ -139,10 +139,12 @@ class RealtimeSegmentStorageWriter:
                     if payload and not payload.endswith(b"\n"):
                         issues.append("TRAILING_PARTIAL_LINE")
                     for index, line in enumerate(lines, start=1):
-                        if not line.endswith(b"\n"):
-                            continue
+                        complete_line = line.endswith(b"\n")
+                        # Parse a trailing fragment for diagnostics when it is valid JSON,
+                        # but keep the partial-line issue so it can never be considered CLEAN.
+                        raw_line = line[:-1] if complete_line else line
                         try:
-                            record = json.loads(line.decode("utf-8"))
+                            record = json.loads(raw_line.decode("utf-8"))
                         except (UnicodeDecodeError, json.JSONDecodeError):
                             issues.append(f"INVALID_JSON_LINE:{index}")
                             continue
@@ -161,7 +163,7 @@ class RealtimeSegmentStorageWriter:
                             issues.append(f"NON_MONOTONIC_SEQUENCE:{index}")
                         last_sequence = sequence
                         record_count += 1
-                        event_hashes.append(hashlib.sha256(line[:-1]).hexdigest())
+                        event_hashes.append(hashlib.sha256(raw_line).hexdigest())
                 except OSError:
                     issues.append("FILE_READ_ERROR")
 
