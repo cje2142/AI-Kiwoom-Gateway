@@ -135,13 +135,20 @@ def verify_legacy_candidate_projection(
     lineage = candidate.get("lineage")
     if not isinstance(lineage, Mapping):
         raise IngressContractError("candidate lineage is required")
-    if int(lineage.get("store_sequence", -1)) != identity.adapter_sequence:
+    try:
+        candidate_sequence = int(lineage.get("store_sequence", -1))
+    except (TypeError, ValueError) as exc:
+        raise IngressContractError("candidate sequence is invalid") from exc
+    if candidate_sequence != identity.adapter_sequence:
         raise IngressContractError("candidate sequence differs from Adapter sequence")
 
     received = candidate.get("received_at")
     if not isinstance(received, str):
         raise IngressContractError("candidate received_at is required")
-    candidate_received = datetime.fromisoformat(received.replace("Z", "+00:00"))
+    try:
+        candidate_received = datetime.fromisoformat(received.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise IngressContractError("candidate received_at is invalid") from exc
     if candidate_received.tzinfo is None:
         raise IngressContractError("candidate received_at must be timezone-aware")
     adapter_received = datetime.fromisoformat(identity.received_at)
