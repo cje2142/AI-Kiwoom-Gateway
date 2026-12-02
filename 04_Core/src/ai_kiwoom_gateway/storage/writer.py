@@ -173,8 +173,8 @@ class StorageWriter:
                     self._queue.task_done()
                     current = None
 
-                # CLOSING is set before stop waits for this event. Once all
-                # accepted queue entries have drained, the worker exits.
+                # A stop transition and a new admission are serialized by
+                # _state_lock. Once CLOSING is visible, no new item can enter.
                 if self._state is _WriterState.CLOSING and self._queue.empty():
                     return
         except asyncio.CancelledError as exc:
