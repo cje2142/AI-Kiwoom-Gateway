@@ -126,7 +126,7 @@ async def test_composition_root_stop_is_idempotent_and_finalizes_session(tmp_pat
     )
 
     assert runtime.state == "CLOSED"
-    with pytest.raises(StorageError, match="not started"):
+    with pytest.raises(StorageError, match="not available"):
         _ = runtime.store
 
     connection = sqlite3.connect(str(tmp_path / "composition.sqlite3"))
