@@ -89,6 +89,12 @@ class RealtimeSegmentStorageWriter:
             last_received_at=capture.received_at,
             event_count=segment.writer.event_count,
             file_size_bytes=result.file_size_bytes,
+            audit_details={
+                "capture_id": capture.capture_id,
+                "store_sequence": store_sequence,
+                "event_sha256": result.event_sha256,
+                "file_size_bytes": result.file_size_bytes,
+            },
         )
 
         if (
@@ -156,4 +162,10 @@ class RealtimeSegmentStorageWriter:
             file_size_bytes=summary["file_size_bytes"],
             segment_sha256=summary["segment_sha256"],
             status="CLOSED",
+            audit_details={
+                "store_sequence": segment.last_store_sequence,
+                "event_count": summary["event_count"],
+                "file_size_bytes": summary["file_size_bytes"],
+                "segment_sha256": summary["segment_sha256"],
+            },
         )
