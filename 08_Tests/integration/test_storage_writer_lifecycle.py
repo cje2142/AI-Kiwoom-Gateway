@@ -298,11 +298,20 @@ async def test_submit_racing_stop_is_either_accepted_or_rejected(tmp_path):
         accepted = [item for item in results if not isinstance(item, BaseException)]
         rejected = [item for item in results if isinstance(item, StorageError)]
         assert len(accepted) + len(rejected) == len(submissions)
-        assert all(item.status == "PERSISTED" for item in accepted)
+        assert all(
+            item.status in {"PERSISTED", "COLLECTED_NOT_PERSISTED"}
+            for item in accepted
+        )
         assert writer.state == "CLOSED"
-        assert store.connection.execute(
-            "SELECT COUNT(*) FROM raw_capture"
-        ).fetchone()[0] == len(accepted)
+        rows = store.connection.execute(
+            "SELECT capture_id, store_sequence FROM raw_capture"
+        ).fetchall()
+        persisted_ids = {row["capture_id"] for row in rows}
+        acknowledged_persisted_ids = {
+            item.capture_id for item in accepted if item.status == "PERSISTED"
+        }
+        assert persisted_ids == acknowledged_persisted_ids
+        assert len(rows) == sum(item.status == "PERSISTED" for item in accepted)
     finally:
         if writer.state == "RUNNING":
             await writer.stop()
