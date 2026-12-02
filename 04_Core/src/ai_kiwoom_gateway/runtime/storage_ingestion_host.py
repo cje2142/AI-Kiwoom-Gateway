@@ -150,6 +150,7 @@ class StorageIngestionHost:
         # close, session finalization, and DB connection close.
         try:
             await self._runtime.stop(
+                force_crashed=bool(errors),
                 notes=notes or (
                     "; ".join(type(exc).__name__ for exc in errors)
                     if errors else "host shutdown"
