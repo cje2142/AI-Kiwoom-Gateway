@@ -115,9 +115,9 @@ class StorageWriter:
 
         if stop_task is not None:
             await asyncio.shield(stop_task)
-            return
-        if task is not None:
+        elif task is not None:
             await asyncio.shield(task)
+
         if self._worker_error is not None:
             raise StorageError("StorageWriter worker failed") from self._worker_error
 
@@ -126,8 +126,14 @@ class StorageWriter:
             async with self._state_lock:
                 self._state = _WriterState.CLOSED
             return
+
         try:
-            await self._queue.put(None)
+            if not task.done():
+                # Wait for already accepted requests without inserting a
+                # sentinel into a possibly full bounded queue. Once drained,
+                # the worker is idle and the sentinel admission is immediate.
+                await self._queue.join()
+                await self._queue.put(None)
             await task
         except BaseException:
             async with self._state_lock:
