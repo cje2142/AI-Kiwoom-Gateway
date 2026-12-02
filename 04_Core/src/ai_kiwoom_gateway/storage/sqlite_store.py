@@ -230,7 +230,7 @@ class SQLiteStore:
         file_size_bytes: int,
     ) -> None:
         try:
-            self.connection.execute(
+            cursor = self.connection.execute(
                 """UPDATE raw_segment
                 SET last_store_sequence = ?,
                     last_received_at = ?,
@@ -245,6 +245,14 @@ class SQLiteStore:
                     segment_id,
                 ),
             )
+            if cursor.rowcount != 1:
+                self.connection.rollback()
+                self._metrics.record_sqlite_write_failure(
+                    "RawSegmentStateConflict"
+                )
+                raise StorageError(
+                    "raw segment is missing or not OPEN"
+                )
             self._commit_write()
         except sqlite3.Error as exc:
             self._rollback_write_failure(exc)
@@ -264,7 +272,7 @@ class SQLiteStore:
         if status not in {"CLOSED", "VERIFIED", "RECOVERED", "CORRUPT", "ARCHIVED"}:
             raise ValueError("unsupported raw segment close status")
         try:
-            self.connection.execute(
+            cursor = self.connection.execute(
                 """UPDATE raw_segment
                 SET last_store_sequence = ?,
                     last_received_at = ?,
@@ -273,7 +281,7 @@ class SQLiteStore:
                     segment_sha256 = ?,
                     status = ?,
                     closed_at = ?
-                WHERE segment_id = ?""",
+                WHERE segment_id = ? AND status = 'OPEN'""",
                 (
                     last_store_sequence,
                     last_received_at.isoformat(),
@@ -285,6 +293,14 @@ class SQLiteStore:
                     segment_id,
                 ),
             )
+            if cursor.rowcount != 1:
+                self.connection.rollback()
+                self._metrics.record_sqlite_write_failure(
+                    "RawSegmentStateConflict"
+                )
+                raise StorageError(
+                    "raw segment is missing or not OPEN"
+                )
             self._commit_write()
         except sqlite3.Error as exc:
             self._rollback_write_failure(exc)
