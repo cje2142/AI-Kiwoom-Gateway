@@ -408,7 +408,14 @@ os._exit(74)
     next_ack = await recovered_writer.submit(_capture("crash-after-append", 2))
     assert next_ack.status == "PERSISTED"
     assert next_ack.store_sequence > ack.store_sequence
-    assert segment_path.read_bytes().count(b"\n") == 2
+    raw_after_next = segment_path.read_bytes()
+    assert raw_after_next.count(b"\n") == 2
+    parsed_sequences = [
+        __import__("json").loads(line)["store_sequence"]
+        for line in raw_after_next.splitlines()
+    ]
+    assert parsed_sequences == sorted(set(parsed_sequences))
+    assert parsed_sequences[-1] == next_ack.store_sequence
     recovered_writer.close_all()
     reopened_store.close()
 
