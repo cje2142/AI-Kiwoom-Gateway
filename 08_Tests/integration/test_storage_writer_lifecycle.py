@@ -67,6 +67,78 @@ def _writer(store, *, queue_maxsize=4, allocator=None):
 
 
 @pytest.mark.asyncio
+async def test_writer_start_stop_diagnostics_only(tmp_path, capsys):
+    """One-test probe: report worker/task/event state around start and stop."""
+    store = _store(tmp_path)
+    writer = _writer(store)
+    try:
+        print("DIAG phase=before_start state=", writer.state,
+              "worker_done=", writer._worker_done.is_set(),
+              "queue_size=", writer.queue_size, flush=True)
+
+        await writer.start()
+        worker = writer._task
+        print("DIAG phase=after_start state=", writer.state,
+              "worker_exists=", worker is not None,
+              "worker_done=", writer._worker_done.is_set(),
+              "worker_task_done=", worker.done() if worker else None,
+              "worker_task_cancelled=", worker.cancelled() if worker else None,
+              "worker_task_name=", worker.get_name() if worker else None,
+              "queue_size=", writer.queue_size, flush=True)
+
+        await asyncio.sleep(0)
+        print("DIAG phase=after_worker_yield state=", writer.state,
+              "worker_done=", writer._worker_done.is_set(),
+              "worker_task_done=", worker.done() if worker else None,
+              "worker_task_cancelled=", worker.cancelled() if worker else None,
+              "queue_size=", writer.queue_size, flush=True)
+
+        stop_task = asyncio.create_task(writer.stop(), name="diagnostic-stop")
+        await asyncio.sleep(0)
+        print("DIAG phase=stop_entered state=", writer.state,
+              "worker_done=", writer._worker_done.is_set(),
+              "worker_task_done=", worker.done() if worker else None,
+              "stop_task_done=", stop_task.done(),
+              "stop_task_name=", stop_task.get_name(),
+              "queue_size=", writer.queue_size, flush=True)
+
+        try:
+            await asyncio.wait_for(asyncio.shield(stop_task), timeout=3)
+        except asyncio.TimeoutError:
+            print("DIAG phase=stop_timeout state=", writer.state,
+                  "worker_done=", writer._worker_done.is_set(),
+                  "worker_task_done=", worker.done() if worker else None,
+                  "worker_task_stack=",
+                  [f"{frame.f_code.co_name}:{frame.f_lineno}"
+                   for frame in worker.get_stack()] if worker else None,
+                  "stop_task_done=", stop_task.done(),
+                  "stop_task_stack=",
+                  [f"{frame.f_code.co_name}:{frame.f_lineno}"
+                   for frame in stop_task.get_stack()],
+                  "queue_size=", writer.queue_size, flush=True)
+            stop_task.cancel()
+            await asyncio.gather(stop_task, return_exceptions=True)
+            if worker is not None and not worker.done():
+                worker.cancel()
+                await asyncio.gather(worker, return_exceptions=True)
+            print("DIAG phase=after_diagnostic_cleanup state=", writer.state,
+                  "worker_done=", writer._worker_done.is_set(),
+                  "worker_task_done=", worker.done() if worker else None,
+                  "queue_size=", writer.queue_size, flush=True)
+            pytest.fail("diagnostic stop timed out after 3 seconds")
+        print("DIAG phase=stop_complete state=", writer.state,
+              "worker_done=", writer._worker_done.is_set(),
+              "worker_task_done=", worker.done() if worker else None,
+              "stop_task_done=", stop_task.done(),
+              "queue_size=", writer.queue_size, flush=True)
+    finally:
+        if writer._task is not None and not writer._task.done():
+            writer._task.cancel()
+            await asyncio.gather(writer._task, return_exceptions=True)
+        store.close()
+
+
+@pytest.mark.asyncio
 async def test_writer_start_stop_is_idempotent_and_terminal(tmp_path):
     store = _store(tmp_path)
     writer = _writer(store)
