@@ -103,7 +103,7 @@ def test_bridge_poll_ingests_event_with_ingress_identity_and_keeps_quality_pendi
         event = stock_trade_event(1)
 
         def fetch(url, timeout):
-            if "after_sequence=0&limit=1" in url:
+            if url.rsplit("?", 1)[-1] == "after_sequence=0&limit=1":
                 return {"latest_sequence": 0, "oldest_sequence": None, "events": [], "overflow_detected": False}
             return {"latest_sequence": 1, "oldest_sequence": 1, "events": [event], "overflow_detected": False}
 
