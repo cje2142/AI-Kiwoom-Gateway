@@ -110,7 +110,7 @@ class StorageIngestionHost:
         self._accept_operations=False
 
     async def run_operation(self, operation: Callable[[], Awaitable[Any]])->Any:
-        """Run one external REST/scheduled operation under the host intake gate."""
+        """Run one REST/scheduled operation under the host intake gate."""
         async with self._operation_condition:
             if not self._accept_operations or self._state!="RUNNING":
                 raise StorageError("StorageIngestionHost is not accepting operations")
@@ -121,6 +121,19 @@ class StorageIngestionHost:
             async with self._operation_condition:
                 self._active_operations-=1
                 self._operation_condition.notify_all()
+
+    async def collect_rest(self, collector: Any, request: Any)->Any:
+        """Managed entry point for REST collection; scheduler must call this."""
+        collect=getattr(collector,"collect",None)
+        if not callable(collect):
+            raise TypeError("REST collector must expose collect(request)")
+        return await self.run_operation(lambda: collect(request))
+
+    def submitter_for(self, collector: Any)->Callable[[Any],Awaitable[Any]]:
+        """Return a gated submit callback for non-runner realtime ingestion."""
+        async def submit(capture: Any)->Any:
+            return await self.run_operation(lambda: self._runtime.submit(capture))
+        return submit
 
     async def wait_for_operations(self)->None:
         async with self._operation_condition:
