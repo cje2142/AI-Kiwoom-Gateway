@@ -380,8 +380,12 @@ async def test_stop_and_worker_failure_race_completes_without_hanging(tmp_path):
                 break
             await asyncio.sleep(0)
         assert writer.queue_size == 1
+
         stopper = asyncio.create_task(writer.stop())
-        await asyncio.sleep(0)
+        for _ in range(20):
+            if writer.state == "CLOSING":
+                break
+            await asyncio.sleep(0)
         assert writer.state == "CLOSING"
         allocator.release.set()
 
