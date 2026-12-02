@@ -184,6 +184,9 @@ class StorageWriter:
             self._record_worker_failure(exc, current)
         finally:
             self._fail_queued_requests()
+            if self._worker_error is not None:
+                async with self._state_lock:
+                    self._state = _WriterState.FAILED
             self._worker_done.set()
 
     def _record_worker_failure(
