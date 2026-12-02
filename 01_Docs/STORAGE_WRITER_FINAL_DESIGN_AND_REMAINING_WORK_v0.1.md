@@ -226,3 +226,37 @@ P5 implementation note (2026-12-03):
 - 운영 경로 수정은 해당 증거·diff 검토 후 별도 명시 승인을 받아야 한다. 이 섹션 자체는 production activation approval이 아니다.
 
 **결론:** 현재 StorageWriter는 synthetic acceptance를 통과했으나 Ops host가 lifecycle owner가 아니다. 지금 승인하는 것은 운영 연결을 위한 격리된 Host Integration Gate 작업뿐이다. 실제 운영 enable/수집 개시는 후속 검토 및 별도 승인 전까지 BLOCKED다.
+
+## 10. Host Integration 작업 기록 (2026-12-03 KST)
+
+전용 브랜치: `feat/storage-ops-host-integration-gate-20261203`
+
+### 구현 반영
+- Added `runtime/storage_ingestion_host.py` with `StorageIngestionHost` and named `StorageRunnerBinding`.
+- Host starts StorageIngestionRuntime first and launches runner tasks only after Runtime reaches RUNNING.
+- Host shutdown rejects new Host lifecycle activity, cancels and awaits runner tasks, invokes explicit runner close hooks in reverse registration order, then requests Runtime shutdown.
+- Runtime stop now accepts `force_crashed`; Host passes it when runner cancellation/close reports an error so capture_session is finalized as CRASHED instead of falsely CLOSED.
+- Added synthetic Host integration tests for startup ordering, persisted raw before orderly shutdown, runner-close failure, and storage-start rollback.
+- Added `10_Ops/config/storage_ingestion_host_v0.1.json`; enabled=false, activation_authorized=false, SYNTHETIC_ONLY, production/network/OAuth/live subscription/execution/orders all prohibited. This file is policy-only and is not consumed by the existing Gateway start script.
+- Added `10_Ops/scripts/test_storage_host_preflight.ps1`; it reads and validates only the policy file and reports POLICY_VALID_DISABLED. It intentionally does not inspect or open a DB, process, or network endpoint.
+- Added Windows PowerShell policy tests under `08_Tests/unit/test_storage_host_preflight_policy.py`, including unsafe flag/path/capacity/disk-floor rejection. These are source additions pending user Windows execution.
+
+### 아직 미완료 / 검증 전
+- Host implementation has not yet been Windows compiled or executed. The new Host shutdown path and test code require local validation.
+- Existing RealtimeSubscriptionRunner.cancel/close behavior must be checked with a fake transport that blocks receive, and a close failure must remain a CRASHED session.
+- Host currently supports generic runner bindings, not a production factory for REST schedules, realtime subscriptions or existing runner orchestration.
+- The Host cannot by itself prove REST in-flight HTTP call quiescence if external tasks invoke collector.collect() outside registered runner tasks. A concrete REST scheduler/host registration contract or explicit collector operation gate is still needed before operating use.
+- Preflight is policy-shape validation only. It does not measure free disk, validate target path ACL, inspect runtime health or prove storage session state. It must not be treated as Ops readiness.
+- Existing start/stop/status scripts and ops_config_v0.1.json remain unchanged.
+- No production paths, existing runtime data, OAuth credentials, Adapter/Consumer processes, WebSocket sessions, live requests, or order/execution paths were touched.
+- No GitHub Actions, main change, PR merge or PR #179 modification occurred.
+
+### Current step status
+1. Lifecycle-owning Host: initial generic binding implementation added; synthetic Windows validation pending.
+2. Atomic shutdown coordination: partial implementation and initial tests added; REST in-flight task ownership and runner cancellation/close race validation remain.
+3. Startup rollback: storage-start failure prevents runner task start; synthetic test added; Windows validation pending.
+4. Ops fail-closed policy/preflight: disabled config and no-side-effect policy validator added; Windows PowerShell execution pending.
+5. Failure injection and sanitized runtime health: not complete.
+6. Existing Adapter/Consumer isolation regressions: not yet rerun on this branch.
+
+**Status: IMPLEMENTED IN PART — NOT WINDOWS VALIDATED — PRODUCTION BLOCKED.**
