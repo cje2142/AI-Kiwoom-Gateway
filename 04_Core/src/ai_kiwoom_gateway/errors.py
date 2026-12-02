@@ -42,3 +42,7 @@ class StorageError(GatewayError):
 
 class ReplayError(GatewayError):
     """Replay execution or input validation failed."""
+
+
+class AmbiguousStorageCommitError(StorageError):
+    """NDJSON append succeeded but its catalog commit failed; do not retry."""
