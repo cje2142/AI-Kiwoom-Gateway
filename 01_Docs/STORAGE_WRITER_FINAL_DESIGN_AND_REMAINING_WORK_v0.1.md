@@ -81,7 +81,8 @@ P3 구현 메모(2026-12-03):
 - close catalog 실패 시 기존 active segment tracking 유지.
 - collector source를 대조한 결과 Realtime Collector는 이미 `storage_submitter(capture)` callback을 받고 REST Collector는 `StorageWriter.submit(capture)`를 사용한다. Collector 변경 및 runtime composition wiring은 P4 범위로 남겨두며 이번 P3에서 Ops/collector 실행 경로는 수정하지 않음.
 - P3 synthetic failure injection 추가: catalog progress failure 이후 append/close 차단, NDJSON append failure 이후 segment quarantine, close failure tracking retention. Central Writer mixed SQLite/Realtime/SQLite submission 순서가 공통 sequence 1/2/3 및 올바른 backend routing을 유지하는 테스트 추가.
-- 현재 P3 변경은 원격 feature branch에 구현 반영됐으나 Windows compile/pytest 미실행. 정적 소스 대조 외 실행 검증 증거 없음. 상태: **IMPLEMENTED — WINDOWS VALIDATION PENDING**. Read-only reconciliation scanner 자체는 아직 구현 범위에 포함되지 않았고 P3의 별도 필수 하위작업으로 남음.
+- Read-only `reconcile_session(session_id)`를 Realtime backend에 추가. catalog의 `file_path`를 읽어 JSON line shape, capture_id 존재, store_sequence 유효성/단조성, event count, first/last sequence, file size, closed segment SHA-256을 대조하고 `CLEAN`/`MISMATCH` 및 issue 목록을 반환. 파일 및 DB를 수정하지 않는다. Synthetic clean/tamper test는 파일 byte 불변성을 검사한다.
+- 사용자 Windows 검증(2026-12-03), exact HEAD `10d7896127f71e60ce32ac8ff29221e7f88e57c0`: compileall PASS, P3 targeted 15 passed / 2 failed. 실패는 (a) AmbiguousStorageCommitError 문구에 대한 테스트 regex 불일치, (b) Central Writer stop에서 Realtime backend close가 자동 호출된다고 가정한 테스트 기대 오류였다. 두 테스트 기대를 source contract에 맞게 수정했으며, 그 이후 변경과 reconciliation 추가분은 아직 Windows 재실행되지 않았다. 상태는 **IMPLEMENTED — WINDOWS VALIDATION PENDING**이며 P3 PASS로 간주하지 않는다.
 
 ### P4 — Runtime composition root
 1. 하나의 ingestion Runtime이 store/allocator/backends/writer/collectors lifecycle을 구성·소유.
