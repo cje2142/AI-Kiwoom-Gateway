@@ -109,8 +109,8 @@ class StorageIngestionRuntime:
 
     @property
     def store(self) -> SQLiteStore:
-        if self._store is None:
-            raise StorageError("StorageIngestionRuntime is not started")
+        if self._store is None or self._state in {"STOPPING", "CLOSED", "FAILED"}:
+            raise StorageError("StorageIngestionRuntime store is not available")
         return self._store
 
     async def start(self) -> None:
@@ -121,9 +121,9 @@ class StorageIngestionRuntime:
                 raise StorageError(
                     f"StorageIngestionRuntime cannot start from {self._state}"
                 )
-            self._validate_component_injection_points()
             self._state = "STARTING"
             try:
+                self._validate_component_injection_points()
                 cfg = self._config
                 self._store = self._store_factory(cfg.database_path)
                 self._store.initialize_schema(cfg.schema_path)
