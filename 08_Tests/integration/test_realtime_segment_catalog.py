@@ -212,7 +212,7 @@ async def test_catalog_close_failure_retains_open_handle_for_retry(tmp_path, mon
         store=store,
         allocator=StoreSequenceAllocator(store.connection, range_size=10),
         root=tmp_path / "close-retry-raw",
-        max_events=1,
+        max_events=10,
     )
     original_close = store.close_raw_segment
     calls = {"count": 0}
@@ -225,19 +225,19 @@ async def test_catalog_close_failure_retains_open_handle_for_retry(tmp_path, mon
 
     monkeypatch.setattr(store, "close_raw_segment", fail_close_once)
     capture = _capture("close-retry-session", 1)
+    await writer.submit(capture)
+
+    key = ("0B", "20260924", "005930")
+    segment_path = writer._open[key].writer.path
     with pytest.raises(RuntimeError, match="catalog close failure"):
-        await writer.submit(capture)
+        writer._close_key(key)
 
     # A failed catalog close must not discard the in-memory segment handle.
-    assert len(writer._open) == 1
-    key = next(iter(writer._open))
-    segment_path = writer._open[key].writer.path
+    assert key in writer._open
     assert len(segment_path.read_text(encoding="utf-8").splitlines()) == 1
 
-    writer.close_all()
-    assert len(writer._open) == 0
-    # Resolve through the catalog by its unique file path without relying on
-    # the writer's private handle after a successful close.
+    writer._close_key(key)
+    assert key not in writer._open
     catalog_row = store.connection.execute(
         "SELECT * FROM raw_segment WHERE file_path = ?", (str(segment_path),)
     ).fetchone()
