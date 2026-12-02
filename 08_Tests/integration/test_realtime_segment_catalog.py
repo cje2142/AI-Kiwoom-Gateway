@@ -403,6 +403,12 @@ os._exit(74)
     assert row is not None
     assert row["event_count"] == 1
     assert row["last_store_sequence"] == 1
+
+    # A following capture must not reuse a sequence already present in the recovered file.
+    next_ack = await recovered_writer.submit(_capture("crash-after-append", 2))
+    assert next_ack.status == "PERSISTED"
+    assert next_ack.store_sequence > ack.store_sequence
+    assert segment_path.read_bytes().count(b"\\n") == 2
     recovered_writer.close_all()
     reopened_store.close()
 
