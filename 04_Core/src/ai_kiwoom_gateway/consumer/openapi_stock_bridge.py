@@ -11,6 +11,7 @@ from urllib.request import urlopen
 
 from ai_kiwoom_gateway.consumer.runtime import ConsumerRuntime
 from ai_kiwoom_gateway.ingress.realtime_source_contract_v02 import (
+    IngressContractError,
     build_realtime_ingress_identity,
     verify_legacy_candidate_projection,
 )
@@ -240,7 +241,10 @@ class OpenApiStockConsumerBridge:
                 error_name = (
                     "RealtimeNormalizationError"
                     if isinstance(exc, IngressContractError)
-                    and "FID Fields must be an object" in str(exc)
+                    and (
+                        "FID Fields must be an object" in str(exc)
+                        or "required source clock FID is missing" in str(exc)
+                    )
                     else type(exc).__name__
                 )
                 self.last_error = f"event_normalization:{error_name}"
