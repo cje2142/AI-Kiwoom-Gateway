@@ -109,7 +109,11 @@ async def test_queue_full_rejects_without_allocating_sequence(tmp_path):
         first = asyncio.create_task(writer.submit(_capture("first")))
         await allocator.entered.wait()
         second = asyncio.create_task(writer.submit(_capture("second")))
-        await asyncio.sleep(0)
+        for _ in range(20):
+            if writer.queue_size == 1:
+                break
+            await asyncio.sleep(0)
+        assert writer.queue_size == 1
         rejected = await writer.submit(_capture("third"))
         assert rejected.status == "COLLECTED_NOT_PERSISTED"
         assert rejected.error_code == "StorageQueueFull"
@@ -189,6 +193,7 @@ async def test_worker_fatal_error_settles_current_and_queued_requests(tmp_path):
             await writer.submit(_capture("after-failure"))
         with pytest.raises(StorageError, match="worker failed"):
             await writer.stop()
+        assert writer.state == "FAILED"
     finally:
         allocator.release.set()
         task = getattr(writer, "_task", None)
@@ -223,3 +228,31 @@ async def test_submit_racing_stop_is_either_accepted_or_rejected(tmp_path):
         if writer.state == "RUNNING":
             await writer.stop()
         store.close()
+
+
+
+@pytest.mark.asyncio
+async def test_submit_before_start_is_rejected(tmp_path):
+    store = _store(tmp_path)
+    writer = _writer(store)
+    try:
+        with pytest.raises(StorageError, match="NEW"):
+            await writer.submit(_capture("before-start"))
+        assert writer.queue_size == 0
+        assert store.connection.execute(
+            "SELECT COUNT(*) FROM raw_capture"
+        ).fetchone()[0] == 0
+    finally:
+        await writer.stop()
+        store.close()
+
+
+@pytest.mark.asyncio
+async def test_invalid_queue_capacity_is_rejected():
+    connection_store = None
+    with pytest.raises(ValueError, match="queue_maxsize must be > 0"):
+        StorageWriter(
+            connection_store,
+            StoreSequenceAllocator.__new__(StoreSequenceAllocator),
+            queue_maxsize=0,
+        )
