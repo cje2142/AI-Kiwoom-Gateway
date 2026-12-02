@@ -200,8 +200,7 @@ class OpenApiStockConsumerBridge:
         return self._initialize_cursor_impl()
 
     async def _initialize_cursor_impl(self) -> None:
-        # Capture the pre-initialization high-water mark before applying Adapter
-        # metadata so INITIALIZATION_* provenance records the true prior cursor.
+        # Preserve the cursor that existed before Adapter metadata updates it.
         cursor_before = self.cursor
         try:
             payload = await asyncio.to_thread(
