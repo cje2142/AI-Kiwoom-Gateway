@@ -180,3 +180,87 @@ async def test_host_storage_start_failure_never_starts_runner_and_rolls_back(tmp
     assert host.state == "FAILED"
     assert runtime.state == "CLOSED"
     assert runner_started is False
+
+@pytest.mark.asyncio
+async def test_host_operation_gate_waits_for_inflight_rest_operation_before_writer_stop(tmp_path):
+    runtime = StorageIngestionRuntime(_config(tmp_path, "host-inflight"))
+    entered = asyncio.Event()
+    release = asyncio.Event()
+    events: list[str] = []
+
+    async def operation():
+        entered.set()
+        await release.wait()
+        ack = await runtime.submit(_capture("host-inflight", "inflight-raw"))
+        events.append("operation_persisted")
+        return ack
+
+    async def runner():
+        await asyncio.Event().wait()
+
+    async def close():
+        events.append("runner_closed")
+
+    host = StorageIngestionHost(
+        runtime,
+        runners=(StorageRunnerBinding("idle", runner, close),),
+    )
+    await host.start()
+    op_task = asyncio.create_task(host.run_operation(operation))
+    await asyncio.wait_for(entered.wait(), timeout=1)
+
+    stop_task = asyncio.create_task(host.stop())
+    for _ in range(100):
+        if host.state == "STOPPING":
+            break
+        await asyncio.sleep(0)
+    assert host.state == "STOPPING"
+    assert host.active_operations == 1
+    assert not stop_task.done()
+
+    release.set()
+    ack = await op_task
+    await stop_task
+    assert ack.status == "PERSISTED"
+    assert events == ["runner_closed", "operation_persisted"]
+    assert host.state == "CLOSED"
+    assert runtime.state == "CLOSED"
+
+
+@pytest.mark.asyncio
+async def test_host_rejects_new_operation_after_stop_gate_closes(tmp_path):
+    runtime = StorageIngestionRuntime(_config(tmp_path, "host-gate-close"))
+
+    async def runner():
+        await asyncio.Event().wait()
+
+    async def close():
+        return None
+
+    host = StorageIngestionHost(
+        runtime,
+        runners=(StorageRunnerBinding("idle", runner, close),),
+    )
+    await host.start()
+
+    operation_task_entered = asyncio.Event()
+    release = asyncio.Event()
+
+    async def inflight():
+        operation_task_entered.set()
+        await release.wait()
+
+    pending = asyncio.create_task(host.run_operation(inflight))
+    await asyncio.wait_for(operation_task_entered.wait(), timeout=1)
+    stopping = asyncio.create_task(host.stop())
+    for _ in range(100):
+        if host.state == "STOPPING":
+            break
+        await asyncio.sleep(0)
+
+    with pytest.raises(StorageError, match="not accepting operations"):
+        await host.run_operation(lambda: asyncio.sleep(0))
+    release.set()
+    await pending
+    await stopping
+    assert host.state == "CLOSED"
