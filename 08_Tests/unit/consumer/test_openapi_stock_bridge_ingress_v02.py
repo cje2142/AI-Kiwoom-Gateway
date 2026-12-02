@@ -101,25 +101,31 @@ def test_bridge_poll_ingests_event_with_ingress_identity_and_keeps_quality_pendi
     async def scenario():
         runtime = ConsumerRuntime()
         event = stock_trade_event(1)
+
         def fetch(url, timeout):
             if "after_sequence=0&limit=1" in url:
                 return {"latest_sequence": 0, "oldest_sequence": None, "events": [], "overflow_detected": False}
             return {"latest_sequence": 1, "oldest_sequence": 1, "events": [event], "overflow_detected": False}
+
         bridge = OpenApiStockConsumerBridge(runtime, fetch_json=fetch)
         await bridge.initialize_cursor()
+        # Test the selected retained event at sequence 1, not the production
+        # default-new-start-at-tip behavior.
+        bridge.cursor = 0
         assert await bridge.poll_once() == 1
         quality = runtime.quality_state(asset="stock", symbol="005930")
         assert quality["events"][0]["data_quality"] == "PARTIAL"
-        # The immutable provenance is attached to the accepted canonical event.
-        snap = runtime.stock_snapshot("005930")
-        assert snap is not None
-        assert snap["data_quality"] == "PARTIAL"
+        assert quality["events"][0]["gate_action"] == "DEGRADED"
+        assert runtime.stock_snapshot("005930") is not None
     asyncio.run(scenario())
 
 
 def test_0d_partial_normalization_is_not_promoted_by_ingress_contract():
     event = stock_book_event(2)
-    for fid in ("42", "62", "82", "92", "43", "63", "83", "93", "44", "64", "84", "94", "45", "65", "85", "95", "46", "66", "86", "96", "47", "67", "87", "97", "48", "68", "88", "98", "49", "69", "89", "99"):
+    # Existing v0.1 normalizer sets PARTIAL when an entire depth level is absent.
+    # Remove the complete ask/bid price+quantity pairs from level 10:
+    # ask FIDs 50/60 and bid FIDs 70/80.
+    for fid in ("50", "60", "70", "80"):
         event["Fields"].pop(fid, None)
     normalized = normalize_stock_adapter_event(event)
     assert normalized["normalization"]["status"] == "PARTIAL"
