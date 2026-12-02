@@ -8,11 +8,11 @@ import pytest
 from ai_kiwoom_gateway.capture.models import PendingRawCapture
 from ai_kiwoom_gateway.capture.realtime_raw_builder import RealtimeRawCaptureBuilder
 from ai_kiwoom_gateway.collectors.realtime.endpoint_registry import get_realtime_endpoint
-from ai_kiwoom_gateway.storage.realtime_catalog_writer import RealtimeSegmentStorageWriter
 from ai_kiwoom_gateway.errors import StorageError
 from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
 from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
 from ai_kiwoom_gateway.storage.writer import StorageWriter
+from ai_kiwoom_gateway.storage.realtime_catalog_writer import RealtimeSegmentStorageWriter
 
 
 def _capture(capture_id: str) -> PendingRawCapture:
