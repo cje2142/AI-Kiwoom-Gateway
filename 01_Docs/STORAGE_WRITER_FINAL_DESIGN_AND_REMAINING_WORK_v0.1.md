@@ -242,6 +242,10 @@ P5 implementation note (2026-12-03):
 - Added Windows PowerShell policy tests under `08_Tests/unit/test_storage_host_preflight_policy.py`, including unsafe flag/path/capacity/disk-floor rejection. These are source additions pending user Windows execution.
 
 ### 추가 검증 반영 (source-level; Windows 재실행 필요)
+
+- REST Host registration is now explicit: REST collectors are registered by a unique non-empty `_collector_id`, and `collect_rest()` accepts only the exact registered object. The previously unused `rest_collectors` constructor argument is now validated and consumed.
+- Added synthetic tests for registered REST collection held in-flight across concurrent Host.stop() callers, persistence before Writer shutdown, rejection of unregistered collectors and calls after stop gate closure, and duplicate/invalid registration.
+- The existing collector `collect()` method is not monkey-patched. External scheduler callers must route operations through `Host.collect_rest()`; direct calls to `collector.collect()` remain outside Host ownership. No REST Scheduler implementation/factory exists yet, so production scheduling remains gated.
 - Added fake-transport integration coverage using the actual `RealtimeSubscriptionRunner`: startup connect/register, blocked receive, Host cancellation/close, no frame processing, and close-failure CRASHED finalization. The transport is synthetic and performs no network I/O.
 - This test exercises the existing runner's cancellation and `close()` contract but does not establish a graceful protocol-level unsubscribe or production transport behavior.
 
