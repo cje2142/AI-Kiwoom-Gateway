@@ -107,16 +107,26 @@ P4 implementation note (2026-12-03):
 - User Windows validation (2026-12-03 KST), exact P4 HEAD `8bb4d955563d41fe769fe7a3b449dd81bfda43bf`: `compileall` PASS; P4 composition + P2 writer lifecycle + P3 realtime catalog targeted set **22 passed / 0 failed (0.85s)**. Same Worktree P1 regression set (`test_sqlite_segment_catalog_safety.py`, `test_realtime_segment_catalog.py`, `test_storage_failure.py`, `test_raw_first_pipeline.py`, `test_capture_session_finalization.py`) **21 passed / 0 failed (0.96s)**. The pytest-asyncio fixture loop scope deprecation warning was non-failing. P4 state: **PASS — TARGETED WINDOWS VALIDATION**. This is not a full-suite or Ops/live runtime validation; P5 acceptance coverage remains required. Do not enable Ops or production collector startup from this result alone.
 
 ### P5 — 수용 테스트 및 운영 게이트
-- REST SQLite success/failure.
-- Realtime NDJSON append, rotation, close.
-- mixed REST/Realtime 공통 queue와 global sequence ordering.
-- queue saturation 시 sequence 미할당 및 ACK.
-- NDJSON append success + catalog update failure: 중복 append 없음, recovery evidence 확보.
-- close failure: active tracking 보존 및 Runtime shutdown 실패.
-- worker fatal failure: pending Future 누락 없음.
-- start/stop race, submit-during-close, cancellation/timeout.
-- restart/recovery, sequence non-reuse, corrupt segment replay 차단.
-- 테스트는 synthetic fixtures 및 격리 DB/path만 사용.
+
+Required acceptance matrix:
+- REST SQLite success/failure and Raw-first contract.
+- Realtime NDJSON append, rotation, close, catalog consistency and read-only reconciliation.
+- Mixed REST/Realtime captures through one Runtime, bounded queue, one Worker and one Global Sequence stream.
+- Queue saturation: immediate `COLLECTED_NOT_PERSISTED`, `StorageQueueFull`, and no Sequence allocation for the rejected item.
+- NDJSON append success + catalog progress failure: ambiguous ACK, quarantine, no automatic duplicate append.
+- Close failure: active tracking/catalog OPEN preservation and Runtime shutdown failure propagation.
+- Worker fatal failure: settle current and queued Futures, queue accounting completed, session CRASHED.
+- Start/stop race, submit-during-close, cancellation isolation, concurrent stop callers.
+- Restart with a reserved Sequence range: unused values are skipped, never reused.
+- Corrupt/trailing-partial segment: read-only reconciliation returns MISMATCH and does not mutate evidence. Production replay remains gated on verified segment status; this phase does not implement a new replay command.
+
+P5 implementation note (2026-12-03):
+- A dedicated branch `feat/storage-acceptance-p5-20261203` was created from P4 validated/documented HEAD `fb0101e97bda9a7c7ecfbd9ee8739fb1554bb24f`.
+- Added `08_Tests/integration/test_storage_acceptance_p5.py` for system-level mixed routing/global sequence, queue saturation/no sequence for rejected work, sequence reservation gap across Runtime restart, fatal Worker Future settlement, and realtime catalog close failure/session CRASHED.
+- Hardened `StorageIngestionRuntime.writer` to be unavailable outside RUNNING and serialized Runtime submit admission against the lifecycle state lock. This prevents new Runtime API submissions from crossing the STOPPING transition; collector-facing callback replacement still forms the intake stop gate.
+- Existing P1/P2/P3/P4 tests remain the regression suite; no production/ops path or Consumer/Adapter boundary is modified.
+- P5 status: **IMPLEMENTED — WINDOWS ACCEPTANCE VALIDATION PENDING**. Execute only against an isolated temporary DB/path. A full acceptance pass is not established until user Windows runs compileall, P5 acceptance tests and the combined P1-P4 regression set.
+
 
 ## 6. 단계별 완료 기준과 진행 게이트
 
@@ -137,6 +147,8 @@ P4 implementation note (2026-12-03):
 - 사용자 로컬 Windows PowerShell은 사용자가 실행한다. 미실행 작업을 실행 완료로 서술하지 않는다.
 
 ## 8. 현재 진행상태
+- P5 acceptance implementation is isolated on `feat/storage-acceptance-p5-20261203`, branched from P4 documented/validated commit `fb0101e97bda9a7c7ecfbd9ee8739fb1554bb24f`. Synthetic acceptance tests were added; no Windows execution has yet been reported for P5.
+
 - P3 Windows targeted validation (2026-12-03), exact HEAD `16b58eb73d94a8e939b681b4c6116b6d23127c5b`: compileall PASS and realtime catalog + storage writer lifecycle tests **18 passed / 0 failed (0.71s)**. This closes P3 targeted Windows validation; it is not a full-suite or Ops validation.
 - P4 implementation is isolated on `feat/runtime-composition-p4-20261203`, branched from the P3 validated HEAD above. Initial source adds `StorageIngestionRuntime`; targeted tests and design notes are being added. It has not been Windows-validated and does not alter main or PR #179.
 
