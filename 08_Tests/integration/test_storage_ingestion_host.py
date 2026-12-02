@@ -345,3 +345,167 @@ async def test_host_reports_runner_failure_and_marks_storage_session_crashed(tmp
         assert status == ("CRASHED",)
     finally:
         connection.close()
+
+@pytest.mark.asyncio
+async def test_host_with_real_realtime_runner_closes_blocked_receive_without_network(tmp_path):
+    from ai_kiwoom_gateway.collectors.realtime.models import RealtimeFrame, RealtimeSubscription
+    from ai_kiwoom_gateway.collectors.realtime.runner import RealtimeSubscriptionRunner
+
+    events: list[str] = []
+    receive_entered = asyncio.Event()
+    close_called = asyncio.Event()
+
+    class FakeTransport:
+        def __init__(self):
+            self.connected = False
+
+        @property
+        def is_connected(self):
+            return self.connected
+
+        async def connect(self, *, api_path, access_token):
+            events.append("transport_connect")
+            self.connected = True
+
+        async def send(self, payload):
+            events.append("transport_send")
+
+        async def receive(self):
+            receive_entered.set()
+            events.append("receive_waiting")
+            await asyncio.Event().wait()
+            return RealtimeFrame(payload={}, received_at=datetime.now(timezone.utc))
+
+        async def close(self):
+            events.append("transport_close")
+            self.connected = False
+            close_called.set()
+
+    class FakeCollector:
+        async def process_frame(self, frame, *, subscription):
+            events.append("frame_processed")
+            return []
+
+    async def token_provider():
+        events.append("token_requested")
+        return "synthetic-token"
+
+    transport = FakeTransport()
+    runner = RealtimeSubscriptionRunner(
+        transport=transport,
+        collector=FakeCollector(),
+        token_provider=token_provider,
+        max_reconnect_attempts=0,
+    )
+    subscription = RealtimeSubscription(
+        subscription_id="synthetic-subscription",
+        symbols=("005930",),
+        source_endpoints=("0B",),
+    )
+
+    async def run_runner():
+        return await runner.run(subscription=subscription)
+
+    runtime = StorageIngestionRuntime(_config(tmp_path, "host-real-runner"))
+    host = StorageIngestionHost(
+        runtime,
+        runners=(
+            StorageRunnerBinding(
+                "realtime",
+                run_runner,
+                runner.close,
+            ),
+        ),
+    )
+
+    await host.start()
+    await asyncio.wait_for(receive_entered.wait(), timeout=1)
+    assert events[:3] == [
+        "token_requested",
+        "transport_connect",
+        "transport_send",
+    ]
+    assert "receive_waiting" in events
+
+    await host.stop()
+
+    assert host.state == "CLOSED"
+    assert runtime.state == "CLOSED"
+    assert close_called.is_set()
+    assert events.count("transport_close") == 1
+    assert "frame_processed" not in events
+
+
+@pytest.mark.asyncio
+async def test_host_realtime_runner_close_failure_marks_session_crashed(tmp_path):
+    from ai_kiwoom_gateway.collectors.realtime.models import RealtimeSubscription
+    from ai_kiwoom_gateway.collectors.realtime.runner import RealtimeSubscriptionRunner
+
+    receive_entered = asyncio.Event()
+
+    class FakeTransport:
+        @property
+        def is_connected(self):
+            return True
+
+        async def connect(self, *, api_path, access_token):
+            return None
+
+        async def send(self, payload):
+            return None
+
+        async def receive(self):
+            receive_entered.set()
+            await asyncio.Event().wait()
+
+        async def close(self):
+            raise RuntimeError("synthetic transport close failure")
+
+    class FakeCollector:
+        async def process_frame(self, frame, *, subscription):
+            return []
+
+    async def token_provider():
+        return "synthetic-token"
+
+    runner = RealtimeSubscriptionRunner(
+        transport=FakeTransport(),
+        collector=FakeCollector(),
+        token_provider=token_provider,
+        max_reconnect_attempts=0,
+    )
+    runtime = StorageIngestionRuntime(_config(tmp_path, "host-real-runner-close-fail"))
+    host = StorageIngestionHost(
+        runtime,
+        runners=(
+            StorageRunnerBinding(
+                "realtime",
+                lambda: runner.run(
+                    subscription=RealtimeSubscription(
+                        subscription_id="synthetic-close-fail",
+                        symbols=("005930",),
+                        source_endpoints=("0B",),
+                    )
+                ),
+                runner.close,
+            ),
+        ),
+    )
+
+    await host.start()
+    await asyncio.wait_for(receive_entered.wait(), timeout=1)
+    with pytest.raises(StorageError, match="shutdown failed"):
+        await host.stop()
+
+    assert host.state == "FAILED"
+    assert runtime.state == "CLOSED"
+    connection = sqlite3.connect(str(tmp_path / "host.sqlite3"))
+    try:
+        row = connection.execute(
+            "SELECT status FROM capture_session WHERE session_id = ?",
+            ("host-real-runner-close-fail",),
+        ).fetchone()
+        assert row == ("CRASHED",)
+    finally:
+        connection.close()
+
