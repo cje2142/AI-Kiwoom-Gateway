@@ -61,6 +61,7 @@ class RealtimeNdjsonSegmentWriter:
         )
         self._path.parent.mkdir(parents=True, exist_ok=True)
         self._line_number = self._existing_line_count()
+        self._failed = False
 
     @property
     def path(self) -> Path:
@@ -76,6 +77,8 @@ class RealtimeNdjsonSegmentWriter:
         *,
         store_sequence: int,
     ) -> SegmentAppendResult:
+        if self._failed:
+            raise StorageError("realtime segment writer is failed; append is disabled")
         if capture.source_endpoint not in REALTIME_SEGMENT_ENDPOINTS:
             raise StorageError("unsupported realtime segment endpoint")
         if capture.capture_type != "RAW_REALTIME_EVENT":
@@ -128,7 +131,8 @@ class RealtimeNdjsonSegmentWriter:
                 handle.write(line)
                 handle.flush()
         except OSError as exc:
-            raise StorageError("failed to append realtime NDJSON segment") from exc
+            self._failed = True
+            raise StorageError("failed to append realtime NDJSON segment; writer quarantined") from exc
 
         self._line_number += 1
         return SegmentAppendResult(
