@@ -196,3 +196,104 @@ def test_catalog_progress_update_requires_one_open_row(tmp_path) -> None:
     with pytest.raises(StorageError, match="missing or not OPEN"):
         store.update_raw_segment_progress(segment_id="missing", last_store_sequence=1, last_received_at=datetime(2026, 9, 24, tzinfo=timezone.utc), event_count=1, file_size_bytes=100)
     store.close()
+
+
+@pytest.mark.asyncio
+async def test_catalog_close_failure_retains_open_handle_for_retry(tmp_path, monkeypatch) -> None:
+    store = SQLiteStore.open(tmp_path / "close-retry.sqlite3")
+    store.initialize_schema("04_Core/storage/schema_v0.1.sql")
+    store.create_session(
+        session_id="close-retry-session",
+        gateway_version="0.1.0",
+        config_hash="cfg",
+        host_instance_id="test",
+    )
+    writer = RealtimeSegmentStorageWriter(
+        store=store,
+        allocator=StoreSequenceAllocator(store.connection, range_size=10),
+        root=tmp_path / "close-retry-raw",
+        max_events=10,
+    )
+    original_close = store.close_raw_segment
+    calls = {"count": 0}
+
+    def fail_close_once(**kwargs):
+        calls["count"] += 1
+        if calls["count"] == 1:
+            raise RuntimeError("synthetic catalog close failure")
+        return original_close(**kwargs)
+
+    monkeypatch.setattr(store, "close_raw_segment", fail_close_once)
+    capture = _capture("close-retry-session", 1)
+    await writer.submit(capture)
+
+    key = ("0B", "20260924", "005930")
+    segment_path = writer._open[key].writer.path
+    with pytest.raises(RuntimeError, match="catalog close failure"):
+        writer._close_key(key)
+
+    # A failed catalog close must not discard the in-memory segment handle.
+    assert key in writer._open
+    assert len(segment_path.read_text(encoding="utf-8").splitlines()) == 1
+
+    writer._close_key(key)
+    assert key not in writer._open
+    catalog_row = store.connection.execute(
+        "SELECT * FROM raw_segment WHERE file_path = ?", (str(segment_path),)
+    ).fetchone()
+    assert catalog_row is not None
+    assert catalog_row["status"] == "CLOSED"
+    assert catalog_row["event_count"] == 1
+    store.close()
+
+
+def test_segment_reconcile_fails_closed_on_trailing_partial_line(tmp_path) -> None:
+    from ai_kiwoom_gateway.errors import StorageError
+    from ai_kiwoom_gateway.storage.realtime_segment import RealtimeNdjsonSegmentWriter
+
+    segment = RealtimeNdjsonSegmentWriter(
+        root=tmp_path / "partial-raw",
+        source_endpoint="0B",
+        trading_date="20260924",
+        symbol="005930",
+        segment_id="partial-segment",
+    )
+    segment.path.write_bytes(b'{"capture_id":"partial","store_sequence":1}')
+    with pytest.raises(StorageError, match="TRAILING_PARTIAL_LINE"):
+        segment.reconcile_summary()
+
+
+@pytest.mark.asyncio
+async def test_catalog_writer_ack_sequence_matches_existing_capture_after_reconcile(tmp_path, monkeypatch) -> None:
+    store = SQLiteStore.open(tmp_path / "ack-sequence.sqlite3")
+    store.initialize_schema("04_Core/storage/schema_v0.1.sql")
+    store.create_session(
+        session_id="ack-sequence-session",
+        gateway_version="0.1.0",
+        config_hash="cfg",
+        host_instance_id="test",
+    )
+    writer = RealtimeSegmentStorageWriter(
+        store=store,
+        allocator=StoreSequenceAllocator(store.connection, range_size=10),
+        root=tmp_path / "ack-sequence-raw",
+    )
+    capture = _capture("ack-sequence-session", 1)
+    original_update = store.update_raw_segment_progress
+    calls = {"count": 0}
+
+    def fail_once(**kwargs):
+        calls["count"] += 1
+        if calls["count"] == 1:
+            raise RuntimeError("synthetic catalog progress failure")
+        return original_update(**kwargs)
+
+    monkeypatch.setattr(store, "update_raw_segment_progress", fail_once)
+    with pytest.raises(RuntimeError, match="catalog progress"):
+        await writer.submit(capture)
+    ack = await writer.submit(capture)
+    assert ack.status == "PERSISTED"
+    assert ack.store_sequence == 1
+    assert writer._open[("0B", "20260924", "005930")].last_store_sequence == 1
+    writer.close_all()
+    store.close()
