@@ -304,10 +304,9 @@ async def test_catalog_writer_ack_sequence_matches_existing_capture_after_reconc
 
 @pytest.mark.asyncio
 async def test_subprocess_crash_after_ndjson_fsync_before_catalog_progress_recovers(
-    tmp_path, monkeypatch
+    tmp_path,
 ) -> None:
     """A fresh process must reconcile a durable NDJSON append after an abrupt exit."""
-    import asyncio
     import os
     import subprocess
     import sys
@@ -413,7 +412,6 @@ async def test_subprocess_exit_after_catalog_commit_recovers_without_duplicate(
     tmp_path,
 ) -> None:
     """A committed catalog row plus fsynced segment survives a process boundary."""
-    import asyncio
     import os
     import pickle
     import subprocess
