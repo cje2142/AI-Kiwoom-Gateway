@@ -86,6 +86,12 @@ async def test_host_starts_storage_before_runner_and_drains_before_store_close(t
     )
     await host.start()
     assert host.state == "RUNNING"
+    # Runner entry points execute as scheduled tasks; yield until the task
+    # enters its run loop rather than assuming create_task runs inline.
+    for _ in range(100):
+        if events:
+            break
+        await asyncio.sleep(0)
     assert events == ["runner_started"]
 
     ack = await runtime.submit(_capture("host-session", "host-raw-1"))
@@ -156,7 +162,7 @@ async def test_host_storage_start_failure_never_starts_runner_and_rolls_back(tmp
             self.state = "FAILED"
             raise RuntimeError("synthetic storage startup failure")
 
-        async def stop(self, *, notes=None):
+        async def stop(self, *, notes=None, force_crashed=False):
             self.state = "CLOSED"
 
     runtime = FailingRuntime()
