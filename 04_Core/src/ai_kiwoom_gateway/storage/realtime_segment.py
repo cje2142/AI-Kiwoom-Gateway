@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -149,14 +150,17 @@ class RealtimeNdjsonSegmentWriter:
         encoded = json.dumps(
             record, ensure_ascii=False, sort_keys=True, separators=(",", ":")
         ).encode("utf-8")
-        line = encoded + b"\n"
+        line = encoded + b"\\n"
 
         try:
             with self._path.open("ab") as handle:
                 handle.write(line)
                 handle.flush()
+                # flush() transfers Python-buffered bytes to the OS; fsync()
+                # requests that the OS commit file data/metadata to storage.
+                os.fsync(handle.fileno())
         except OSError as exc:
-            raise StorageError("failed to append realtime NDJSON segment") from exc
+            raise StorageError("failed to durably append realtime NDJSON segment") from exc
 
         self._line_number += 1
         return SegmentAppendResult(
@@ -179,7 +183,7 @@ class RealtimeNdjsonSegmentWriter:
         if self._path.exists():
             with self._path.open("rb") as handle:
                 for raw_line in handle:
-                    if not raw_line.endswith(b"\n"):
+                    if not raw_line.endswith(b"\\n"):
                         raise StorageError("REALTIME_SEGMENT_TRAILING_PARTIAL_LINE")
                     decoded = raw_line[:-1]
                     record = json.loads(decoded.decode("utf-8"))
