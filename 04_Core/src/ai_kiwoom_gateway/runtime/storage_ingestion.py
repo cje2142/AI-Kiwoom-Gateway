@@ -113,6 +113,48 @@ class StorageIngestionRuntime:
             raise StorageError("StorageIngestionRuntime store is not available")
         return self._store
 
+    @property
+    def health_snapshot(self) -> dict[str, object]:
+        """Sanitized in-process storage health; never includes paths or payloads."""
+        writer_state = self._writer.state if self._writer is not None else "NOT_CREATED"
+        queue_depth = self._writer.queue_size if self._writer is not None else 0
+        queue_capacity = (
+            self._config.queue_maxsize if self._writer is not None else 0
+        )
+        session_status = (
+            "RUNNING" if self._session_created and self._state in {"RUNNING", "STOPPING"}
+            else "CRASHED" if self._state == "FAILED"
+            else "CLOSED" if self._state == "CLOSED"
+            else "NOT_CREATED"
+        )
+        segment_counts = {"OPEN": 0, "CLOSED": 0, "QUARANTINED": 0}
+        if self._store is not None and self._state not in {"CLOSED", "FAILED"}:
+            try:
+                rows = self._store.connection.execute(
+                    "SELECT status, COUNT(*) AS count FROM raw_segment GROUP BY status"
+                ).fetchall()
+                for row in rows:
+                    status = str(row["status"])
+                    if status in segment_counts:
+                        segment_counts[status] = int(row["count"])
+            except Exception:
+                # Health must fail closed without leaking DB errors or SQL data.
+                session_status = "UNKNOWN"
+        worker_healthy = writer_state == "RUNNING"
+        return {
+            "runtime_state": self._state,
+            "writer_state": writer_state,
+            "worker_healthy": worker_healthy,
+            "queue_depth": queue_depth,
+            "queue_capacity": queue_capacity,
+            "queue_utilization": (
+                queue_depth / queue_capacity if queue_capacity else 0.0
+            ),
+            "session_status": session_status,
+            "segments": segment_counts,
+            "healthy": self._state == "RUNNING" and worker_healthy,
+        }
+
     async def start(self) -> None:
         async with self._lifecycle_lock:
             if self._state == "RUNNING":
