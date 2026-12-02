@@ -6,6 +6,9 @@ from datetime import datetime, timezone
 import pytest
 
 from ai_kiwoom_gateway.capture.models import PendingRawCapture
+from ai_kiwoom_gateway.capture.realtime_raw_builder import RealtimeRawCaptureBuilder
+from ai_kiwoom_gateway.collectors.realtime.endpoint_registry import get_realtime_endpoint
+from ai_kiwoom_gateway.storage.realtime_catalog_writer import RealtimeSegmentStorageWriter
 from ai_kiwoom_gateway.errors import StorageError
 from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
 from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
@@ -499,3 +502,61 @@ async def test_stop_and_worker_failure_race_completes_without_hanging(tmp_path):
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
         store.close()
+
+@pytest.mark.asyncio
+async def test_central_writer_routes_mixed_sqlite_and_realtime_with_one_sequence(
+    tmp_path,
+) -> None:
+    store = _store(tmp_path)
+    backend = RealtimeSegmentStorageWriter(store=store, root=tmp_path / "raw")
+    allocator = StoreSequenceAllocator(store.connection, range_size=8)
+    writer = StorageWriter(
+        store,
+        allocator,
+        queue_maxsize=8,
+        realtime_backend=backend,
+    )
+    realtime = RealtimeRawCaptureBuilder().build_real_entry_capture(
+        session_id="writer-session",
+        collector_id="rt",
+        collector_sequence=2,
+        subscription_id="sub",
+        endpoint=get_realtime_endpoint("0B"),
+        entry={
+            "type": "0B",
+            "item": "005930",
+            "values": {"20": "10000", "15": "+1"},
+        },
+        received_at=datetime(2026, 9, 24, 1, 0, 2, tzinfo=timezone.utc),
+    )
+    try:
+        await writer.start()
+        a1 = await writer.submit(_capture("mixed-sqlite-1"))
+        a2 = await writer.submit(realtime)
+        a3 = await writer.submit(_capture("mixed-sqlite-3"))
+        await writer.stop()
+        assert [a1.store_sequence, a2.store_sequence, a3.store_sequence] == [1, 2, 3]
+        assert a1.storage_location == "SQLITE:raw_capture"
+        assert a2.storage_location is not None and a2.storage_location.startswith("NDJSON:")
+        assert a3.storage_location == "SQLITE:raw_capture"
+        raw_rows = store.connection.execute(
+            "SELECT capture_id, store_sequence FROM raw_capture ORDER BY store_sequence"
+        ).fetchall()
+        assert [(row["capture_id"], row["store_sequence"]) for row in raw_rows] == [
+            ("mixed-sqlite-1", 1),
+            ("mixed-sqlite-3", 3),
+        ]
+        segment_rows = store.connection.execute(
+            "SELECT first_store_sequence, last_store_sequence, event_count, status "
+            "FROM raw_segment"
+        ).fetchall()
+        assert len(segment_rows) == 1
+        assert segment_rows[0]["first_store_sequence"] == 2
+        assert segment_rows[0]["last_store_sequence"] == 2
+        assert segment_rows[0]["event_count"] == 1
+        assert segment_rows[0]["status"] == "CLOSED"
+    finally:
+        if writer.state == "RUNNING":
+            await writer.stop()
+        store.close()
+
