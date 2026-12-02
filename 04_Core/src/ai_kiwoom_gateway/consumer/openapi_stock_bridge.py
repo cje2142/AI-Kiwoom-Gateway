@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 from datetime import datetime, timezone
 from typing import Any, Callable, Mapping
@@ -206,18 +207,21 @@ class OpenApiStockConsumerBridge:
         if not self.raw_session_id:
             raise RuntimeError("RAW_SESSION_ID_NOT_CONFIGURED")
         sequence = identity.adapter_sequence
-        event_fingerprint = json.dumps(
-            {
-                "event_type": identity.event_type,
-                "source_endpoint": identity.source_endpoint,
-                "symbol": identity.symbol,
-                "received_at": identity.received_at,
-                "fields": {str(key): str(value) for key, value in event["Fields"].items()},
-            },
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-        )
+        canonical_event = {
+            "event_type": identity.event_type,
+            "source_endpoint": identity.source_endpoint,
+            "symbol": identity.symbol,
+            "received_at": identity.received_at,
+            "fields": {str(key): str(value) for key, value in event["Fields"].items()},
+        }
+        event_fingerprint = hashlib.sha256(
+            json.dumps(
+                canonical_event,
+                ensure_ascii=False,
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode("utf-8")
+        ).hexdigest()
         pending = self._pending_raw.get(sequence)
         if pending is not None:
             previous_fingerprint, capture = pending
