@@ -152,7 +152,7 @@ class RealtimeSegmentStorageWriter:
         )
 
     def _close_key(self, key: tuple[str, str, str]) -> None:
-        segment = self._open.pop(key)
+        segment = self._open[key]
         summary = segment.writer.close_summary()
         self._store.close_raw_segment(
             segment_id=segment.segment_id,
@@ -169,3 +169,6 @@ class RealtimeSegmentStorageWriter:
                 "segment_sha256": summary["segment_sha256"],
             },
         )
+        # Retain the active entry until both the file summary and catalog close
+        # have succeeded. A close failure must remain visible to shutdown/recovery.
+        self._open.pop(key, None)
