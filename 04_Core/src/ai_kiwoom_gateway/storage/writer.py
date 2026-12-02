@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass
 from enum import Enum
+from typing import Protocol
 
 from ai_kiwoom_gateway.capture.models import PendingRawCapture
 from ai_kiwoom_gateway.errors import StorageError
@@ -16,7 +17,16 @@ from ai_kiwoom_gateway.observability.runtime_metrics import (
 from ai_kiwoom_gateway.storage.models import StorageAck
 from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
 from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
-from ai_kiwoom_gateway.storage.realtime_catalog_writer import RealtimeSegmentStorageWriter
+
+
+class RealtimeStorageBackend(Protocol):
+    def append(
+        self,
+        capture: PendingRawCapture,
+        *,
+        store_sequence: int,
+    ) -> str:
+        """Append one realtime Raw capture using the assigned global sequence."""
 
 
 class _WriterState(str, Enum):
@@ -43,7 +53,7 @@ class StorageWriter:
         *,
         queue_maxsize: int = 1024,
         metrics: RuntimeMetricsRecorder | None = None,
-        realtime_backend: RealtimeSegmentStorageWriter | None = None,
+        realtime_backend: RealtimeStorageBackend | None = None,
     ) -> None:
         if queue_maxsize <= 0:
             raise ValueError("queue_maxsize must be > 0")
