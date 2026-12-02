@@ -117,4 +117,8 @@ Collectors
 - 사용자 Windows 격리 worktree 실행 증거(2026-12-02): exact HEAD `d60942d6a077909cd1285791ad4983dd94a0ecc7`, `compileall` PASS, 신규 P1 test 및 realtime/storage/finalization 회귀 테스트 16 passed / 0 failed (0.72s). pytest-asyncio의 기본 fixture loop scope 미설정 deprecation warning 1건은 있었지만 실패는 아님. P1 상태는 **PASS — TARGETED WINDOWS VALIDATION**. 전체 테스트 스위트 검증은 아님.
 - 현재 P1에 포함하지 않은 사항: backend Protocol/dispatch, bounded queue/lifecycle, allocator 통합, recovery scanner, Runtime composition root.
 - Windows 검증 증거는 PR #179 코멘트 `7348026253`에 요약 백업. PR #179의 소스·목적은 변경하지 않았으며, 해당 코멘트는 교차 PR 작업 기록용 evidence note다.
-- P1을 닫고 다음 작업은 **P2: Generic StorageWriter bounded queue + deterministic lifecycle**로 진행한다. P2는 독립 브랜치/커밋 단위로 구현·검증하고, P3~P5 및 Ops wiring은 P2 이후에도 각 단계 수용 기준 통과 전 확장하지 않는다.
+- P1을 닫고 **P2 구현 초안**을 동일 전용 브랜치에 반영했다. Writer lifecycle 상태(NEW/RUNNING/CLOSING/CLOSED/FAILED), bounded queue, queue-full no-sequence rejection, submit cancellation isolation, worker fatal/cancel Future settlement, stop/drain completion event를 구현했다.
+- P2 lifecycle 통합 테스트 10개를 추가했다: idempotent start/stop, queue full/sequence 미할당, caller cancellation, worker fatal, submit/stop race, pre-start submit rejection, invalid queue capacity, full-queue graceful stop, worker cancellation settlement, stop/fatal race.
+- REST Collector의 `StorageWriter.submit` 호출 및 Realtime Collector submitter callback은 변경하지 않았다.
+- P2 구현은 원격 소스·diff 정적 검토 단계이며 Windows compile/pytest 검증은 미실행이다. 현재 상태는 **IMPLEMENTED — LOCAL VALIDATION PENDING**이며 P2 PASS로 간주하지 않는다.
+- P2 Windows 검증 전에는 P3~P5 및 Ops wiring으로 확장하지 않는다.
