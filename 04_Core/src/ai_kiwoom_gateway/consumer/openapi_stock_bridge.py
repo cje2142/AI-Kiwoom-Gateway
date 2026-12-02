@@ -367,6 +367,13 @@ class OpenApiStockConsumerBridge:
                         self.blocked_event = True
                         self.blocked_sequence = sequence
                         break
+                    else:
+                        self.malformed += 1
+                        self.errors += 1
+                        self.last_error = f"event_ingress_identity:{type(exc).__name__}"
+                        self.blocked_event = True
+                        self.blocked_sequence = sequence
+                        break
                 self.malformed += 1
                 self.errors += 1
                 self.last_error = f"event_ingress_identity:{type(exc).__name__}"
