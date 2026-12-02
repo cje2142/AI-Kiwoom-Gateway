@@ -149,7 +149,7 @@ class RealtimeNdjsonSegmentWriter:
         encoded = json.dumps(
             record, ensure_ascii=False, sort_keys=True, separators=(",", ":")
         ).encode("utf-8")
-        line = encoded + b"\\n"
+        line = encoded + b"\n"
 
         try:
             with self._path.open("ab") as handle:
@@ -173,11 +173,13 @@ class RealtimeNdjsonSegmentWriter:
         event_count = 0
         last_store_sequence: int | None = None
         last_received_at: str | None = None
+        previous_sequence: int | None = None
+        seen_capture_ids: set[str] = set()
         file_size = 0
         if self._path.exists():
             with self._path.open("rb") as handle:
                 for raw_line in handle:
-                    if not raw_line.endswith(b"\\n"):
+                    if not raw_line.endswith(b"\n"):
                         raise StorageError("REALTIME_SEGMENT_TRAILING_PARTIAL_LINE")
                     decoded = raw_line[:-1]
                     record = json.loads(decoded.decode("utf-8"))
@@ -186,7 +188,22 @@ class RealtimeNdjsonSegmentWriter:
                     sequence = record.get("store_sequence")
                     if isinstance(sequence, bool) or not isinstance(sequence, int):
                         raise StorageError("REALTIME_SEGMENT_INVALID_SEQUENCE")
+                    if previous_sequence is not None and sequence <= previous_sequence:
+                        raise StorageError("REALTIME_SEGMENT_SEQUENCE_NOT_INCREASING")
+                    capture_id = record.get("capture_id")
+                    if not isinstance(capture_id, str) or not capture_id:
+                        raise StorageError("REALTIME_SEGMENT_INVALID_CAPTURE_ID")
+                    if capture_id in seen_capture_ids:
+                        raise StorageError("REALTIME_SEGMENT_DUPLICATE_CAPTURE_ID")
+                    payload_text = record.get("payload_raw_utf8")
+                    payload_hash = record.get("payload_sha256")
+                    if not isinstance(payload_text, str) or not isinstance(payload_hash, str):
+                        raise StorageError("REALTIME_SEGMENT_INVALID_PAYLOAD")
+                    if hashlib.sha256(payload_text.encode("utf-8")).hexdigest() != payload_hash:
+                        raise StorageError("REALTIME_SEGMENT_PAYLOAD_HASH_MISMATCH")
                     event_count += 1
+                    previous_sequence = sequence
+                    seen_capture_ids.add(capture_id)
                     last_store_sequence = sequence
                     last_received_at = record.get("received_at")
                     digest.update(raw_line)

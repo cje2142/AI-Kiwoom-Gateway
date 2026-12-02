@@ -174,3 +174,25 @@ async def test_catalog_writer_rejects_same_capture_id_with_different_payload(tmp
         await writer.submit(changed)
     writer.close_all()
     store.close()
+
+
+
+def test_catalog_finds_open_segment_with_windows_backslash_path(tmp_path) -> None:
+    store = SQLiteStore.open(tmp_path / "windows-path.sqlite3")
+    store.initialize_schema("04_Core/storage/schema_v0.1.sql")
+    store.create_session(session_id="windows-path-session", gateway_version="0.1.0", config_hash="cfg", host_instance_id="test")
+    capture = _capture("windows-path-session", 1)
+    store.create_raw_segment(segment_id="windows-segment", session_id="windows-path-session", source=capture.source, source_channel=capture.source_channel, source_endpoint="0B", symbol="005930", file_path=r"C:\gateway\runtime_data\raw\0B\20260924\005930_windows-segment.ndjson", first_store_sequence=1, first_received_at=capture.received_at)
+    row = store.find_open_raw_segment(source_endpoint="0B", trading_date="20260924", symbol="005930")
+    assert row is not None
+    assert row["segment_id"] == "windows-segment"
+    store.close()
+
+
+def test_catalog_progress_update_requires_one_open_row(tmp_path) -> None:
+    from ai_kiwoom_gateway.errors import StorageError
+    store = SQLiteStore.open(tmp_path / "missing-open-row.sqlite3")
+    store.initialize_schema("04_Core/storage/schema_v0.1.sql")
+    with pytest.raises(StorageError, match="missing or not OPEN"):
+        store.update_raw_segment_progress(segment_id="missing", last_store_sequence=1, last_received_at=datetime(2026, 9, 24, tzinfo=timezone.utc), event_count=1, file_size_bytes=100)
+    store.close()

@@ -104,7 +104,7 @@ async def test_adapter_raw_first_pipeline_writes_ndjson_and_catalog_before_snaps
     assert len(rows) == 1
     row = rows[0]
     assert row["source_endpoint"] == endpoint
-    assert row["source_channel"] == "WINDOWS_ADAPTER_LOCAL_HTTP"
+    assert row["source_channel"] == "KIWOOM_OPENAPI_PLUS"
     assert row["event_count"] == 1
     assert row["last_store_sequence"] == 1
     assert row["status"] == "CLOSED"
@@ -118,6 +118,8 @@ async def test_adapter_raw_first_pipeline_writes_ndjson_and_catalog_before_snaps
     assert record["payload_sha256"] == hashlib.sha256(record["payload_raw_utf8"].encode("utf-8")).hexdigest()
     native = json.loads(record["payload_raw_utf8"])
     assert native["values"] == event["Fields"]
-    assert record["source_channel"] == "WINDOWS_ADAPTER_LOCAL_HTTP"
-    assert record["transport"] == "WINDOWS_ADAPTER_LOCAL_HTTP"
+    assert record["source_channel"] == "KIWOOM_OPENAPI_PLUS"
+    assert record["transport"] == "OCX_REALTIME"
+    assert record["request_context"]["ingress"] == "WINDOWS_ADAPTER_LOCAL_HTTP"
+    assert record["request_context"]["upstream"] == "KIWOOM_OPENAPI_PLUS_OCX"
     store.close()

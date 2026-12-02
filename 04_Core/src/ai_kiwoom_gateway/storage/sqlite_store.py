@@ -230,7 +230,7 @@ class SQLiteStore:
         file_size_bytes: int,
     ) -> None:
         try:
-            self.connection.execute(
+            cursor = self.connection.execute(
                 """UPDATE raw_segment
                 SET last_store_sequence = ?,
                     last_received_at = ?,
@@ -245,6 +245,8 @@ class SQLiteStore:
                     segment_id,
                 ),
             )
+            if cursor.rowcount != 1:
+                raise StorageError("raw segment is missing or not OPEN")
             self._commit_write()
         except sqlite3.Error as exc:
             self._rollback_write_failure(exc)
@@ -309,7 +311,7 @@ class SQLiteStore:
             WHERE source_endpoint = ?
               AND symbol = ?
               AND status = 'OPEN'
-              AND file_path LIKE ?
+              AND replace(file_path, char(92), '/') LIKE ?
             ORDER BY first_store_sequence DESC
             LIMIT 1""",
             (
