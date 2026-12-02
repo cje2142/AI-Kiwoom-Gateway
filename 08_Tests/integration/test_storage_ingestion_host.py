@@ -509,3 +509,109 @@ async def test_host_realtime_runner_close_failure_marks_session_crashed(tmp_path
     finally:
         connection.close()
 
+@pytest.mark.asyncio
+async def test_host_registered_rest_collector_is_drained_before_writer_shutdown(tmp_path):
+    runtime = StorageIngestionRuntime(_config(tmp_path, "host-rest-registered"))
+    entered = asyncio.Event()
+    release = asyncio.Event()
+    events: list[str] = []
+
+    class FakeRestCollector:
+        _collector_id = "synthetic-rest"
+
+        async def collect(self, request):
+            events.append("collect_entered")
+            entered.set()
+            await release.wait()
+            ack = await runtime.submit(
+                _capture("host-rest-registered", "rest-inflight")
+            )
+            events.append("capture_persisted")
+            return ack
+
+    collector = FakeRestCollector()
+    host = StorageIngestionHost(runtime, rest_collectors=(collector,))
+    await host.start()
+
+    collect_task = asyncio.create_task(
+        host.collect_rest(collector, request={"synthetic": True})
+    )
+    await asyncio.wait_for(entered.wait(), timeout=1)
+
+    stop_one = asyncio.create_task(host.stop())
+    stop_two = asyncio.create_task(host.stop())
+    for _ in range(100):
+        if host.state == "STOPPING":
+            break
+        await asyncio.sleep(0)
+    assert host.state == "STOPPING"
+    assert host.active_operations == 1
+    assert not stop_one.done()
+    assert not stop_two.done()
+
+    release.set()
+    result = await collect_task
+    await asyncio.gather(stop_one, stop_two)
+
+    assert result.status == "PERSISTED"
+    assert events == ["collect_entered", "capture_persisted"]
+    assert host.state == "CLOSED"
+    assert runtime.state == "CLOSED"
+
+    connection = sqlite3.connect(str(tmp_path / "host.sqlite3"))
+    try:
+        stored = connection.execute(
+            "SELECT capture_id, store_sequence FROM raw_capture"
+        ).fetchone()
+        status = connection.execute(
+            "SELECT status FROM capture_session WHERE session_id = ?",
+            ("host-rest-registered",),
+        ).fetchone()
+        assert stored == ("rest-inflight", 1)
+        assert status == ("CLOSED",)
+    finally:
+        connection.close()
+
+
+@pytest.mark.asyncio
+async def test_host_rejects_unregistered_rest_collector_and_after_stop_gate(tmp_path):
+    runtime = StorageIngestionRuntime(_config(tmp_path, "host-rest-reject"))
+
+    class FakeRestCollector:
+        _collector_id = "synthetic-rest"
+
+        async def collect(self, request):
+            raise AssertionError("unregistered collector must not be called")
+
+    registered = FakeRestCollector()
+    unregistered = FakeRestCollector()
+    unregistered._collector_id = "other-rest"
+    host = StorageIngestionHost(runtime, rest_collectors=(registered,))
+    await host.start()
+
+    with pytest.raises(StorageError, match="not registered"):
+        await host.collect_rest(unregistered, request={})
+
+    await host.stop()
+    with pytest.raises(StorageError, match="not accepting"):
+        await host.collect_rest(registered, request={})
+    assert host.state == "CLOSED"
+
+
+def test_host_rejects_duplicate_or_invalid_rest_collector_registration(tmp_path):
+    runtime = StorageIngestionRuntime(_config(tmp_path, "host-rest-config"))
+
+    class Collector:
+        _collector_id = "duplicate"
+
+        async def collect(self, request):
+            return None
+
+    first = Collector()
+    second = Collector()
+    with pytest.raises(ValueError, match="duplicate REST collector id"):
+        StorageIngestionHost(runtime, rest_collectors=(first, second))
+
+    with pytest.raises(ValueError, match="non-empty _collector_id"):
+        StorageIngestionHost(runtime, rest_collectors=(object(),))
+
