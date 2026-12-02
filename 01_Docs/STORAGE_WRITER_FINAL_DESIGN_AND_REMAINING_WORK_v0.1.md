@@ -120,5 +120,6 @@ Collectors
 - P1을 닫고 **P2 구현 초안**을 동일 전용 브랜치에 반영했다. Writer lifecycle 상태(NEW/RUNNING/CLOSING/CLOSED/FAILED), bounded queue, queue-full no-sequence rejection, submit cancellation isolation, worker fatal/cancel Future settlement, stop/drain completion event를 구현했다.
 - P2 lifecycle 통합 테스트 10개를 추가했다: idempotent start/stop, queue full/sequence 미할당, caller cancellation, worker fatal, submit/stop race, pre-start submit rejection, invalid queue capacity, full-queue graceful stop, worker cancellation settlement, stop/fatal race.
 - REST Collector의 `StorageWriter.submit` 호출 및 Realtime Collector submitter callback은 변경하지 않았다.
-- P2 구현은 원격 소스·diff 정적 검토 단계이며 Windows compile/pytest 검증은 미실행이다. 현재 상태는 **IMPLEMENTED — LOCAL VALIDATION PENDING**이며 P2 PASS로 간주하지 않는다.
+- 초기 P2 검증용 테스트 실행에서 worker cancellation/fatal 경로의 Future settlement 결함 가능성을 확인하여 수정했다. `_run`은 dequeued current request를 정상 `_persist_request` 완료 전에 해제하지 않고, 예외 경로에서 task_done을 정확히 한 번 처리한다. `_finish_stop`은 worker task 자체의 cancellation을 StorageError로 표준화한다. fatal worker 테스트는 저장 allocator의 일반 예외가 아니라 `_persist_request` 자체에 synthetic fatal exception을 주입하도록 수정했다.
+- 수정 HEAD `df838f3941bcc85e82aab34b2a6b406aaee613ae` (테스트 파일 반영 커밋; branch HEAD 기준)에서 원격 정적 재검토 완료. Windows compile/pytest 검증은 아직 미실행이며 현재 상태는 **IMPLEMENTED — LOCAL VALIDATION PENDING**이다. 앞선 멈춘 pytest 실행은 PASS 증거로 인정하지 않는다.
 - P2 Windows 검증 전에는 P3~P5 및 Ops wiring으로 확장하지 않는다.
