@@ -72,6 +72,17 @@ Collectors
 4. close 실패 시 active segment tracking 유지.
 5. read-only reconciliation 검사 및 failure-injection 테스트 구현.
 
+P3 구현 메모(2026-12-03):
+- RealtimeSegmentStorageWriter에서 StoreSequenceAllocator 의존성과 독립 async submit()/StorageAck 생성 경로를 제거하고 `append(capture, store_sequence=...) -> storage_location` backend contract로 변경.
+- Central StorageWriter에 선택적 realtime backend dispatch를 추가. `RAW_REALTIME_EVENT`는 Realtime backend, 기타 Raw는 기존 SQLite raw_capture backend로 전달되며 sequence 할당 및 StorageAck는 Central Writer가 소유.
+- Realtime backend boundary에서 endpoint, capture_type, symbol, positive store_sequence를 검증.
+- NDJSON append 뒤 catalog progress 실패는 `AmbiguousStorageCommitError`로 분리하고 해당 segment key를 quarantine. 후속 append/close를 차단하여 자동 재append/정상 close를 금지.
+- NDJSON 파일 append 예외 시 segment writer를 failed로 전환하고 backend active key도 quarantine하여 같은 파일에 추가 기록하지 않도록 한다.
+- close catalog 실패 시 기존 active segment tracking 유지.
+- collector source를 대조한 결과 Realtime Collector는 이미 `storage_submitter(capture)` callback을 받고 REST Collector는 `StorageWriter.submit(capture)`를 사용한다. Collector 변경 및 runtime composition wiring은 P4 범위로 남겨두며 이번 P3에서 Ops/collector 실행 경로는 수정하지 않음.
+- P3 synthetic failure injection 추가: catalog progress failure 이후 append/close 차단, NDJSON append failure 이후 segment quarantine, close failure tracking retention. Central Writer mixed SQLite/Realtime/SQLite submission 순서가 공통 sequence 1/2/3 및 올바른 backend routing을 유지하는 테스트 추가.
+- 현재 P3 변경은 원격 feature branch에 구현 반영됐으나 Windows compile/pytest 미실행. 정적 소스 대조 외 실행 검증 증거 없음. 상태: **IMPLEMENTED — WINDOWS VALIDATION PENDING**. Read-only reconciliation scanner 자체는 아직 구현 범위에 포함되지 않았고 P3의 별도 필수 하위작업으로 남음.
+
 ### P4 — Runtime composition root
 1. 하나의 ingestion Runtime이 store/allocator/backends/writer/collectors lifecycle을 구성·소유.
 2. REST/system 및 Realtime collector 모두 공통 submit contract 연결.
