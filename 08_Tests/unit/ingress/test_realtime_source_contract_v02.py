@@ -103,3 +103,27 @@ def test_contract_rejects_naive_timestamp_and_missing_clock():
     event["Fields"] = {"10": "100"}
     with pytest.raises(IngressContractError, match="clock"):
         build_realtime_ingress_identity(event)
+
+def test_projection_rejects_malformed_candidate_sequence_and_timestamp():
+    identity = build_realtime_ingress_identity(_event())
+    candidate = _candidate(identity)
+    candidate["lineage"]["store_sequence"] = "not-a-sequence"
+    with pytest.raises(IngressContractError, match="sequence"):
+        verify_legacy_candidate_projection(identity, candidate)
+
+    candidate = _candidate(identity)
+    candidate["received_at"] = "not-a-timestamp"
+    with pytest.raises(IngressContractError, match="received_at is invalid"):
+        verify_legacy_candidate_projection(identity, candidate)
+
+
+def test_projection_preserves_partial_normalization_without_promotion():
+    identity = build_realtime_ingress_identity(_event("STOCK_ORDERBOOK_RAW"))
+    candidate = _candidate(identity, event_type="ORDERBOOK_SNAPSHOT")
+    candidate["normalization"] = {
+        "status": "PARTIAL",
+        "missing_fields": ["49", "69", "89", "59", "79", "99"],
+    }
+    projected = verify_legacy_candidate_projection(identity, candidate)
+    assert projected["normalization"]["status"] == "PARTIAL"
+    assert projected["ingress_contract_verification"]["runtime_source_verification"] == "PENDING_DIRECT_RUNTIME"
