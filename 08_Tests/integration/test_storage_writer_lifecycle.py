@@ -101,6 +101,14 @@ async def test_writer_start_stop_diagnostics_only(tmp_path, capsys):
               "stop_task_done=", stop_task.done(),
               "stop_task_name=", stop_task.get_name(),
               "queue_size=", writer.queue_size, flush=True)
+        print("DIAG phase=stop_signal_enqueued_or_blocked state=", writer.state,
+              "queue_size=", writer.queue_size,
+              "worker_task_stack=",
+              [f"{frame.f_code.co_name}:{frame.f_lineno}"
+               for frame in worker.get_stack()] if worker else None,
+              "stop_task_stack=",
+              [f"{frame.f_code.co_name}:{frame.f_lineno}"
+               for frame in stop_task.get_stack()], flush=True)
 
         try:
             await asyncio.wait_for(asyncio.shield(stop_task), timeout=3)
