@@ -164,7 +164,7 @@ async def test_worker_fatal_error_settles_current_and_queued_requests(tmp_path):
             if self.calls == 1:
                 self.entered.set()
                 await self.release.wait()
-                raise KeyboardInterrupt("synthetic worker-fatal")
+                raise RuntimeError("synthetic worker-fatal")
             return self.calls
 
     allocator = FatalAllocator()
