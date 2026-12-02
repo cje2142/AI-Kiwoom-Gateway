@@ -300,6 +300,223 @@ async def test_catalog_writer_ack_sequence_matches_existing_capture_after_reconc
 
 
 
+
+
+@pytest.mark.asyncio
+async def test_subprocess_crash_after_ndjson_fsync_before_catalog_progress_recovers(
+    tmp_path, monkeypatch
+) -> None:
+    """A fresh process must reconcile a durable NDJSON append after an abrupt exit."""
+    import asyncio
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    db_path = tmp_path / "crash-after-append.sqlite3"
+    raw_root = tmp_path / "crash-after-append-raw"
+    store = SQLiteStore.open(db_path)
+    store.initialize_schema("04_Core/storage/schema_v0.1.sql")
+    store.create_session(
+        session_id="crash-after-append",
+        gateway_version="0.1.0",
+        config_hash="cfg",
+        host_instance_id="test",
+    )
+    store.close()
+
+    capture = _capture("crash-after-append", 1)
+    import pickle
+    capture_path = tmp_path / "capture.pkl"
+    capture_path.write_bytes(pickle.dumps(capture))
+
+    code = r'''
+import asyncio
+import os
+import pickle
+import sys
+from pathlib import Path
+from ai_kiwoom_gateway.storage.realtime_catalog_writer import RealtimeSegmentStorageWriter
+from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
+from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
+
+db_path, raw_root, capture_path = sys.argv[1:4]
+capture = pickle.loads(Path(capture_path).read_bytes())
+store = SQLiteStore.open(db_path)
+writer = RealtimeSegmentStorageWriter(
+    store=store,
+    allocator=StoreSequenceAllocator(store.connection, range_size=10),
+    root=raw_root,
+)
+original_update = store.update_raw_segment_progress
+def crash_before_catalog_commit(**kwargs):
+    os._exit(73)
+store.update_raw_segment_progress = crash_before_catalog_commit
+asyncio.run(writer.submit(capture))
+os._exit(74)
+'''
+    env = os.environ.copy()
+    src_root = str(Path(__file__).resolve().parents[2] / "04_Core" / "src")
+    env["PYTHONPATH"] = src_root + os.pathsep + env.get("PYTHONPATH", "")
+    child = subprocess.run(
+        [sys.executable, "-c", code, str(db_path), str(raw_root), str(capture_path)],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert child.returncode == 73, child.stdout + child.stderr
+
+    # Crash point is after NDJSON fsync, before catalog progress transaction.
+    reopened_store = SQLiteStore.open(db_path)
+    row = reopened_store.find_open_raw_segment(
+        source_endpoint="0B",
+        trading_date="20260924",
+        symbol="005930",
+    )
+    assert row is not None
+    segment_path = Path(row["file_path"])
+    raw_before = segment_path.read_bytes()
+    assert raw_before.endswith(b"\n")
+    assert raw_before.count(b"\n") == 1
+    assert row["event_count"] == 0
+    reopened_store.close()
+
+    # New process state: retry the same capture through a newly constructed Writer.
+    reopened_store = SQLiteStore.open(db_path)
+    recovered_writer = RealtimeSegmentStorageWriter(
+        store=reopened_store,
+        allocator=StoreSequenceAllocator(reopened_store.connection, range_size=10),
+        root=raw_root,
+    )
+    ack = await recovered_writer.submit(capture)
+    assert ack.status == "PERSISTED"
+    assert ack.store_sequence == 1
+    raw_after = segment_path.read_bytes()
+    assert raw_after == raw_before
+    assert raw_after.count(b"\n") == 1
+    row = reopened_store.find_open_raw_segment(
+        source_endpoint="0B",
+        trading_date="20260924",
+        symbol="005930",
+    )
+    assert row is not None
+    assert row["event_count"] == 1
+    assert row["last_store_sequence"] == 1
+    recovered_writer.close_all()
+    reopened_store.close()
+
+
+@pytest.mark.asyncio
+async def test_subprocess_exit_after_catalog_commit_recovers_without_duplicate(
+    tmp_path,
+) -> None:
+    """A committed catalog row plus fsynced segment survives a process boundary."""
+    import asyncio
+    import os
+    import pickle
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    db_path = tmp_path / "crash-after-catalog.sqlite3"
+    raw_root = tmp_path / "crash-after-catalog-raw"
+    store = SQLiteStore.open(db_path)
+    store.initialize_schema("04_Core/storage/schema_v0.1.sql")
+    store.create_session(
+        session_id="crash-after-catalog",
+        gateway_version="0.1.0",
+        config_hash="cfg",
+        host_instance_id="test",
+    )
+    store.close()
+
+    capture = _capture("crash-after-catalog", 1)
+    capture_path = tmp_path / "capture-after-catalog.pkl"
+    capture_path.write_bytes(pickle.dumps(capture))
+
+    code = r'''
+import asyncio
+import os
+import pickle
+import sys
+from pathlib import Path
+from ai_kiwoom_gateway.storage.realtime_catalog_writer import RealtimeSegmentStorageWriter
+from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
+from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
+
+db_path, raw_root, capture_path = sys.argv[1:4]
+capture = pickle.loads(Path(capture_path).read_bytes())
+store = SQLiteStore.open(db_path)
+writer = RealtimeSegmentStorageWriter(
+    store=store,
+    allocator=StoreSequenceAllocator(store.connection, range_size=10),
+    root=raw_root,
+)
+asyncio.run(writer.submit(capture))
+os._exit(75)
+'''
+    env = os.environ.copy()
+    src_root = str(Path(__file__).resolve().parents[2] / "04_Core" / "src")
+    env["PYTHONPATH"] = src_root + os.pathsep + env.get("PYTHONPATH", "")
+    child = subprocess.run(
+        [sys.executable, "-c", code, str(db_path), str(raw_root), str(capture_path)],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert child.returncode == 75, child.stdout + child.stderr
+
+    reopened_store = SQLiteStore.open(db_path)
+    row = reopened_store.find_open_raw_segment(
+        source_endpoint="0B",
+        trading_date="20260924",
+        symbol="005930",
+    )
+    assert row is not None
+    segment_path = Path(row["file_path"])
+    raw_before = segment_path.read_bytes()
+    assert raw_before.endswith(b"\n")
+    assert raw_before.count(b"\n") == 1
+    assert row["event_count"] == 1
+    assert row["last_store_sequence"] == 1
+    reopened_store.close()
+
+    reopened_store = SQLiteStore.open(db_path)
+    recovered_writer = RealtimeSegmentStorageWriter(
+        store=reopened_store,
+        allocator=StoreSequenceAllocator(reopened_store.connection, range_size=10),
+        root=raw_root,
+    )
+    ack = await recovered_writer.submit(capture)
+    assert ack.status == "PERSISTED"
+    assert ack.store_sequence == 1
+    assert segment_path.read_bytes() == raw_before
+    assert raw_before.count(b"\n") == 1
+    recovered_writer.close_all()
+    reopened_store.close()
+
+
+def test_reconcile_preserves_trailing_partial_line_bytes_on_failure(tmp_path) -> None:
+    from ai_kiwoom_gateway.errors import StorageError
+    from ai_kiwoom_gateway.storage.realtime_segment import RealtimeNdjsonSegmentWriter
+
+    segment = RealtimeNdjsonSegmentWriter(
+        root=tmp_path / "crash-partial-raw",
+        source_endpoint="0B",
+        trading_date="20260924",
+        symbol="005930",
+        segment_id="crash-partial-segment",
+    )
+    original = b'{"capture_id":"incomplete","store_sequence":1'
+    segment.path.write_bytes(original)
+    with pytest.raises(StorageError, match="TRAILING_PARTIAL_LINE"):
+        segment.reconcile_summary()
+    assert segment.path.read_bytes() == original
+
 def test_ndjson_append_calls_fsync_after_flush(tmp_path, monkeypatch) -> None:
     from ai_kiwoom_gateway.storage import realtime_segment
 
