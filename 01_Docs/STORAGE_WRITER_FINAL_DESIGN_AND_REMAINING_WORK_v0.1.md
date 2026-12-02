@@ -249,9 +249,13 @@ P5 implementation note (2026-12-03):
 - Added fake-transport integration coverage using the actual `RealtimeSubscriptionRunner`: startup connect/register, blocked receive, Host cancellation/close, no frame processing, and close-failure CRASHED finalization. The transport is synthetic and performs no network I/O.
 - This test exercises the existing runner's cancellation and `close()` contract but does not establish a graceful protocol-level unsubscribe or production transport behavior.
 
+
+- User Windows validation (2026-12-03 KST), exact Host HEAD `9c472a4a6630661dca1b59a29a540bd96bc09677`: compileall PASS; Host + Runtime + P5 integration tests **21 passed / 0 failed**; Host preflight policy tests **9 passed / 0 failed**; worktree clean. This validates Host REST registration/drain additions and the prior Realtime fake-transport tests at that exact HEAD only.
+- Additional Host cancellation/race tests were added after that validated HEAD and are pending user Windows execution; they must not be included in the 21-test PASS claim.
+
 ### 아직 미완료 / 검증 전
-- Host implementation has not yet been Windows compiled or executed. The new Host shutdown path and test code require local validation.
-- Existing RealtimeSubscriptionRunner.cancel/close behavior must be checked with a fake transport that blocks receive, and a close failure must remain a CRASHED session.
+- Host implementation and the earlier Host/REST/Realtime synthetic tests were Windows-validated at exact HEAD `9c472a4a6630661dca1b59a29a540bd96bc09677` (compileall PASS; 21 integration tests and 9 policy tests passed). New cancellation/race tests added afterward still require Windows validation.
+- Existing RealtimeSubscriptionRunner blocked-receive cancellation/close behavior and close-failure CRASHED finalization were exercised with fake transport and passed in the same 21-test Windows validation at `9c472a4a6630661dca1b59a29a540bd96bc09677`. Protocol-level unsubscribe and real transport behavior remain unproven.
 - Host currently supports generic runner bindings, not a production factory for REST schedules, realtime subscriptions or existing runner orchestration.
 - The Host cannot by itself prove REST in-flight HTTP call quiescence if external tasks invoke collector.collect() outside registered runner tasks. A concrete REST scheduler/host registration contract or explicit collector operation gate is still needed before operating use.
 - Preflight is policy-shape validation only. It does not measure free disk, validate target path ACL, inspect runtime health or prove storage session state. It must not be treated as Ops readiness.
@@ -260,11 +264,11 @@ P5 implementation note (2026-12-03):
 - No GitHub Actions, main change, PR merge or PR #179 modification occurred.
 
 ### Current step status
-1. Lifecycle-owning Host: initial generic binding implementation added; synthetic Windows validation pending.
-2. Atomic shutdown coordination: Host operation drain tests exist; fake-transport validation for actual RealtimeSubscriptionRunner is added and awaits Windows execution. REST scheduler ownership remains external and not production-integrated.
+1. Lifecycle-owning Host: generic bindings plus REST Collector registration/operation gate implemented; initial synthetic Windows validation PASS at `9c472a4a6630661dca1b59a29a540bd96bc09677`.
+2. Atomic shutdown coordination: REST in-flight drain, concurrent stop, and actual RealtimeSubscriptionRunner fake-transport tests passed at `9c472a4a6630661dca1b59a29a540bd96bc09677`; new caller-cancellation/startup-terminal-state tests are pending. REST Scheduler/factory remains unimplemented; direct collector.collect() bypass remains external.
 3. Startup rollback: storage-start failure prevents runner task start; synthetic test added; Windows validation pending.
 4. Ops fail-closed policy/preflight: disabled config and no-side-effect policy validator added; Windows PowerShell execution pending.
 5. Failure injection and sanitized runtime health: not complete.
 6. Existing Adapter/Consumer isolation regressions: not yet rerun on this branch.
 
-**Status: IMPLEMENTED IN PART — NOT WINDOWS VALIDATED — PRODUCTION BLOCKED.**
+**Status: PARTIAL IMPLEMENTATION — TARGETED WINDOWS VALIDATION PASS AT `9c472a4a6630661dca1b59a29a540bd96bc09677`; NEW RACE TESTS PENDING — PRODUCTION BLOCKED.**
