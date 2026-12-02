@@ -215,12 +215,11 @@ class StorageWriter:
         except Exception as exc:
             self._record_worker_failure(exc, current)
         finally:
-            # Drain every accepted request if the worker exits unexpectedly.
-            # The queue contains writes only; shutdown has no control markers.
+            # Settle all queued requests before publishing worker completion.
+            # Do not acquire _state_lock here: stop() may be coordinating shutdown.
             self._fail_queued_requests()
             if self._worker_error is not None:
-                async with self._state_lock:
-                    self._state = _WriterState.FAILED
+                self._state = _WriterState.FAILED
             self._worker_done.set()
 
     async def _next_request(self) -> _WriteRequest | None:
