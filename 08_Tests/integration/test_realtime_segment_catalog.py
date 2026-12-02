@@ -169,3 +169,44 @@ async def test_catalog_progress_failure_quarantines_segment_without_reappend(
     assert calls == 1
     store.close()
 
+@pytest.mark.asyncio
+async def test_append_failure_quarantines_segment(tmp_path, monkeypatch) -> None:
+    store = SQLiteStore.open(tmp_path / "append-failure.sqlite3")
+    store.initialize_schema("04_Core/storage/schema_v0.1.sql")
+    store.create_session(
+        session_id="append-failure-session",
+        gateway_version="0.1.0",
+        config_hash="cfg",
+        host_instance_id="test",
+    )
+    writer = RealtimeSegmentStorageWriter(
+        store=store,
+        root=tmp_path / "raw",
+    )
+    capture = _capture("append-failure-session", 1)
+    original_append = __import__(
+        "ai_kiwoom_gateway.storage.realtime_segment",
+        fromlist=["RealtimeNdjsonSegmentWriter"],
+    ).RealtimeNdjsonSegmentWriter.append
+
+    def fail_append(self, capture, *, store_sequence):
+        raise OSError("synthetic short write")
+
+    monkeypatch.setattr(
+        "ai_kiwoom_gateway.storage.realtime_segment.RealtimeNdjsonSegmentWriter.append",
+        fail_append,
+    )
+    with pytest.raises(OSError, match="synthetic short write"):
+        writer.append(capture, store_sequence=1)
+
+    key = next(iter(writer._open))
+    assert key in writer._ambiguous
+    with pytest.raises(AmbiguousStorageCommitError, match="quarantined"):
+        writer.append(_capture("append-failure-session", 2), store_sequence=2)
+    assert writer._open[key].writer.event_count == 0
+    monkeypatch.setattr(
+        "ai_kiwoom_gateway.storage.realtime_segment.RealtimeNdjsonSegmentWriter.append",
+        original_append,
+    )
+    store.close()
+
