@@ -248,11 +248,11 @@ async def test_submit_before_start_is_rejected(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_invalid_queue_capacity_is_rejected():
-    connection_store = None
-    with pytest.raises(ValueError, match="queue_maxsize must be > 0"):
-        StorageWriter(
-            connection_store,
-            StoreSequenceAllocator.__new__(StoreSequenceAllocator),
-            queue_maxsize=0,
-        )
+async def test_invalid_queue_capacity_is_rejected(tmp_path):
+    store = _store(tmp_path)
+    try:
+        allocator = StoreSequenceAllocator(store.connection, range_size=8)
+        with pytest.raises(ValueError, match="queue_maxsize must be > 0"):
+            StorageWriter(store, allocator, queue_maxsize=0)
+    finally:
+        store.close()
