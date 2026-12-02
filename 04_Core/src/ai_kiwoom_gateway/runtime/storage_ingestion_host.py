@@ -94,7 +94,6 @@ class StorageIngestionHost:
             self._state = "FAILED"
             cleanup_error: BaseException | None = None
             try:
-            force_crashed=bool(errors),
                 await self._runtime.stop(
                     notes=f"host startup failed: {type(exc).__name__}"
                 )
