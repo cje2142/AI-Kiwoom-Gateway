@@ -7,11 +7,9 @@ Kiwoom, or start any Ops process.
 from __future__ import annotations
 
 import asyncio
-import sqlite3
 from dataclasses import dataclass
-from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, Iterable
+from typing import Any, Callable
 
 from ai_kiwoom_gateway.errors import StorageError
 from ai_kiwoom_gateway.storage.realtime_catalog_writer import (
@@ -95,7 +93,7 @@ class StorageIngestionRuntime:
         self._writer: StorageWriter | None = None
         self._state = "NEW"
         self._lifecycle_lock = asyncio.Lock()
-        self._stop_complete = asyncio.Event()
+        self._stop_task: asyncio.Task[None] | None = None
         self._stop_error: BaseException | None = None
         self._session_created = False
 
@@ -123,6 +121,7 @@ class StorageIngestionRuntime:
                 raise StorageError(
                     f"StorageIngestionRuntime cannot start from {self._state}"
                 )
+            self._validate_component_injection_points()
             self._state = "STARTING"
             try:
                 cfg = self._config
@@ -159,25 +158,37 @@ class StorageIngestionRuntime:
                 # Existing collectors have no start/stop ownership here.
                 # REST expects a StorageWriter object; realtime expects the
                 # async submit method. Both receive the same writer instance.
-                for collector in self._components.rest_collectors:
-                    self._set_required_attribute(collector, "_storage_writer", self._writer)
-                for collector in self._components.realtime_collectors:
-                    self._set_required_attribute(
-                        collector, "_storage_submitter", self._writer.submit
-                    )
+                self._inject_collectors()
                 self._state = "RUNNING"
             except BaseException as exc:
                 self._state = "FAILED"
                 await self._cleanup_start_failure(exc)
                 raise
 
-    @staticmethod
-    def _set_required_attribute(target: Any, name: str, value: Any) -> None:
-        if not hasattr(target, name):
-            raise TypeError(
-                f"{type(target).__name__} does not expose expected {name} injection point"
-            )
-        setattr(target, name, value)
+    def _validate_component_injection_points(self) -> None:
+        for collector in self._components.rest_collectors:
+            if not hasattr(collector, "_storage_writer"):
+                raise TypeError(
+                    f"{type(collector).__name__} does not expose _storage_writer"
+                )
+        for collector in self._components.realtime_collectors:
+            if not hasattr(collector, "_storage_submitter"):
+                raise TypeError(
+                    f"{type(collector).__name__} does not expose _storage_submitter"
+                )
+
+    def _inject_collectors(self) -> None:
+        assert self._writer is not None
+        for collector in self._components.rest_collectors:
+            collector._storage_writer = self._writer
+        for collector in self._components.realtime_collectors:
+            collector._storage_submitter = self._writer.submit
+
+    def _reject_collector_intake(self) -> None:
+        for collector in self._components.rest_collectors:
+            collector._storage_writer = _RejectingStorageWriter()
+        for collector in self._components.realtime_collectors:
+            collector._storage_submitter = _reject_storage_submit
 
     async def submit(self, capture: Any):
         if self._state != "RUNNING" or self._writer is None:
@@ -192,30 +203,22 @@ class StorageIngestionRuntime:
                 return
             if self._state == "NEW":
                 self._state = "CLOSED"
-                self._stop_complete.set()
                 return
-            if self._state == "STOPPING":
-                wait_for_other = True
-            else:
-                wait_for_other = False
+            if self._stop_task is None:
                 self._state = "STOPPING"
+                self._stop_task = asyncio.create_task(
+                    self._finish_stop(notes=notes),
+                    name="ai-kiwoom-storage-runtime-stop",
+                )
+            stop_task = self._stop_task
 
-        if wait_for_other:
-            await self._stop_complete.wait()
-            if self._stop_error is not None:
-                raise StorageError("StorageIngestionRuntime shutdown failed") from self._stop_error
-            return
+        # Shield the single owner task so cancellation of one caller cannot
+        # interrupt shutdown while other callers are awaiting the same result.
+        await asyncio.shield(stop_task)
 
+    async def _finish_stop(self, *, notes: str | None) -> None:
         errors: list[BaseException] = []
-        # Disable collector-side injection before draining. Existing collector
-        # instances are not stopped or closed here; their transport lifecycle
-        # remains owned by their existing runner/host.
-        for collector in self._components.rest_collectors:
-            if hasattr(collector, "_storage_writer"):
-                collector._storage_writer = _RejectingStorageWriter()
-        for collector in self._components.realtime_collectors:
-            if hasattr(collector, "_storage_submitter"):
-                collector._storage_submitter = _reject_storage_submit
+        self._reject_collector_intake()
 
         try:
             if self._writer is not None:
@@ -231,14 +234,20 @@ class StorageIngestionRuntime:
             except BaseException as exc:
                 errors.append(exc)
         elif self._realtime_backend is not None:
-            errors.append(StorageError("writer did not close cleanly; realtime segments left open"))
+            errors.append(
+                StorageError(
+                    "writer did not close cleanly; realtime segments left open"
+                )
+            )
 
         if self._session_created and self._store is not None:
             try:
                 self._store.finish_session(
                     session_id=self._config.session_id,
                     status="CLOSED" if not errors else "CRASHED",
-                    notes=notes or ("; ".join(type(e).__name__ for e in errors) or None),
+                    notes=notes or (
+                        "; ".join(type(error).__name__ for error in errors) or None
+                    ),
                 )
             except BaseException as exc:
                 errors.append(exc)
@@ -249,11 +258,8 @@ class StorageIngestionRuntime:
             except BaseException as exc:
                 errors.append(exc)
 
-        async with self._lifecycle_lock:
-            self._stop_error = errors[0] if errors else None
-            self._state = "FAILED" if errors else "CLOSED"
-            self._stop_complete.set()
-
+        self._stop_error = errors[0] if errors else None
+        self._state = "FAILED" if errors else "CLOSED"
         if errors:
             raise StorageError("StorageIngestionRuntime shutdown failed") from errors[0]
 
@@ -287,7 +293,6 @@ class StorageIngestionRuntime:
             except BaseException as exc:
                 errors.append(exc)
         self._stop_error = errors[0] if errors else original
-        self._stop_complete.set()
 
 
 class _RejectingStorageWriter:
