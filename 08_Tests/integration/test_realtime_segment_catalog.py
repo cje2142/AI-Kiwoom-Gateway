@@ -236,7 +236,6 @@ async def test_catalog_close_failure_retains_open_handle_for_retry(tmp_path, mon
 
     writer.close_all()
     assert len(writer._open) == 0
-    row = store.fetch_raw_segment(writer._open.get(key, None).segment_id) if key in writer._open else None
     # Resolve through the catalog by its unique file path without relying on
     # the writer's private handle after a successful close.
     catalog_row = store.connection.execute(
