@@ -1,0 +1,22 @@
+{
+  "version": "0.1",
+  "enabled": false,
+  "activation_authorized": false,
+  "mode": "SYNTHETIC_ONLY",
+  "database_relative_path": "runtime_data/storage_ingestion/storage_raw.sqlite3",
+  "realtime_root_relative_path": "runtime_data/storage_ingestion/raw_segments",
+  "queue_maxsize": 1024,
+  "sequence_range_size": 10000,
+  "realtime_max_events": null,
+  "require_writer_running_before_runner_start": true,
+  "require_runner_shutdown_before_writer_stop": true,
+  "require_session_finalized_before_store_close": true,
+  "disk_free_floor_bytes": 1073741824,
+  "production_path_allowed": false,
+  "network_start_allowed": false,
+  "oauth_allowed": false,
+  "live_subscription_allowed": false,
+  "execution_enabled": false,
+  "orders_authorized": false,
+  "notes": "Design/preflight only. This config is not consumed by start_gateway.ps1. Production activation requires a separate explicit approval."
+}
