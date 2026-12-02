@@ -264,3 +264,78 @@ async def test_host_rejects_new_operation_after_stop_gate_closes(tmp_path):
     await pending
     await stopping
     assert host.state == "CLOSED"
+
+@pytest.mark.asyncio
+async def test_host_health_snapshot_is_sanitized_and_tracks_queue_and_runner(tmp_path):
+    runtime = StorageIngestionRuntime(_config(tmp_path, "host-health"))
+
+    async def runner():
+        await asyncio.Event().wait()
+
+    async def close():
+        return None
+
+    host = StorageIngestionHost(
+        runtime,
+        runners=(StorageRunnerBinding("health-runner", runner, close),),
+    )
+    await host.start()
+    try:
+        snapshot = host.health_snapshot
+        assert snapshot["host_state"] == "RUNNING"
+        assert snapshot["healthy"] is True
+        assert snapshot["active_operations"] == 0
+        assert snapshot["runners"] == {"health-runner": "RUNNING"}
+        storage = snapshot["runtime"]
+        assert storage["runtime_state"] == "RUNNING"
+        assert storage["writer_state"] == "RUNNING"
+        assert storage["queue_depth"] == 0
+        assert storage["queue_capacity"] == 4
+        assert storage["session_status"] == "RUNNING"
+        serialized = repr(snapshot)
+        assert "database_path" not in serialized
+        assert "payload_raw" not in serialized
+        assert "authorization" not in serialized
+    finally:
+        await host.stop()
+
+
+@pytest.mark.asyncio
+async def test_host_reports_runner_failure_and_marks_storage_session_crashed(tmp_path):
+    runtime = StorageIngestionRuntime(_config(tmp_path, "host-runner-fatal"))
+    ready = asyncio.Event()
+
+    async def runner():
+        ready.set()
+        raise RuntimeError("synthetic runner failure")
+
+    async def close():
+        return None
+
+    host = StorageIngestionHost(
+        runtime,
+        runners=(StorageRunnerBinding("failing-runner", runner, close),),
+    )
+    await host.start()
+    await asyncio.wait_for(ready.wait(), timeout=1)
+    for _ in range(100):
+        states = host.runner_states
+        if states.get("failing-runner") == "FAILED":
+            break
+        await asyncio.sleep(0)
+
+    assert host.runner_states["failing-runner"] == "FAILED"
+    # A failed runner is never represented as healthy, even before stop.
+    assert host.health_snapshot["healthy"] is False
+    with pytest.raises(StorageError, match="shutdown failed"):
+        await host.stop()
+
+    connection = sqlite3.connect(str(tmp_path / "host.sqlite3"))
+    try:
+        status = connection.execute(
+            "SELECT status FROM capture_session WHERE session_id = ?",
+            ("host-runner-fatal",),
+        ).fetchone()
+        assert status == ("CRASHED",)
+    finally:
+        connection.close()
