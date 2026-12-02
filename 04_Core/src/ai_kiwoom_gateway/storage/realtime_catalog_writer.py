@@ -116,6 +116,82 @@ class RealtimeSegmentStorageWriter:
 
         return f"NDJSON:{result.file_path}"
 
+    def reconcile_session(self, session_id: str) -> list[dict[str, object]]:
+        """Read-only comparison of NDJSON segment files and catalog metadata."""
+        import hashlib
+        import json
+
+        results: list[dict[str, object]] = []
+        for row in self._store.list_raw_segments(session_id):
+            path = Path(row["file_path"])
+            issues: list[str] = []
+            record_count = 0
+            first_sequence: int | None = None
+            last_sequence: int | None = None
+            event_hashes: list[str] = []
+            payload = b""
+            if not path.exists():
+                issues.append("FILE_MISSING")
+            else:
+                try:
+                    payload = path.read_bytes()
+                    lines = payload.splitlines(keepends=True)
+                    if payload and not payload.endswith(b"\\n"):
+                        issues.append("TRAILING_PARTIAL_LINE")
+                    for index, line in enumerate(lines, start=1):
+                        if not line.endswith(b"\\n"):
+                            continue
+                        try:
+                            record = json.loads(line.decode("utf-8"))
+                        except (UnicodeDecodeError, json.JSONDecodeError):
+                            issues.append(f"INVALID_JSON_LINE:{index}")
+                            continue
+                        if not isinstance(record, dict):
+                            issues.append(f"INVALID_RECORD_SHAPE:{index}")
+                            continue
+                        if not isinstance(record.get("capture_id"), str) or not record["capture_id"]:
+                            issues.append(f"MISSING_CAPTURE_ID:{index}")
+                        sequence = record.get("store_sequence")
+                        if not isinstance(sequence, int) or isinstance(sequence, bool) or sequence <= 0:
+                            issues.append(f"INVALID_STORE_SEQUENCE:{index}")
+                            continue
+                        if first_sequence is None:
+                            first_sequence = sequence
+                        if last_sequence is not None and sequence <= last_sequence:
+                            issues.append(f"NON_MONOTONIC_SEQUENCE:{index}")
+                        last_sequence = sequence
+                        record_count += 1
+                        event_hashes.append(hashlib.sha256(line[:-1]).hexdigest())
+                except OSError:
+                    issues.append("FILE_READ_ERROR")
+
+            actual_size = len(payload)
+            actual_sha = hashlib.sha256(payload).hexdigest() if path.exists() and not issues else None
+            if record_count != row["event_count"]:
+                issues.append("EVENT_COUNT_MISMATCH")
+            if row["file_size_bytes"] is not None and actual_size != row["file_size_bytes"]:
+                issues.append("FILE_SIZE_MISMATCH")
+            if row["first_store_sequence"] != first_sequence:
+                issues.append("FIRST_SEQUENCE_MISMATCH")
+            if row["last_store_sequence"] != last_sequence:
+                issues.append("LAST_SEQUENCE_MISMATCH")
+            if row["segment_sha256"] is not None and actual_sha is not None and actual_sha != row["segment_sha256"]:
+                issues.append("SEGMENT_SHA256_MISMATCH")
+            results.append({
+                "segment_id": row["segment_id"],
+                "file_path": str(path),
+                "catalog_status": row["status"],
+                "record_count": record_count,
+                "first_store_sequence": first_sequence,
+                "last_store_sequence": last_sequence,
+                "file_size_bytes": actual_size,
+                "segment_sha256": actual_sha,
+                "event_sha256": event_hashes,
+                "issues": sorted(set(issues)),
+                "status": "CLEAN" if not issues else "MISMATCH",
+            })
+        return results
+
     def close_all(self) -> None:
         if self._ambiguous.intersection(self._open):
             raise AmbiguousStorageCommitError(
