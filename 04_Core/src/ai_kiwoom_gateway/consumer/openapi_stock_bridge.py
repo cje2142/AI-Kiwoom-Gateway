@@ -332,16 +332,9 @@ class OpenApiStockConsumerBridge:
                 self.blocked_sequence = sequence
                 break
 
-            try:
-                raw_ack = await self._persist_raw(event, identity)
-            except Exception as exc:
-                self.errors += 1
-                self.last_error = f"raw_persist:{type(exc).__name__}"
-                self.blocked_event = True
-                self.blocked_sequence = sequence
-                # Do not advance cursor or send the event to ConsumerRuntime.
-                break
-
+            # Validate/normalize the source record before optional Raw persistence.
+            # This preserves the legacy normalization error classification and
+            # prevents malformed FID payloads from being written as accepted Raw.
             try:
                 final_event = normalize_stock_adapter_event(
                     event,
@@ -353,8 +346,16 @@ class OpenApiStockConsumerBridge:
                 self.last_error = f"event_normalization:{type(exc).__name__}"
                 self.blocked_event = True
                 self.blocked_sequence = sequence
-                # Raw has already been persisted; preserve this fact and block
-                # further sequence advancement until operator investigation.
+                break
+
+            try:
+                raw_ack = await self._persist_raw(event, identity)
+            except Exception as exc:
+                self.errors += 1
+                self.last_error = f"raw_persist:{type(exc).__name__}"
+                self.blocked_event = True
+                self.blocked_sequence = sequence
+                # Do not advance cursor or send the event to ConsumerRuntime.
                 break
 
             try:
