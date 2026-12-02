@@ -103,8 +103,8 @@ class StorageIngestionRuntime:
 
     @property
     def writer(self) -> StorageWriter:
-        if self._writer is None:
-            raise StorageError("StorageIngestionRuntime is not started")
+        if self._writer is None or self._state != "RUNNING":
+            raise StorageError("StorageIngestionRuntime writer is not available")
         return self._writer
 
     @property
@@ -191,11 +191,13 @@ class StorageIngestionRuntime:
             collector._storage_submitter = _reject_storage_submit
 
     async def submit(self, capture: Any):
-        if self._state != "RUNNING" or self._writer is None:
-            raise StorageError(
-                f"StorageIngestionRuntime does not accept submissions in {self._state}"
-            )
-        return await self._writer.submit(capture)
+        async with self._lifecycle_lock:
+            if self._state != "RUNNING" or self._writer is None:
+                raise StorageError(
+                    f"StorageIngestionRuntime does not accept submissions in {self._state}"
+                )
+            writer = self._writer
+        return await writer.submit(capture)
 
     async def stop(self, *, notes: str | None = None) -> None:
         async with self._lifecycle_lock:
