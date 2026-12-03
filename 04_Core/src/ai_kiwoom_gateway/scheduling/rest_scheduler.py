@@ -92,6 +92,9 @@ class RestScheduler:
         self._rejected = 0
         self._in_flight = 0
         self._results: asyncio.Queue[RestScheduleResult] = asyncio.Queue()
+        self._first_submission_events: dict[str, asyncio.Event] = {
+            item.schedule_id: asyncio.Event() for item in schedules
+        }
 
     @property
     def state(self) -> str:
@@ -164,12 +167,12 @@ class RestScheduler:
             self._worker_task = asyncio.create_task(
                 self._worker(worker_ready), name="rest-scheduler-worker"
             )
-            # Wait for the worker to reach its queue receive point, not for any
-            # collector operation to complete. This gives start() a deterministic
-            # task hand-off without reintroducing startup deadlock.
+            # Wait only for worker-task startup, never for collector I/O.
             await worker_ready.wait()
 
-            # Queue the immediate first tick only after the worker is ready.
+            # Queue the immediate first tick. start() guarantees enqueueing,
+            # not submit-callback entry; observe that separately via
+            # wait_for_first_submission().
             for schedule, request in initial_items:
                 try:
                     self._queue.put_nowait((schedule, request))
@@ -258,6 +261,7 @@ class RestScheduler:
                 )
                 return
             self._last_started[schedule.collector_id] = loop.time()
+            self._first_submission_events[schedule.schedule_id].set()
             self._in_flight += 1
             try:
                 value = await schedule.submit(request, allow_drain=self._draining)
@@ -279,6 +283,23 @@ class RestScheduler:
                 )
             finally:
                 self._in_flight -= 1
+
+    async def wait_for_first_submission(
+        self, schedule_id: str, *, timeout: float | None = None
+    ) -> None:
+        """Wait until a schedule enters its first submit callback.
+
+        This observation does not block start() and does not imply completion
+        or persistence of the request.
+        """
+        event = self._first_submission_events.get(schedule_id)
+        if event is None:
+            raise KeyError(f"unknown schedule_id: {schedule_id}")
+        waiter = event.wait()
+        if timeout is None:
+            await waiter
+        else:
+            await asyncio.wait_for(waiter, timeout=timeout)
 
     async def get_result(self) -> RestScheduleResult:
         return await self._results.get()
