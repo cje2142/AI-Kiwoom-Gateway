@@ -448,3 +448,12 @@ Source-only v2 correction on the same feature branch:
 - The direct post-stop call still passes through ordinary Host admission and is rejected.
 
 These latest commits are not Windows-validated. Exact-head re-run is required; the prior `c88c975` PASS claims for Scheduler and policy remain evidence for those unchanged files/tests only. Host integration remains BLOCKED until the new drain capability and Host + Runtime + P5 tests pass.
+
+
+### Host drain admission follow-up — isolated branch (2026-12-03)
+
+Branch: `fix/storage-host-drain-accepted-work-20261203`, created from exact source HEAD `30dee569198616128d4e539b0a5189e77ba83ecd`.
+
+The public Host API `collect_rest()` now has no caller-supplied drain token/override and always uses ordinary Host intake. Only the callback returned by `rest_submitter_for()` reaches a dedicated internal method with the per-Host identity capability. That internal method allows normal RUNNING operations and accepts STOPPING operations only while the Host-owned Scheduler drain window is open. After the window closes, even that callback is rejected. Direct public calls cannot obtain drain admission by passing a boolean or arbitrary keyword.
+
+Validation state remains source-only until the owner runs this exact branch HEAD on Windows. The previous run at `30dee569198616128d4e539b0a5189e77ba83ecd` remains 3 failed / 23 passed for Host+Runtime+P5, Compileall PASS, Scheduler 7/7, Preflight 9/9. These prior results do not validate this branch. Consumer / Adapter separation, disabled Ops policy, and all production restrictions remain unchanged. No Actions, main, merge, PR #179, live endpoints, DB or credential changes.

@@ -152,14 +152,8 @@ class StorageIngestionHost:
                 self._active_operations-=1
                 self._operation_condition.notify_all()
 
-    async def collect_rest(self, collector: Any, request: Any,
-                          *, _drain_capability: object | None = None) -> Any:
-        """Invoke a registered REST collector under the Host operation gate.
-
-        Drain admission requires the exact private capability held by the
-        Host-created Scheduler submitter. A public boolean/keyword cannot
-        grant this privilege to an ordinary caller.
-        """
+    async def collect_rest(self, collector: Any, request: Any) -> Any:
+        """Invoke a registered REST collector under the ordinary Host intake gate."""
         collector_id = str(getattr(collector, "_collector_id", "")).strip()
         registered = self._rest_collectors.get(collector_id)
         if registered is None or registered is not collector:
@@ -168,24 +162,35 @@ class StorageIngestionHost:
         async def operation() -> Any:
             return await collector.collect(request)
 
-        if _drain_capability is not None:
-            if (
-                _drain_capability is not self._drain_capability
-                or not self._scheduler_drain_allowed
-                or self._state != "STOPPING"
-            ):
-                raise StorageError("Host drain admission is not active")
-            async with self._operation_condition:
-                if not self._scheduler_drain_allowed or self._state != "STOPPING":
-                    raise StorageError("Host drain admission is not active")
-                self._active_operations += 1
-            try:
-                return await operation()
-            finally:
-                async with self._operation_condition:
-                    self._active_operations -= 1
-                    self._operation_condition.notify_all()
         return await self.run_operation(operation)
+
+    async def _collect_rest_from_scheduler(
+        self, collector: Any, request: Any, capability: object
+    ) -> Any:
+        """Admit only Host-created Scheduler submissions during owned shutdown."""
+        if capability is not self._drain_capability:
+            raise StorageError("Host scheduler capability is invalid")
+        collector_id = str(getattr(collector, "_collector_id", "")).strip()
+        if self._rest_collectors.get(collector_id) is not collector:
+            raise StorageError("REST collector is not registered with StorageIngestionHost")
+
+        async def operation() -> Any:
+            return await collector.collect(request)
+
+        if self._state == "RUNNING":
+            return await self.run_operation(operation)
+        if self._state != "STOPPING" or not self._scheduler_drain_allowed:
+            raise StorageError("StorageIngestionHost is not accepting operations")
+        async with self._operation_condition:
+            if self._state != "STOPPING" or not self._scheduler_drain_allowed:
+                raise StorageError("StorageIngestionHost is not accepting operations")
+            self._active_operations += 1
+        try:
+            return await operation()
+        finally:
+            async with self._operation_condition:
+                self._active_operations -= 1
+                self._operation_condition.notify_all()
 
     def rest_submitter_for(self, collector: Any) -> Callable[[Any], Awaitable[Any]]:
         """Return a Host-gated callback for REST scheduler workers."""
@@ -195,10 +200,8 @@ class StorageIngestionHost:
             raise StorageError("REST collector is not registered with StorageIngestionHost")
 
         async def collect(request: Any) -> Any:
-            return await self.collect_rest(
-                collector,
-                request,
-                _drain_capability=self._drain_capability,
+            return await self._collect_rest_from_scheduler(
+                collector, request, self._drain_capability
             )
 
         return collect
