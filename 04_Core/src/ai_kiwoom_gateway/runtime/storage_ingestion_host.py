@@ -236,9 +236,18 @@ class StorageIngestionHost:
                 self._state="CLOSED"
                 return
             if self._stop_task is None:
-                # Close normal intake before yielding to shutdown orchestration.
+                # Close normal intake and publish each Scheduler's STOPPING
+                # state in this same transition, before _finish_stop is spawned.
                 self._state="STOPPING"
                 self._reject_operations()
+                for scheduler in reversed(self._rest_schedulers):
+                    begin_drain = getattr(scheduler, "begin_drain", None)
+                    if not callable(begin_drain):
+                        raise StorageError("attached REST scheduler lacks begin_drain()")
+                    begin_drain()
+                    mark_stopping = getattr(scheduler, "mark_stopping", None)
+                    if callable(mark_stopping):
+                        mark_stopping()
                 self._stop_task=asyncio.create_task(
                     self._finish_stop(notes=notes),name="storage-ingestion-host-stop"
                 )
@@ -248,15 +257,8 @@ class StorageIngestionHost:
     async def _finish_stop(self,*,notes:str|None)->None:
         errors:list[BaseException]=[]
 
-        # Publish scheduler STOPPING synchronously at the beginning of the
-        # shared shutdown task, before a caller can observe Host STOPPING after
-        # awaiting the Host lock. Then drain only already accepted work.
-        for scheduler in reversed(self._rest_schedulers):
-            try:
-                scheduler.begin_drain()
-            except BaseException as exc:
-                errors.append(exc)
-
+        # Scheduler admission was closed in the same transition as Host.stop().
+        # Drain accepted work before closing collectors and Runtime.
         self._scheduler_drain_allowed=True
         try:
             for scheduler in reversed(self._rest_schedulers):
