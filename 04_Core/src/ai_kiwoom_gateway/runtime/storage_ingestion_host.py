@@ -5,7 +5,6 @@ No transports, tokens, network sessions, or Ops processes are constructed here.
 from __future__ import annotations
 
 import asyncio
-from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 
@@ -14,7 +13,6 @@ from ai_kiwoom_gateway.runtime.storage_ingestion import StorageIngestionRuntime
 
 
 RunnerFactory = Callable[[], Awaitable[Any]]
-_in_scheduler_drain: ContextVar[bool] = ContextVar("storage_host_scheduler_drain", default=False)
 
 
 @dataclass(frozen=True)
@@ -59,6 +57,7 @@ class StorageIngestionHost:
         self._operation_condition=asyncio.Condition()
         self._accept_operations=False
         self._scheduler_drain_allowed=False
+        self._drain_capability=object()
         self._active_operations=0
         self._tasks:dict[str,asyncio.Task[Any]]={}
         self._stop_task:asyncio.Task[None]|None=None
@@ -154,12 +153,12 @@ class StorageIngestionHost:
                 self._operation_condition.notify_all()
 
     async def collect_rest(self, collector: Any, request: Any,
-                          *, allow_drain: bool = False) -> Any:
+                          *, _drain_capability: object | None = None) -> Any:
         """Invoke a registered REST collector under the Host operation gate.
 
-        Drain admission is reserved for Host-created Scheduler submitters.
-        Ordinary calls do not inherit permission merely because shutdown is
-        currently draining the attached Scheduler.
+        Drain admission requires the exact private capability held by the
+        Host-created Scheduler submitter. A public boolean/keyword cannot
+        grant this privilege to an ordinary caller.
         """
         collector_id = str(getattr(collector, "_collector_id", "")).strip()
         registered = self._rest_collectors.get(collector_id)
@@ -169,11 +168,11 @@ class StorageIngestionHost:
         async def operation() -> Any:
             return await collector.collect(request)
 
-        if allow_drain:
+        if _drain_capability is not None:
             if (
-                not self._scheduler_drain_allowed
+                _drain_capability is not self._drain_capability
+                or not self._scheduler_drain_allowed
                 or self._state != "STOPPING"
-                or not _in_scheduler_drain.get()
             ):
                 raise StorageError("Host drain admission is not active")
             async with self._operation_condition:
@@ -196,15 +195,11 @@ class StorageIngestionHost:
             raise StorageError("REST collector is not registered with StorageIngestionHost")
 
         async def collect(request: Any) -> Any:
-            token = _in_scheduler_drain.set(True)
-            try:
-                return await self.collect_rest(
-                    collector,
-                    request,
-                    allow_drain=True,
-                )
-            finally:
-                _in_scheduler_drain.reset(token)
+            return await self.collect_rest(
+                collector,
+                request,
+                _drain_capability=self._drain_capability,
+            )
 
         return collect
 
