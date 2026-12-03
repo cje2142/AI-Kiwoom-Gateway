@@ -56,6 +56,8 @@ class StorageIngestionHost:
         self._lock=asyncio.Lock()
         self._operation_condition=asyncio.Condition()
         self._accept_operations=False
+        self._scheduler_drain_allowed=False
+        self._scheduler_operation_tasks: set[asyncio.Task[Any]] = set()
         self._active_operations=0
         self._tasks:dict[str,asyncio.Task[Any]]={}
         self._stop_task:asyncio.Task[None]|None=None
@@ -140,7 +142,8 @@ class StorageIngestionHost:
     async def run_operation(self, operation: Callable[[], Awaitable[Any]])->Any:
         """Run one REST/scheduled operation under the host intake gate."""
         async with self._operation_condition:
-            if not self._accept_operations or self._state!="RUNNING":
+            allowed_drain = self._scheduler_drain_allowed and asyncio.current_task() in self._scheduler_operation_tasks
+            if (not self._accept_operations and not allowed_drain) or self._state not in {"RUNNING", "STOPPING"}:
                 raise StorageError("StorageIngestionHost is not accepting operations")
             self._active_operations+=1
         try:
@@ -171,7 +174,14 @@ class StorageIngestionHost:
             raise StorageError("REST collector is not registered with StorageIngestionHost")
 
         async def collect(request: Any) -> Any:
-            return await self.collect_rest(collector, request)
+            task = asyncio.current_task()
+            if task is not None:
+                self._scheduler_operation_tasks.add(task)
+            try:
+                return await self.collect_rest(collector, request)
+            finally:
+                if task is not None:
+                    self._scheduler_operation_tasks.discard(task)
 
         return collect
 
@@ -227,16 +237,17 @@ class StorageIngestionHost:
 
     async def _finish_stop(self,*,notes:str|None)->None:
         errors:list[BaseException]=[]
-        self._reject_operations()
 
-        # Stop REST schedule triggers and drain their queues before Runtime
-        # intake is closed. Scheduler callbacks still pass through Host's
-        # operation gate, so already admitted operations remain tracked.
+        # Stop new schedule ticks first. Permit only callbacks already running
+        # in attached Scheduler workers to enter Host during their queue drain.
+        self._scheduler_drain_allowed=True
         for scheduler in reversed(self._rest_schedulers):
             try:
                 await scheduler.stop()
             except BaseException as exc:
                 errors.append(exc)
+        self._scheduler_drain_allowed=False
+        self._reject_operations()
 
         # Stop all periodic runner loops and close their transports.
         for task in self._tasks.values():
