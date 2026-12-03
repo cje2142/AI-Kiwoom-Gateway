@@ -25,7 +25,7 @@ from ai_kiwoom_gateway.transport.fake_transport import FakeRestTransport
 def _config(tmp_path, session_id="c2-session"):
     return StorageIngestionConfig(
         database_path=tmp_path / "c2.sqlite3",
-        schema_path="04_Core/storage/schema_v0_1.sql",
+        schema_path="04_Core/storage/schema_v0.1.sql",
         realtime_root=tmp_path / "segments",
         session_id=session_id,
         gateway_version="0.1.0-c2",
