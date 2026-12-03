@@ -68,31 +68,61 @@ if (Test-Path -LiteralPath $storagePolicyPath -PathType Leaf) {
         $unknownStorageKeys = @($storagePolicy.PSObject.Properties.Name | Where-Object {
             $_ -notin $requiredStorageKeys -and $_ -ne "realtime_max_events" -and $_ -ne "notes"
         })
-        $storageTypesValid = (
-            $storagePolicy.version -is [string] -and
-            $storagePolicy.enabled -is [bool] -and
-            $storagePolicy.activation_authorized -is [bool] -and
-            $storagePolicy.mode -is [string] -and
-            $storagePolicy.queue_maxsize -is [long] -or $storagePolicy.queue_maxsize -is [int]
-        )
-        $storageSafetyValid = (
-            $storagePolicy.production_path_allowed -eq $false -and
-            $storagePolicy.network_start_allowed -eq $false -and
-            $storagePolicy.oauth_allowed -eq $false -and
-            $storagePolicy.live_subscription_allowed -eq $false -and
-            $storagePolicy.execution_enabled -eq $false -and
-            $storagePolicy.orders_authorized -eq $false -and
-            $storagePolicy.mode -eq "SYNTHETIC_ONLY" -and
-            $storagePolicy.version -eq "0.1"
-        )
-        $storageLifecycleValid = (
-            $storagePolicy.require_writer_running_before_runner_start -eq $true -and
-            $storagePolicy.require_runner_shutdown_before_writer_stop -eq $true -and
-            $storagePolicy.require_session_finalized_before_store_close -eq $true -and
-            [long]$storagePolicy.queue_maxsize -gt 0 -and
-            [long]$storagePolicy.sequence_range_size -gt 0 -and
-            [long]$storagePolicy.disk_free_floor_bytes -ge 1073741824
-        )
+        $storageTypesValid = $false
+        $storageSafetyValid = $false
+        $storageLifecycleValid = $false
+        if ($missingStorageKeys.Count -eq 0 -and $unknownStorageKeys.Count -eq 0) {
+            $storageTypesValid = (
+                $storagePolicy.version -is [string] -and
+                $storagePolicy.enabled -is [bool] -and
+                $storagePolicy.activation_authorized -is [bool] -and
+                $storagePolicy.mode -is [string] -and
+                $storagePolicy.database_relative_path -is [string] -and
+                $storagePolicy.realtime_root_relative_path -is [string] -and
+                ($storagePolicy.queue_maxsize -is [int] -or $storagePolicy.queue_maxsize -is [long]) -and
+                ($storagePolicy.sequence_range_size -is [int] -or $storagePolicy.sequence_range_size -is [long]) -and
+                ($storagePolicy.disk_free_floor_bytes -is [int] -or $storagePolicy.disk_free_floor_bytes -is [long]) -and
+                $storagePolicy.require_writer_running_before_runner_start -is [bool] -and
+                $storagePolicy.require_runner_shutdown_before_writer_stop -is [bool] -and
+                $storagePolicy.require_session_finalized_before_store_close -is [bool] -and
+                $storagePolicy.production_path_allowed -is [bool] -and
+                $storagePolicy.network_start_allowed -is [bool] -and
+                $storagePolicy.oauth_allowed -is [bool] -and
+                $storagePolicy.live_subscription_allowed -is [bool] -and
+                $storagePolicy.execution_enabled -is [bool] -and
+                $storagePolicy.orders_authorized -is [bool]
+            )
+        }
+        if ($storageTypesValid) {
+            $storageSafetyValid = (
+                $storagePolicy.production_path_allowed -eq $false -and
+                $storagePolicy.network_start_allowed -eq $false -and
+                $storagePolicy.oauth_allowed -eq $false -and
+                $storagePolicy.live_subscription_allowed -eq $false -and
+                $storagePolicy.execution_enabled -eq $false -and
+                $storagePolicy.orders_authorized -eq $false -and
+                $storagePolicy.mode -eq "SYNTHETIC_ONLY" -and
+                $storagePolicy.version -eq "0.1"
+            )
+            $storageLifecycleValid = (
+                $storagePolicy.require_writer_running_before_runner_start -eq $true -and
+                $storagePolicy.require_runner_shutdown_before_writer_stop -eq $true -and
+                $storagePolicy.require_session_finalized_before_store_close -eq $true -and
+                [long]$storagePolicy.queue_maxsize -gt 0 -and
+                [long]$storagePolicy.sequence_range_size -gt 0 -and
+                [long]$storagePolicy.disk_free_floor_bytes -ge 1073741824
+            )
+            if ($storagePolicy.PSObject.Properties["realtime_max_events"]) {
+                $storageMaxEvents = $storagePolicy.realtime_max_events
+                if ($null -ne $storageMaxEvents -and
+                    (($storageMaxEvents -isnot [int]) -and ($storageMaxEvents -isnot [long]) -or [long]$storageMaxEvents -le 0)) {
+                    $storageTypesValid = $false
+                }
+            }
+            if ($storagePolicy.PSObject.Properties["notes"] -and $storagePolicy.notes -isnot [string]) {
+                $storageTypesValid = $false
+            }
+        }
         if ($missingStorageKeys.Count -gt 0 -or $unknownStorageKeys.Count -gt 0 -or
             -not $storageTypesValid -or -not $storageSafetyValid -or -not $storageLifecycleValid) {
             $storageState = "BLOCKED"
