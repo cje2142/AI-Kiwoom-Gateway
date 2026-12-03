@@ -164,7 +164,13 @@ async def test_factory_injects_one_writer_and_routes_fake_rest_and_realtime(tmp_
         assert rest_ack.store_sequence == 1
 
         assert composition.rest_scheduler is not None
-        schedule_result = await composition.rest_scheduler.get_result()
+        await composition.rest_scheduler.start()
+        await composition.rest_scheduler.wait_for_first_submission(
+            "c2-rest", timeout=1
+        )
+        schedule_result = await asyncio.wait_for(
+            composition.rest_scheduler.get_result(), timeout=1
+        )
         assert schedule_result.status == "COMPLETED"
         assert schedule_result.value.status == "PERSISTED"
         assert schedule_result.value.store_sequence == 2
@@ -174,7 +180,7 @@ async def test_factory_injects_one_writer_and_routes_fake_rest_and_realtime(tmp_
                 break
             await asyncio.sleep(0)
         assert composition.host.runner_states["c2-realtime"] == "DONE"
-        assert len(rest_transport.requests) == 1
+        assert len(rest_transport.requests) == 2
         assert len(realtime_transport.connect_calls) == 1
         assert len(realtime_transport.sent) == 1
         assert token_manager.calls == 1
