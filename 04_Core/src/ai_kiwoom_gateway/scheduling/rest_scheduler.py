@@ -80,7 +80,8 @@ class RestScheduler:
         self._idle_poll_sec = idle_poll_sec
         self._state = "NEW"
         self._accepting = False
-        self._runner_tasks: dict[str, asyncio.Task[None]] = {}
+        self._draining = False
+        self._runner_tasks: dict[str, asyncio.Task[None]] = {};
         self._worker_task: asyncio.Task[None] | None = None
         self._stop_task: asyncio.Task[None] | None = None
         self._stop_lock = asyncio.Lock()
@@ -96,11 +97,19 @@ class RestScheduler:
     def state(self) -> str:
         return self._state
 
+    def begin_drain(self) -> None:
+        """Stop new periodic ticks while allowing already queued work to drain."""
+        if self._state not in {"RUNNING", "STOPPING"}:
+            return
+        self._draining = True
+        self._accepting = False
+
     @property
     def health_snapshot(self) -> dict[str, object]:
         return {
             "state": self._state,
             "accepting": self._accepting,
+            "draining": self._draining,
             "queue_depth": self._queue.qsize(),
             "queue_capacity": self._queue.maxsize,
             "in_flight": self._in_flight,
@@ -200,7 +209,7 @@ class RestScheduler:
                 wait = schedule.min_interval_sec - (now - last)
                 if wait > 0:
                     await asyncio.sleep(wait)
-            if not self._accepting:
+            if not self._accepting and not self._draining:
                 self._rejected += 1
                 await self._results.put(
                     RestScheduleResult(schedule.schedule_id, "STOPPING_REJECTED")
@@ -242,6 +251,7 @@ class RestScheduler:
             if self._stop_task is None:
                 self._state = "STOPPING"
                 self._accepting = False
+                self._draining = True
                 self._stop_task = asyncio.create_task(
                     self._finish_stop(), name="rest-scheduler-stop"
                 )
