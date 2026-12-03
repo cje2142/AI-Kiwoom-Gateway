@@ -616,6 +616,38 @@ def test_host_rejects_duplicate_or_invalid_rest_collector_registration(tmp_path)
         StorageIngestionHost(runtime, rest_collectors=(object(),))
 
 @pytest.mark.asyncio
+async def test_host_drain_admission_is_scoped_to_scheduler_submitter(tmp_path):
+    runtime = StorageIngestionRuntime(_config(tmp_path, "host-drain-capability"))
+
+    class FakeRestCollector:
+        _collector_id = "scheduler-drain-capability"
+
+        async def collect(self, request):
+            return request
+
+    collector = FakeRestCollector()
+    host = StorageIngestionHost(runtime, rest_collectors=(collector,))
+    scheduler_submitter = host.rest_submitter_for(collector)
+    await host.start()
+    await host.stop()
+
+    # A direct ordinary Host API call cannot borrow the scheduler's drain
+    # capability merely because this collector is registered.
+    with pytest.raises(StorageError, match="not accepting"):
+        await host.collect_rest(collector, {"request_id": "direct"})
+
+    # Nor can an arbitrary caller opt itself into the private drain path.
+    with pytest.raises(StorageError, match="drain admission"):
+        await host.collect_rest(
+            collector, {"request_id": "forged"}, allow_drain=True
+        )
+
+    assert host.active_operations == 0
+    assert host.state == "CLOSED"
+    assert runtime.state == "CLOSED"
+
+
+@pytest.mark.asyncio
 async def test_host_cancelled_stop_waiter_does_not_cancel_shared_shutdown(tmp_path):
     runtime = StorageIngestionRuntime(_config(tmp_path, "host-stop-waiter-cancel"))
     runner_started = asyncio.Event()
