@@ -157,13 +157,29 @@ class StorageIngestionHost:
                 self._active_operations-=1
                 self._operation_condition.notify_all()
 
-    async def collect_rest(self, collector: Any, request: Any) -> Any:
-        """Invoke only a collector explicitly registered with this Host."""
+    async def collect_rest(self, collector: Any, request: Any,
+                          *, allow_drain: bool = False) -> Any:
+        """Invoke only a registered collector under Host operation tracking."""
         collector_id = str(getattr(collector, "_collector_id", "")).strip()
         registered = self._rest_collectors.get(collector_id)
         if registered is None or registered is not collector:
             raise StorageError("REST collector is not registered with StorageIngestionHost")
-        return await self.run_operation(lambda: collector.collect(request))
+
+        async def operation() -> Any:
+            return await collector.collect(request)
+
+        if allow_drain and self._scheduler_drain_allowed:
+            async with self._operation_condition:
+                if self._state != "STOPPING":
+                    raise StorageError("Host drain admission is not active")
+                self._active_operations += 1
+            try:
+                return await operation()
+            finally:
+                async with self._operation_condition:
+                    self._active_operations -= 1
+                    self._operation_condition.notify_all()
+        return await self.run_operation(operation)
 
     def rest_submitter_for(self, collector: Any) -> Callable[[Any], Awaitable[Any]]:
         """Return a Host-gated callback for REST scheduler workers."""
@@ -173,13 +189,9 @@ class StorageIngestionHost:
             raise StorageError("REST collector is not registered with StorageIngestionHost")
 
         async def collect(request: Any, *, allow_drain: bool = False) -> Any:
-            if allow_drain and self._scheduler_drain_allowed:
-                token = _in_scheduler_drain.set(True)
-                try:
-                    return await self.collect_rest(collector, request)
-                finally:
-                    _in_scheduler_drain.reset(token)
-            return await self.collect_rest(collector, request)
+            return await self.collect_rest(
+                collector, request, allow_drain=allow_drain
+            )
 
         return collect
 
