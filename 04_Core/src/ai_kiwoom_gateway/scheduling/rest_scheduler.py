@@ -133,20 +133,14 @@ class RestScheduler:
         self._state = "STARTING"
         self._accepting = True
         try:
-            self._worker_task = asyncio.create_task(
-                self._worker(), name="rest-scheduler-worker"
-            )
-            # Enqueue one immediate request per schedule before start() returns.
-            # Subsequent periodic ticks are owned by the ticker tasks.
+            # Construct first requests before reporting RUNNING. No background
+            # ticker is required to make the first collection eligible.
+            initial_items: list[tuple[RestSchedule, Any]] = []
             loop = asyncio.get_running_loop()
             first_run_at: dict[str, float] = {}
             for schedule in self._schedules:
                 try:
-                    request = schedule.request_factory()
-                    self._queue.put_nowait((schedule, request))
-                except asyncio.QueueFull:
-                    self._rejected += 1
-                    self._last_error[schedule.schedule_id] = "QUEUE_FULL"
+                    initial_items.append((schedule, schedule.request_factory()))
                 except Exception as exc:
                     self._last_error[schedule.schedule_id] = type(exc).__name__
                     await self._results.put(
@@ -157,6 +151,16 @@ class RestScheduler:
                         )
                     )
                 first_run_at[schedule.schedule_id] = loop.time() + schedule.interval_sec
+
+            self._worker_task = asyncio.create_task(
+                self._worker(), name="rest-scheduler-worker"
+            )
+            for schedule, request in initial_items:
+                try:
+                    self._queue.put_nowait((schedule, request))
+                except asyncio.QueueFull:
+                    self._rejected += 1
+                    self._last_error[schedule.schedule_id] = "QUEUE_FULL"
             for schedule in self._schedules:
                 self._runner_tasks[schedule.schedule_id] = asyncio.create_task(
                     self._run_schedule(schedule, first_run_at[schedule.schedule_id]),
