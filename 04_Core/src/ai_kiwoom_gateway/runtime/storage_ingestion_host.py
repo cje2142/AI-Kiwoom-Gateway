@@ -173,13 +173,12 @@ class StorageIngestionHost:
 
         async def collect(request: Any) -> Any:
             task = asyncio.current_task()
-            nested = task is not None and task in self._scheduler_operation_tasks
-            if task is not None and not nested:
+            if task is not None:
                 self._scheduler_operation_tasks.add(task)
             try:
                 return await self.collect_rest(collector, request)
             finally:
-                if task is not None and not nested:
+                if task is not None:
                     self._scheduler_operation_tasks.discard(task)
 
         return collect
