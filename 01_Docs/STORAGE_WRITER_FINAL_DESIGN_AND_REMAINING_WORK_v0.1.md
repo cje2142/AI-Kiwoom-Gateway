@@ -359,3 +359,22 @@ This change is source-only until the user reruns the exact feature-branch HEAD o
 Windows validation at exact HEAD `fabe8874805c4fce18ade5d78ebe38a7e2c5888f` again showed four submit-entry timeouts while Host/Runtime/P5 (25/25) and preflight policy (9/9) passed. A decisive source-level cause was identified: `RestScheduler._execute()` called every callback as `schedule.submit(request, allow_drain=...)`, but the declared public test callbacks and `RestSubmitter` consumer pattern accept one positional `request` argument. This raised `TypeError` before the callback body, so callback-owned `entered` Events were never set. The first-submission observer was also set before callback invocation, creating a misleading positive signal.
 
 Correction: the scheduler now invokes its public submit callback using the one-argument `schedule.submit(request)` contract. Host-generated callbacks already accept an optional drain keyword internally via closure/default argument, and the Host controls admission of drain work through its own state. The first-submission observer is signalled only after the callback task has been scheduled onto the event loop. This maintains asynchronous non-blocking startup and avoids inline-await deadlock. Exact-head Windows validation is required before declaring fixed; no production activation is approved.
+
+
+### REST Scheduler / Host drain and Collector rate-limit contract correction (2026-12-03)
+
+Windows owner validation at exact HEAD `9a7727ac49b187474f420825d3d3bbbd28920355` reported:
+- REST Scheduler tests: **1 failed / 5 passed**; per-Collector minimum start spacing assertion failed.
+- Host + Runtime + P5 regression: **1 failed / 24 passed**; accepted queued REST request was not persisted during Host shutdown.
+- compileall PASS; preflight policy 9/9 PASS; worktree clean.
+
+Source diagnosis:
+- A Host submitter callback was invoked with its public one-argument signature after correcting the earlier unexpected-keyword TypeError. However, the callback defaulted `allow_drain=False`; the second accepted queue item therefore hit the ordinary Host admission gate after Host had entered STOPPING and was rejected.
+- Scheduler's rate limit was sourced from the dequeued schedule's `min_interval_sec`, allowing two schedules for one Collector to declare conflicting values. The execution interval contract must be collector-scoped.
+
+Source-only correction on this feature branch:
+- Host-created submitters retain the public `submit(request)` signature. During the Host-owned Scheduler drain window only, calls through the registered Host callback can enter the tracked drain path; normal calls after intake closes remain rejected.
+- Scheduler construction now rejects conflicting `min_interval_sec` values for schedules sharing a Collector ID and uses the single collector-scoped interval for every execution.
+- Scheduler rate-limit test now uses a consistent 0.05-second collector policy and adds a regression test for conflicting Collector policy.
+
+These changes are unvalidated until the owner runs the exact new feature HEAD on Windows. Do not infer a PASS from source review. Keep Ops/live collection disabled; no main changes, GitHub Actions, merges, production services, databases, credentials, or PR #179 changes.
