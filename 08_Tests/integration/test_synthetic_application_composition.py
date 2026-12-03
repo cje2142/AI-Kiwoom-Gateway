@@ -6,13 +6,11 @@ from datetime import datetime, timezone
 import pytest
 
 from ai_kiwoom_gateway.auth.models import AccessToken
-from ai_kiwoom_gateway.capture.models import PendingRawCapture
 from ai_kiwoom_gateway.collectors.realtime.base import BaseRealtimeCollector
 from ai_kiwoom_gateway.collectors.realtime.models import RealtimeEndpointSpec, RealtimeSubscription
 from ai_kiwoom_gateway.collectors.realtime.runner import RealtimeSubscriptionRunner
 from ai_kiwoom_gateway.collectors.rest.base import BaseRestCollector
 from ai_kiwoom_gateway.collectors.rest.models import CollectorRequest, EndpointSpec
-from ai_kiwoom_gateway.scheduling.rest_scheduler import RestScheduler
 from ai_kiwoom_gateway.runtime.storage_ingestion import StorageIngestionConfig
 from ai_kiwoom_gateway.runtime.synthetic_application import (
     RealtimeRunnerSpec,
