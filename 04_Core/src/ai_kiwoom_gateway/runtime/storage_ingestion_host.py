@@ -41,6 +41,7 @@ class StorageIngestionHost:
             raise ValueError("runner names must be unique")
         self._runtime = runtime
         self._runners = runners
+        self._rest_schedulers: list[Any] = []
         self._rest_collectors: dict[str, Any] = {}
         for collector in rest_collectors:
             collector_id = str(getattr(collector, "_collector_id", "")).strip()
@@ -189,6 +190,16 @@ class StorageIngestionHost:
             min_interval_sec=min_interval_sec,
         )
 
+    def attach_rest_scheduler(self, scheduler: Any) -> None:
+        """Register a started/later-started scheduler for Host-owned shutdown."""
+        if self._state != "NEW":
+            raise StorageError("REST schedulers must be attached before Host.start()")
+        if not callable(getattr(scheduler, "stop", None)):
+            raise TypeError("REST scheduler must expose stop()")
+        if scheduler in self._rest_schedulers:
+            raise ValueError("REST scheduler is already attached")
+        self._rest_schedulers.append(scheduler)
+
     def submitter_for(self, collector: Any) -> Callable[[Any], Awaitable[Any]]:
         """Return a gated submit callback for non-runner realtime ingestion."""
         async def submit(capture: Any) -> Any:
@@ -217,6 +228,15 @@ class StorageIngestionHost:
     async def _finish_stop(self,*,notes:str|None)->None:
         errors:list[BaseException]=[]
         self._reject_operations()
+
+        # Stop REST schedule triggers and drain their queues before Runtime
+        # intake is closed. Scheduler callbacks still pass through Host's
+        # operation gate, so already admitted operations remain tracked.
+        for scheduler in reversed(self._rest_schedulers):
+            try:
+                await scheduler.stop()
+            except BaseException as exc:
+                errors.append(exc)
 
         # Stop all periodic runner loops and close their transports.
         for task in self._tasks.values():
