@@ -12,6 +12,7 @@ from ai_kiwoom_gateway.collectors.realtime.models import RealtimeSubscription
 from ai_kiwoom_gateway.collectors.realtime.runner import RealtimeSubscriptionRunner
 from ai_kiwoom_gateway.collectors.rest.base import BaseRestCollector
 from ai_kiwoom_gateway.collectors.rest.models import CollectorRequest, EndpointSpec
+from ai_kiwoom_gateway.scheduling.rest_scheduler import RestScheduler
 from ai_kiwoom_gateway.runtime.storage_ingestion import StorageIngestionConfig
 from ai_kiwoom_gateway.runtime.synthetic_application import (
     RealtimeRunnerSpec,
@@ -151,12 +152,22 @@ async def test_factory_injects_one_writer_and_routes_fake_rest_and_realtime(tmp_
 
     await composition.host.start()
     try:
+        await composition.rest_scheduler.start()
+        await composition.rest_scheduler.wait_for_first_submission(
+            "c2-rest", timeout=1
+        )
         assert rest_collector._storage_writer is composition.runtime.writer
         assert realtime_collector._storage_submitter == composition.runtime.writer.submit
 
         rest_ack = await composition.host.collect_rest(rest_collector, _request())
         assert rest_ack.status == "PERSISTED"
         assert rest_ack.store_sequence == 1
+
+        assert composition.rest_scheduler is not None
+        schedule_result = await composition.rest_scheduler.get_result()
+        assert schedule_result.status == "COMPLETED"
+        assert schedule_result.value.status == "PERSISTED"
+        assert schedule_result.value.store_sequence == 2
 
         for _ in range(100):
             if composition.host.runner_states.get("c2-realtime") == "DONE":
@@ -173,7 +184,8 @@ async def test_factory_injects_one_writer_and_routes_fake_rest_and_realtime(tmp_
         ).fetchall()
         assert [(r["capture_type"], r["store_sequence"]) for r in rows] == [
             ("RAW_REST_RESPONSE", 1),
-            ("RAW_REALTIME_EVENT", 2),
+            ("RAW_REST_RESPONSE", 2),
+            ("RAW_REALTIME_EVENT", 3),
         ]
     finally:
         await composition.host.stop(notes="synthetic C2 test")
