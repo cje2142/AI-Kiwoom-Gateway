@@ -734,6 +734,7 @@ async def test_host_rest_schedule_is_bound_to_host_gate_and_drained_before_runti
     host.attach_rest_scheduler(scheduler)
     await host.start()
     await scheduler.start()
+    await scheduler.wait_for_first_submission("synthetic-quotes", timeout=1)
     await asyncio.wait_for(entered.wait(), timeout=1)
 
     # Queue a second request while the first is in flight. Host shutdown must
