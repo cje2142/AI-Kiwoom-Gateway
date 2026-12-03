@@ -712,11 +712,14 @@ async def test_host_rest_schedule_is_bound_to_host_gate_and_drained_before_runti
         _collector_id = "scheduler-rest"
 
         async def collect(self, request):
-            events.append("collect_entered")
+            events.append(f"collect_entered:{request['request_id']}")
             entered.set()
-            await release.wait()
-            ack = await runtime.submit(_capture("host-rest-scheduler", "scheduled-rest"))
-            events.append("persisted")
+            if request["request_id"] == "synthetic":
+                await release.wait()
+            ack = await runtime.submit(
+                _capture("host-rest-scheduler", f"scheduled-rest-{request['request_id']}")
+            )
+            events.append(f"persisted:{request['request_id']}")
             return ack
 
     collector = FakeRestCollector()
@@ -754,7 +757,15 @@ async def test_host_rest_schedule_is_bound_to_host_gate_and_drained_before_runti
     result = await scheduler.get_result()
     assert result.status == "COMPLETED"
     assert result.value.status == "PERSISTED"
-    assert events == ["collect_entered", "persisted"]
+    # The first result is returned by the first queued operation; the second
+    # accepted item must also be persisted before Runtime closure.
+    assert events == [
+        "collect_entered:synthetic",
+        "persisted:synthetic",
+        "collect_entered:queued",
+        "persisted:queued",
+    ]
+    assert scheduler.health_snapshot["completed"] == 2
 
     assert host.state == "CLOSED"
     assert runtime.state == "CLOSED"
@@ -762,9 +773,12 @@ async def test_host_rest_schedule_is_bound_to_host_gate_and_drained_before_runti
     connection = sqlite3.connect(str(tmp_path / "host.sqlite3"))
     try:
         stored = connection.execute(
-            "SELECT capture_id, store_sequence FROM raw_capture"
-        ).fetchone()
-        assert stored == ("scheduled-rest", 1)
+            "SELECT capture_id, store_sequence FROM raw_capture ORDER BY store_sequence"
+        ).fetchall()
+        assert stored == [
+            ("scheduled-rest-synthetic", 1),
+            ("scheduled-rest-queued", 2),
+        ]
     finally:
         connection.close()
 
