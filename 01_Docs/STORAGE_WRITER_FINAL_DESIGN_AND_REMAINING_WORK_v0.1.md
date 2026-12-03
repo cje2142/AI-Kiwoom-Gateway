@@ -241,6 +241,13 @@ P5 implementation note (2026-12-03):
 - Added `10_Ops/scripts/test_storage_host_preflight.ps1`; it reads and validates only the policy file and reports POLICY_VALID_DISABLED. It intentionally does not inspect or open a DB, process, or network endpoint.
 - Added Windows PowerShell policy tests under `08_Tests/unit/test_storage_host_preflight_policy.py`, including unsafe flag/path/capacity/disk-floor rejection. These are source additions pending user Windows execution.
 
+### Host Windows 검증 완료 (2026-12-03 KST)
+
+- User-run PowerShell validation at exact HEAD `28f71844849259c5f50e1bd736f7b6875bb1ed8d`: `python -m compileall -q .\\04_Core\\src` PASS; Host + Runtime + P5 integration tests **23 passed / 0 failed**; Host preflight policy tests **9 passed / 0 failed**; `git status --short` clean.
+- This exact HEAD includes the two additional Host race/lifecycle tests: cancellation of one stop waiter does not cancel the shared shutdown task; startup failure is terminal and does not retry Runtime.start().
+- The pytest-asyncio fixture loop-scope deprecation warning was non-failing; no test failure was reported.
+- This validates the source and targeted synthetic tests at this exact feature-branch HEAD only. It does not establish production transport behavior, concrete REST Scheduler/Factory integration, Ops readiness, or production activation.
+
 ### 추가 검증 반영 (source-level; Windows 재실행 필요)
 
 - REST Host registration is now explicit: REST collectors are registered by a unique non-empty `_collector_id`, and `collect_rest()` accepts only the exact registered object. The previously unused `rest_collectors` constructor argument is now validated and consumed.
