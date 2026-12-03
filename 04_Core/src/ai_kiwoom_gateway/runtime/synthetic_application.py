@@ -75,9 +75,23 @@ class ApplicationComposition:
 
     runtime: StorageIngestionRuntime
     host: StorageIngestionHost
-    rest_scheduler: RestScheduler
+    rest_scheduler: RestScheduler | None
     rest_collectors: tuple[Any, ...]
     realtime_runners: tuple[Any, ...]
+
+    async def start(self) -> None:
+        """Start Writer/Host first, then its attached REST Scheduler."""
+        await self.host.start()
+        try:
+            if self.rest_scheduler is not None:
+                await self.rest_scheduler.start()
+        except BaseException:
+            await self.host.stop(notes="application composition startup failed")
+            raise
+
+    async def stop(self, *, notes: str | None = None) -> None:
+        """Delegate shutdown once to Host, which owns scheduler drain and stop."""
+        await self.host.stop(notes=notes)
 
 
 def build_synthetic_application(
