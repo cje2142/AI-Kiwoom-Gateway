@@ -73,6 +73,19 @@ class RestScheduler:
         ids = [item.schedule_id for item in schedules]
         if len(ids) != len(set(ids)):
             raise ValueError("schedule_id values must be unique")
+        # A Collector has one rate-limit policy even when several schedules
+        # target it. Reject ambiguous configurations instead of depending on
+        # which schedule happened to be dequeued last.
+        collector_intervals: dict[str, float] = {}
+        for item in schedules:
+            configured = collector_intervals.setdefault(
+                item.collector_id, item.min_interval_sec
+            )
+            if configured != item.min_interval_sec:
+                raise ValueError(
+                    "all schedules for a collector_id must use the same min_interval_sec"
+                )
+        self._collector_min_interval = collector_intervals
         self._schedules = schedules
         self._queue: asyncio.Queue[tuple[RestSchedule, Any] | None] = (
             asyncio.Queue(maxsize=queue_maxsize)
@@ -250,8 +263,9 @@ class RestScheduler:
             loop = asyncio.get_running_loop()
             now = loop.time()
             last = self._last_started.get(schedule.collector_id)
+            min_interval = self._collector_min_interval[schedule.collector_id]
             if last is not None:
-                wait = schedule.min_interval_sec - (now - last)
+                wait = min_interval - (now - last)
                 if wait > 0:
                     await asyncio.sleep(wait)
             if not self._accepting and not self._draining:
