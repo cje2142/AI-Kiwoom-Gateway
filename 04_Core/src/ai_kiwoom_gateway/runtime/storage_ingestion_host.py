@@ -162,12 +162,7 @@ class StorageIngestionHost:
         return await self.run_operation(lambda: collector.collect(request))
 
     def rest_submitter_for(self, collector: Any) -> Callable[[Any], Awaitable[Any]]:
-        """Install a Host-gated submit callback on one registered REST collector.
-
-        The collector's existing collect() entrypoint is not monkey-patched.
-        Callers must schedule collection through collect_rest(); this explicit
-        callback is provided for scheduler adapters that accept an operation.
-        """
+        """Return the Host-gated callback used by attached REST schedulers."""
         collector_id = str(getattr(collector, "_collector_id", "")).strip()
         registered = self._rest_collectors.get(collector_id)
         if registered is None or registered is not collector:
@@ -175,12 +170,13 @@ class StorageIngestionHost:
 
         async def collect(request: Any) -> Any:
             task = asyncio.current_task()
-            if task is not None:
+            tracked = task is not None and task in self._scheduler_operation_tasks
+            if task is not None and not tracked:
                 self._scheduler_operation_tasks.add(task)
             try:
                 return await self.collect_rest(collector, request)
             finally:
-                if task is not None:
+                if task is not None and not tracked:
                     self._scheduler_operation_tasks.discard(task)
 
         return collect
