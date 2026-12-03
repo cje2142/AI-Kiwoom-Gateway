@@ -173,11 +173,13 @@ class StorageIngestionHost:
             raise StorageError("REST collector is not registered with StorageIngestionHost")
 
         async def collect(request: Any) -> Any:
-            token = _in_scheduler_drain.set(_in_scheduler_drain.get())
-            try:
-                return await self.collect_rest(collector, request)
-            finally:
-                _in_scheduler_drain.reset(token)
+            if self._scheduler_drain_allowed:
+                token = _in_scheduler_drain.set(True)
+                try:
+                    return await self.collect_rest(collector, request)
+                finally:
+                    _in_scheduler_drain.reset(token)
+            return await self.collect_rest(collector, request)
 
         return collect
 
