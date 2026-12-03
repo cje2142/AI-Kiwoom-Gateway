@@ -733,20 +733,25 @@ async def test_host_rest_schedule_is_bound_to_host_gate_and_drained_before_runti
     await scheduler.start()
     await asyncio.wait_for(entered.wait(), timeout=1)
 
-    scheduler_stop = asyncio.create_task(scheduler.stop())
-    await asyncio.sleep(0)
+    # Host owns Scheduler shutdown and drains the accepted REST operation
+    # before it closes the Storage Runtime.
+    host_stop = asyncio.create_task(host.stop())
+    for _ in range(100):
+        if host.state == "STOPPING":
+            break
+        await asyncio.sleep(0)
+    assert host.state == "STOPPING"
     assert scheduler.state == "STOPPING"
     assert host.active_operations == 1
     assert runtime.state == "RUNNING"
 
     release.set()
-    await scheduler_stop
+    await host_stop
     result = await scheduler.get_result()
     assert result.status == "COMPLETED"
     assert result.value.status == "PERSISTED"
     assert events == ["collect_entered", "persisted"]
 
-    await host.stop()
     assert host.state == "CLOSED"
     assert runtime.state == "CLOSED"
 
