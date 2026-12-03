@@ -313,3 +313,8 @@ P5 implementation note (2026-12-03):
 6. Existing Adapter/Consumer isolation regressions: not yet rerun on this branch.
 
 **Status: PARTIAL IMPLEMENTATION — TARGETED WINDOWS VALIDATION PASS AT `9c472a4a6630661dca1b59a29a540bd96bc09677`; NEW RACE TESTS PENDING — PRODUCTION BLOCKED.**
+
+
+### REST Scheduler / Host Gate deterministic start-stop correction (2026-12-03)
+
+The Windows evidence at `c02bb19ad88b85c27791b7550c4f4d5eacd83e8c` showed 5 integration failures: four Scheduler tests timed out waiting for the initial request, and the Host/Scheduler drain-state test observed Host STOPPING before Scheduler STOPPING. The REST Scheduler now enqueues one bounded initial request per configured schedule synchronously inside `start()` and schedules subsequent periodic ticks at interval boundaries. Queue saturation remains bounded and counted. Host `stop()` now closes normal operation admission and calls each attached Scheduler's `begin_drain()` in the same transition that sets Host STOPPING, before spawning asynchronous shutdown. The later shutdown phase only drains accepted work. These are source changes only; no Windows verification has yet been run against the resulting commits. Ops activation remains unapproved.
