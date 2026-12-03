@@ -234,10 +234,18 @@ class StorageIngestionHost:
     async def _finish_stop(self,*,notes:str|None)->None:
         errors:list[BaseException]=[]
 
-        # Stop new schedule ticks first. Permit only callbacks already running
-        # in attached Scheduler workers to enter Host during their queue drain.
+        # Stop trigger loops first, then allow attached Scheduler workers to
+        # finish only requests already accepted into their bounded queues.
+        for scheduler in reversed(self._rest_schedulers):
+            try:
+                begin_drain = getattr(scheduler, "begin_drain", None)
+                if not callable(begin_drain):
+                    raise TypeError("attached REST scheduler must expose begin_drain()")
+                begin_drain()
+            except BaseException as exc:
+                errors.append(exc)
+
         self._scheduler_drain_allowed=True
-        drain_token = _in_scheduler_drain.set(True)
         try:
             for scheduler in reversed(self._rest_schedulers):
                 try:
@@ -245,7 +253,6 @@ class StorageIngestionHost:
                 except BaseException as exc:
                     errors.append(exc)
         finally:
-            _in_scheduler_drain.reset(drain_token)
             self._scheduler_drain_allowed=False
         self._reject_operations()
 
