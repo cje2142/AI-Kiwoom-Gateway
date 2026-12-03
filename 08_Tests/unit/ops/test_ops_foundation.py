@@ -72,3 +72,51 @@ def test_start_uses_configured_read_only_runtime_entrypoints() -> None:
     start = (SCRIPTS / "start_gateway.ps1").read_text(encoding="utf-8-sig")
     assert "--login" in start
     assert "run_consumer_api.py" in config["consumer"]["runner_relative_path"]
+
+
+def test_storage_status_aggregation_is_separate_and_non_activating() -> None:
+    source = (SCRIPTS / "status_gateway.ps1").read_text(encoding="utf-8-sig")
+    for token in (
+        "NOT_CONFIGURED",
+        "DISABLED",
+        "BLOCKED",
+        "STORAGE_DISABLED",
+        "STORAGE_ACTIVATION_NOT_AUTHORIZED",
+        "STORAGE_CONFIG_INVALID",
+        "STORAGE_ACTIVATION_PATH_NOT_IMPLEMENTED",
+        "host_constructed = $false",
+        "runtime_started = $false",
+        "database_opened = $false",
+    ):
+        assert token in source
+    assert "storage_host_entrypoint" not in source
+    assert "Start-Process" not in source
+    assert "StorageIngestionHost" not in source
+    assert '$overall = "READY"' in source
+
+
+def test_storage_status_does_not_change_existing_gateway_overall_or_exit_contract() -> None:
+    source = (SCRIPTS / "status_gateway.ps1").read_text(encoding="utf-8-sig")
+    assert '$overall = "READY"' in source
+    assert 'if ($overall -eq "SAFETY_BLOCK") { exit 2 }' in source
+    assert 'if ($overall -in @("DEGRADED", "SERVER_MISMATCH_DEMO")) { exit 1 }' in source
+    ready_branch = source.split('elseif ($connected -and $production -and $realtime -and $consumerReady) {', 1)[1].split('}', 1)[0]
+    assert '$overall = "READY"' in ready_branch
+
+
+def test_storage_status_validates_policy_types_and_unknown_fields_fail_closed() -> None:
+    source = (SCRIPTS / "status_gateway.ps1").read_text(encoding="utf-8-sig")
+    assert '$storagePolicy.version -is [string]' in source
+    assert '$storagePolicy.enabled -is [bool]' in source
+    assert '$storagePolicy.activation_authorized -is [bool]' in source
+    assert '$unknownStorageKeys.Count -gt 0' in source
+    assert '$missingStorageKeys.Count -gt 0' in source
+    assert '$storageState = "BLOCKED"' in source
+
+
+def test_storage_status_true_gates_remain_blocked_without_activation_path() -> None:
+    source = (SCRIPTS / "status_gateway.ps1").read_text(encoding="utf-8-sig")
+    assert '$storagePolicy.enabled -eq $false' not in source
+    assert 'STORAGE_ACTIVATION_PATH_NOT_IMPLEMENTED' in source
+    assert 'Start-Process' not in source
+    assert 'storage_host_entrypoint' not in source

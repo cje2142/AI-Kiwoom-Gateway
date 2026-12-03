@@ -38,6 +38,118 @@ $production = $adapterStatus.Ok -and ([string]$adapterStatus.Body.ServerType -eq
 $realtime = $adapterStatus.Ok -and ($adapterStatus.Body.RealtimeRegistered -eq $true)
 $consumerReady = $consumerHealth.Ok -and $consumerProcess.State -eq "RUNNING"
 
+# Storage is an independently observed in-process role. This C4-3 slice
+# reports absent/disabled/blocked only and never constructs or starts Host.
+$storagePolicyPath = Join-Path $repo "10_Ops\config\storage_ingestion_host_v0.1.json"
+$storageState = "NOT_CONFIGURED"
+$storageReasonCodes = @("STORAGE_NOT_CONFIGURED")
+$storageEnabled = $false
+$storageActivationAuthorized = $false
+$storageMode = $null
+
+if (Test-Path -LiteralPath $storagePolicyPath -PathType Leaf) {
+    try {
+        $storagePolicy = Get-Content -LiteralPath $storagePolicyPath -Raw | ConvertFrom-Json -ErrorAction Stop
+        $requiredStorageKeys = @(
+            "version", "enabled", "activation_authorized", "mode",
+            "database_relative_path", "realtime_root_relative_path",
+            "queue_maxsize", "sequence_range_size",
+            "require_writer_running_before_runner_start",
+            "require_runner_shutdown_before_writer_stop",
+            "require_session_finalized_before_store_close",
+            "disk_free_floor_bytes", "production_path_allowed",
+            "network_start_allowed", "oauth_allowed",
+            "live_subscription_allowed", "execution_enabled",
+            "orders_authorized"
+        )
+        $missingStorageKeys = @($requiredStorageKeys | Where-Object {
+            $null -eq $storagePolicy.PSObject.Properties[$_]
+        })
+        $unknownStorageKeys = @($storagePolicy.PSObject.Properties.Name | Where-Object {
+            $_ -notin $requiredStorageKeys -and $_ -ne "realtime_max_events" -and $_ -ne "notes"
+        })
+        $storageTypesValid = $false
+        $storageSafetyValid = $false
+        $storageLifecycleValid = $false
+        if ($missingStorageKeys.Count -eq 0 -and $unknownStorageKeys.Count -eq 0) {
+            $storageTypesValid = (
+                $storagePolicy.version -is [string] -and
+                $storagePolicy.enabled -is [bool] -and
+                $storagePolicy.activation_authorized -is [bool] -and
+                $storagePolicy.mode -is [string] -and
+                $storagePolicy.database_relative_path -is [string] -and
+                $storagePolicy.realtime_root_relative_path -is [string] -and
+                ($storagePolicy.queue_maxsize -is [int] -or $storagePolicy.queue_maxsize -is [long]) -and
+                ($storagePolicy.sequence_range_size -is [int] -or $storagePolicy.sequence_range_size -is [long]) -and
+                ($storagePolicy.disk_free_floor_bytes -is [int] -or $storagePolicy.disk_free_floor_bytes -is [long]) -and
+                $storagePolicy.require_writer_running_before_runner_start -is [bool] -and
+                $storagePolicy.require_runner_shutdown_before_writer_stop -is [bool] -and
+                $storagePolicy.require_session_finalized_before_store_close -is [bool] -and
+                $storagePolicy.production_path_allowed -is [bool] -and
+                $storagePolicy.network_start_allowed -is [bool] -and
+                $storagePolicy.oauth_allowed -is [bool] -and
+                $storagePolicy.live_subscription_allowed -is [bool] -and
+                $storagePolicy.execution_enabled -is [bool] -and
+                $storagePolicy.orders_authorized -is [bool]
+            )
+        }
+        if ($storageTypesValid) {
+            $storageSafetyValid = (
+                $storagePolicy.production_path_allowed -eq $false -and
+                $storagePolicy.network_start_allowed -eq $false -and
+                $storagePolicy.oauth_allowed -eq $false -and
+                $storagePolicy.live_subscription_allowed -eq $false -and
+                $storagePolicy.execution_enabled -eq $false -and
+                $storagePolicy.orders_authorized -eq $false -and
+                $storagePolicy.mode -eq "SYNTHETIC_ONLY" -and
+                $storagePolicy.version -eq "0.1"
+            )
+            $storageLifecycleValid = (
+                $storagePolicy.require_writer_running_before_runner_start -eq $true -and
+                $storagePolicy.require_runner_shutdown_before_writer_stop -eq $true -and
+                $storagePolicy.require_session_finalized_before_store_close -eq $true -and
+                [long]$storagePolicy.queue_maxsize -gt 0 -and
+                [long]$storagePolicy.sequence_range_size -gt 0 -and
+                [long]$storagePolicy.disk_free_floor_bytes -ge 1073741824
+            )
+            if ($storagePolicy.PSObject.Properties["realtime_max_events"]) {
+                $storageMaxEvents = $storagePolicy.realtime_max_events
+                if ($null -ne $storageMaxEvents -and
+                    (($storageMaxEvents -isnot [int]) -and ($storageMaxEvents -isnot [long]) -or [long]$storageMaxEvents -le 0)) {
+                    $storageTypesValid = $false
+                }
+            }
+            if ($storagePolicy.PSObject.Properties["notes"] -and $storagePolicy.notes -isnot [string]) {
+                $storageTypesValid = $false
+            }
+        }
+        if ($missingStorageKeys.Count -gt 0 -or $unknownStorageKeys.Count -gt 0 -or
+            -not $storageTypesValid -or -not $storageSafetyValid -or -not $storageLifecycleValid) {
+            $storageState = "BLOCKED"
+            $storageReasonCodes = @("STORAGE_CONFIG_INVALID")
+        } else {
+            $storageEnabled = [bool]$storagePolicy.enabled
+            $storageActivationAuthorized = [bool]$storagePolicy.activation_authorized
+            $storageMode = [string]$storagePolicy.mode
+            if (-not $storageEnabled) {
+                $storageState = "DISABLED"
+                $storageReasonCodes = @("STORAGE_DISABLED")
+            } elseif (-not $storageActivationAuthorized) {
+                $storageState = "BLOCKED"
+                $storageReasonCodes = @("STORAGE_ACTIVATION_NOT_AUTHORIZED")
+            } else {
+                # C4-3 deliberately does not provide activation, even when both
+                # policy gates are true. A later reviewed slice owns that path.
+                $storageState = "BLOCKED"
+                $storageReasonCodes = @("STORAGE_ACTIVATION_PATH_NOT_IMPLEMENTED")
+            }
+        }
+    } catch {
+        $storageState = "BLOCKED"
+        $storageReasonCodes = @("STORAGE_CONFIG_INVALID")
+    }
+}
+
 $reasonCodes = @()
 if (-not $executionSafe) { $reasonCodes += "SAFETY_RUNTIME_INVARIANT" }
 if ($adapterProcess.State -notin @("RUNNING", "NOT_STARTED")) {
@@ -122,6 +234,16 @@ $report = [ordered]@{
         read_only = if ($consumerHealth.Ok) { $consumerHealth.Body.read_only } else { $null }
         execution_enabled = if ($consumerHealth.Ok) { $consumerHealth.Body.execution_enabled } else { $null }
     }
+    storage = [ordered]@{
+        state = $storageState
+        reason_codes = @($storageReasonCodes)
+        enabled = $storageEnabled
+        activation_authorized = $storageActivationAuthorized
+        mode = $storageMode
+        host_constructed = $false
+        runtime_started = $false
+        database_opened = $false
+    }
     rest = [ordered]@{
         mode = [string]$config.rest.mode
         credential_env_present = $restCredentials
@@ -132,7 +254,7 @@ $report = [ordered]@{
         apply_enabled = [bool]$config.runtime.retention_apply_enabled
     }
 }
-Write-OpsLog $paths "STATUS overall=$overall adapter=$($adapterProcess.State) consumer=$($consumerProcess.State) execution_safe=$executionSafe"
+Write-OpsLog $paths "STATUS overall=$overall adapter=$($adapterProcess.State) consumer=$($consumerProcess.State) storage=$storageState execution_safe=$executionSafe"
 
 if ($Json) {
     $report | ConvertTo-Json -Depth 8
@@ -147,6 +269,8 @@ if ($Json) {
     Write-Host ("Front Future       : " + $(if ($adapterStatus.Ok) { $adapterStatus.Body.FrontFutureCode } else { "(unknown)" }))
     Write-Host ("RealtimeRegistered : " + $realtime)
     Write-Host ("Consumer process   : " + $consumerProcess.State)
+    Write-Host ("Storage role       : " + $storageState)
+    Write-Host ("Storage reason     : " + ($storageReasonCodes -join ","))
     Write-Host ("Consumer health    : " + $(if ($consumerHealth.Ok) { $consumerHealth.Body.status } else { "(unreachable)" }))
     Write-Host ("REST runtime       : " + $config.rest.mode)
     Write-Host ("REST credentials   : " + $(if ($restCredentials) { "PRESENT (values hidden)" } else { "NOT PRESENT" }))
