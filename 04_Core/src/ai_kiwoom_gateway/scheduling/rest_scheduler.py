@@ -136,13 +136,32 @@ class RestScheduler:
             self._worker_task = asyncio.create_task(
                 self._worker(), name="rest-scheduler-worker"
             )
+            # Enqueue one immediate request per schedule before start() returns.
+            # Subsequent periodic ticks are owned by the ticker tasks.
+            loop = asyncio.get_running_loop()
+            first_run_at: dict[str, float] = {}
+            for schedule in self._schedules:
+                try:
+                    request = schedule.request_factory()
+                    self._queue.put_nowait((schedule, request))
+                except asyncio.QueueFull:
+                    self._rejected += 1
+                    self._last_error[schedule.schedule_id] = "QUEUE_FULL"
+                except Exception as exc:
+                    self._last_error[schedule.schedule_id] = type(exc).__name__
+                    await self._results.put(
+                        RestScheduleResult(
+                            schedule.schedule_id,
+                            "REQUEST_BUILD_FAILED",
+                            error_type=type(exc).__name__,
+                        )
+                    )
+                first_run_at[schedule.schedule_id] = loop.time() + schedule.interval_sec
             for schedule in self._schedules:
                 self._runner_tasks[schedule.schedule_id] = asyncio.create_task(
-                    self._run_schedule(schedule),
+                    self._run_schedule(schedule, first_run_at[schedule.schedule_id]),
                     name=f"rest-schedule-{schedule.schedule_id}",
                 )
-            # Let worker/ticker tasks enter their loops before reporting RUNNING.
-            await asyncio.sleep(0)
             self._state = "RUNNING"
         except BaseException:
             self._accepting = False
@@ -150,9 +169,9 @@ class RestScheduler:
             await self._cancel_tasks()
             raise
 
-    async def _run_schedule(self, schedule: RestSchedule) -> None:
+    async def _run_schedule(self, schedule: RestSchedule, first_run_at: float) -> None:
         loop = asyncio.get_running_loop()
-        next_run = loop.time()
+        next_run = first_run_at
         while self._accepting:
             delay = next_run - loop.time()
             if delay > 0:
