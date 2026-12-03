@@ -244,7 +244,22 @@ P5 implementation note (2026-12-03):
 - Current Scheduler is a generic periodic trigger layer only. No endpoint catalogue / production schedule table / application factory has been wired. Any actual cadence, request body, endpoint enablement, and live collection still require separate explicit configuration/review.
 - No Ops scripts/config, production transport, endpoint registry, token manager, Adapter/Consumer, DB or network behavior was changed.
 
-**REST Scheduler status: IMPLEMENTED IN FEATURE BRANCH — WINDOWS VALIDATION PENDING — NO PRODUCTION ACTIVATION.**
+### Windows 검증 실패 기록 (2026-12-03 KST)
+
+사용자 실행 exact HEAD `c141e9dfa4301787f8b91b6951723ed4bbb0a5aa`:
+- `compileall`: PASS
+- REST Scheduler + Host + Runtime + P5 integration set: **6 failed / 25 passed**
+- Host preflight policy: **9 passed**
+- Worktree: clean
+
+실패:
+- Scheduler 실행 진입 전 timeout 4건 (`test_scheduler_uses_host_submitter_and_drains_before_close`, collector serialization/min-interval, queue saturation, stop waiter cancellation).
+- Host operation gate rejected-operation contract 1건.
+- Host-owned Scheduler shutdown state/drain contract 1건.
+
+이 결과는 REST Scheduler PASS가 아니다. 수정 커밋은 Windows 재검증 전 source-only 상태로 구분한다. P1~P5는 영향받은 기존 regression tests를 함께 통과해야 한다.
+
+**REST Scheduler status: IMPLEMENTED IN FEATURE BRANCH — WINDOWS VALIDATION FAILED AT c141e9d; FIXES PENDING REVALIDATION — NO PRODUCTION ACTIVATION.**
 
 ## 10. Host Integration 작업 기록 (2026-12-03 KST)
 
