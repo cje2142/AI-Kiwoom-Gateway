@@ -103,9 +103,14 @@ async def _fake_token() -> str:
 
 def _build_composition(tmp_path, *, session_id="c4-4-session"):
     rest_transport = FakeRestTransport()
-    rest_transport.enqueue_response(
-        body_bytes=b'{"output":{"symbol":"005930","price":"100000"}}'
-    )
+    # The scheduled request and the explicit on-demand request each consume
+    # one independently queued fake response.
+    for price in ("100000", "100100"):
+        rest_transport.enqueue_response(
+            body_bytes=(
+                '{"output":{"symbol":"005930","price":"' + price + '"}}'
+            ).encode("utf-8")
+        )
     token_manager = _SyntheticTokenManager()
     rest_collector = BaseRestCollector(
         base_url="https://synthetic.invalid",
