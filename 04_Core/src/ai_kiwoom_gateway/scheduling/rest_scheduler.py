@@ -218,7 +218,7 @@ class RestScheduler:
             self._last_started[schedule.collector_id] = loop.time()
             self._in_flight += 1
             try:
-                value = await schedule.submit(request)
+                value = await schedule.submit(request, _scheduler_drain=self._draining)
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
