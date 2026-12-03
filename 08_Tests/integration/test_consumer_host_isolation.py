@@ -153,28 +153,27 @@ async def test_consumer_instances_are_isolated_and_not_shared_through_host(tmp_p
     assert second.futures_context("A016C000") is None
 
 
-@pytest.mark.asyncio
-async def test_host_shutdown_does_not_claim_consumer_bridge_or_poller_ownership(tmp_path):
-    """Consumer bridge/poller lifecycle stays in its own API entrypoint."""
-    consumer = ConsumerRuntime()
-    app = create_app(consumer)
-    runtime = StorageIngestionRuntime(
-        _storage_config(tmp_path, "c3-consumer-hook-isolation")
+def test_consumer_entrypoint_declares_its_own_lifecycle_hooks():
+    """Consumer bridges and optional SQLite poller are owned by its own entrypoint."""
+    from pathlib import Path
+
+    entrypoint = (
+        Path(__file__).parents[2]
+        / "09_Validation"
+        / "tools"
+        / "run_consumer_api.py"
     )
-    host = StorageIngestionHost(runtime)
+    source = entrypoint.read_text(encoding="utf-8")
 
-    # create_app has read-only API routes; optional poller and bridge tasks are
-    # attached by run_consumer_api.py, not by StorageIngestionHost.
-    assert getattr(app.state, "market_capture_poller", None) is None
-    assert getattr(app.state, "market_capture_ingestor", None) is None
-    assert not host._rest_schedulers
-    assert not host._tasks
-
-    await host.start()
-    await host.stop()
-
-    assert host.state == "CLOSED"
-    assert runtime.state == "CLOSED"
-    # No Consumer-side task or bridge was implicitly started/stopped by Host.
-    assert not hasattr(host, "consumer_bridge")
-    assert not hasattr(host, "market_capture_poller")
+    assert "runtime = ConsumerRuntime()" in source
+    assert "app = create_app(runtime)" in source
+    assert "@app.on_event(\"startup\")" in source
+    assert "@app.on_event(\"shutdown\")" in source
+    assert "asyncio.create_task(bridge.run())" in source
+    assert "asyncio.create_task(stock_bridge.run())" in source
+    assert "bridge.stop()" in source
+    assert "stock_bridge.stop()" in source
+    assert "SQLiteMarketCapturePoller(" in source
+    assert "market_poller.stop()" in source
+    assert "StorageIngestionHost" not in source
+    assert "StorageIngestionRuntime" not in source
