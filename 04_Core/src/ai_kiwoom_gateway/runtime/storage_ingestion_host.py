@@ -162,7 +162,7 @@ class StorageIngestionHost:
         return await self.run_operation(lambda: collector.collect(request))
 
     def rest_submitter_for(self, collector: Any) -> Callable[[Any], Awaitable[Any]]:
-        """Return the Host-gated callback used by attached REST schedulers."""
+        """Return a Host-gated callback for REST scheduler workers."""
         collector_id = str(getattr(collector, "_collector_id", "")).strip()
         registered = self._rest_collectors.get(collector_id)
         if registered is None or registered is not collector:
@@ -170,13 +170,12 @@ class StorageIngestionHost:
 
         async def collect(request: Any) -> Any:
             task = asyncio.current_task()
-            tracked = task is not None and task in self._scheduler_operation_tasks
-            if task is not None and not tracked:
+            if task is not None:
                 self._scheduler_operation_tasks.add(task)
             try:
                 return await self.collect_rest(collector, request)
             finally:
-                if task is not None and not tracked:
+                if task is not None:
                     self._scheduler_operation_tasks.discard(task)
 
         return collect
