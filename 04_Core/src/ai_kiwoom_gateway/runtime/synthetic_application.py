@@ -139,6 +139,11 @@ def build_synthetic_application(
         raise TypeError("Realtime runner must expose its BaseRealtimeCollector")
     if len({id(item) for item in realtime_collectors}) != len(realtime_collectors):
         raise ValueError("Realtime runners must not share one collector instance")
+    for collector in realtime_collectors:
+        if not isinstance(collector, BaseRealtimeCollector):
+            raise TypeError("Realtime runner must own a BaseRealtimeCollector")
+        if not hasattr(collector, "_storage_submitter"):
+            raise TypeError("Realtime collector lacks _storage_submitter injection point")
     realtime_ids = [
         str(getattr(item, "_collector_id", "")).strip()
         for item in realtime_collectors
@@ -147,11 +152,6 @@ def build_synthetic_application(
         raise ValueError("Realtime collectors must expose non-empty _collector_id")
     if len(realtime_ids) != len(set(realtime_ids)):
         raise ValueError("Realtime collector ids must be unique")
-    for collector in realtime_collectors:
-        if not isinstance(collector, BaseRealtimeCollector):
-            raise TypeError("Realtime runner must own a BaseRealtimeCollector")
-        if not hasattr(collector, "_storage_submitter"):
-            raise TypeError("Realtime collector lacks _storage_submitter injection point")
 
     runtime = runtime_factory(
         storage_config,
