@@ -244,6 +244,10 @@ class StorageIngestionHost:
     async def _finish_stop(self,*,notes:str|None)->None:
         errors:list[BaseException]=[]
 
+        # Close regular Host admission before allowing only attached Scheduler
+        # accepted-queue work through the explicit drain path.
+        self._reject_operations()
+
         # Stop trigger loops first, then allow attached Scheduler workers to
         # finish only requests already accepted into their bounded queues.
         for scheduler in reversed(self._rest_schedulers):
@@ -264,8 +268,6 @@ class StorageIngestionHost:
                     errors.append(exc)
         finally:
             self._scheduler_drain_allowed=False
-        self._reject_operations()
-
         # Stop all periodic runner loops and close their transports.
         for task in self._tasks.values():
             if not task.done():
