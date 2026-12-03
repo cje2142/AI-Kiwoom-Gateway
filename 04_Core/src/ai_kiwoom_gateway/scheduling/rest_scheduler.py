@@ -15,7 +15,7 @@ from typing import Any
 from ai_kiwoom_gateway.errors import StorageError
 
 
-RestSubmitter = Callable[[Any], Awaitable[Any]]
+RestSubmitter = Callable[..., Awaitable[Any]]
 RequestFactory = Callable[[], Any]
 
 
@@ -218,7 +218,7 @@ class RestScheduler:
             self._last_started[schedule.collector_id] = loop.time()
             self._in_flight += 1
             try:
-                value = await schedule.submit(request, _scheduler_drain=self._draining)
+                value = await schedule.submit(request, allow_drain=self._draining)
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
