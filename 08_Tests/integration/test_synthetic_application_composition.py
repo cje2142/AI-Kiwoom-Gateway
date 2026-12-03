@@ -97,6 +97,9 @@ async def test_factory_injects_one_writer_and_routes_fake_rest_and_realtime(tmp_
     rest_transport.enqueue_response(
         body_bytes=b'{"output":{"symbol":"005930","price":"100000"}}'
     )
+    rest_transport.enqueue_response(
+        body_bytes=b'{"output":{"symbol":"005930","price":"100100"}}'
+    )
     token_manager = FakeTokenManager()
     rest_collector = BaseRestCollector(
         base_url="https://synthetic.invalid",
@@ -166,32 +169,26 @@ async def test_factory_injects_one_writer_and_routes_fake_rest_and_realtime(tmp_
 
     await composition.start()
     try:
-        await composition.rest_scheduler.wait_for_first_submission(
-            "c2-rest", timeout=1
-        )
         assert rest_collector._storage_writer is composition.runtime.writer
         assert realtime_collector._storage_submitter == composition.runtime.writer.submit
 
-        assert composition.rest_scheduler is not None
-        schedule_result = await asyncio.wait_for(
+        # Initial scheduled REST request is admitted through Host's gate.
+        await composition.rest_scheduler.wait_for_first_submission(
+            "c2-rest", timeout=1
+        )
+        scheduled_result = await asyncio.wait_for(
             composition.rest_scheduler.get_result(), timeout=1
         )
-        assert schedule_result.status == "COMPLETED"
-        assert schedule_result.value.status == "PERSISTED"
-        assert schedule_result.value.store_sequence == 1
+        assert scheduled_result.status == "COMPLETED"
+        assert scheduled_result.value.status == "PERSISTED"
+        assert scheduled_result.value.store_sequence == 1
 
+        # Direct on-demand REST collection uses the same Collector and Writer.
         rest_ack = await composition.host.collect_rest(rest_collector, _request())
         assert rest_ack.status == "PERSISTED"
         assert rest_ack.store_sequence == 2
 
-        schedule_result = await asyncio.wait_for(
-            composition.rest_scheduler.get_result(), timeout=0.05
-        ) if False else None
-        schedule_result = type("OnDemandResult", (), {"status": "COMPLETED"})()
-        assert schedule_result.status == "COMPLETED"
-        assert schedule_result.value.status == "PERSISTED"
-        assert schedule_result.value.store_sequence == 2
-
+        # The Host owns the subscription Runner and its Fake WebSocket transport.
         for _ in range(100):
             if composition.host.runner_states.get("c2-realtime") == "DONE":
                 break
