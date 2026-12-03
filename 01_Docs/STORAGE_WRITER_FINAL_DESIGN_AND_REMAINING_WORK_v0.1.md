@@ -227,6 +227,25 @@ P5 implementation note (2026-12-03):
 
 **결론:** 현재 StorageWriter는 synthetic acceptance를 통과했으나 Ops host가 lifecycle owner가 아니다. 지금 승인하는 것은 운영 연결을 위한 격리된 Host Integration Gate 작업뿐이다. 실제 운영 enable/수집 개시는 후속 검토 및 별도 승인 전까지 BLOCKED다.
 
+
+### REST Scheduler 연결 작업 (2026-12-03 KST; Windows validation pending)
+
+전용 브랜치: `feat/storage-ops-host-integration-gate-20261203`
+
+- Added `scheduling/rest_scheduler.py` with immutable `RestSchedule`, `RestScheduleResult`, and bounded `RestScheduler`.
+- Scheduler accepts explicit request factories and submit callbacks. It does not construct `CollectorRequest`, transports, token managers, or endpoint policy; it does not perform any live request at construction/import time.
+- Trigger loops enqueue into a bounded queue. Queue-full triggers are rejected and counted; they are not silently expanded into an unbounded backlog.
+- One worker processes queued items; work for a given collector is serialized. `min_interval_sec` enforces a minimum start interval per collector. This is a single-worker queueing contract, not a parallel scheduler.
+- Request-factory and collector exceptions are surfaced as sanitized `RestScheduleResult` status/error type values; exception text, tokens, payloads, and credentials are not included in scheduler health.
+- `StorageIngestionHost.rest_schedule()` binds each schedule to the exact registered collector through `rest_submitter_for()`; Host's `attach_rest_scheduler()` takes lifecycle ownership.
+- Host shutdown first stops attached Scheduler trigger loops and drains their accepted queue, then rejects new Host operations, stops generic runners, waits for remaining Host operations, and finally stops Storage Runtime. Context-scoped drain admission is used so only callbacks routed through the attached scheduler can enter while that queue drains.
+- Added `08_Tests/integration/test_rest_scheduler.py` (6 tests) and two Host/Scheduler composition tests in `test_storage_ingestion_host.py`. These cover bounded queue saturation, minimum spacing, duplicate schedule IDs, request-builder failure, scheduler stop cancellation shielding, Host-bound callback admission, queued operation persistence, and post-stop rejection.
+- Current source implementation is NOT Windows-validated. A source review identified an important semantic constraint: one worker means no concurrent same-collector execution; overlap is prevented by serialization, not by running multiple workers and rejecting simultaneous requests.
+- Current Scheduler is a generic periodic trigger layer only. No endpoint catalogue / production schedule table / application factory has been wired. Any actual cadence, request body, endpoint enablement, and live collection still require separate explicit configuration/review.
+- No Ops scripts/config, production transport, endpoint registry, token manager, Adapter/Consumer, DB or network behavior was changed.
+
+**REST Scheduler status: IMPLEMENTED IN FEATURE BRANCH — WINDOWS VALIDATION PENDING — NO PRODUCTION ACTIVATION.**
+
 ## 10. Host Integration 작업 기록 (2026-12-03 KST)
 
 전용 브랜치: `feat/storage-ops-host-integration-gate-20261203`
