@@ -160,15 +160,16 @@ class RestScheduler:
                     )
                 first_run_at[schedule.schedule_id] = loop.time() + schedule.interval_sec
 
+            # Start the first request inline. This makes start()'s contract
+            # deterministic: when it returns, the first submitter invocation
+            # has entered (or its failure is already reported). Later requests
+            # remain owned by the single bounded worker queue.
+            for schedule, request in initial_items:
+                await self._execute(schedule, request)
+
             self._worker_task = asyncio.create_task(
                 self._worker(), name="rest-scheduler-worker"
             )
-            for schedule, request in initial_items:
-                try:
-                    self._queue.put_nowait((schedule, request))
-                except asyncio.QueueFull:
-                    self._rejected += 1
-                    self._last_error[schedule.schedule_id] = "QUEUE_FULL"
             for schedule in self._schedules:
                 self._runner_tasks[schedule.schedule_id] = asyncio.create_task(
                     self._run_schedule(schedule, first_run_at[schedule.schedule_id]),
