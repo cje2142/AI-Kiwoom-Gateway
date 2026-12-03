@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from ai_kiwoom_gateway.errors import StorageError
 from ai_kiwoom_gateway.capture.openapi_futures_raw_builder import (
     OpenApiFuturesRawBuilder,
 )
@@ -86,14 +87,17 @@ async def test_openapi_futures_realtime_uses_shared_ndjson_segment_store(
     # Composition is inert until explicit start; Runtime owns the DB/allocator/
     # realtime backend/central Writer and injects only the shared submit method.
     assert runtime.state == "NEW"
-    with pytest.raises(Exception, match="not available"):
+    with pytest.raises(StorageError, match="not available"):
         _ = runtime.writer
-    assert realtime_collector._storage_submitter == realtime_collector._not_injected
+    original_submitter = realtime_collector._storage_submitter
 
     await runtime.start()
     try:
         assert runtime.state == "RUNNING"
         assert runtime.writer._allocator._connection is runtime.store.connection
+        assert realtime_collector._storage_submitter != original_submitter
+        assert realtime_collector._storage_submitter.__self__ is runtime.writer
+        assert realtime_collector._storage_submitter.__func__ is runtime.writer.submit.__func__
 
         ack = await realtime_collector.submit_capture()
         assert ack.status == "PERSISTED"
