@@ -32,7 +32,7 @@ def _run(capsys, config: Path, root: Path, dry_run: bool = True):
 
 def test_dry_run_ready_reports_disabled_and_no_activation(tmp_path, capsys, monkeypatch):
     config, root = _fixture(tmp_path)
-    db = root / "runtime_data" / "market_capture" / "market_raw.sqlite3"
+    db = root / "runtime_data" / "storage_ingestion" / "storage_raw.sqlite3"
     before = db.read_bytes()
 
     def forbidden(*args, **kwargs):
