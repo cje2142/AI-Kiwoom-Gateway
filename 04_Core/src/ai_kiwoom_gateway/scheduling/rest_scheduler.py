@@ -260,6 +260,7 @@ class RestScheduler:
 
     async def _finish_stop(self) -> None:
         errors: list[BaseException] = []
+        self._accepting = False
         for task in self._runner_tasks.values():
             task.cancel()
         runner_results = await asyncio.gather(
