@@ -766,6 +766,7 @@ async def test_host_rest_schedule_is_bound_to_host_gate_and_drained_before_runti
         "persisted:queued",
     ]
     assert scheduler.health_snapshot["completed"] == 2
+    assert host.active_operations == 0
 
     assert host.state == "CLOSED"
     assert runtime.state == "CLOSED"
