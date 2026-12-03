@@ -697,3 +697,96 @@ async def test_host_start_failure_is_terminal_and_does_not_retry_runtime_start(t
     assert runtime.start_calls == 1
     assert runtime.stop_calls == 1
 
+
+
+@pytest.mark.asyncio
+async def test_host_rest_schedule_is_bound_to_host_gate_and_drained_before_runtime_stop(tmp_path):
+    from ai_kiwoom_gateway.scheduling.rest_scheduler import RestScheduler
+
+    runtime = StorageIngestionRuntime(_config(tmp_path, "host-rest-scheduler"))
+    entered = asyncio.Event()
+    release = asyncio.Event()
+    events: list[str] = []
+
+    class FakeRestCollector:
+        _collector_id = "scheduler-rest"
+
+        async def collect(self, request):
+            events.append("collect_entered")
+            entered.set()
+            await release.wait()
+            ack = await runtime.submit(_capture("host-rest-scheduler", "scheduled-rest"))
+            events.append("persisted")
+            return ack
+
+    collector = FakeRestCollector()
+    host = StorageIngestionHost(runtime, rest_collectors=(collector,))
+    schedule = host.rest_schedule(
+        collector,
+        schedule_id="synthetic-quotes",
+        request_factory=lambda: {"request_id": "synthetic"},
+        interval_sec=60,
+    )
+    scheduler = RestScheduler((schedule,), queue_maxsize=2)
+    await host.start()
+    await scheduler.start()
+    await asyncio.wait_for(entered.wait(), timeout=1)
+
+    scheduler_stop = asyncio.create_task(scheduler.stop())
+    await asyncio.sleep(0)
+    assert scheduler.state == "STOPPING"
+    assert host.active_operations == 1
+    assert runtime.state == "RUNNING"
+
+    release.set()
+    await scheduler_stop
+    result = await scheduler.get_result()
+    assert result.status == "COMPLETED"
+    assert result.value.status == "PERSISTED"
+    assert events == ["collect_entered", "persisted"]
+
+    await host.stop()
+    assert host.state == "CLOSED"
+    assert runtime.state == "CLOSED"
+
+    connection = sqlite3.connect(str(tmp_path / "host.sqlite3"))
+    try:
+        stored = connection.execute(
+            "SELECT capture_id, store_sequence FROM raw_capture"
+        ).fetchone()
+        assert stored == ("scheduled-rest", 1)
+    finally:
+        connection.close()
+
+
+@pytest.mark.asyncio
+async def test_host_rest_schedule_rejects_after_host_stop_and_direct_bypass_is_not_used(tmp_path):
+    from ai_kiwoom_gateway.scheduling.rest_scheduler import RestScheduler
+
+    runtime = StorageIngestionRuntime(_config(tmp_path, "host-rest-scheduler-stop"))
+    called = False
+
+    class FakeRestCollector:
+        _collector_id = "scheduler-rest-stop"
+
+        async def collect(self, request):
+            nonlocal called
+            called = True
+            return "unexpected"
+
+    collector = FakeRestCollector()
+    host = StorageIngestionHost(runtime, rest_collectors=(collector,))
+    schedule = host.rest_schedule(
+        collector, schedule_id="after-stop",
+        request_factory=lambda: {}, interval_sec=60,
+    )
+    scheduler = RestScheduler((schedule,))
+    await host.start()
+    await scheduler.start()
+    await host.stop()
+
+    with pytest.raises(StorageError, match="not accepting"):
+        await schedule.submit({})
+    assert called is False
+    await scheduler.stop()
+    assert host.state == "CLOSED"
