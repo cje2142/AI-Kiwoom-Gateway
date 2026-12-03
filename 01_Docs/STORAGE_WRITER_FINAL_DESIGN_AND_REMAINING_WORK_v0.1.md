@@ -338,3 +338,8 @@ The third Windows execution improved the integration suite from 5 failures / 26 
 ### Fifth correction after the Windows stall at HEAD 4e8e270 (2026-12-03)
 
 The latest PowerShell output showed `FFF.F...............` and then no further output for more than five minutes. The scheduler source explained the stall: `RestScheduler.start()` awaited the first `_execute()` inline, while test submitters intentionally waited on a release Event that the test could only set after `start()` returned. This is a deterministic startup deadlock. The first-request inline execution has been removed. Initial requests are now enqueued to the bounded queue and the worker executes them asynchronously; `start()` returns without waiting for collector completion. The prior four initial-submit failures are expected to be addressed by this, but only a fresh Windows run can confirm. The Host/Scheduler stop-state correction remains in place. Ops activation is still not authorized.
+
+
+### Sixth correction: explicit worker readiness handshake (2026-12-03)
+
+The Windows run against `85fdd065b9d5135a21118ccee8191e10026c46ea` produced 4 Scheduler initial-submit timeouts / 27 passes in the combined integration set; policy tests passed 9/9. The current code path enqueued the initial request immediately after `create_task(_worker())`, with no explicit hand-off indicating the worker had begun awaiting the queue. The Scheduler now waits for a readiness Event set by the Worker immediately before its first queue receive, then enqueues initial items. This wait is only a task-start handshake and does not await Collector completion, so it avoids the prior startup deadlock. This correction is source-only pending Windows validation.
