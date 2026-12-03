@@ -6,6 +6,8 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from ai_kiwoom_gateway.collectors.realtime.models import RealtimeEndpointSpec
+
 from ai_kiwoom_gateway.capture.hashing import sha256_bytes
 from ai_kiwoom_gateway.capture.realtime_raw_builder import RealtimeRawCaptureBuilder
 from ai_kiwoom_gateway.collectors.realtime.endpoint_registry import (
@@ -29,6 +31,7 @@ class BaseRealtimeCollector:
         session_id: str,
         storage_submitter: RawSubmitter,
         raw_builder: RealtimeRawCaptureBuilder | None = None,
+        endpoint_resolver: Callable[[str], RealtimeEndpointSpec] | None = None,
         execution_enabled: bool = False,
     ) -> None:
         if execution_enabled:
@@ -37,6 +40,7 @@ class BaseRealtimeCollector:
         self._session_id = session_id
         self._storage_submitter = storage_submitter
         self._raw_builder = raw_builder or RealtimeRawCaptureBuilder()
+        self._endpoint_resolver = endpoint_resolver or get_realtime_endpoint
         self._collector_sequence = 0
         self._sequence_lock = asyncio.Lock()
 
@@ -75,7 +79,7 @@ class BaseRealtimeCollector:
             if symbol not in subscription.symbols:
                 continue
 
-            endpoint = get_realtime_endpoint(source_endpoint)
+            endpoint = self._endpoint_resolver(source_endpoint)
             if endpoint.verification != "SPEC_VERIFIED":
                 continue
 
