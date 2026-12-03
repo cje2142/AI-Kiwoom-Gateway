@@ -179,12 +179,13 @@ async def test_factory_injects_one_writer_and_routes_fake_rest_and_realtime(tmp_
         )
         assert scheduled_result.status == "COMPLETED"
         assert scheduled_result.value.status == "PERSISTED"
-        assert scheduled_result.value.store_sequence == 1
+        scheduled_sequence = scheduled_result.value.store_sequence
 
         # Direct on-demand REST collection uses the same Collector and Writer.
         rest_ack = await composition.host.collect_rest(rest_collector, _request())
         assert rest_ack.status == "PERSISTED"
-        assert rest_ack.store_sequence == 2
+        assert rest_ack.store_sequence > scheduled_sequence
+        rest_sequence = rest_ack.store_sequence
 
         # The Host owns the subscription Runner and its Fake WebSocket transport.
         for _ in range(100):
@@ -201,10 +202,14 @@ async def test_factory_injects_one_writer_and_routes_fake_rest_and_realtime(tmp_
             "SELECT capture_type, store_sequence FROM raw_capture ORDER BY store_sequence"
         ).fetchall()
         assert [(r["capture_type"], r["store_sequence"]) for r in rows] == [
-            ("RAW_REST_RESPONSE", 1),
-            ("RAW_REST_RESPONSE", 2),
-            ("RAW_REALTIME_EVENT", 3),
+            ("RAW_REST_RESPONSE", scheduled_sequence),
+            ("RAW_REST_RESPONSE", rest_sequence),
         ]
+        segments = composition.runtime.store.list_raw_segments(session_id)
+        assert len(segments) == 1
+        assert segments[0]["first_store_sequence"] == rest_sequence + 1
+        assert segments[0]["last_store_sequence"] == rest_sequence + 1
+        assert segments[0]["status"] == "CLOSED"
     finally:
         await composition.stop(notes="synthetic C2 test")
 
