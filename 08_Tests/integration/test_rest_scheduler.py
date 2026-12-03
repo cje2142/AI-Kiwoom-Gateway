@@ -55,15 +55,17 @@ async def test_scheduler_serializes_same_collector_and_enforces_min_interval():
             await release_first.wait()
         return request
 
-    first = RestSchedule("a", "same", submit, lambda: 1, 0.2, 0.0)
-    second = RestSchedule("b", "same", submit, lambda: 2, 0.2, 0.05)
+    first = RestSchedule("a", "same", submit, lambda: 1, 0.02, 0.0)
+    second = RestSchedule("b", "same", submit, lambda: 2, 0.02, 0.05)
     scheduler = RestScheduler((first, second), queue_maxsize=4)
     await scheduler.start()
     await asyncio.wait_for(first_entered.wait(), 1)
+    await asyncio.sleep(0.04)
     release_first.set()
-    await asyncio.sleep(0.08)
+    await asyncio.sleep(0.12)
+    scheduler.begin_drain()
     await scheduler.stop()
-    assert len(started) >= 1
+    assert len(started) >= 2
     assert all(b - a >= 0.045 for a, b in zip(started, started[1:]))
 
 
