@@ -103,6 +103,14 @@ class RestScheduler:
             return
         self._draining = True
         self._accepting = False
+        self.mark_stopping()
+
+    def mark_stopping(self) -> None:
+        """Publish STOPPING synchronously after intake has been closed."""
+        if self._state in {"STARTING", "RUNNING"}:
+            self._state = "STOPPING"
+            self._accepting = False
+            self._draining = True
 
     @property
     def health_snapshot(self) -> dict[str, object]:
