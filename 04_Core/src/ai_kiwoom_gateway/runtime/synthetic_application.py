@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Iterable
 
+from ai_kiwoom_gateway.collectors.realtime.base import BaseRealtimeCollector
 from ai_kiwoom_gateway.collectors.realtime.models import RealtimeSubscription
 from ai_kiwoom_gateway.runtime.storage_ingestion import (
     StorageIngestionComponents,
@@ -40,6 +41,8 @@ class RestCollectorSpec:
             raise ValueError("REST min_interval_sec must be >= 0")
         if not callable(getattr(self.collector, "collect", None)):
             raise TypeError("REST collector must expose collect(request)")
+        if not str(getattr(self.collector, "_collector_id", "")).strip():
+            raise TypeError("REST collector must expose a non-empty _collector_id")
         if not callable(self.request_factory):
             raise TypeError("REST request_factory must be callable")
 
@@ -123,6 +126,8 @@ def build_synthetic_application(
     if len({id(item) for item in realtime_collectors}) != len(realtime_collectors):
         raise ValueError("Realtime runners must not share one collector instance")
     for collector in realtime_collectors:
+        if not isinstance(collector, BaseRealtimeCollector):
+            raise TypeError("Realtime runner must own a BaseRealtimeCollector")
         if not hasattr(collector, "_storage_submitter"):
             raise TypeError("Realtime collector lacks _storage_submitter injection point")
 
@@ -137,8 +142,8 @@ def build_synthetic_application(
     holder: dict[str, StorageIngestionHost] = {}
 
     def make_rest_submitter(collector: Any):
-        def submit(request: Any):
-            return holder["host"].collect_rest(collector, request)
+        async def submit(request: Any):
+            return await holder["host"].collect_rest(collector, request)
         return submit
 
     schedules = tuple(
