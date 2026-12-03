@@ -201,15 +201,21 @@ async def test_factory_injects_one_writer_and_routes_fake_rest_and_realtime(tmp_
         rows = composition.runtime.store.connection.execute(
             "SELECT capture_type, store_sequence FROM raw_capture ORDER BY store_sequence"
         ).fetchall()
-        assert [(r["capture_type"], r["store_sequence"]) for r in rows] == [
-            ("RAW_REST_RESPONSE", scheduled_sequence),
-            ("RAW_REST_RESPONSE", rest_sequence),
+        rest_sequences = [r["store_sequence"] for r in rows]
+        assert [(r["capture_type"]) for r in rows] == [
+            "RAW_REST_RESPONSE",
+            "RAW_REST_RESPONSE",
         ]
+        assert set(rest_sequences) == {scheduled_sequence, rest_sequence}
         segments = composition.runtime.store.list_raw_segments(session_id)
         assert len(segments) == 1
-        assert segments[0]["first_store_sequence"] == rest_sequence + 1
-        assert segments[0]["last_store_sequence"] == rest_sequence + 1
+        realtime_sequence = segments[0]["first_store_sequence"]
+        assert segments[0]["last_store_sequence"] == realtime_sequence
         assert segments[0]["status"] == "CLOSED"
+
+        # REST Scheduler and Realtime Runner start concurrently; assert the
+        # global sequence has no duplicates or gaps, not a fixed source order.
+        assert sorted([*rest_sequences, realtime_sequence]) == [1, 2, 3]
     finally:
         await composition.stop(notes="synthetic C2 test")
 
