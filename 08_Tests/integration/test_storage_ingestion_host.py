@@ -733,6 +733,10 @@ async def test_host_rest_schedule_is_bound_to_host_gate_and_drained_before_runti
     await scheduler.start()
     await asyncio.wait_for(entered.wait(), timeout=1)
 
+    # Queue a second request while the first is in flight. Host shutdown must
+    # stop new ticks, drain this accepted item, then close the Runtime.
+    scheduler._queue.put_nowait((schedule, {"request_id": "queued"}))
+
     # Host owns Scheduler shutdown and drains the accepted REST operation
     # before it closes the Storage Runtime.
     host_stop = asyncio.create_task(host.stop())
