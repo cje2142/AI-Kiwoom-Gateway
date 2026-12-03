@@ -212,6 +212,8 @@ class StorageIngestionHost:
             raise StorageError("REST schedulers must be attached before Host.start()")
         if not callable(getattr(scheduler, "stop", None)):
             raise TypeError("REST scheduler must expose stop()")
+        if not callable(getattr(scheduler, "begin_drain", None)):
+            raise TypeError("REST scheduler must expose begin_drain()")
         if scheduler in self._rest_schedulers:
             raise ValueError("REST scheduler is already attached")
         self._rest_schedulers.append(scheduler)
@@ -234,7 +236,12 @@ class StorageIngestionHost:
                 self._state="CLOSED"
                 return
             if self._stop_task is None:
+                # Close normal intake and publish Scheduler drain state atomically
+                # with the Host STOPPING transition, before yielding to _finish_stop.
                 self._state="STOPPING"
+                self._reject_operations()
+                for scheduler in reversed(self._rest_schedulers):
+                    scheduler.begin_drain()
                 self._stop_task=asyncio.create_task(
                     self._finish_stop(notes=notes),name="storage-ingestion-host-stop"
                 )
@@ -244,21 +251,8 @@ class StorageIngestionHost:
     async def _finish_stop(self,*,notes:str|None)->None:
         errors:list[BaseException]=[]
 
-        # Close regular Host admission before allowing only attached Scheduler
-        # accepted-queue work through the explicit drain path.
-        self._reject_operations()
-
-        # Stop trigger loops first, then allow attached Scheduler workers to
-        # finish only requests already accepted into their bounded queues.
-        for scheduler in reversed(self._rest_schedulers):
-            try:
-                begin_drain = getattr(scheduler, "begin_drain", None)
-                if not callable(begin_drain):
-                    raise TypeError("attached REST scheduler must expose begin_drain()")
-                begin_drain()
-            except BaseException as exc:
-                errors.append(exc)
-
+        # Stop trigger loops first, then drain requests accepted before the
+        # synchronous STOPPING gate transition in stop().
         self._scheduler_drain_allowed=True
         try:
             for scheduler in reversed(self._rest_schedulers):
