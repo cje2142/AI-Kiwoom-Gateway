@@ -636,8 +636,8 @@ async def test_host_drain_admission_is_scoped_to_scheduler_submitter(tmp_path):
     with pytest.raises(StorageError, match="not accepting"):
         await host.collect_rest(collector, {"request_id": "direct"})
 
-    # Nor can an arbitrary caller opt itself into the private drain path.
-    with pytest.raises(StorageError, match="drain admission"):
+    # The private capability is not represented by a forgeable boolean.
+    with pytest.raises(StorageError, match="unexpected keyword"):
         await host.collect_rest(
             collector, {"request_id": "forged"}, allow_drain=True
         )
