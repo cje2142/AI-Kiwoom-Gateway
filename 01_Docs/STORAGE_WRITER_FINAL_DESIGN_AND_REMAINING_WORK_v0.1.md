@@ -378,3 +378,51 @@ Source-only correction on this feature branch:
 - Scheduler rate-limit test now uses a consistent 0.05-second collector policy and adds a regression test for conflicting Collector policy.
 
 These changes are unvalidated until the owner runs the exact new feature HEAD on Windows. Do not infer a PASS from source review. Keep Ops/live collection disabled; no main changes, GitHub Actions, merges, production services, databases, credentials, or PR #179 changes.
+
+
+## 11. Existing Consumer / Adapter ↔ Storage Host boundary review (2026-12-03 KST)
+
+Review basis: feature branch source at the prior Scheduler/Host Windows-validated HEAD `49d4f89624704689abc2d531551de62b88c4eaf5`, followed by a narrow Host drain-capability hardening and regression-test addition on this same feature branch.
+
+### Confirmed existing runtime boundaries
+
+1. **Windows Adapter** remains the upstream owner of Kiwoom OCX/OpenAPI+ callbacks and its local HTTP event/cursor interface. The Consumer Stock/Futures Bridges poll this localhost interface. They do not open a Kiwoom session.
+2. **ConsumerRuntime** is an in-memory Final Event → latest state/snapshot/feature/quality/bundle engine. `consumer/app.py` exposes read-only HTTP/WebSocket views. Its `/health` response reports Consumer data readiness and read-only/execution flags; it does not report StorageIngestionRuntime health.
+3. **Consumer bridge lifecycle** is started and stopped by `09_Validation/tools/run_consumer_api.py` FastAPI startup/shutdown hooks. It owns OpenAPI Futures/Stock bridge tasks and optional Market Capture Poller task.
+4. **MarketCaptureConsumerIngestor / SQLiteMarketCapturePoller** read an already existing market-capture DB in read-only URI mode, with an explicit `start_after_sequence` cursor. They are not the new StorageIngestionRuntime Writer path and have no durable restart checkpoint.
+5. **StorageIngestionRuntime** composes one SQLiteStore connection, StoreSequenceAllocator, RealtimeSegmentStorageWriter and StorageWriter, then injects `_storage_writer` into supplied REST collector objects and `_storage_submitter` into supplied Realtime collector objects. It does not create, start or stop those collectors/bridges.
+6. **StorageIngestionHost** currently owns its supplied RunnerBinding tasks and explicitly registered REST collector operations plus attached REST Schedulers. It does not automatically discover or own the Consumer bridge tasks created by the Consumer launcher.
+7. Existing `start_gateway.ps1`, `stop_gateway.ps1`, `status_gateway.ps1`, `ops_config_v0.1.json` do not compose, start, stop or report StorageIngestionHost/Runtime. The separate storage host policy remains disabled, `activation_authorized=false`, `SYNTHETIC_ONLY`, and is explicitly not consumed by the existing Gateway launcher.
+
+### Architecture decision / don't-cross boundaries
+
+- Keep Adapter HTTP ingress, Consumer Stock Bridge, Consumer Futures Bridge, in-memory ConsumerRuntime and Consumer HTTP/WebSocket API independent from the Raw StorageWriter lifecycle.
+- Do not make ConsumerRuntime or SnapshotHub write Raw records. Do not point the Consumer MarketCapturePoller at the new Writer database by reusing a read-only DB reader configuration without a separately specified replay/retention/checkpoint contract.
+- The Storage Writer remains owned by StorageIngestionRuntime. REST and Realtime collector Raw capture routing uses the Runtime-injected StorageWriter interfaces and Host-tracked Collector lifecycle. Consumer API serving remains a separate read-only process boundary.
+- If later product requirements require persisted Consumer-normalized events, design a separately named and versioned Consumer-event capture adapter with explicit event schema, source identity, idempotency, ordering, backpressure, restart cursor and replay semantics. That adapter is NOT implemented or authorized by this review.
+
+### Confirmed open blockers before any operational transition
+
+| Gate | Current evidence | Required before transition |
+|---|---|---|
+| Consumer/Host lifecycle ownership | Consumer launcher starts its own bridge tasks; Host has no registration of them | Decide one lifecycle owner and add synthetic start/stop/failure rollback tests without duplicating tasks |
+| Writer Collector composition | Runtime injects existing collector instances but no production application composition/factory supplies those instances | Explicit application factory and exact REST/Realtime collector inventory; prove Writer injection occurs before each runner starts |
+| Consumer isolation | Consumer API integration tests use in-memory ConsumerRuntime; no test proves no accidental Writer DB dependency through launcher | Regression test confirming Adapter → Consumer HTTP/WebSocket path remains independent and read-only |
+| Realtime persistence | Host tests use FakeTransport for RealtimeSubscriptionRunner; Consumer Adapter Bridges are different HTTP-polling tasks | Do not equate fake transport lifecycle PASS with Adapter → Consumer bridge lifecycle or Writer persistence |
+| Ops integration | Existing launcher/status/stop path only understands Adapter + Consumer; storage host policy is disabled and not consumed | Separate approved Ops design, disabled-by-default config consumption, startup preflight, health/status evidence, reverse shutdown and rollback tests |
+| Storage readiness | Current preflight validates policy shape only; Host/Runtime health is in-process and not wired into Ops status | Prove path/ACL/free-space, Writer/queue/worker, session, segment open/quarantine/reconciliation and sanitized health at the operating boundary |
+| Live/source evidence | No new approved Adapter/Consumer session or direct live callback proof in this review | Separate operator-approved live acceptance, no assumptions from synthetic tests |
+
+### Narrow Host drain admission hardening
+
+The Host previously allowed any `collect_rest(registered_collector, ...)` call made while the Host-wide Scheduler drain boolean was active to enter as drain work. That was broader than the attached Scheduler capability boundary.
+
+The Host submitter now sets a private ContextVar only around its own callback invocation, and `collect_rest(..., allow_drain=True)` requires that capability plus Host STOPPING and active Scheduler drain. Ordinary direct Host calls continue through the normal intake gate and are rejected after STOPPING. A targeted regression test was added for direct/forged drain attempts.
+
+This is a source-only follow-up. The prior Windows PASS at `49d4f89624704689abc2d531551de62b88c4eaf5` does **not** validate these latest changes. Exact-head Windows validation is required for the Host + Runtime + P5 integration set and the Host preflight policy test.
+
+### Current disposition
+
+**Consumer / Adapter isolation retained. Storage Host integration is NOT WIRED to existing Gateway Ops. No operational transition, real Collector/Runner activation, Consumer bridge handoff, or production DB use is approved.**
+
+The next justified work is limited to: (1) validate this drain-capability hardening on Windows; (2) inventory the concrete REST/Realtime collector composition and confirm the intended single Writer injection point; (3) prepare an isolated fake-bridge ownership regression only if a real lifecycle overlap is demonstrated. Do not modify launcher, Adapter, Consumer, or production Ops paths in this phase.
