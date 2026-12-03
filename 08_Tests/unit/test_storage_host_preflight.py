@@ -153,6 +153,35 @@ def test_schema_rejects_unknown_and_missing_fields():
         StorageHostConfig.from_mapping(policy)
 
 
+
+def test_preflight_rejects_windows_junction_or_symlink_components(tmp_path):
+    policy = _policy()
+    root = _existing_targets(tmp_path, policy)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    link = root / "linked"
+    try:
+        link.symlink_to(outside, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlink creation is not available for this Windows account")
+    policy["database_relative_path"] = "linked/raw.sqlite3"
+    result = preflight_storage_host(
+        StorageHostConfig.from_mapping(policy),
+        runtime_root=root,
+    )
+    assert result.verdict == "BLOCKED"
+    assert "STORAGE_PATH_OUTSIDE_RUNTIME_ROOT" in result.reason_codes
+
+
+def test_preflight_requires_runtime_root_to_exist_without_creating_it(tmp_path):
+    policy = _policy()
+    root = tmp_path / "missing-root"
+    config = StorageHostConfig.from_mapping(policy)
+    result = preflight_storage_host(config, runtime_root=root)
+    assert result.verdict == "BLOCKED"
+    assert not root.exists()
+
+
 def test_loader_and_config_do_not_import_or_start_runtime(monkeypatch, tmp_path):
     config = StorageHostConfig.from_mapping(_policy())
     # A direct pure-function contract check: no runtime factory is referenced.
