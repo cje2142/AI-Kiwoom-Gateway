@@ -174,6 +174,21 @@ class StorageIngestionHost:
 
         return collect
 
+    def rest_schedule(self, collector: Any, *, schedule_id: str,
+                      request_factory: Callable[[], Any], interval_sec: float,
+                      min_interval_sec: float = 0.0) -> Any:
+        """Build a schedule bound to this Host's in-flight REST gate."""
+        from ai_kiwoom_gateway.scheduling.rest_scheduler import RestSchedule
+
+        return RestSchedule(
+            schedule_id=schedule_id,
+            collector_id=str(getattr(collector, "_collector_id", "")),
+            submit=self.rest_submitter_for(collector),
+            request_factory=request_factory,
+            interval_sec=interval_sec,
+            min_interval_sec=min_interval_sec,
+        )
+
     def submitter_for(self, collector: Any) -> Callable[[Any], Awaitable[Any]]:
         """Return a gated submit callback for non-runner realtime ingestion."""
         async def submit(capture: Any) -> Any:
