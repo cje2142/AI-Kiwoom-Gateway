@@ -8,7 +8,7 @@ import pytest
 from ai_kiwoom_gateway.auth.models import AccessToken
 from ai_kiwoom_gateway.capture.models import PendingRawCapture
 from ai_kiwoom_gateway.collectors.realtime.base import BaseRealtimeCollector
-from ai_kiwoom_gateway.collectors.realtime.models import RealtimeSubscription
+from ai_kiwoom_gateway.collectors.realtime.models import RealtimeEndpointSpec, RealtimeSubscription
 from ai_kiwoom_gateway.collectors.realtime.runner import RealtimeSubscriptionRunner
 from ai_kiwoom_gateway.collectors.rest.base import BaseRestCollector
 from ai_kiwoom_gateway.collectors.rest.models import CollectorRequest, EndpointSpec
@@ -65,6 +65,19 @@ def _endpoint(source: str, execution_enabled: bool) -> EndpointSpec:
     )
 
 
+def _realtime_endpoint(source: str) -> RealtimeEndpointSpec:
+    return RealtimeEndpointSpec(
+        source_endpoint=source,
+        api_path="/synthetic/websocket",
+        enabled=True,
+        read_only=True,
+        verification="SPEC_VERIFIED",
+        asset_class="KOREAN_EQUITY",
+        source_time_fid="20",
+        event_type="SYNTHETIC_TRADE",
+    )
+
+
 def _request() -> CollectorRequest:
     return CollectorRequest(
         request_id="c2-rest-request",
@@ -110,6 +123,7 @@ async def test_factory_injects_one_writer_and_routes_fake_rest_and_realtime(tmp_
         collector_id="c2-realtime",
         session_id=session_id,
         storage_submitter=_noop_submit,
+        endpoint_resolver=_realtime_endpoint,
         execution_enabled=False,
     )
     realtime_runner = RealtimeSubscriptionRunner(
@@ -270,13 +284,20 @@ async def test_factory_rejects_non_base_realtime_collector_before_runtime(tmp_pa
         async def close(self):
             return None
 
-    with pytest.raises(ValueError, match="Realtime collector ids must be unique"):
+    with pytest.raises(TypeError, match="BaseRealtimeCollector"):
+        class InvalidRunner:
+            _collector = object()
+            async def run(self, **kwargs):
+                return None
+            async def close(self):
+                return None
+
         build_synthetic_application(
             _config(tmp_path),
             realtime_specs=(
                 RealtimeRunnerSpec(
                     "invalid",
-                    Runner(),
+                    InvalidRunner(),
                     RealtimeSubscription("s", ("005930",), ("0B",)),
                 ),
             ),
