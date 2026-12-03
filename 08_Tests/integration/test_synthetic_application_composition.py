@@ -98,13 +98,13 @@ async def test_factory_injects_one_writer_and_routes_fake_rest_and_realtime(tmp_
     rest_transport.enqueue_response(
         body_bytes=b'{"output":{"symbol":"005930","price":"100100"}}'
     )
-    token_manager = FakeTokenManager()
+    rest_token_manager = FakeTokenManager()
     rest_collector = BaseRestCollector(
         base_url="https://synthetic.invalid",
         collector_id="c2-rest",
         session_id=session_id,
         timeout_sec=1.0,
-        token_manager=token_manager,  # type: ignore[arg-type]
+        token_manager=rest_token_manager,  # type: ignore[arg-type]
         transport=rest_transport,
         storage_writer=object(),  # replaced before Host starts any schedule
         endpoint_resolver=_endpoint,
@@ -163,7 +163,7 @@ async def test_factory_injects_one_writer_and_routes_fake_rest_and_realtime(tmp_
     assert composition.runtime.state == "NEW"
     assert not rest_transport.requests
     assert not realtime_transport.connect_calls
-    assert token_manager.calls == 0
+    assert rest_token_manager.calls == 0
 
     await composition.start()
     try:
@@ -196,7 +196,7 @@ async def test_factory_injects_one_writer_and_routes_fake_rest_and_realtime(tmp_
         assert len(rest_transport.requests) == 2
         assert len(realtime_transport.connect_calls) == 1
         assert len(realtime_transport.sent) == 1
-        assert token_manager.calls == 1
+        assert rest_token_manager.calls == 2
 
         rows = composition.runtime.store.connection.execute(
             "SELECT capture_type, store_sequence FROM raw_capture ORDER BY store_sequence"
