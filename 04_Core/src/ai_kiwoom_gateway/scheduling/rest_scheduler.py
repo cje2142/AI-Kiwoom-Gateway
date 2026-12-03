@@ -8,11 +8,11 @@ the StorageIngestionHost-provided submit callback.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
-from ai_kiwoom_gateway.errors import RateLimitError, StorageError
+from ai_kiwoom_gateway.errors import StorageError
 
 
 RestSubmitter = Callable[[Any], Awaitable[Any]]
