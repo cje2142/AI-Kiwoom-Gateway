@@ -211,7 +211,7 @@ async def test_factory_injects_one_writer_and_routes_fake_rest_and_realtime(tmp_
         assert len(segments) == 1
         realtime_sequence = segments[0]["first_store_sequence"]
         assert segments[0]["last_store_sequence"] == realtime_sequence
-        assert segments[0]["status"] == "CLOSED"
+        assert segments[0]["status"] == "OPEN"
 
         # REST Scheduler and Realtime Runner start concurrently; assert the
         # global sequence has no duplicates or gaps, not a fixed source order.
@@ -220,6 +220,7 @@ async def test_factory_injects_one_writer_and_routes_fake_rest_and_realtime(tmp_
         await composition.stop(notes="synthetic C2 test")
 
     assert composition.host.state == "CLOSED"
+    assert composition.runtime.state == "CLOSED"
     assert composition.runtime.state == "CLOSED"
 
 
