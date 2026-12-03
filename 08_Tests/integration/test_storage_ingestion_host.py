@@ -728,6 +728,7 @@ async def test_host_rest_schedule_is_bound_to_host_gate_and_drained_before_runti
         interval_sec=60,
     )
     scheduler = RestScheduler((schedule,), queue_maxsize=2)
+    host.attach_rest_scheduler(scheduler)
     await host.start()
     await scheduler.start()
     await asyncio.wait_for(entered.wait(), timeout=1)
