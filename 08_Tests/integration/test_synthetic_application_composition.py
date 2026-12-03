@@ -164,7 +164,6 @@ async def test_factory_injects_one_writer_and_routes_fake_rest_and_realtime(tmp_
         assert rest_ack.store_sequence == 1
 
         assert composition.rest_scheduler is not None
-        await composition.rest_scheduler.start()
         await composition.rest_scheduler.wait_for_first_submission(
             "c2-rest", timeout=1
         )
@@ -194,7 +193,7 @@ async def test_factory_injects_one_writer_and_routes_fake_rest_and_realtime(tmp_
             ("RAW_REALTIME_EVENT", 3),
         ]
     finally:
-        await composition.host.stop(notes="synthetic C2 test")
+        await composition.stop(notes="synthetic C2 test")
 
     assert composition.host.state == "CLOSED"
     assert composition.runtime.state == "CLOSED"
