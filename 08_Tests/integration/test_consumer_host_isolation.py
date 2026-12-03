@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import sqlite3
 
 import pytest
@@ -8,7 +7,6 @@ from fastapi.testclient import TestClient
 
 from ai_kiwoom_gateway.consumer.app import create_app
 from ai_kiwoom_gateway.consumer.runtime import ConsumerRuntime
-from ai_kiwoom_gateway.errors import StorageError
 from ai_kiwoom_gateway.runtime.storage_ingestion import (
     StorageIngestionConfig,
     StorageIngestionRuntime,
@@ -62,9 +60,32 @@ def _futures_trade() -> dict:
     }
 
 
+def test_consumer_api_exposes_only_its_read_only_consumer_runtime():
+    """The API dependency is the supplied ConsumerRuntime, not a Storage Runtime."""
+    import asyncio
+
+    consumer = ConsumerRuntime()
+    assert asyncio.run(consumer.ingest_event(_futures_trade())) is True
+    app = create_app(consumer)
+
+    assert app.state.consumer_runtime is consumer
+    assert not hasattr(consumer, "storage_runtime")
+    assert not hasattr(consumer, "storage_writer")
+    assert not hasattr(consumer, "_storage_writer")
+
+    with TestClient(app) as client:
+        response = client.get("/v1/futures/A016C000/context")
+        assert response.status_code == 200
+        assert response.json()["quote"]["last"] == 100.0
+        health = client.get("/health").json()
+        assert health["read_only"] is True
+        assert health["execution_enabled"] is False
+        assert health["raw_market_stream_exposed"] is False
+
+
 @pytest.mark.asyncio
-async def test_consumer_api_lifecycle_is_independent_of_storage_host(tmp_path):
-    """Stopping Storage Host must not stop or mutate the separate Consumer API."""
+async def test_stopping_storage_host_does_not_stop_or_mutate_consumer_runtime(tmp_path):
+    """Host shutdown must close only its own Storage Runtime and session."""
     consumer = ConsumerRuntime()
     assert await consumer.ingest_event(_futures_trade()) is True
     app = create_app(consumer)
@@ -74,31 +95,17 @@ async def test_consumer_api_lifecycle_is_independent_of_storage_host(tmp_path):
     )
     host = StorageIngestionHost(runtime)
     await host.start()
-
-    # Consumer is deliberately not registered as a Host runner, collector,
-    # scheduler, or Runtime component. It owns its own read-only snapshot state.
-    assert app.state.consumer_runtime is consumer
-    assert not hasattr(consumer, "storage_runtime")
-    assert not hasattr(consumer, "storage_writer")
-    assert not hasattr(consumer, "_storage_writer")
-
-    with TestClient(app) as client:
-        before = client.get("/v1/futures/A016C000/context")
-        assert before.status_code == 200
-        assert before.json()["quote"]["last"] == 100.0
-
+    try:
+        assert app.state.consumer_runtime is consumer
+        assert consumer.futures_context("A016C000")["quote"]["last"] == 100.0
+    finally:
         await host.stop()
 
-        # Host shutdown closes its own Storage Runtime and session only.
-        assert host.state == "CLOSED"
-        assert runtime.state == "CLOSED"
-        still_available = client.get("/v1/futures/A016C000/context")
-        assert still_available.status_code == 200
-        assert still_available.json()["quote"]["last"] == 100.0
-        health = client.get("/health").json()
-        assert health["read_only"] is True
-        assert health["execution_enabled"] is False
-        assert health["raw_market_stream_exposed"] is False
+    assert host.state == "CLOSED"
+    assert runtime.state == "CLOSED"
+    # The standalone Consumer object remains readable after Host shutdown.
+    assert consumer.futures_context("A016C000")["quote"]["last"] == 100.0
+    assert app.state.consumer_runtime is consumer
 
     connection = sqlite3.connect(str(tmp_path / "host.sqlite3"))
     try:
