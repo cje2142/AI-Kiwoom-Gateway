@@ -160,11 +160,16 @@ class RestScheduler:
                     )
                 first_run_at[schedule.schedule_id] = loop.time() + schedule.interval_sec
 
+            worker_ready = asyncio.Event()
             self._worker_task = asyncio.create_task(
-                self._worker(), name="rest-scheduler-worker"
+                self._worker(worker_ready), name="rest-scheduler-worker"
             )
-            # Enqueue initial requests without awaiting their completion.
-            # The worker owns execution so start() never waits on a collector.
+            # Wait for the worker to reach its queue receive point, not for any
+            # collector operation to complete. This gives start() a deterministic
+            # task hand-off without reintroducing startup deadlock.
+            await worker_ready.wait()
+
+            # Queue the immediate first tick only after the worker is ready.
             for schedule, request in initial_items:
                 try:
                     self._queue.put_nowait((schedule, request))
@@ -214,7 +219,9 @@ class RestScheduler:
             if next_run < loop.time():
                 next_run = loop.time() + schedule.interval_sec
 
-    async def _worker(self) -> None:
+    async def _worker(self, ready: asyncio.Event) -> None:
+        # Signal readiness immediately before awaiting the bounded queue.
+        ready.set()
         while True:
             item = await self._queue.get()
             try:
