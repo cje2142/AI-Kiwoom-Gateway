@@ -5,6 +5,7 @@ No transports, tokens, network sessions, or Ops processes are constructed here.
 from __future__ import annotations
 
 import asyncio
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 
@@ -13,6 +14,7 @@ from ai_kiwoom_gateway.runtime.storage_ingestion import StorageIngestionRuntime
 
 
 RunnerFactory = Callable[[], Awaitable[Any]]
+_in_scheduler_drain: ContextVar[bool] = ContextVar("storage_host_scheduler_drain", default=False)
 
 
 @dataclass(frozen=True)
@@ -57,7 +59,6 @@ class StorageIngestionHost:
         self._operation_condition=asyncio.Condition()
         self._accept_operations=False
         self._scheduler_drain_allowed=False
-        self._scheduler_operation_tasks: set[asyncio.Task[Any]] = set()
         self._active_operations=0
         self._tasks:dict[str,asyncio.Task[Any]]={}
         self._stop_task:asyncio.Task[None]|None=None
@@ -144,7 +145,7 @@ class StorageIngestionHost:
         async with self._operation_condition:
             allowed_drain = (
                 self._scheduler_drain_allowed
-                and asyncio.current_task() in self._scheduler_operation_tasks
+                and _in_scheduler_drain.get()
             )
             if (not self._accept_operations and not allowed_drain) or self._state not in {"RUNNING", "STOPPING"}:
                 raise StorageError("StorageIngestionHost is not accepting operations")
@@ -172,14 +173,11 @@ class StorageIngestionHost:
             raise StorageError("REST collector is not registered with StorageIngestionHost")
 
         async def collect(request: Any) -> Any:
-            task = asyncio.current_task()
-            if task is not None:
-                self._scheduler_operation_tasks.add(task)
+            token = _in_scheduler_drain.set(True)
             try:
                 return await self.collect_rest(collector, request)
             finally:
-                if task is not None:
-                    self._scheduler_operation_tasks.discard(task)
+                _in_scheduler_drain.reset(token)
 
         return collect
 
