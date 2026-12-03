@@ -141,6 +141,8 @@ class RestScheduler:
                     self._run_schedule(schedule),
                     name=f"rest-schedule-{schedule.schedule_id}",
                 )
+            # Let worker/ticker tasks enter their loops before reporting RUNNING.
+            await asyncio.sleep(0)
             self._state = "RUNNING"
         except BaseException:
             self._accepting = False
