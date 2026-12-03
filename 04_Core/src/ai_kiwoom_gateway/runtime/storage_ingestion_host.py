@@ -239,12 +239,16 @@ class StorageIngestionHost:
         # Stop new schedule ticks first. Permit only callbacks already running
         # in attached Scheduler workers to enter Host during their queue drain.
         self._scheduler_drain_allowed=True
-        for scheduler in reversed(self._rest_schedulers):
-            try:
-                await scheduler.stop()
-            except BaseException as exc:
-                errors.append(exc)
-        self._scheduler_drain_allowed=False
+        drain_token = _in_scheduler_drain.set(True)
+        try:
+            for scheduler in reversed(self._rest_schedulers):
+                try:
+                    await scheduler.stop()
+                except BaseException as exc:
+                    errors.append(exc)
+        finally:
+            _in_scheduler_drain.reset(drain_token)
+            self._scheduler_drain_allowed=False
         self._reject_operations()
 
         # Stop all periodic runner loops and close their transports.
