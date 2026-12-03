@@ -143,11 +143,7 @@ class StorageIngestionHost:
     async def run_operation(self, operation: Callable[[], Awaitable[Any]])->Any:
         """Run one REST/scheduled operation under the host intake gate."""
         async with self._operation_condition:
-            allowed_drain = (
-                self._scheduler_drain_allowed
-                and _in_scheduler_drain.get()
-            )
-            if (not self._accept_operations and not allowed_drain) or self._state not in {"RUNNING", "STOPPING"}:
+            if not self._accept_operations or self._state != "RUNNING":
                 raise StorageError("StorageIngestionHost is not accepting operations")
             self._active_operations+=1
         try:
@@ -168,9 +164,9 @@ class StorageIngestionHost:
         async def operation() -> Any:
             return await collector.collect(request)
 
-        if allow_drain and self._scheduler_drain_allowed:
+        if allow_drain:
             async with self._operation_condition:
-                if self._state != "STOPPING":
+                if not self._scheduler_drain_allowed or self._state != "STOPPING":
                     raise StorageError("Host drain admission is not active")
                 self._active_operations += 1
             try:
