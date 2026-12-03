@@ -164,7 +164,10 @@ class StorageIngestionHost:
         async def operation() -> Any:
             return await collector.collect(request)
 
-        if allow_drain:
+        # The Host-owned REST callback itself is the capability to enter
+        # during the narrow Scheduler drain window. The scheduler public
+        # callback contract remains submit(request), with no private keyword.
+        if self._scheduler_drain_allowed and self._state == "STOPPING":
             async with self._operation_condition:
                 if not self._scheduler_drain_allowed or self._state != "STOPPING":
                     raise StorageError("Host drain admission is not active")
@@ -184,10 +187,8 @@ class StorageIngestionHost:
         if registered is None or registered is not collector:
             raise StorageError("REST collector is not registered with StorageIngestionHost")
 
-        async def collect(request: Any, *, allow_drain: bool = False) -> Any:
-            return await self.collect_rest(
-                collector, request, allow_drain=allow_drain
-            )
+        async def collect(request: Any) -> Any:
+            return await self.collect_rest(collector, request)
 
         return collect
 
