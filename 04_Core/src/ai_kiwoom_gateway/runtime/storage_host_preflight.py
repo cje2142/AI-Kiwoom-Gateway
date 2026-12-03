@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import ntpath
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping
@@ -174,9 +175,19 @@ def load_storage_host_config(path: str | Path) -> StorageHostConfig:
 def _contained_path(root: Path, relative: str) -> Path:
     if not isinstance(relative, str) or not relative or not _SAFE_RELATIVE.fullmatch(relative):
         raise ValueError("relative path contains unsupported characters")
-    candidate = Path(relative)
-    if candidate.is_absolute() or candidate.drive or ".." in candidate.parts:
-        raise ValueError("path must be a contained relative path")
+    # Validate both Windows and POSIX path grammars regardless of the host
+    # running this pure validator. This blocks Windows drive/UNC/traversal paths
+    # even when tests run on a POSIX worker.
+    windows_drive = ntpath.splitdrive(relative)[0]
+    normalized_parts = relative.replace("\\", "/").split("/")
+    if (
+        Path(relative).is_absolute()
+        or ntpath.isabs(relative)
+        or windows_drive
+        or any(part in {"", ".", ".."} for part in normalized_parts)
+    ):
+        raise ValueError("path must be a normalized contained relative path")
+    candidate = Path(*normalized_parts)
     root_abs = Path(os.path.abspath(root))
     candidate_abs = Path(os.path.abspath(root_abs / candidate))
     try:
@@ -191,8 +202,10 @@ def _contained_path(root: Path, relative: str) -> Path:
         current = current / part
         if current.exists() and current.is_symlink():
             raise ValueError("symlink path components are not allowed")
-        if current.exists() and getattr(current, "is_junction", lambda: False)():
-            raise ValueError("junction path components are not allowed")
+        if current.exists():
+            is_junction = getattr(current, "is_junction", None)
+            if callable(is_junction) and is_junction():
+                raise ValueError("junction path components are not allowed")
     return candidate_abs
 
 
