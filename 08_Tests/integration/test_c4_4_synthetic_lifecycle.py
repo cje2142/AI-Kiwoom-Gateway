@@ -238,15 +238,11 @@ async def test_c4_4_synthetic_lifecycle_finalizes_only_temporary_storage(tmp_pat
 
 @pytest.mark.asyncio
 async def test_c4_4_host_stop_drains_accepted_operation_and_rejects_new_intake(tmp_path):
-    from ai_kiwoom_gateway.runtime.storage_ingestion import (
-        StorageIngestionRuntime,
-    )
-    from ai_kiwoom_gateway.runtime.storage_ingestion_host import StorageIngestionHost
     from ai_kiwoom_gateway.errors import StorageError
+    from ai_kiwoom_gateway.runtime.storage_ingestion import StorageIngestionRuntime
+    from ai_kiwoom_gateway.runtime.storage_ingestion_host import StorageIngestionHost
 
-    runtime = __import__(
-        "ai_kiwoom_gateway.runtime.storage_ingestion", fromlist=["StorageIngestionRuntime"]
-    ).StorageIngestionRuntime(_config(tmp_path, "c4-4-drain"))
+    runtime = StorageIngestionRuntime(_config(tmp_path, "c4-4-drain"))
     host = StorageIngestionHost(runtime)
     await host.start()
 
