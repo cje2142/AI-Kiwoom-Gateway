@@ -259,13 +259,18 @@ async def test_factory_rejects_non_base_realtime_collector_before_runtime(tmp_pa
             raise AssertionError("Runtime must not be created")
 
     class Runner:
-        _collector = object()
+        def __init__(self):
+            self._collector = BaseRealtimeCollector(
+                collector_id="c2-invalid",
+                session_id="c2-session",
+                storage_submitter=_noop_submit,
+            )
         async def run(self, **kwargs):
             return None
         async def close(self):
             return None
 
-    with pytest.raises(TypeError, match="BaseRealtimeCollector"):
+    with pytest.raises(ValueError, match="Realtime collector ids must be unique"):
         build_synthetic_application(
             _config(tmp_path),
             realtime_specs=(
