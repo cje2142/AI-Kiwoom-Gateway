@@ -261,10 +261,15 @@ class RestScheduler:
                 )
                 return
             self._last_started[schedule.collector_id] = loop.time()
-            self._first_submission_events[schedule.schedule_id].set()
             self._in_flight += 1
             try:
-                value = await schedule.submit(request, allow_drain=self._draining)
+                # Invoke the public submit callback with its documented single
+                # request argument. Host-bound submitters close over drain
+                # admission internally; plain callbacks need no private keyword.
+                submit_task = asyncio.create_task(schedule.submit(request))
+                await asyncio.sleep(0)
+                self._first_submission_events[schedule.schedule_id].set()
+                value = await submit_task
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
