@@ -426,3 +426,25 @@ This is a source-only follow-up. The prior Windows PASS at `49d4f89624704689abc2
 **Consumer / Adapter isolation retained. Storage Host integration is NOT WIRED to existing Gateway Ops. No operational transition, real Collector/Runner activation, Consumer bridge handoff, or production DB use is approved.**
 
 The next justified work is limited to: (1) validate this drain-capability hardening on Windows; (2) inventory the concrete REST/Realtime collector composition and confirm the intended single Writer injection point; (3) prepare an isolated fake-bridge ownership regression only if a real lifecycle overlap is demonstrated. Do not modify launcher, Adapter, Consumer, or production Ops paths in this phase.
+
+
+### Windows verification follow-up: drain capability v1 result and v2 correction (2026-12-03)
+
+At exact HEAD `c88c9759fd9b3de4731706cf7238c8bf6dd172c8`, user Windows run reported:
+- Compileall PASS.
+- REST Scheduler 7/7 PASS.
+- Host + Runtime + P5: 2 failed / 24 passed.
+- Host Preflight Policy 9/9 PASS.
+- Failure A: the Host Scheduler callback never entered FakeRestCollector.collect(); its `entered` Event timed out. The Scheduler's `wait_for_first_submission` did fire, but that observer is not proof of callback success.
+- Failure B: direct post-stop call was rejected with `Host drain admission is not active` while the test expected the normal `not accepting` gate error. This was an API error precedence/contract mismatch, not a safety bypass.
+
+The v1 capability used a ContextVar set inside the Host submitter coroutine. The submitter is itself scheduled via Scheduler `asyncio.create_task`; a ContextVar is task-context scoped and its propagation across task creation did not establish the required capability in the execution task. That is the reason to replace this design, not add sleeps or relax the drain test.
+
+Source-only v2 correction on the same feature branch:
+- Replace the ContextVar/boolean capability with an opaque per-Host object identity token stored privately by Host.
+- Host-generated submitter closure passes that exact token to `collect_rest`.
+- `collect_rest` accepts drain execution only if token identity matches and Host is in the active Scheduler drain window.
+- An arbitrary public `allow_drain=True` keyword is no longer accepted; a regression test confirms a caller cannot forge that capability by setting a boolean.
+- The direct post-stop call still passes through ordinary Host admission and is rejected.
+
+These latest commits are not Windows-validated. Exact-head re-run is required; the prior `c88c975` PASS claims for Scheduler and policy remain evidence for those unchanged files/tests only. Host integration remains BLOCKED until the new drain capability and Host + Runtime + P5 tests pass.
