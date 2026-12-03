@@ -155,7 +155,12 @@ class StorageIngestionHost:
 
     async def collect_rest(self, collector: Any, request: Any,
                           *, allow_drain: bool = False) -> Any:
-        """Invoke only a registered collector under Host operation tracking."""
+        """Invoke a registered REST collector under the Host operation gate.
+
+        Drain admission is reserved for Host-created Scheduler submitters.
+        Ordinary calls do not inherit permission merely because shutdown is
+        currently draining the attached Scheduler.
+        """
         collector_id = str(getattr(collector, "_collector_id", "")).strip()
         registered = self._rest_collectors.get(collector_id)
         if registered is None or registered is not collector:
@@ -164,10 +169,13 @@ class StorageIngestionHost:
         async def operation() -> Any:
             return await collector.collect(request)
 
-        # The Host-owned REST callback itself is the capability to enter
-        # during the narrow Scheduler drain window. The scheduler public
-        # callback contract remains submit(request), with no private keyword.
-        if self._scheduler_drain_allowed and self._state == "STOPPING":
+        if allow_drain:
+            if (
+                not self._scheduler_drain_allowed
+                or self._state != "STOPPING"
+                or not _in_scheduler_drain.get()
+            ):
+                raise StorageError("Host drain admission is not active")
             async with self._operation_condition:
                 if not self._scheduler_drain_allowed or self._state != "STOPPING":
                     raise StorageError("Host drain admission is not active")
@@ -188,7 +196,15 @@ class StorageIngestionHost:
             raise StorageError("REST collector is not registered with StorageIngestionHost")
 
         async def collect(request: Any) -> Any:
-            return await self.collect_rest(collector, request)
+            token = _in_scheduler_drain.set(True)
+            try:
+                return await self.collect_rest(
+                    collector,
+                    request,
+                    allow_drain=True,
+                )
+            finally:
+                _in_scheduler_drain.reset(token)
 
         return collect
 
