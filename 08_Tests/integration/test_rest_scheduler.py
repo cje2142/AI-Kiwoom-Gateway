@@ -56,7 +56,7 @@ async def test_scheduler_serializes_same_collector_and_enforces_min_interval():
             await release_first.wait()
         return request
 
-    first = RestSchedule("a", "same", submit, lambda: 1, 0.02, 0.0)
+    first = RestSchedule("a", "same", submit, lambda: 1, 0.02, 0.05)
     second = RestSchedule("b", "same", submit, lambda: 2, 0.02, 0.05)
     scheduler = RestScheduler((first, second), queue_maxsize=4)
     await scheduler.start()
@@ -69,6 +69,18 @@ async def test_scheduler_serializes_same_collector_and_enforces_min_interval():
     await scheduler.stop()
     assert len(started) >= 2
     assert all(b - a >= 0.045 for a, b in zip(started, started[1:]))
+
+
+
+
+def test_scheduler_rejects_conflicting_collector_min_intervals():
+    async def submit(request):
+        return request
+
+    first = RestSchedule("a", "same", submit, lambda: 1, 0.02, 0.0)
+    second = RestSchedule("b", "same", submit, lambda: 2, 0.02, 0.05)
+    with pytest.raises(ValueError, match="same min_interval_sec"):
+        RestScheduler((first, second))
 
 
 @pytest.mark.asyncio
