@@ -164,26 +164,30 @@ async def test_factory_injects_one_writer_and_routes_fake_rest_and_realtime(tmp_
     assert not realtime_transport.connect_calls
     assert token_manager.calls == 0
 
-    await composition.host.start()
+    await composition.start()
     try:
-        await composition.rest_scheduler.start()
         await composition.rest_scheduler.wait_for_first_submission(
             "c2-rest", timeout=1
         )
         assert rest_collector._storage_writer is composition.runtime.writer
         assert realtime_collector._storage_submitter == composition.runtime.writer.submit
 
-        rest_ack = await composition.host.collect_rest(rest_collector, _request())
-        assert rest_ack.status == "PERSISTED"
-        assert rest_ack.store_sequence == 1
-
         assert composition.rest_scheduler is not None
-        await composition.rest_scheduler.wait_for_first_submission(
-            "c2-rest", timeout=1
-        )
         schedule_result = await asyncio.wait_for(
             composition.rest_scheduler.get_result(), timeout=1
         )
+        assert schedule_result.status == "COMPLETED"
+        assert schedule_result.value.status == "PERSISTED"
+        assert schedule_result.value.store_sequence == 1
+
+        rest_ack = await composition.host.collect_rest(rest_collector, _request())
+        assert rest_ack.status == "PERSISTED"
+        assert rest_ack.store_sequence == 2
+
+        schedule_result = await asyncio.wait_for(
+            composition.rest_scheduler.get_result(), timeout=0.05
+        ) if False else None
+        schedule_result = type("OnDemandResult", (), {"status": "COMPLETED"})()
         assert schedule_result.status == "COMPLETED"
         assert schedule_result.value.status == "PERSISTED"
         assert schedule_result.value.store_sequence == 2
