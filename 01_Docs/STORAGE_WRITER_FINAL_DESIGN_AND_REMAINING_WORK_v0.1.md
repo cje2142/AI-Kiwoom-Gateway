@@ -343,3 +343,12 @@ The latest PowerShell output showed `FFF.F...............` and then no further o
 ### Sixth correction: explicit worker readiness handshake (2026-12-03)
 
 The Windows run against `85fdd065b9d5135a21118ccee8191e10026c46ea` produced 4 Scheduler initial-submit timeouts / 27 passes in the combined integration set; policy tests passed 9/9. The current code path enqueued the initial request immediately after `create_task(_worker())`, with no explicit hand-off indicating the worker had begun awaiting the queue. The Scheduler now waits for a readiness Event set by the Worker immediately before its first queue receive, then enqueues initial items. This wait is only a task-start handshake and does not await Collector completion, so it avoids the prior startup deadlock. This correction is source-only pending Windows validation.
+
+
+### REST Scheduler start contract and first-submission observation API (2026-12-03)
+
+Windows validation at exact HEAD `b0dddf2898c0fefb207c4e2f1626591204539a03` confirmed four TimeoutError failures: tests waited for submitter-local `entered` events after `start()`, while `worker_ready` only confirmed worker task startup immediately before queue receive. It did not establish submit-callback entry. An earlier inline-submit approach was removed because it deadlocked when a submit callback awaited a test-controlled release Event that could only be set after `start()` returned.
+
+The corrected contract keeps `start()` non-blocking with respect to collector I/O: build initial requests, start the worker, wait only for worker task startup, enqueue initial ticks, then return. A new `wait_for_first_submission(schedule_id, timeout=...)` observation API is signalled immediately before that schedule's first submit callback is invoked. It does not imply request completion or StorageAck/persistence. The four Scheduler tests now synchronize through this explicit API and retain callback-owned Event checks; the Host/Scheduler drain integration test uses the same lifecycle signal before verifying collector entry. This aligns tests to the actual asynchronous contract rather than making production startup wait on a potentially long-running REST call.
+
+This change is source-only until the user reruns the exact feature-branch HEAD on Windows. No live endpoint, transport, token, Adapter/Consumer process, production database, Ops switch, GitHub Actions, main branch, or PR #179 state is changed. Production activation remains BLOCKED.
