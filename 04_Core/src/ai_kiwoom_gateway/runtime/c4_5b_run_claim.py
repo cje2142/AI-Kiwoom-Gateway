@@ -10,19 +10,22 @@ import hashlib
 import json
 import os
 import re
-from datetime import datetime, timezone
+from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 
 from ai_kiwoom_gateway.runtime.c4_5b_approval_auth import (
-    AuthenticatedApproval, TrustedOperator, authenticate_signed_approval,
+    AuthenticatedApproval,
+    TrustedOperator,
+    authenticate_signed_approval,
     is_genuinely_authenticated_approval,
 )
-from ai_kiwoom_gateway.runtime.c4_5b_approval_auth import canonical_approval_payload
-from ai_kiwoom_gateway.runtime.c4_5a_manifest_validator import _read_json, MAX_APPROVAL_BYTES
 from ai_kiwoom_gateway.runtime.c4_5a_manifest_validator import (
-    validate_manifest_files,
+    MAX_APPROVAL_BYTES,
     _assert_existing_path_chain_has_no_links,
+    _read_json,
+    validate_manifest_files,
 )
 
 
@@ -54,7 +57,7 @@ def claim_single_run(
     approval_path: str | Path,
     signed_approval_path: str | Path,
     signature_b64url: str,
-    trusted_operators: dict[str, TrustedOperator],
+    trusted_operators: Mapping[str, TrustedOperator],
     repository_root: str | Path,
     expected_repository: str,
     expected_manifest_sha256: str,
