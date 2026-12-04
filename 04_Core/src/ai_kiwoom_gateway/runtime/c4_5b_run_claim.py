@@ -15,7 +15,7 @@ from pathlib import Path
 
 from ai_kiwoom_gateway.runtime.c4_5b_approval_auth import AuthenticatedApproval
 from ai_kiwoom_gateway.runtime.c4_5a_manifest_validator import (
-    ManifestValidationResult,
+    validate_manifest_files,
     _assert_existing_path_chain_has_no_links,
 )
 
@@ -44,7 +44,10 @@ def claim_single_run(
     approved: AuthenticatedApproval,
     approved_parent: str | Path,
     code_sha: str,
-    preflight: ManifestValidationResult,
+    manifest_path: str | Path,
+    approval_path: str | Path,
+    repository_root: str | Path,
+    expected_repository: str,
     expected_manifest_sha256: str,
     expected_run_id: str,
 ) -> RunClaim:
@@ -55,15 +58,24 @@ def claim_single_run(
     """
     if not approved.authenticated or approved.max_runs != 1:
         raise RunClaimError("APPROVAL_NOT_AUTHENTICATED_SINGLE_USE")
+    preflight = validate_manifest_files(
+        manifest_path=manifest_path,
+        approval_path=approval_path,
+        repository_root=repository_root,
+        expected_repository=expected_repository,
+        expected_commit_sha=code_sha,
+    )
     if (
         preflight.verdict != "PREFLIGHT_READY_FOR_APPROVED_TEST"
         or preflight.activation_authorized is not False
         or preflight.side_effects_performed is not False
+        or preflight.runtime_constructed is not False
+        or preflight.database_opened is not False
+        or preflight.network_started is not False
         or preflight.code_identity_verified is not True
         or preflight.schema_identity_verified is not True
         or preflight.config_identity_verified is not True
         or preflight.approval_verified is not True
-        or preflight.activation_authorized is not False
     ):
         raise RunClaimError("C4_5A_PREFLIGHT_NOT_READY")
     if (
