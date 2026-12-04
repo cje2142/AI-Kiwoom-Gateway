@@ -14,6 +14,7 @@ import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Mapping
+import secrets
 
 
 class ApprovalAuthenticationError(ValueError):
@@ -22,6 +23,7 @@ class ApprovalAuthenticationError(ValueError):
 
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
 _B64URL = re.compile(r"^[A-Za-z0-9_-]+$")
+_AUTHENTICATION_SEAL = secrets.token_bytes(32)
 
 
 @dataclass(frozen=True)
@@ -50,7 +52,8 @@ class AuthenticatedApproval:
     approved_action: str
     max_runs: int
     signed_payload_sha256: str
-    authenticated: bool = True
+    authenticated: bool = False
+    _authentication_seal: bytes = b""
 
 
 def canonical_approval_payload(payload: Mapping[str, object]) -> bytes:
@@ -171,4 +174,17 @@ def authenticate_signed_approval(
         approved_action="ONE_LOCAL_SYNTHETIC_TEST_RUN",
         max_runs=1,
         signed_payload_sha256=hashlib.sha256(payload_bytes).hexdigest(),
+        authenticated=True,
+        _authentication_seal=_AUTHENTICATION_SEAL,
+    )
+
+
+def is_genuinely_authenticated_approval(approval: AuthenticatedApproval) -> bool:
+    """Return true only for an object issued by this verifier in this process."""
+    return (
+        type(approval) is AuthenticatedApproval
+        and approval.authenticated is True
+        and secrets.compare_digest(
+            approval._authentication_seal, _AUTHENTICATION_SEAL
+        )
     )
