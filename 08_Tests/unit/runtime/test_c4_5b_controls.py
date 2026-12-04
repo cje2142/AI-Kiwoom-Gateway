@@ -179,17 +179,36 @@ def _manifest_files(tmp_path):
 
 
 def _authenticated_claim_fixture(tmp_path):
-    from ai_kiwoom_gateway.runtime.c4_5b_approval_auth import AuthenticatedApproval
     repo_root, parent, manifest_path, approval_path, digest, manifest = _manifest_files(tmp_path)
-    approval = AuthenticatedApproval(
-        operator_id="operator-01", manifest_sha256=digest,
-        approval_id=manifest["approval_id"], run_id=manifest["run_id"],
-        repository=REPO, commit_sha=COMMIT,
-        approved_action="ONE_LOCAL_SYNTHETIC_TEST_RUN", max_runs=1,
-        signed_payload_sha256="c" * 64,
+    payload = {
+        "schema": "C4-5B-SIGNED-APPROVAL-1",
+        "operator_id": "operator-01",
+        "manifest_sha256": digest,
+        "repository": REPO,
+        "commit_sha": COMMIT,
+        "run_id": manifest["run_id"],
+        "approval_id": manifest["approval_id"],
+        "approved_action": "ONE_LOCAL_SYNTHETIC_TEST_RUN",
+        "max_runs": 1,
+        "approved_at_utc": "2026-12-04T00:00:00Z",
+        "expires_at_utc": "2026-12-04T01:00:00Z",
+    }
+    key, public = _signing_material()
+    signature = base64.urlsafe_b64encode(
+        key.sign(canonical_approval_payload(payload))
+    ).decode().rstrip("=")
+    approval = authenticate_signed_approval(
+        approval_payload=payload, signature_b64url=signature,
+        operator_id="operator-01",
+        trusted_operators={"operator-01": TrustedOperator(
+            "operator-01", public, frozenset({"ONE_LOCAL_SYNTHETIC_TEST_RUN"})
+        )},
+        expected_manifest_sha256=digest, expected_repository=REPO,
+        expected_commit_sha=COMMIT, expected_run_id=manifest["run_id"],
+        expected_approval_id=manifest["approval_id"],
+        validation_time_utc=datetime(2026, 12, 4, 0, 30, tzinfo=timezone.utc),
     )
     return approval, repo_root, parent, manifest_path, approval_path, digest, manifest
-
 
 def test_claim_revalidates_c4_5a_and_blocks_replay(tmp_path):
     approval, repo_root, parent, manifest_path, approval_path, digest, manifest = _authenticated_claim_fixture(tmp_path)
@@ -208,8 +227,9 @@ def test_claim_revalidates_c4_5a_and_blocks_replay(tmp_path):
 def test_claim_rejects_unauthenticated_actor_and_changed_manifest(tmp_path):
     from dataclasses import replace
     approval, repo_root, parent, manifest_path, approval_path, digest, manifest = _authenticated_claim_fixture(tmp_path)
+    forged = replace(approval, authenticated=False, _authentication_seal=b"")
     args = dict(
-        approved=replace(approval, authenticated=False),
+        approved=forged,
         approved_parent=parent, code_sha=COMMIT,
         manifest_path=manifest_path, approval_path=approval_path,
         repository_root=repo_root, expected_repository=REPO,
