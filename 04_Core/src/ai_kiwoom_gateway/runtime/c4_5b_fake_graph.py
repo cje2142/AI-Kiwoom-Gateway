@@ -40,24 +40,13 @@ class FakeGraphEvidence:
 
 
 def _verify_fake_token_provider(value: Any, role: str) -> str:
-    if type(value).__name__ != "FakeTokenProvider":
+    from ai_kiwoom_gateway.runtime.c4_5b_test_fakes import FakeTokenProvider
+    if type(value) is not FakeTokenProvider:
         raise FakeGraphError(f"{role}_OPAQUE_OR_UNVERIFIABLE")
+    if getattr(value, "__c4_5b_fake_token_provider__", False) is not True:
+        raise FakeGraphError(f"{role}_FAKE_MARKER_MISSING")
     if not callable(value):
         raise FakeGraphError(f"{role}_NOT_CALLABLE")
-    owner = getattr(value, "__self__", None)
-    if owner is not None:
-        raise FakeGraphError(f"{role}_BOUND_METHOD_FORBIDDEN")
-    code = getattr(value, "__code__", None)
-    if code is None or getattr(value, "__closure__", None):
-        raise FakeGraphError(f"{role}_OPAQUE_OR_UNVERIFIABLE")
-    globals_map = getattr(value, "__globals__", {})
-    for name in code.co_names:
-        referenced = globals_map.get(name)
-        if referenced is not None and name.lower() in {
-            "environ", "getenv", "requests", "httpx", "urlopen",
-            "socket", "subprocess", "credential", "token_manager",
-        }:
-            raise FakeGraphError(f"{role}_LIVE_REFERENCE_FORBIDDEN")
     return "FakeTokenProvider"
 
 
