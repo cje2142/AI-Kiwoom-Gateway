@@ -30,13 +30,13 @@ class FakeTokenIssuer:
 
 
 class FakeTokenProvider:
-    """Callable object intentionally unsupported; use fake_token_provider()."""
-    pass
+    """Explicit test-only async token provider with no external dependencies."""
 
+    __c4_5b_fake_token_provider__ = True
 
-def fake_token_provider():
-    async def provide() -> str:
+    async def __call__(self) -> str:
         return "c4-5b-test-token"
-    provide.__name__ = "FakeTokenProvider"
-    provide.__qualname__ = "FakeTokenProvider"
-    return provide
+
+
+def fake_token_provider() -> FakeTokenProvider:
+    return FakeTokenProvider()
