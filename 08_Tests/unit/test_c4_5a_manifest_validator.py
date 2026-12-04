@@ -5,6 +5,7 @@ import json
 import os
 import platform
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -125,6 +126,7 @@ def _validate(fixture):
         repository_root=repo_root,
         expected_repository=REPO,
         expected_commit_sha=COMMIT,
+        validation_time_utc=datetime(2026, 12, 4, 0, 30, tzinfo=timezone.utc),
     )
 
 
@@ -243,6 +245,7 @@ def test_commit_python_identity_and_parent_inside_repo_must_match(tmp_path):
     result = validate_manifest_files(
         manifest_path=mf, approval_path=af, repository_root=repo_root,
         expected_repository=REPO, expected_commit_sha="b" * 40,
+        validation_time_utc=datetime(2026, 12, 4, 0, 30, tzinfo=timezone.utc),
     )
     assert result.verdict == "BLOCKED"
     assert "COMMIT_IDENTITY_MISMATCH" in result.reason_codes
@@ -256,3 +259,47 @@ def test_commit_python_identity_and_parent_inside_repo_must_match(tmp_path):
     result2 = _validate(fixture)
     assert result2.verdict == "BLOCKED"
     assert "TEST_ROOT_INSIDE_REPOSITORY" in result2.reason_codes
+
+def test_expired_and_not_yet_valid_approval_block(tmp_path):
+    fixture = _fixture(tmp_path)
+    repo_root, _parent, manifest, approval, mf, af = fixture
+
+    expired = validate_manifest_files(
+        manifest_path=mf, approval_path=af, repository_root=repo_root,
+        expected_repository=REPO, expected_commit_sha=COMMIT,
+        validation_time_utc=datetime(2026, 12, 4, 2, 0, tzinfo=timezone.utc),
+    )
+    assert expired.verdict == "BLOCKED"
+    assert "APPROVAL_EXPIRED" in expired.reason_codes
+
+    approval["approved_at_utc"] = "2026-12-04T01:00:00Z"
+    approval["expires_at_utc"] = "2026-12-04T02:00:00Z"
+    af.write_bytes(canonical_json_bytes(approval))
+    future = validate_manifest_files(
+        manifest_path=mf, approval_path=af, repository_root=repo_root,
+        expected_repository=REPO, expected_commit_sha=COMMIT,
+        validation_time_utc=datetime(2026, 12, 4, 0, 30, tzinfo=timezone.utc),
+    )
+    assert future.verdict == "BLOCKED"
+    assert "APPROVAL_NOT_YET_VALID" in future.reason_codes
+
+
+def test_manifest_requires_exact_fake_transport_allowlist_and_no_boolean_coercion(tmp_path):
+    fixture = _fixture(tmp_path)
+    _repo, _parent, manifest, approval, mf, af = fixture
+    manifest["transport_classes"] = ["FakeRestTransport", "DefaultHttpTransport"]
+    mf.write_bytes(canonical_json_bytes(manifest))
+    approval["manifest_sha256"] = _sha(canonical_json_bytes(manifest))
+    af.write_bytes(canonical_json_bytes(approval))
+    result = _validate(fixture)
+    assert result.verdict == "BLOCKED"
+    assert "TRANSPORT_CLASS_NOT_ALLOWED" in result.reason_codes
+
+    manifest["transport_classes"] = ["FakeRestTransport", "FakeRealtimeTransport"]
+    manifest["safety"]["execution_enabled"] = 0
+    mf.write_bytes(canonical_json_bytes(manifest))
+    approval["manifest_sha256"] = _sha(canonical_json_bytes(manifest))
+    af.write_bytes(canonical_json_bytes(approval))
+    result2 = _validate(fixture)
+    assert result2.verdict == "BLOCKED"
+    assert "SAFETY_FLAG_NOT_FALSE" in result2.reason_codes
