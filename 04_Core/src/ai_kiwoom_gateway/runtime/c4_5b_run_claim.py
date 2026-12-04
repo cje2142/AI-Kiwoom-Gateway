@@ -14,6 +14,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ai_kiwoom_gateway.runtime.c4_5b_approval_auth import AuthenticatedApproval
+from ai_kiwoom_gateway.runtime.c4_5a_manifest_validator import (
+    ManifestValidationResult,
+    _assert_existing_path_chain_has_no_links,
+)
 
 
 class RunClaimError(RuntimeError):
@@ -40,6 +44,9 @@ def claim_single_run(
     approved: AuthenticatedApproval,
     approved_parent: str | Path,
     code_sha: str,
+    preflight: ManifestValidationResult,
+    expected_manifest_sha256: str,
+    expected_run_id: str,
 ) -> RunClaim:
     """Consume approval atomically before any runtime side effect.
 
@@ -48,6 +55,19 @@ def claim_single_run(
     """
     if not approved.authenticated or approved.max_runs != 1:
         raise RunClaimError("APPROVAL_NOT_AUTHENTICATED_SINGLE_USE")
+    if (
+        preflight.verdict != "PREFLIGHT_READY_FOR_APPROVED_TEST"
+        or preflight.activation_authorized is not False
+        or preflight.side_effects_performed is not False
+    ):
+        raise RunClaimError("C4_5A_PREFLIGHT_NOT_READY")
+    if (
+        approved.manifest_sha256 != expected_manifest_sha256
+        or preflight.manifest_sha256 != expected_manifest_sha256
+    ):
+        raise RunClaimError("MANIFEST_DIGEST_BINDING_MISMATCH")
+    if approved.run_id != expected_run_id or preflight.run_id != expected_run_id:
+        raise RunClaimError("RUN_ID_BINDING_MISMATCH")
     if not _SHA.fullmatch(code_sha):
         raise RunClaimError("CODE_SHA_INVALID")
     for value in (approved.approval_id, approved.run_id, approved.operator_id):
@@ -61,7 +81,18 @@ def claim_single_run(
         approved.run_id, code_sha, approved.operator_id,
     )).encode("utf-8")
     claim_id = hashlib.sha256(claim_identity).hexdigest()
-    claim_path = Path(approved_parent) / f".c4-5b-claim-{claim_id}.json"
+    parent = Path(approved_parent).absolute()
+    try:
+        _assert_existing_path_chain_has_no_links(
+            parent, code="CLAIM_PARENT_LINKED"
+        )
+        if not parent.exists() or not parent.is_dir():
+            raise RunClaimError("CLAIM_PARENT_NOT_DIRECTORY")
+    except (OSError, ValueError) as exc:
+        if isinstance(exc, RunClaimError):
+            raise
+        raise RunClaimError("CLAIM_PARENT_INVALID") from exc
+    claim_path = parent / f".c4-5b-claim-{claim_id}.json"
     payload = {
         "schema": "C4-5B-RUN-CLAIM-1",
         "claim_id": claim_id,
