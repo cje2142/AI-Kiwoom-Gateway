@@ -30,6 +30,9 @@ MAX_REALTIME_EVENTS = 10_000
 MAX_REST_REQUESTS = 100
 MAX_REALTIME_FRAMES = 10_000
 MIN_DISK_FREE_BYTES = 1024 * 1024 * 1024
+# Git object IDs (SHA-1) are 40 hexadecimal characters. File/content
+# digests remain SHA-256 and are validated separately by this module.
+_COMMIT_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _RUN_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{7,63}$")
 _SESSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{7,95}$")
@@ -146,8 +149,17 @@ def _text(value: Any, code: str, *, max_len: int = 4096) -> str:
 
 
 def _sha(value: Any, code: str) -> str:
+    """Validate a 64-character SHA-256 digest."""
     text = _text(value, code, max_len=64)
     if not _SHA256_RE.fullmatch(text):
+        raise ManifestValidationError(code)
+    return text
+
+
+def _commit_sha(value: Any, code: str = "COMMIT_SHA_INVALID") -> str:
+    """Validate a 40-character Git SHA-1 object ID."""
+    text = _text(value, code, max_len=40)
+    if not _COMMIT_SHA_RE.fullmatch(text):
         raise ManifestValidationError(code)
     return text
 
@@ -344,8 +356,8 @@ def validate_manifest_files(
         digest = _manifest_digest(manifest)
         if manifest["repository"] != expected_repository or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", str(manifest["repository"])):
             raise ManifestValidationError("REPOSITORY_IDENTITY_MISMATCH")
-        _sha(manifest["commit_sha"], "COMMIT_SHA_INVALID")
-        _sha(expected_commit_sha, "COMMIT_SHA_INVALID")
+        _commit_sha(manifest["commit_sha"])
+        _commit_sha(expected_commit_sha)
         if manifest["commit_sha"] != expected_commit_sha:
             raise ManifestValidationError("COMMIT_IDENTITY_MISMATCH")
         _run_id = _text(manifest["run_id"], "RUN_ID_INVALID", max_len=64)
