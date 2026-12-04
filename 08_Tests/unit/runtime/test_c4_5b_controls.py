@@ -12,6 +12,7 @@ from ai_kiwoom_gateway.runtime.c4_5b_approval_auth import (
 from ai_kiwoom_gateway.runtime.c4_5b_run_claim import (
     RunClaimError, claim_single_run,
 )
+from ai_kiwoom_gateway.runtime.c4_5a_manifest_validator import ManifestValidationResult
 from ai_kiwoom_gateway.runtime.c4_5b_fake_graph import (
     FakeGraphError, verify_fake_dependency_graph,
 )
@@ -103,10 +104,23 @@ def test_claim_is_exclusive_and_replay_is_blocked(tmp_path):
         approved_action="ONE_LOCAL_SYNTHETIC_TEST_RUN", max_runs=1,
         signed_payload_sha256="c" * 64,
     )
-    first = claim_single_run(approved=approval, approved_parent=tmp_path, code_sha=COMMIT)
+    preflight = ManifestValidationResult(
+        verdict="PREFLIGHT_READY_FOR_APPROVED_TEST", reason_codes=(),
+        manifest_sha256=MANIFEST, run_id=approval.run_id,
+        side_effects_performed=False, activation_authorized=False,
+    )
+    first = claim_single_run(
+        approved=approval, approved_parent=tmp_path, code_sha=COMMIT,
+        preflight=preflight, expected_manifest_sha256=MANIFEST,
+        expected_run_id=approval.run_id,
+    )
     assert first.claim_path.exists()
     with pytest.raises(RunClaimError, match="ALREADY_CONSUMED"):
-        claim_single_run(approved=approval, approved_parent=tmp_path, code_sha=COMMIT)
+        claim_single_run(
+            approved=approval, approved_parent=tmp_path, code_sha=COMMIT,
+            preflight=preflight, expected_manifest_sha256=MANIFEST,
+            expected_run_id=approval.run_id,
+        )
 
 
 def test_claim_refuses_unauthenticated_or_multi_run_approval(tmp_path):
@@ -119,7 +133,14 @@ def test_claim_refuses_unauthenticated_or_multi_run_approval(tmp_path):
         signed_payload_sha256="c" * 64, authenticated=False,
     )
     with pytest.raises(RunClaimError, match="NOT_AUTHENTICATED"):
-        claim_single_run(approved=approval, approved_parent=tmp_path, code_sha=COMMIT)
+        claim_single_run(
+            approved=approval, approved_parent=tmp_path, code_sha=COMMIT,
+            preflight=ManifestValidationResult(
+                verdict="PREFLIGHT_READY_FOR_APPROVED_TEST", reason_codes=(),
+                manifest_sha256=MANIFEST, run_id=approval.run_id,
+                side_effects_performed=False, activation_authorized=False,
+            ), expected_manifest_sha256=MANIFEST, expected_run_id=approval.run_id,
+        )
 
 
 def test_fake_graph_inspector_rejects_unknown_composition():
