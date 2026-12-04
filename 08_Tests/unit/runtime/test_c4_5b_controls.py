@@ -163,6 +163,16 @@ def _manifest_files(tmp_path):
     }
     digest = hashlib.sha256(canonical_json_bytes(manifest)).hexdigest()
     approval = {
+        "schema": APPROVAL_SCHEMA,
+        "approval_id": manifest["approval_id"],
+        "manifest_sha256": digest, "repository": REPO, "commit_sha": COMMIT,
+        "run_id": manifest["run_id"],
+        "approved_action": "ONE_LOCAL_SYNTHETIC_TEST_RUN", "max_runs": 1,
+        "approved_by": "legacy-attribution-only",
+        "approved_at_utc": "2026-12-04T00:00:00Z",
+        "expires_at_utc": "2026-12-04T01:00:00Z",
+    }
+    signed_approval = {
         "schema": "C4-5B-SIGNED-APPROVAL-1",
         "operator_id": "operator-01",
         "manifest_sha256": digest, "repository": REPO, "commit_sha": COMMIT,
@@ -173,13 +183,15 @@ def _manifest_files(tmp_path):
     }
     manifest_path = input_dir / "manifest.json"
     approval_path = input_dir / "approval.json"
+    signed_approval_path = input_dir / "signed-approval.json"
     manifest_path.write_bytes(canonical_json_bytes(manifest))
     approval_path.write_bytes(canonical_json_bytes(approval))
-    return repo_root, parent, manifest_path, approval_path, digest, manifest
+    signed_approval_path.write_bytes(canonical_json_bytes(signed_approval))
+    return repo_root, parent, manifest_path, approval_path, signed_approval_path, digest, manifest
 
 
 def _authenticated_claim_fixture(tmp_path):
-    repo_root, parent, manifest_path, approval_path, digest, manifest = _manifest_files(tmp_path)
+    repo_root, parent, manifest_path, approval_path, signed_approval_path, digest, manifest = _manifest_files(tmp_path)
     payload = {
         "schema": "C4-5B-SIGNED-APPROVAL-1",
         "operator_id": "operator-01",
@@ -208,13 +220,19 @@ def _authenticated_claim_fixture(tmp_path):
         expected_approval_id=manifest["approval_id"],
         validation_time_utc=datetime(2026, 12, 4, 0, 30, tzinfo=timezone.utc),
     )
-    return approval, repo_root, parent, manifest_path, approval_path, digest, manifest
+    return approval, repo_root, parent, manifest_path, approval_path, signed_approval_path, key, public, digest, manifest
 
 def test_claim_revalidates_c4_5a_and_blocks_replay(tmp_path):
-    approval, repo_root, parent, manifest_path, approval_path, digest, manifest = _authenticated_claim_fixture(tmp_path)
+    approval, repo_root, parent, manifest_path, approval_path, signed_approval_path, key, public, digest, manifest = _authenticated_claim_fixture(tmp_path)
+    payload = json.loads(signed_approval_path.read_text(encoding="utf-8"))
+    signature = base64.urlsafe_b64encode(key.sign(canonical_approval_payload(payload))).decode().rstrip("=")
     args = dict(
         approved=approval, approved_parent=parent, code_sha=COMMIT,
         manifest_path=manifest_path, approval_path=approval_path,
+        signed_approval_path=signed_approval_path, signature_b64url=signature,
+        trusted_operators={"operator-01": TrustedOperator(
+            "operator-01", public, frozenset({"ONE_LOCAL_SYNTHETIC_TEST_RUN"})
+        )},
         repository_root=repo_root, expected_repository=REPO,
         expected_manifest_sha256=digest, expected_run_id=manifest["run_id"],
     )
@@ -226,12 +244,17 @@ def test_claim_revalidates_c4_5a_and_blocks_replay(tmp_path):
 
 def test_claim_rejects_unauthenticated_actor_and_changed_manifest(tmp_path):
     from dataclasses import replace
-    approval, repo_root, parent, manifest_path, approval_path, digest, manifest = _authenticated_claim_fixture(tmp_path)
+    approval, repo_root, parent, manifest_path, approval_path, signed_approval_path, key, public, digest, manifest = _authenticated_claim_fixture(tmp_path)
     forged = replace(approval, authenticated=False, _authentication_seal=b"")
     args = dict(
         approved=forged,
         approved_parent=parent, code_sha=COMMIT,
         manifest_path=manifest_path, approval_path=approval_path,
+        signed_approval_path=signed_approval_path,
+        signature_b64url="invalid",
+        trusted_operators={"operator-01": TrustedOperator(
+            "operator-01", public, frozenset({"ONE_LOCAL_SYNTHETIC_TEST_RUN"})
+        )},
         repository_root=repo_root, expected_repository=REPO,
         expected_manifest_sha256=digest, expected_run_id=manifest["run_id"],
     )
