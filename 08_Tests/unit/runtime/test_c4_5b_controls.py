@@ -95,53 +95,75 @@ def test_ed25519_rejects_unknown_actor_wrong_digest_and_bad_signature():
         authenticate_signed_approval(**{**common, "signature_b64url": "AA"})
 
 
-def test_claim_is_exclusive_and_replay_is_blocked(tmp_path):
+def _fake_preflight(run_id: str):
+    return ManifestValidationResult(
+        verdict="PREFLIGHT_READY_FOR_APPROVED_TEST",
+        reason_codes=(),
+        manifest_sha256=MANIFEST,
+        run_id=run_id,
+        side_effects_performed=False,
+        activation_authorized=False,
+    )
+
+
+def _authenticated_claim_fixture():
     from ai_kiwoom_gateway.runtime.c4_5b_approval_auth import AuthenticatedApproval
+    run_id = "run-000001"
     approval = AuthenticatedApproval(
         operator_id="operator-01", manifest_sha256=MANIFEST,
-        approval_id="approval-0001", run_id="run-000001",
+        approval_id="approval-0001", run_id=run_id,
         repository=REPO, commit_sha=COMMIT,
         approved_action="ONE_LOCAL_SYNTHETIC_TEST_RUN", max_runs=1,
         signed_payload_sha256="c" * 64,
     )
-    preflight = ManifestValidationResult(
-        verdict="PREFLIGHT_READY_FOR_APPROVED_TEST", reason_codes=(),
-        manifest_sha256=MANIFEST, run_id=approval.run_id,
-        side_effects_performed=False, activation_authorized=False,
-    )
-    first = claim_single_run(
+    return approval, _fake_preflight(run_id)
+
+
+def test_claim_is_exclusive_and_replay_is_blocked(tmp_path):
+    approval, preflight = _authenticated_claim_fixture()
+    args = dict(
         approved=approval, approved_parent=tmp_path, code_sha=COMMIT,
         preflight=preflight, expected_manifest_sha256=MANIFEST,
         expected_run_id=approval.run_id,
     )
+    first = claim_single_run(**args)
     assert first.claim_path.exists()
     with pytest.raises(RunClaimError, match="ALREADY_CONSUMED"):
-        claim_single_run(
-            approved=approval, approved_parent=tmp_path, code_sha=COMMIT,
-            preflight=preflight, expected_manifest_sha256=MANIFEST,
-            expected_run_id=approval.run_id,
-        )
+        claim_single_run(**args)
 
 
 def test_claim_refuses_unauthenticated_or_multi_run_approval(tmp_path):
-    from ai_kiwoom_gateway.runtime.c4_5b_approval_auth import AuthenticatedApproval
-    approval = AuthenticatedApproval(
-        operator_id="operator-01", manifest_sha256=MANIFEST,
-        approval_id="approval-0001", run_id="run-000001",
-        repository=REPO, commit_sha=COMMIT,
-        approved_action="ONE_LOCAL_SYNTHETIC_TEST_RUN", max_runs=2,
-        signed_payload_sha256="c" * 64, authenticated=False,
+    from dataclasses import replace
+    approval, preflight = _authenticated_claim_fixture()
+    unauthenticated = replace(approval, authenticated=False)
+    args = dict(
+        approved=unauthenticated, approved_parent=tmp_path, code_sha=COMMIT,
+        preflight=preflight, expected_manifest_sha256=MANIFEST,
+        expected_run_id=approval.run_id,
     )
     with pytest.raises(RunClaimError, match="NOT_AUTHENTICATED"):
+        claim_single_run(**args)
+
+
+def test_claim_requires_matching_c4_5a_preflight(tmp_path):
+    approval, preflight = _authenticated_claim_fixture()
+    blocked = ManifestValidationResult(
+        verdict="BLOCKED", reason_codes=("APPROVAL_MISSING",),
+        manifest_sha256=MANIFEST, run_id=approval.run_id,
+        side_effects_performed=False, activation_authorized=False,
+    )
+    with pytest.raises(RunClaimError, match="PREFLIGHT_NOT_READY"):
         claim_single_run(
             approved=approval, approved_parent=tmp_path, code_sha=COMMIT,
-            preflight=ManifestValidationResult(
-                verdict="PREFLIGHT_READY_FOR_APPROVED_TEST", reason_codes=(),
-                manifest_sha256=MANIFEST, run_id=approval.run_id,
-                side_effects_performed=False, activation_authorized=False,
-            ), expected_manifest_sha256=MANIFEST, expected_run_id=approval.run_id,
+            preflight=blocked, expected_manifest_sha256=MANIFEST,
+            expected_run_id=approval.run_id,
         )
-
+    with pytest.raises(RunClaimError, match="DIGEST_BINDING_MISMATCH"):
+        claim_single_run(
+            approved=approval, approved_parent=tmp_path, code_sha=COMMIT,
+            preflight=preflight, expected_manifest_sha256="d"*64,
+            expected_run_id=approval.run_id,
+        )
 
 def test_fake_graph_inspector_rejects_unknown_composition():
     with pytest.raises(FakeGraphError, match="COMPOSITION_TYPE_UNSUPPORTED"):
