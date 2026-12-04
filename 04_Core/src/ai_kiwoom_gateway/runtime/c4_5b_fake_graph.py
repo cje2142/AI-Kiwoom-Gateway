@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ai_kiwoom_gateway.auth.kiwoom_issuer import KiwoomTokenIssuer
+from ai_kiwoom_gateway.auth.models import AccessToken
 from ai_kiwoom_gateway.auth.token_manager import TokenManager
 from ai_kiwoom_gateway.collectors.realtime.base import BaseRealtimeCollector
 from ai_kiwoom_gateway.collectors.realtime.runner import RealtimeSubscriptionRunner
@@ -38,12 +39,26 @@ class FakeGraphEvidence:
     verified: bool = True
 
 
-def _reject_opaque_callable(value: Any, role: str) -> None:
+def _verify_fake_token_provider(value: Any, role: str) -> str:
+    if type(value).__name__ != "FakeTokenProvider":
+        raise FakeGraphError(f"{role}_OPAQUE_OR_UNVERIFIABLE")
     if not callable(value):
         raise FakeGraphError(f"{role}_NOT_CALLABLE")
-    # No user-supplied closure, bound method, partial, or arbitrary callable
-    # is accepted: its hidden object graph cannot be safely established.
-    raise FakeGraphError(f"{role}_OPAQUE_OR_UNVERIFIABLE")
+    owner = getattr(value, "__self__", None)
+    if owner is not None:
+        raise FakeGraphError(f"{role}_BOUND_METHOD_FORBIDDEN")
+    code = getattr(value, "__code__", None)
+    if code is None or getattr(value, "__closure__", None):
+        raise FakeGraphError(f"{role}_OPAQUE_OR_UNVERIFIABLE")
+    globals_map = getattr(value, "__globals__", {})
+    for name in code.co_names:
+        referenced = globals_map.get(name)
+        if referenced is not None and name.lower() in {
+            "environ", "getenv", "requests", "httpx", "urlopen",
+            "socket", "subprocess", "credential", "token_manager",
+        }:
+            raise FakeGraphError(f"{role}_LIVE_REFERENCE_FORBIDDEN")
+    return "FakeTokenProvider"
 
 
 def verify_fake_dependency_graph(
@@ -108,11 +123,12 @@ def verify_fake_dependency_graph(
         if id(collector) in seen:
             raise FakeGraphError("DEPENDENCY_INSTANCE_REUSED")
         seen.add(id(collector))
-        _reject_opaque_callable(token_provider, "REALTIME_TOKEN_PROVIDER")
+        provider_type = _verify_fake_token_provider(token_provider, "REALTIME_TOKEN_PROVIDER")
         nodes.extend((
             (f"realtime[{index}].runner", type(runner).__qualname__),
             (f"realtime[{index}].transport", type(transport).__qualname__),
             (f"realtime[{index}].collector", type(collector).__qualname__),
+            (f"realtime[{index}].token_provider", provider_type),
         ))
         seen.update((id(transport), id(token_provider)))
         realtime_count += 1
