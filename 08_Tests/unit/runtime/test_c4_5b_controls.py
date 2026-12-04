@@ -12,7 +12,6 @@ from ai_kiwoom_gateway.runtime.c4_5b_approval_auth import (
 from ai_kiwoom_gateway.runtime.c4_5b_run_claim import (
     RunClaimError, claim_single_run,
 )
-from ai_kiwoom_gateway.runtime.c4_5a_manifest_validator import ManifestValidationResult
 from ai_kiwoom_gateway.runtime.c4_5b_fake_graph import (
     FakeGraphError, verify_fake_dependency_graph,
 )
@@ -95,44 +94,110 @@ def test_ed25519_rejects_unknown_actor_wrong_digest_and_bad_signature():
         authenticate_signed_approval(**{**common, "signature_b64url": "AA"})
 
 
-def _fake_preflight(run_id: str):
-    return ManifestValidationResult(
-        verdict="PREFLIGHT_READY_FOR_APPROVED_TEST",
-        reason_codes=(),
-        manifest_sha256=MANIFEST,
-        approval_id="approval-0001",
-        run_id=run_id,
-        code_identity_verified=True,
-        schema_identity_verified=True,
-        config_identity_verified=True,
-        approval_verified=True,
-        side_effects_performed=False,
-        runtime_constructed=False,
-        database_opened=False,
-        network_started=False,
-        activation_authorized=False,
+def _manifest_files(tmp_path):
+    # Reuse the exact C4-5A fixture contract; this validator call is read-only.
+    from ai_kiwoom_gateway.runtime.c4_5a_manifest_validator import (
+        APPROVAL_SCHEMA, MANIFEST_SCHEMA, canonical_json_bytes,
     )
+    import hashlib, json, os, platform, sys
+    from pathlib import Path
+
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    parent = tmp_path / "runs"
+    parent.mkdir()
+    input_dir = tmp_path / "input"
+    input_dir.mkdir()
+
+    def write_identity(name: str, data: bytes):
+        path = repo_root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return name, hashlib.sha256(data).hexdigest()
+
+    harness_path, harness_hash = write_identity("tests/harness.py", b"test harness")
+    schema_path, schema_hash = write_identity("schema/storage.sql", b"CREATE TABLE t(x);")
+    config_path, config_hash = write_identity("config/synthetic.json", b'{"mode":"SYNTHETIC_ONLY"}')
+    manifest = {
+        "schema": MANIFEST_SCHEMA,
+        "run_id": "c45b-test-run-0001",
+        "repository": REPO,
+        "commit_sha": COMMIT,
+        "harness_path": harness_path,
+        "harness_sha256": harness_hash,
+        "python_executable": str(Path(sys.executable).absolute()),
+        "python_version": platform.python_version(),
+        "python_implementation": platform.python_implementation(),
+        "python_architecture": "64" if sys.maxsize > 2**32 else "32",
+        "test_root_parent": str(parent.absolute()),
+        "session_id": "c45b-session-0001",
+        "host_instance_id": "c45b-host-0001",
+        "sqlite_relative_path": "storage/raw.sqlite3",
+        "realtime_root_relative_path": "segments",
+        "schema_path": schema_path,
+        "schema_sha256": schema_hash,
+        "config_path": config_path,
+        "config_sha256": config_hash,
+        "mode": "SYNTHETIC_ONLY",
+        "transport_profile": "FAKE_ONLY",
+        "transport_classes": ["FakeRestTransport", "FakeRealtimeTransport"],
+        "safety": {
+            "production_path_allowed": False, "network_start_allowed": False,
+            "oauth_allowed": False, "credential_lookup_allowed": False,
+            "live_subscription_allowed": False, "adapter_consumer_access_allowed": False,
+            "production_db_allowed": False, "execution_enabled": False,
+            "orders_authorized": False, "auto_recovery_allowed": False,
+            "retention_apply_allowed": False, "ops_integration_allowed": False,
+        },
+        "limits": {
+            "queue_maxsize": 8, "sequence_range_size": 8,
+            "realtime_max_events": 10, "max_rest_requests": 2,
+            "max_realtime_frames": 1,
+        },
+        "disk_free_floor_bytes": 1024 * 1024 * 1024,
+        "expected_files": ["storage/raw.sqlite3", "segments"],
+        "timeouts": {"startup_sec": 10, "operation_sec": 10, "shutdown_sec": 10},
+        "approval_id": "approval-0001",
+        "evidence_relative_path": "evidence",
+        "non_interference_statement": "NO_LIVE_PROCESSES_NETWORK_CREDENTIALS_PRODUCTION_DB_OR_ORDERS",
+    }
+    digest = hashlib.sha256(canonical_json_bytes(manifest)).hexdigest()
+    approval = {
+        "schema": APPROVAL_SCHEMA, "approval_id": manifest["approval_id"],
+        "manifest_sha256": digest, "repository": REPO, "commit_sha": COMMIT,
+        "run_id": manifest["run_id"],
+        "approved_action": "ONE_LOCAL_SYNTHETIC_TEST_RUN", "max_runs": 1,
+        "approved_by": "legacy-attribution-only",
+        "approved_at_utc": "2026-12-04T00:00:00Z",
+        "expires_at_utc": "2026-12-04T01:00:00Z",
+    }
+    manifest_path = input_dir / "manifest.json"
+    approval_path = input_dir / "approval.json"
+    manifest_path.write_bytes(canonical_json_bytes(manifest))
+    approval_path.write_bytes(canonical_json_bytes(approval))
+    return repo_root, parent, manifest_path, approval_path, digest, manifest
 
 
-def _authenticated_claim_fixture():
+def _authenticated_claim_fixture(tmp_path):
     from ai_kiwoom_gateway.runtime.c4_5b_approval_auth import AuthenticatedApproval
-    run_id = "run-000001"
+    repo_root, parent, manifest_path, approval_path, digest, manifest = _manifest_files(tmp_path)
     approval = AuthenticatedApproval(
-        operator_id="operator-01", manifest_sha256=MANIFEST,
-        approval_id="approval-0001", run_id=run_id,
+        operator_id="operator-01", manifest_sha256=digest,
+        approval_id=manifest["approval_id"], run_id=manifest["run_id"],
         repository=REPO, commit_sha=COMMIT,
         approved_action="ONE_LOCAL_SYNTHETIC_TEST_RUN", max_runs=1,
         signed_payload_sha256="c" * 64,
     )
-    return approval, _fake_preflight(run_id)
+    return approval, repo_root, parent, manifest_path, approval_path, digest, manifest
 
 
-def test_claim_is_exclusive_and_replay_is_blocked(tmp_path):
-    approval, preflight = _authenticated_claim_fixture()
+def test_claim_revalidates_c4_5a_and_blocks_replay(tmp_path):
+    approval, repo_root, parent, manifest_path, approval_path, digest, manifest = _authenticated_claim_fixture(tmp_path)
     args = dict(
-        approved=approval, approved_parent=tmp_path, code_sha=COMMIT,
-        preflight=preflight, expected_manifest_sha256=MANIFEST,
-        expected_run_id=approval.run_id,
+        approved=approval, approved_parent=parent, code_sha=COMMIT,
+        manifest_path=manifest_path, approval_path=approval_path,
+        repository_root=repo_root, expected_repository=REPO,
+        expected_manifest_sha256=digest, expected_run_id=manifest["run_id"],
     )
     first = claim_single_run(**args)
     assert first.claim_path.exists()
@@ -140,38 +205,23 @@ def test_claim_is_exclusive_and_replay_is_blocked(tmp_path):
         claim_single_run(**args)
 
 
-def test_claim_refuses_unauthenticated_or_multi_run_approval(tmp_path):
+def test_claim_rejects_unauthenticated_actor_and_changed_manifest(tmp_path):
     from dataclasses import replace
-    approval, preflight = _authenticated_claim_fixture()
-    unauthenticated = replace(approval, authenticated=False)
+    approval, repo_root, parent, manifest_path, approval_path, digest, manifest = _authenticated_claim_fixture(tmp_path)
     args = dict(
-        approved=unauthenticated, approved_parent=tmp_path, code_sha=COMMIT,
-        preflight=preflight, expected_manifest_sha256=MANIFEST,
-        expected_run_id=approval.run_id,
+        approved=replace(approval, authenticated=False),
+        approved_parent=parent, code_sha=COMMIT,
+        manifest_path=manifest_path, approval_path=approval_path,
+        repository_root=repo_root, expected_repository=REPO,
+        expected_manifest_sha256=digest, expected_run_id=manifest["run_id"],
     )
     with pytest.raises(RunClaimError, match="NOT_AUTHENTICATED"):
         claim_single_run(**args)
-
-
-def test_claim_requires_matching_c4_5a_preflight(tmp_path):
-    approval, preflight = _authenticated_claim_fixture()
-    blocked = ManifestValidationResult(
-        verdict="BLOCKED", reason_codes=("APPROVAL_MISSING",),
-        manifest_sha256=MANIFEST, run_id=approval.run_id,
-        side_effects_performed=False, activation_authorized=False,
-    )
-    with pytest.raises(RunClaimError, match="PREFLIGHT_NOT_READY"):
-        claim_single_run(
-            approved=approval, approved_parent=tmp_path, code_sha=COMMIT,
-            preflight=blocked, expected_manifest_sha256=MANIFEST,
-            expected_run_id=approval.run_id,
-        )
+    args["approved"] = approval
+    args["expected_manifest_sha256"] = "d" * 64
     with pytest.raises(RunClaimError, match="DIGEST_BINDING_MISMATCH"):
-        claim_single_run(
-            approved=approval, approved_parent=tmp_path, code_sha=COMMIT,
-            preflight=preflight, expected_manifest_sha256="d"*64,
-            expected_run_id=approval.run_id,
-        )
+        claim_single_run(**args)
+
 
 def test_fake_graph_inspector_rejects_unknown_composition():
     with pytest.raises(FakeGraphError, match="COMPOSITION_TYPE_UNSUPPORTED"):
