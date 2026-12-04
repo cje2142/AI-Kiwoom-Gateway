@@ -367,3 +367,29 @@ def test_manifest_requires_exact_fake_transport_allowlist_and_no_boolean_coercio
     result2 = _validate(fixture)
     assert result2.verdict == "BLOCKED"
     assert "SAFETY_FLAG_NOT_FALSE" in result2.reason_codes
+
+def test_test_root_parent_rejects_symlink_in_ancestor(tmp_path):
+    fixture = _fixture(tmp_path)
+    repo_root, _run_parent, manifest, approval, mf, af = fixture
+    real_parent = tmp_path / "external-real" / "runs"
+    real_parent.mkdir(parents=True)
+    linked_ancestor = tmp_path / "external-link"
+    try:
+        linked_ancestor.symlink_to(real_parent.parent, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("directory symlink creation is unavailable on this platform")
+
+    manifest["test_root_parent"] = str(linked_ancestor / "runs")
+    mf.write_bytes(canonical_json_bytes(manifest))
+    approval["manifest_sha256"] = _sha(canonical_json_bytes(manifest))
+    af.write_bytes(canonical_json_bytes(approval))
+    result = _validate(fixture)
+    assert result.verdict == "BLOCKED"
+    assert "TEST_ROOT_PARENT_LINKED" in result.reason_codes
+
+
+def test_reparse_point_attribute_is_detected():
+    from ai_kiwoom_gateway.runtime.c4_5a_manifest_validator import _has_reparse_attribute
+
+    fake_info = type("StatWithReparse", (), {"st_file_attributes": 0x400})()
+    assert _has_reparse_attribute(fake_info) is True
