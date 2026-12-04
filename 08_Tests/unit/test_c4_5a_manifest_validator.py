@@ -20,6 +20,7 @@ from ai_kiwoom_gateway.runtime.c4_5a_manifest_validator import (
 
 
 REPO = "cje2142/AI-Kiwoom-Gateway"
+# A syntactically valid Git SHA whose value is deliberately synthetic.
 COMMIT = "a" * 40
 
 
