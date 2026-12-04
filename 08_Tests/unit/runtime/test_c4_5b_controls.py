@@ -100,8 +100,16 @@ def _fake_preflight(run_id: str):
         verdict="PREFLIGHT_READY_FOR_APPROVED_TEST",
         reason_codes=(),
         manifest_sha256=MANIFEST,
+        approval_id="approval-0001",
         run_id=run_id,
+        code_identity_verified=True,
+        schema_identity_verified=True,
+        config_identity_verified=True,
+        approval_verified=True,
         side_effects_performed=False,
+        runtime_constructed=False,
+        database_opened=False,
+        network_started=False,
         activation_authorized=False,
     )
 
