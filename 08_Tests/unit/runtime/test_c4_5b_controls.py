@@ -219,3 +219,86 @@ def test_fake_graph_rejects_live_kiwoom_issuer_and_httpx_transport():
     finally:
         import asyncio
         asyncio.run(http.aclose())
+
+def test_fake_graph_verifies_realtime_fake_transport_and_provider():
+    from ai_kiwoom_gateway.collectors.realtime.base import BaseRealtimeCollector
+    from ai_kiwoom_gateway.collectors.realtime.models import RealtimeSubscription
+    from ai_kiwoom_gateway.collectors.realtime.runner import RealtimeSubscriptionRunner
+    from ai_kiwoom_gateway.runtime.synthetic_application import (
+        RealtimeRunnerSpec, build_synthetic_application,
+    )
+    from ai_kiwoom_gateway.runtime.storage_ingestion import StorageIngestionConfig
+    from ai_kiwoom_gateway.runtime.c4_5b_test_fakes import fake_token_provider
+    from ai_kiwoom_gateway.transport.fake_realtime import FakeRealtimeTransport
+
+    transport = FakeRealtimeTransport()
+    collector = BaseRealtimeCollector(
+        collector_id="c4-5b-rt-collector", session_id="c4-5b-session",
+        storage_submitter=lambda _capture: None,
+    )
+    runner = RealtimeSubscriptionRunner(
+        transport=transport, collector=collector,
+        token_provider=fake_token_provider(),
+    )
+    cfg = StorageIngestionConfig(
+        database_path="unused.sqlite3", schema_path="schema.sql",
+        realtime_root="unused-segments", session_id="c4-5b-session",
+        gateway_version="test", config_hash="0"*64,
+        host_instance_id="c4-5b-host",
+    )
+    composition = build_synthetic_application(
+        cfg,
+        realtime_specs=(RealtimeRunnerSpec(
+            name="c4-5b-realtime", runner=runner,
+            subscription=RealtimeSubscription(
+                subscription_id="c4-5b-sub", symbols=("005930",),
+                source_endpoints=("0B",),
+            ),
+            max_frames=1,
+        ),),
+    )
+    evidence = verify_fake_dependency_graph(composition)
+    assert evidence.verified is True
+    assert evidence.fake_realtime_count == 1
+    assert evidence.fake_rest_count == 0
+
+
+def test_fake_graph_rejects_realtime_non_fake_token_provider():
+    from ai_kiwoom_gateway.collectors.realtime.base import BaseRealtimeCollector
+    from ai_kiwoom_gateway.collectors.realtime.models import RealtimeSubscription
+    from ai_kiwoom_gateway.collectors.realtime.runner import RealtimeSubscriptionRunner
+    from ai_kiwoom_gateway.runtime.synthetic_application import (
+        RealtimeRunnerSpec, build_synthetic_application,
+    )
+    from ai_kiwoom_gateway.runtime.storage_ingestion import StorageIngestionConfig
+    from ai_kiwoom_gateway.transport.fake_realtime import FakeRealtimeTransport
+
+    collector = BaseRealtimeCollector(
+        collector_id="c4-5b-rt-collector", session_id="c4-5b-session",
+        storage_submitter=lambda _capture: None,
+    )
+    async def arbitrary_provider() -> str:
+        return "not-an-approved-fake-provider"
+    runner = RealtimeSubscriptionRunner(
+        transport=FakeRealtimeTransport(), collector=collector,
+        token_provider=arbitrary_provider,
+    )
+    cfg = StorageIngestionConfig(
+        database_path="unused.sqlite3", schema_path="schema.sql",
+        realtime_root="unused-segments", session_id="c4-5b-session",
+        gateway_version="test", config_hash="0"*64,
+        host_instance_id="c4-5b-host",
+    )
+    composition = build_synthetic_application(
+        cfg,
+        realtime_specs=(RealtimeRunnerSpec(
+            name="c4-5b-realtime", runner=runner,
+            subscription=RealtimeSubscription(
+                subscription_id="c4-5b-sub", symbols=("005930",),
+                source_endpoints=("0B",),
+            ),
+            max_frames=1,
+        ),),
+    )
+    with pytest.raises(FakeGraphError, match="REALTIME_TOKEN_PROVIDER_OPAQUE"):
+        verify_fake_dependency_graph(composition)
