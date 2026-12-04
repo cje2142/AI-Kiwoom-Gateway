@@ -225,7 +225,7 @@ def _assert_path_component_is_not_link(path: Path, info: os.stat_result, code: s
 
 
 def _assert_existing_path_chain_has_no_links(path: Path, *, code: str) -> None:
-    """Inspect all existing path components from the filesystem anchor downward."""
+    """Inspect every existing component without following a symlink/reparse point."""
     absolute = Path(os.path.abspath(os.fspath(path)))
     current = Path(absolute.anchor)
     try:
@@ -233,11 +233,17 @@ def _assert_existing_path_chain_has_no_links(path: Path, *, code: str) -> None:
     except OSError as exc:
         raise ManifestValidationError(code) from exc
     _assert_path_component_is_not_link(current, info, code)
+
     for component in absolute.parts[1:]:
         current = current / component
         try:
             info = current.lstat()
         except OSError as exc:
+            # The caller may be validating a not-yet-created candidate. Once
+            # the first missing ancestor is reached, nothing deeper can be
+            # a trustworthy existing component; the caller handles absence.
+            if isinstance(exc, FileNotFoundError):
+                return
             raise ManifestValidationError(code) from exc
         _assert_path_component_is_not_link(current, info, code)
 
