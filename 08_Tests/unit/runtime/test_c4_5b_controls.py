@@ -125,3 +125,97 @@ def test_claim_refuses_unauthenticated_or_multi_run_approval(tmp_path):
 def test_fake_graph_inspector_rejects_unknown_composition():
     with pytest.raises(FakeGraphError, match="COMPOSITION_TYPE_UNSUPPORTED"):
         verify_fake_dependency_graph(object())
+
+
+
+def test_fake_graph_verifies_concrete_synthetic_rest_graph():
+    from ai_kiwoom_gateway.auth.token_manager import TokenManager
+    from ai_kiwoom_gateway.collectors.rest.base import BaseRestCollector
+    from ai_kiwoom_gateway.runtime.c4_5b_test_fakes import FakeTokenIssuer
+    from ai_kiwoom_gateway.runtime.storage_ingestion import StorageIngestionConfig
+    from ai_kiwoom_gateway.runtime.synthetic_application import (
+        RestCollectorSpec, build_synthetic_application,
+    )
+    from ai_kiwoom_gateway.transport.fake_transport import FakeRestTransport
+    from ai_kiwoom_gateway.storage.writer import StorageWriter
+
+    rest_transport = FakeRestTransport()
+    issuer_transport = FakeRestTransport()
+    issuer = FakeTokenIssuer(transport=issuer_transport)
+    manager = TokenManager(issuer)
+    collector = BaseRestCollector(
+        base_url="https://fake.invalid",
+        collector_id="c4-5b-rest",
+        session_id="c4-5b-session",
+        timeout_sec=1.0,
+        token_manager=manager,
+        transport=rest_transport,
+        storage_writer=object(),
+    )
+    # The config is inert. Composition constructs wiring objects only.
+    cfg = StorageIngestionConfig(
+        database_path="unused.sqlite3", schema_path="schema.sql",
+        realtime_root="unused-segments", session_id="c4-5b-session",
+        gateway_version="test", config_hash="0"*64,
+        host_instance_id="c4-5b-host",
+    )
+    composition = build_synthetic_application(
+        cfg,
+        rest_specs=(RestCollectorSpec(
+            collector=collector, schedule_id="c4-5b-schedule",
+            request_factory=lambda: object(), interval_sec=60.0,
+        ),),
+    )
+    evidence = verify_fake_dependency_graph(composition)
+    assert evidence.verified is True
+    assert evidence.fake_rest_count == 1
+    assert evidence.fake_issuer_count == 1
+    assert evidence.fake_realtime_count == 0
+    assert evidence.graph_sha256
+
+
+def test_fake_graph_rejects_live_kiwoom_issuer_and_httpx_transport():
+    from ai_kiwoom_gateway.auth.kiwoom_issuer import KiwoomTokenIssuer
+    from ai_kiwoom_gateway.auth.token_manager import TokenManager
+    from ai_kiwoom_gateway.collectors.rest.base import BaseRestCollector
+    from ai_kiwoom_gateway.runtime.synthetic_application import (
+        ApplicationComposition,
+    )
+    from ai_kiwoom_gateway.transport.fake_transport import FakeRestTransport
+    from ai_kiwoom_gateway.transport.httpx_transport import HttpxRestTransport
+
+    live_issuer = KiwoomTokenIssuer(
+        base_url="https://example.invalid", token_path="/oauth",
+        transport=FakeRestTransport(), secrets=object(), timeout_sec=1.0,
+    )
+    collector = BaseRestCollector(
+        base_url="https://example.invalid", collector_id="live",
+        session_id="session", timeout_sec=1.0,
+        token_manager=TokenManager(live_issuer),
+        transport=FakeRestTransport(), storage_writer=object(),
+    )
+    composition = ApplicationComposition(
+        runtime=object(), host=object(), rest_scheduler=None,
+        rest_collectors=(collector,), realtime_runners=(),
+    )
+    with pytest.raises(FakeGraphError, match="LIVE_TOKEN_ISSUER_FORBIDDEN"):
+        verify_fake_dependency_graph(composition)
+
+    # A real HTTP transport is rejected by concrete type before any request.
+    http = HttpxRestTransport()
+    try:
+        collector2 = BaseRestCollector(
+            base_url="https://example.invalid", collector_id="http",
+            session_id="session", timeout_sec=1.0,
+            token_manager=TokenManager(object()), transport=http,
+            storage_writer=object(),
+        )
+        composition2 = ApplicationComposition(
+            runtime=object(), host=object(), rest_scheduler=None,
+            rest_collectors=(collector2,), realtime_runners=(),
+        )
+        with pytest.raises(FakeGraphError, match="REST_TRANSPORT_NOT_FAKE"):
+            verify_fake_dependency_graph(composition2)
+    finally:
+        import asyncio
+        asyncio.run(http.aclose())
