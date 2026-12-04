@@ -76,10 +76,15 @@ def verify_fake_dependency_graph(
     host_rest = tuple(host._rest_collectors.values())
     if {id(item) for item in host_rest} != {id(item) for item in exposed_rest}:
         raise FakeGraphError("HOST_REST_GRAPH_MISMATCH")
-    host_runner_ids = {id(binding.run.__closure__[0].cell_contents) for binding in host._runners
-                       if getattr(binding.run, "__closure__", None)}
-    if host._runners and len(host_runner_ids) != len(host._runners):
-        raise FakeGraphError("HOST_RUNNER_BINDING_UNVERIFIABLE")
+    runner_bindings = tuple(host._runners)
+    exposed_runner_ids = {id(item) for item in composition.realtime_runners}
+    if len(runner_bindings) != len(composition.realtime_runners):
+        raise FakeGraphError("HOST_RUNNER_BINDING_COUNT_MISMATCH")
+    if runner_bindings:
+        # The Host currently stores wrapper closures rather than runner refs.
+        # Do not infer hidden closure contents as proof. Without a stable,
+        # explicit runner identity binding the graph cannot be proven.
+        raise FakeGraphError("HOST_RUNNER_BINDING_IDENTITY_UNVERIFIABLE")
 
     nodes: list[tuple[str, str]] = []
     rest_count = realtime_count = issuer_count = 0
