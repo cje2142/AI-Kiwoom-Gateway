@@ -85,12 +85,19 @@ def verify_fake_dependency_graph(
         issuer_transport = getattr(issuer, "_transport", None)
         if type(issuer_transport) is not FakeRestTransport:
             raise FakeGraphError("ISSUER_TRANSPORT_NOT_FAKE")
+        endpoint_resolver = getattr(collector, "_endpoint_resolver", None)
+        from ai_kiwoom_gateway.collectors.rest.base import _default_resolver
+        if endpoint_resolver is not _default_resolver:
+            raise FakeGraphError("REST_ENDPOINT_RESOLVER_NOT_ALLOWLISTED")
+        if getattr(collector, "_execution_enabled", True) is not False:
+            raise FakeGraphError("REST_EXECUTION_FLAG_NOT_FALSE")
         nodes.extend((
             (f"rest[{index}].collector", type(collector).__qualname__),
             (f"rest[{index}].transport", type(transport).__qualname__),
             (f"rest[{index}].token_manager", type(token_manager).__qualname__),
             (f"rest[{index}].issuer", type(issuer).__qualname__),
             (f"rest[{index}].issuer_transport", type(issuer_transport).__qualname__),
+            (f"rest[{index}].endpoint_resolver", "allowlisted-default"),
         ))
         seen.update((id(transport), id(token_manager), id(issuer), id(issuer_transport)))
         rest_count += 1
@@ -112,12 +119,20 @@ def verify_fake_dependency_graph(
         if id(collector) in seen:
             raise FakeGraphError("DEPENDENCY_INSTANCE_REUSED")
         seen.add(id(collector))
+        if getattr(collector, "_execution_enabled", True) is not False:
+            raise FakeGraphError("REALTIME_EXECUTION_FLAG_NOT_FALSE")
+        from ai_kiwoom_gateway.collectors.realtime.endpoint_registry import get_realtime_endpoint
+        if getattr(collector, "_endpoint_resolver", None) is not get_realtime_endpoint:
+            raise FakeGraphError("REALTIME_ENDPOINT_RESOLVER_NOT_ALLOWLISTED")
+        if not callable(getattr(collector, "_storage_submitter", None)):
+            raise FakeGraphError("REALTIME_STORAGE_SUBMITTER_MISSING")
         provider_type = _verify_fake_token_provider(token_provider, "REALTIME_TOKEN_PROVIDER")
         nodes.extend((
             (f"realtime[{index}].runner", type(runner).__qualname__),
             (f"realtime[{index}].transport", type(transport).__qualname__),
             (f"realtime[{index}].collector", type(collector).__qualname__),
             (f"realtime[{index}].token_provider", provider_type),
+            (f"realtime[{index}].endpoint_resolver", "allowlisted-default"),
         ))
         seen.update((id(transport), id(token_provider)))
         realtime_count += 1
