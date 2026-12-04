@@ -14,6 +14,7 @@ import platform
 import re
 import stat
 import sys
+from datetime import datetime, timezone
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping
@@ -273,7 +274,8 @@ def _manifest_digest(manifest: Mapping[str, Any]) -> str:
 
 
 def _validate_approval(
-    approval: Mapping[str, Any], manifest: Mapping[str, Any], digest: str
+    approval: Mapping[str, Any], manifest: Mapping[str, Any], digest: str,
+    *, validation_time_utc: datetime,
 ) -> str:
     _strict_keys(approval, APPROVAL_KEYS, "APPROVAL_KEYS_INVALID")
     if approval["schema"] != APPROVAL_SCHEMA:
@@ -290,10 +292,22 @@ def _validate_approval(
     approved_by = _text(approval["approved_by"], "APPROVAL_ACTOR_INVALID", max_len=128)
     approved_at = _text(approval["approved_at_utc"], "APPROVAL_TIME_INVALID", max_len=40)
     expires_at = _text(approval["expires_at_utc"], "APPROVAL_EXPIRY_INVALID", max_len=40)
-    # ISO-8601 parse/expiry checks are performed without requiring current wall
-    # clock in this pure validator; harness supplies its run-time clock gate.
-    if "T" not in approved_at or not approved_at.endswith("Z") or "T" not in expires_at or not expires_at.endswith("Z"):
+    try:
+        approved_dt = datetime.fromisoformat(approved_at.replace("Z", "+00:00"))
+        expires_dt = datetime.fromisoformat(expires_at.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ManifestValidationError("APPROVAL_TIME_FORMAT_INVALID") from exc
+    if approved_dt.tzinfo is None or expires_dt.tzinfo is None:
         raise ManifestValidationError("APPROVAL_TIME_FORMAT_INVALID")
+    if expires_dt <= approved_dt:
+        raise ManifestValidationError("APPROVAL_EXPIRY_INVALID")
+    if validation_time_utc.tzinfo is None:
+        raise ManifestValidationError("VALIDATION_TIME_MUST_BE_TIMEZONE_AWARE")
+    now = validation_time_utc.astimezone(timezone.utc)
+    if now < approved_dt.astimezone(timezone.utc):
+        raise ManifestValidationError("APPROVAL_NOT_YET_VALID")
+    if now >= expires_dt.astimezone(timezone.utc):
+        raise ManifestValidationError("APPROVAL_EXPIRED")
     return approved_by
 
 
@@ -308,6 +322,7 @@ def validate_manifest_files(
     current_python_version: str | None = None,
     current_python_implementation: str | None = None,
     current_python_architecture: str | None = None,
+    validation_time_utc: datetime | None = None,
 ) -> ManifestValidationResult:
     """Validate manifest and one-run approval without side effects.
 
@@ -327,7 +342,7 @@ def validate_manifest_files(
             raise ManifestValidationError("MANIFEST_SCHEMA_UNSUPPORTED")
 
         digest = _manifest_digest(manifest)
-        if manifest["repository"] != expected_repository:
+        if manifest["repository"] != expected_repository or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", str(manifest["repository"])):
             raise ManifestValidationError("REPOSITORY_IDENTITY_MISMATCH")
         if manifest["commit_sha"] != expected_commit_sha:
             raise ManifestValidationError("COMMIT_IDENTITY_MISMATCH")
@@ -370,7 +385,10 @@ def validate_manifest_files(
             raise ManifestValidationError("NON_INTERFERENCE_CONTRACT_INVALID")
 
         approval_id = _text(manifest["approval_id"], "APPROVAL_ID_INVALID", max_len=128)
-        approver = _validate_approval(approval, manifest, digest)
+        approver = _validate_approval(
+            approval, manifest, digest,
+            validation_time_utc=validation_time_utc or datetime.now(timezone.utc),
+        )
         if approval["approval_id"] != approval_id:
             raise ManifestValidationError("APPROVAL_ID_MISMATCH")
 
