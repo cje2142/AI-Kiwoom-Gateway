@@ -133,6 +133,34 @@ def _validate(fixture):
     )
 
 
+def test_git_commit_sha1_and_content_sha256_are_distinct_contracts(tmp_path):
+    fixture = _fixture(tmp_path)
+    repo_root, _parent, manifest, approval, mf, af = fixture
+
+    # A syntactically valid 40-hex Git object ID is accepted as an identity
+    # value, while a different valid Git SHA is reported as an identity mismatch.
+    mismatch = validate_manifest_files(
+        manifest_path=mf, approval_path=af, repository_root=repo_root,
+        expected_repository=manifest["repository"], expected_commit_sha="b" * 40,
+        validation_time_utc=datetime(2026, 12, 4, 0, 30, tzinfo=timezone.utc),
+    )
+    assert mismatch.reason_codes == ("COMMIT_IDENTITY_MISMATCH",)
+
+    # A malformed Git SHA is rejected as a commit-ID format error.
+    malformed = validate_manifest_files(
+        manifest_path=mf, approval_path=af, repository_root=repo_root,
+        expected_repository=manifest["repository"], expected_commit_sha="g" * 40,
+        validation_time_utc=datetime(2026, 12, 4, 0, 30, tzinfo=timezone.utc),
+    )
+    assert malformed.reason_codes == ("COMMIT_SHA_INVALID",)
+
+    # Content/approval digests remain 64-hex SHA-256 values.
+    approval["manifest_sha256"] = "0" * 64
+    af.write_bytes(canonical_json_bytes(approval))
+    digest_mismatch = _validate(fixture)
+    assert digest_mismatch.reason_codes == ("APPROVAL_MANIFEST_DIGEST_MISMATCH",)
+
+
 def test_valid_manifest_binds_exactly_one_approval_and_has_no_side_effects(tmp_path):
     fixture = _fixture(tmp_path)
     repo_root, run_parent, manifest, _approval, manifest_file, approval_file = fixture
@@ -156,7 +184,7 @@ def test_valid_manifest_binds_exactly_one_approval_and_has_no_side_effects(tmp_p
 
 
 @pytest.mark.parametrize("mutator,reason", [
-    (lambda m: m.update({"network_start_allowed": True}), "SAFETY_KEYS_INVALID"),
+    (lambda m: m.update({"network_start_allowed": True}), "MANIFEST_KEYS_INVALID"),
     (lambda m: m["safety"].update({"network_start_allowed": True}), "SAFETY_FLAG_NOT_FALSE"),
     (lambda m: m["limits"].update({"max_rest_requests": 101}), "LIMIT_OUT_OF_RANGE"),
     (lambda m: m.update({"unknown": True}), "MANIFEST_KEYS_INVALID"),
