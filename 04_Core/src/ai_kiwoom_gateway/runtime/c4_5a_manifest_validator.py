@@ -344,9 +344,10 @@ def validate_manifest_files(
         digest = _manifest_digest(manifest)
         if manifest["repository"] != expected_repository or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", str(manifest["repository"])):
             raise ManifestValidationError("REPOSITORY_IDENTITY_MISMATCH")
+        _sha(manifest["commit_sha"], "COMMIT_SHA_INVALID")
+        _sha(expected_commit_sha, "COMMIT_SHA_INVALID")
         if manifest["commit_sha"] != expected_commit_sha:
             raise ManifestValidationError("COMMIT_IDENTITY_MISMATCH")
-        _sha(manifest["commit_sha"], "COMMIT_SHA_INVALID")
         _run_id = _text(manifest["run_id"], "RUN_ID_INVALID", max_len=64)
         if not _RUN_ID_RE.fullmatch(_run_id):
             raise ManifestValidationError("RUN_ID_INVALID")
