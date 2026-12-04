@@ -64,13 +64,10 @@ def verify_fake_dependency_graph(
     if type(composition.host).__name__ != "StorageIngestionHost":
         raise FakeGraphError("HOST_TYPE_UNSUPPORTED")
     if composition.rest_scheduler is not None:
-        if type(composition.rest_scheduler).__name__ != "RestScheduler":
-            raise FakeGraphError("REST_SCHEDULER_TYPE_UNSUPPORTED")
-        for schedule in getattr(composition.rest_scheduler, "_schedules", ()):
-            factory = getattr(schedule, "request_factory", None)
-            if callable(factory):
-                raise FakeGraphError("REST_REQUEST_FACTORY_OPAQUE")
-            raise FakeGraphError("REST_REQUEST_FACTORY_MISSING")
+        # RestSchedule accepts arbitrary request_factory callables and the
+        # current scheduler invokes them itself. Until a manifest-bound
+        # test-only request factory contract exists, this graph is unprovable.
+        raise FakeGraphError("REST_SCHEDULER_REQUEST_FACTORY_UNVERIFIABLE")
 
     for index, collector in enumerate(composition.rest_collectors):
         if not isinstance(collector, BaseRestCollector):
