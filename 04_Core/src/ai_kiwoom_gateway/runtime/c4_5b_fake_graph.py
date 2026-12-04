@@ -59,6 +59,18 @@ def verify_fake_dependency_graph(
     nodes: list[tuple[str, str]] = []
     rest_count = realtime_count = issuer_count = 0
     seen: set[int] = set()
+    if type(composition.runtime).__name__ != "StorageIngestionRuntime":
+        raise FakeGraphError("RUNTIME_TYPE_UNSUPPORTED")
+    if type(composition.host).__name__ != "StorageIngestionHost":
+        raise FakeGraphError("HOST_TYPE_UNSUPPORTED")
+    if composition.rest_scheduler is not None:
+        if type(composition.rest_scheduler).__name__ != "RestScheduler":
+            raise FakeGraphError("REST_SCHEDULER_TYPE_UNSUPPORTED")
+        for schedule in getattr(composition.rest_scheduler, "_schedules", ()):
+            factory = getattr(schedule, "request_factory", None)
+            if callable(factory):
+                raise FakeGraphError("REST_REQUEST_FACTORY_OPAQUE")
+            raise FakeGraphError("REST_REQUEST_FACTORY_MISSING")
 
     for index, collector in enumerate(composition.rest_collectors):
         if not isinstance(collector, BaseRestCollector):
