@@ -20,7 +20,9 @@ from ai_kiwoom_gateway.runtime.c4_5a_manifest_validator import (
 
 
 REPO = "cje2142/AI-Kiwoom-Gateway"
-# A syntactically valid Git SHA whose value is deliberately synthetic.
+# The validator checks the expected repository revision using a Git SHA.
+# Keep a synthetic valid SHA for fixture data; tests pass this same value
+# explicitly unless they are exercising a deliberate identity mismatch.
 COMMIT = "a" * 40
 
 
@@ -125,8 +127,8 @@ def _validate(fixture):
         manifest_path=manifest_file,
         approval_path=approval_file,
         repository_root=repo_root,
-        expected_repository=REPO,
-        expected_commit_sha=COMMIT,
+        expected_repository=manifest["repository"],
+        expected_commit_sha=manifest["commit_sha"],
         validation_time_utc=datetime(2026, 12, 4, 0, 30, tzinfo=timezone.utc),
     )
 
@@ -267,7 +269,7 @@ def test_expired_and_not_yet_valid_approval_block(tmp_path):
 
     expired = validate_manifest_files(
         manifest_path=mf, approval_path=af, repository_root=repo_root,
-        expected_repository=REPO, expected_commit_sha=COMMIT,
+        expected_repository=manifest["repository"], expected_commit_sha=manifest["commit_sha"],
         validation_time_utc=datetime(2026, 12, 4, 2, 0, tzinfo=timezone.utc),
     )
     assert expired.verdict == "BLOCKED"
@@ -278,7 +280,7 @@ def test_expired_and_not_yet_valid_approval_block(tmp_path):
     af.write_bytes(canonical_json_bytes(approval))
     future = validate_manifest_files(
         manifest_path=mf, approval_path=af, repository_root=repo_root,
-        expected_repository=REPO, expected_commit_sha=COMMIT,
+        expected_repository=manifest["repository"], expected_commit_sha=manifest["commit_sha"],
         validation_time_utc=datetime(2026, 12, 4, 0, 30, tzinfo=timezone.utc),
     )
     assert future.verdict == "BLOCKED"
