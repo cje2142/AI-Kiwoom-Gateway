@@ -10,12 +10,15 @@ import hashlib
 import json
 import os
 import re
+from datetime import datetime, timezone
 from dataclasses import dataclass
 from pathlib import Path
 
 from ai_kiwoom_gateway.runtime.c4_5b_approval_auth import (
     AuthenticatedApproval, is_genuinely_authenticated_approval,
 )
+from ai_kiwoom_gateway.runtime.c4_5b_approval_auth import canonical_approval_payload
+from ai_kiwoom_gateway.runtime.c4_5a_manifest_validator import _read_json, MAX_APPROVAL_BYTES
 from ai_kiwoom_gateway.runtime.c4_5a_manifest_validator import (
     validate_manifest_files,
     _assert_existing_path_chain_has_no_links,
@@ -89,6 +92,33 @@ def claim_single_run(
         raise RunClaimError("RUN_ID_BINDING_MISMATCH")
     if preflight.approval_id != approved.approval_id:
         raise RunClaimError("APPROVAL_ID_BINDING_MISMATCH")
+    signed_approval = {
+        "schema": "C4-5B-SIGNED-APPROVAL-1",
+        "operator_id": approved.operator_id,
+        "manifest_sha256": approved.manifest_sha256,
+        "repository": approved.repository,
+        "commit_sha": approved.commit_sha,
+        "run_id": approved.run_id,
+        "approval_id": approved.approval_id,
+        "approved_action": approved.approved_action,
+        "max_runs": approved.max_runs,
+    }
+    try:
+        legacy_approval = _read_json(Path(approval_path), max_bytes=MAX_APPROVAL_BYTES)
+    except Exception as exc:
+        raise RunClaimError("APPROVAL_EVIDENCE_UNREADABLE") from exc
+    if (
+        legacy_approval.get("schema") != "C4-5B-SIGNED-APPROVAL-1"
+        or legacy_approval.get("operator_id") != approved.operator_id
+        or legacy_approval.get("manifest_sha256") != approved.manifest_sha256
+        or legacy_approval.get("repository") != approved.repository
+        or legacy_approval.get("commit_sha") != approved.commit_sha
+        or legacy_approval.get("run_id") != approved.run_id
+        or legacy_approval.get("approval_id") != approved.approval_id
+        or legacy_approval.get("approved_action") != approved.approved_action
+        or legacy_approval.get("max_runs") != approved.max_runs
+    ):
+        raise RunClaimError("SIGNED_APPROVAL_FILE_BINDING_MISMATCH")
     if not _SHA.fullmatch(code_sha):
         raise RunClaimError("CODE_SHA_INVALID")
     for value in (approved.approval_id, approved.run_id, approved.operator_id):
