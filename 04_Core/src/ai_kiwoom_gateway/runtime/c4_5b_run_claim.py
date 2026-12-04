@@ -13,7 +13,9 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from ai_kiwoom_gateway.runtime.c4_5b_approval_auth import AuthenticatedApproval
+from ai_kiwoom_gateway.runtime.c4_5b_approval_auth import (
+    AuthenticatedApproval, is_genuinely_authenticated_approval,
+)
 from ai_kiwoom_gateway.runtime.c4_5a_manifest_validator import (
     validate_manifest_files,
     _assert_existing_path_chain_has_no_links,
@@ -56,7 +58,7 @@ def claim_single_run(
     Caller MUST validate the complete approved_parent component chain and exact
     manifest/code identity before calling this function.
     """
-    if not approved.authenticated or approved.max_runs != 1:
+    if not is_genuinely_authenticated_approval(approved) or approved.max_runs != 1:
         raise RunClaimError("APPROVAL_NOT_AUTHENTICATED_SINGLE_USE")
     preflight = validate_manifest_files(
         manifest_path=manifest_path,
