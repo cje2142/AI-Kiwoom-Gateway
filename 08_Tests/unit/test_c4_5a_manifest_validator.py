@@ -302,6 +302,15 @@ def test_commit_python_identity_and_parent_inside_repo_must_match(tmp_path):
     assert result3.verdict == "BLOCKED"
     assert "TEST_ROOT_INSIDE_REPOSITORY" in result3.reason_codes
 
+    # The repository root itself is also inside the prohibited boundary.
+    manifest["test_root_parent"] = str(repo_root)
+    mf.write_bytes(canonical_json_bytes(manifest))
+    approval["manifest_sha256"] = _sha(canonical_json_bytes(manifest))
+    af.write_bytes(canonical_json_bytes(approval))
+    result3 = _validate(fixture)
+    assert result3.verdict == "BLOCKED"
+    assert "TEST_ROOT_INSIDE_REPOSITORY" in result3.reason_codes
+
 def test_expired_and_not_yet_valid_approval_block(tmp_path):
     fixture = _fixture(tmp_path)
     repo_root, _parent, manifest, approval, mf, af = fixture
