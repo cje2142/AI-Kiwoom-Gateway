@@ -163,11 +163,11 @@ def _manifest_files(tmp_path):
     }
     digest = hashlib.sha256(canonical_json_bytes(manifest)).hexdigest()
     approval = {
-        "schema": APPROVAL_SCHEMA, "approval_id": manifest["approval_id"],
+        "schema": "C4-5B-SIGNED-APPROVAL-1",
+        "operator_id": "operator-01",
         "manifest_sha256": digest, "repository": REPO, "commit_sha": COMMIT,
-        "run_id": manifest["run_id"],
+        "run_id": manifest["run_id"], "approval_id": manifest["approval_id"],
         "approved_action": "ONE_LOCAL_SYNTHETIC_TEST_RUN", "max_runs": 1,
-        "approved_by": "legacy-attribution-only",
         "approved_at_utc": "2026-12-04T00:00:00Z",
         "expires_at_utc": "2026-12-04T01:00:00Z",
     }
