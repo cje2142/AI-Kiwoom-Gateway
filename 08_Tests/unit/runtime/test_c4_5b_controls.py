@@ -268,6 +268,24 @@ def test_claim_rejects_unauthenticated_actor_and_changed_manifest(tmp_path):
         claim_single_run(**args)
 
 
+def test_claim_rejects_tampered_signed_approval_file(tmp_path):
+    approval, repo_root, parent, manifest_path, approval_path, signed_path, key, public, digest, manifest = _authenticated_claim_fixture(tmp_path)
+    payload = json.loads(signed_path.read_text(encoding="utf-8"))
+    signature = base64.urlsafe_b64encode(key.sign(canonical_approval_payload(payload))).decode().rstrip("=")
+    payload["operator_id"] = "other-operator"
+    signed_path.write_bytes(canonical_approval_payload(payload))
+    with pytest.raises(RunClaimError, match="SIGNED_APPROVAL_AUTHENTICATION_FAILED"):
+        claim_single_run(
+            approved=approval, approved_parent=parent, code_sha=COMMIT,
+            manifest_path=manifest_path, approval_path=approval_path,
+            signed_approval_path=signed_path, signature_b64url=signature,
+            trusted_operators={"operator-01": TrustedOperator(
+                "operator-01", public, frozenset({"ONE_LOCAL_SYNTHETIC_TEST_RUN"})
+            )},
+            repository_root=repo_root, expected_repository=REPO,
+            expected_manifest_sha256=digest, expected_run_id=manifest["run_id"],
+        )
+
 def test_fake_graph_inspector_rejects_unknown_composition():
     with pytest.raises(FakeGraphError, match="COMPOSITION_TYPE_UNSUPPORTED"):
         verify_fake_dependency_graph(object())
