@@ -207,38 +207,70 @@ def _relative_parts(value: Any, code: str) -> tuple[str, ...]:
     return parts
 
 
+def _has_reparse_attribute(info: os.stat_result) -> bool:
+    """Detect Windows reparse-point attributes even when the entry is not a junction."""
+    attributes = getattr(info, "st_file_attributes", 0)
+    reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+    return bool(attributes & reparse_flag)
+
+
+def _assert_path_component_is_not_link(path: Path, info: os.stat_result, code: str) -> None:
+    is_junction = getattr(path, "is_junction", None)
+    if (
+        stat.S_ISLNK(info.st_mode)
+        or _has_reparse_attribute(info)
+        or (callable(is_junction) and is_junction())
+    ):
+        raise ManifestValidationError(code)
+
+
+def _assert_existing_path_chain_has_no_links(path: Path, *, code: str) -> None:
+    """Inspect all existing path components from the filesystem anchor downward."""
+    absolute = Path(os.path.abspath(os.fspath(path)))
+    current = Path(absolute.anchor)
+    try:
+        info = current.lstat()
+    except OSError as exc:
+        raise ManifestValidationError(code) from exc
+    _assert_path_component_is_not_link(current, info, code)
+    for component in absolute.parts[1:]:
+        current = current / component
+        try:
+            info = current.lstat()
+        except OSError as exc:
+            raise ManifestValidationError(code) from exc
+        _assert_path_component_is_not_link(current, info, code)
+
+
 def _contained_nonexistent_path(
     root: Path, relative: str, *, code: str
 ) -> Path:
+    _assert_existing_path_chain_has_no_links(
+        root, code="PATH_SYMLINK_OR_REPARSE_POINT"
+    )
     parts = _relative_parts(relative, code)
     candidate = root.joinpath(*parts)
-    try:
-        rel = os.path.relpath(str(candidate), str(root))
-        if rel == os.pardir or rel.startswith(os.pardir + os.sep) or os.path.isabs(rel):
-            raise ManifestValidationError(code)
-        # Walk existing ancestors without resolving through a link.
-        current = root
-        for component in parts:
-            current = current / component
-            try:
-                info = current.lstat()
-            except FileNotFoundError:
-                continue
-            except OSError as exc:
-                raise ManifestValidationError(code) from exc
-            if stat.S_ISLNK(info.st_mode):
-                raise ManifestValidationError("PATH_SYMLINK_OR_REPARSE_POINT")
-            is_junction = getattr(current, "is_junction", None)
-            if callable(is_junction) and is_junction():
-                raise ManifestValidationError("PATH_SYMLINK_OR_REPARSE_POINT")
-            # Any existing descendant target is a collision. Existing parent
-            # components within the chosen root are allowed only as directories.
-            if current != candidate and not stat.S_ISDIR(info.st_mode):
-                raise ManifestValidationError("PATH_PARENT_NOT_DIRECTORY")
-            if current == candidate:
-                raise ManifestValidationError("TARGET_ALREADY_EXISTS")
-    except ManifestValidationError:
-        raise
+    rel = os.path.relpath(str(candidate), str(root))
+    if rel == os.pardir or rel.startswith(os.pardir + os.sep) or os.path.isabs(rel):
+        raise ManifestValidationError(code)
+
+    # Walk the derived path as well as ancestors above root.
+    current = root
+    for component in parts:
+        current = current / component
+        try:
+            info = current.lstat()
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            raise ManifestValidationError(code) from exc
+        _assert_path_component_is_not_link(
+            current, info, "PATH_SYMLINK_OR_REPARSE_POINT"
+        )
+        if current != candidate and not stat.S_ISDIR(info.st_mode):
+            raise ManifestValidationError("PATH_PARENT_NOT_DIRECTORY")
+        if current == candidate:
+            raise ManifestValidationError("TARGET_ALREADY_EXISTS")
     return candidate
 
 
@@ -254,6 +286,7 @@ def _identity_file(
 
 
 def _contained_read_path(root: Path, relative: str, code: str) -> Path:
+    _assert_existing_path_chain_has_no_links(root, code="IDENTITY_PATH_LINKED")
     parts = _relative_parts(relative, code)
     candidate = root.joinpath(*parts)
     try:
@@ -267,11 +300,7 @@ def _contained_read_path(root: Path, relative: str, code: str) -> Path:
             info = current.lstat()
         except OSError as exc:
             raise ManifestValidationError(code) from exc
-        if stat.S_ISLNK(info.st_mode):
-            raise ManifestValidationError("IDENTITY_PATH_LINKED")
-        is_junction = getattr(current, "is_junction", None)
-        if callable(is_junction) and is_junction():
-            raise ManifestValidationError("IDENTITY_PATH_LINKED")
+        _assert_path_component_is_not_link(current, info, "IDENTITY_PATH_LINKED")
         if current != candidate and not stat.S_ISDIR(info.st_mode):
             raise ManifestValidationError(code)
     if not stat.S_ISREG(candidate.lstat().st_mode):
@@ -345,6 +374,7 @@ def validate_manifest_files(
     reasons: list[str] = []
     try:
         root = Path(repository_root).absolute()
+        _assert_existing_path_chain_has_no_links(root, code="REPOSITORY_ROOT_LINKED")
         if not root.exists() or not root.is_dir():
             raise ManifestValidationError("REPOSITORY_ROOT_INVALID")
         manifest = _read_json(Path(manifest_path), max_bytes=MAX_MANIFEST_BYTES)
@@ -414,12 +444,10 @@ def validate_manifest_files(
             parent_is_inside_repository = False
         if parent_is_inside_repository:
             raise ManifestValidationError("TEST_ROOT_INSIDE_REPOSITORY")
+        _assert_existing_path_chain_has_no_links(parent, code="TEST_ROOT_PARENT_LINKED")
         if not parent.exists() or not parent.is_dir():
             raise ManifestValidationError("TEST_ROOT_PARENT_NOT_DIRECTORY")
-        # The selected parent itself must not be a symlink/junction. It must be
-        # an explicitly existing directory; only a derived child is created later.
-        if parent.is_symlink() or (callable(getattr(parent, "is_junction", None)) and parent.is_junction()):
-            raise ManifestValidationError("TEST_ROOT_PARENT_LINKED")
+        # The entire parent chain has been checked without resolving links.
 
         run_root = _contained_nonexistent_path(parent, _run_id, code="RUN_ROOT_PATH_INVALID")
         sqlite_path = _contained_nonexistent_path(run_root, manifest["sqlite_relative_path"], code="SQLITE_PATH_INVALID")
