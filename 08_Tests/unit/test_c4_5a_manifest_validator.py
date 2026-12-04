@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import platform
+import stat
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -246,7 +247,7 @@ def test_traversal_absolute_drive_unc_and_backslash_paths_block(tmp_path, relati
     assert "SQLITE_PATH_INVALID" in result.reason_codes
 
 
-def test_existing_target_and_symlink_components_block(tmp_path):
+def test_existing_target_and_symlink_components_block(tmp_path, monkeypatch):
     fixture = _fixture(tmp_path)
     _repo, run_parent, manifest, _approval, manifest_file, approval_file = fixture
     run_root = run_parent / manifest["run_id"]
@@ -257,16 +258,28 @@ def test_existing_target_and_symlink_components_block(tmp_path):
     assert result.verdict == "BLOCKED"
     assert "TARGET_ALREADY_EXISTS" in result.reason_codes
 
+    # Do not require Windows Developer Mode or SeCreateSymbolicLinkPrivilege.
+    # Simulate the filesystem metadata returned for a symlink component so
+    # the validator's fail-closed symlink branch is exercised deterministically.
     fixture2 = _fixture(tmp_path / "second")
     _repo2, parent2, manifest2, _approval2, mf2, af2 = fixture2
     root2 = parent2 / manifest2["run_id"]
-    root2.mkdir()
-    (root2 / "linked").symlink_to(tmp_path, target_is_directory=True)
+    linked = root2 / "linked"
     manifest2["sqlite_relative_path"] = "linked/raw.sqlite3"
     mf2.write_bytes(canonical_json_bytes(manifest2))
     approval2 = json.loads(af2.read_text(encoding="utf-8"))
     approval2["manifest_sha256"] = _sha(canonical_json_bytes(manifest2))
     af2.write_bytes(canonical_json_bytes(approval2))
+
+    from types import SimpleNamespace
+    original_lstat = Path.lstat
+
+    def fake_lstat(path):
+        if path == linked:
+            return SimpleNamespace(st_mode=stat.S_IFLNK)
+        return original_lstat(path)
+
+    monkeypatch.setattr(Path, "lstat", fake_lstat)
     result2 = _validate(fixture2)
     assert result2.verdict == "BLOCKED"
     assert "PATH_SYMLINK_OR_REPARSE_POINT" in result2.reason_codes
