@@ -409,9 +409,11 @@ def validate_manifest_files(
         parent = Path(parent_text).absolute()
         try:
             parent.relative_to(root)
-            raise ManifestValidationError("TEST_ROOT_INSIDE_REPOSITORY")
+            parent_is_inside_repository = True
         except ValueError:
-            pass
+            parent_is_inside_repository = False
+        if parent_is_inside_repository:
+            raise ManifestValidationError("TEST_ROOT_INSIDE_REPOSITORY")
         if not parent.exists() or not parent.is_dir():
             raise ManifestValidationError("TEST_ROOT_PARENT_NOT_DIRECTORY")
         # The selected parent itself must not be a symlink/junction. It must be
