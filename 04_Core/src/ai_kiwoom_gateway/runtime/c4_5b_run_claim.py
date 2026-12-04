@@ -59,6 +59,11 @@ def claim_single_run(
         preflight.verdict != "PREFLIGHT_READY_FOR_APPROVED_TEST"
         or preflight.activation_authorized is not False
         or preflight.side_effects_performed is not False
+        or preflight.code_identity_verified is not True
+        or preflight.schema_identity_verified is not True
+        or preflight.config_identity_verified is not True
+        or preflight.approval_verified is not True
+        or preflight.activation_authorized is not False
     ):
         raise RunClaimError("C4_5A_PREFLIGHT_NOT_READY")
     if (
@@ -68,6 +73,8 @@ def claim_single_run(
         raise RunClaimError("MANIFEST_DIGEST_BINDING_MISMATCH")
     if approved.run_id != expected_run_id or preflight.run_id != expected_run_id:
         raise RunClaimError("RUN_ID_BINDING_MISMATCH")
+    if preflight.approval_id != approved.approval_id:
+        raise RunClaimError("APPROVAL_ID_BINDING_MISMATCH")
     if not _SHA.fullmatch(code_sha):
         raise RunClaimError("CODE_SHA_INVALID")
     for value in (approved.approval_id, approved.run_id, approved.operator_id):
