@@ -56,13 +56,34 @@ def verify_fake_dependency_graph(
     if not isinstance(composition, ApplicationComposition):
         raise FakeGraphError("COMPOSITION_TYPE_UNSUPPORTED")
 
+    from ai_kiwoom_gateway.runtime.storage_ingestion import StorageIngestionRuntime
+    from ai_kiwoom_gateway.runtime.storage_ingestion_host import StorageIngestionHost
+    if type(composition.runtime) is not StorageIngestionRuntime:
+        raise FakeGraphError("RUNTIME_TYPE_UNSUPPORTED")
+    if type(composition.host) is not StorageIngestionHost:
+        raise FakeGraphError("HOST_TYPE_UNSUPPORTED")
+
+    runtime = composition.runtime
+    host = composition.host
+    runtime_rest = tuple(runtime._components.rest_collectors)
+    runtime_realtime = tuple(runtime._components.realtime_collectors)
+    exposed_rest = tuple(composition.rest_collectors)
+    exposed_realtime = tuple(getattr(runner, "_collector", None) for runner in composition.realtime_runners)
+    if tuple(map(id, runtime_rest)) != tuple(map(id, exposed_rest)):
+        raise FakeGraphError("RUNTIME_REST_GRAPH_MISMATCH")
+    if tuple(map(id, runtime_realtime)) != tuple(map(id, exposed_realtime)):
+        raise FakeGraphError("RUNTIME_REALTIME_GRAPH_MISMATCH")
+    host_rest = tuple(host._rest_collectors.values())
+    if {id(item) for item in host_rest} != {id(item) for item in exposed_rest}:
+        raise FakeGraphError("HOST_REST_GRAPH_MISMATCH")
+    host_runner_ids = {id(binding.run.__closure__[0].cell_contents) for binding in host._runners
+                       if getattr(binding.run, "__closure__", None)}
+    if host._runners and len(host_runner_ids) != len(host._runners):
+        raise FakeGraphError("HOST_RUNNER_BINDING_UNVERIFIABLE")
+
     nodes: list[tuple[str, str]] = []
     rest_count = realtime_count = issuer_count = 0
     seen: set[int] = set()
-    if type(composition.runtime).__name__ != "StorageIngestionRuntime":
-        raise FakeGraphError("RUNTIME_TYPE_UNSUPPORTED")
-    if type(composition.host).__name__ != "StorageIngestionHost":
-        raise FakeGraphError("HOST_TYPE_UNSUPPORTED")
     if composition.rest_scheduler is not None:
         # RestSchedule accepts arbitrary request_factory callables and the
         # current scheduler invokes them itself. Until a manifest-bound
