@@ -40,7 +40,7 @@ def test_fixture_sequence_factory_has_manifest_bound_identity():
     )
     assert result is factory
     assert result.max_requests == 1
-    assert result._next_index == 0
+    assert result.cursor == 0
 
 
 def test_fixture_sequence_factory_is_bounded_and_does_not_cycle():
