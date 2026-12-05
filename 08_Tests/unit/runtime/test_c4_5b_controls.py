@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import json
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -42,8 +43,8 @@ def _payload():
         "manifest_sha256": MANIFEST,
         "repository": REPO,
         "commit_sha": COMMIT,
-        "run_id": "c45b-run-test-001",
-        "approval_id": "c45b-approval-test-001",
+        "run_id": "c45b-test-run-0001",
+        "approval_id": "approval-0001",
         "approved_action": "ONE_LOCAL_SYNTHETIC_TEST_RUN",
         "max_runs": 1,
         "approved_at_utc": "2026-12-04T07:00:00Z",
@@ -261,9 +262,7 @@ def test_claim_rejects_parent_not_bound_to_manifest(tmp_path):
     unrelated_parent = tmp_path / "unrelated-runs"
     unrelated_parent.mkdir()
     payload = json.loads(signed_path.read_text(encoding="utf-8"))
-    signature = base64.urlsafe_b64encode(
-        key.sign(canonical_approval_payload(payload))
-    ).decode().rstrip("=")
+    signature = base64.urlsafe_b64encode(key.sign(canonical_approval_payload(payload))).decode().rstrip("=")
     with pytest.raises(RunClaimError, match="CLAIM_PARENT_MANIFEST_BINDING_MISMATCH"):
         claim_single_run(
             approved=approval, approved_parent=unrelated_parent, code_sha=COMMIT,
@@ -275,7 +274,6 @@ def test_claim_rejects_parent_not_bound_to_manifest(tmp_path):
             repository_root=repo_root, expected_repository=REPO,
             expected_manifest_sha256=digest, expected_run_id=manifest["run_id"],
         )
-
 
 
 def test_claim_rejects_unauthenticated_actor_and_changed_manifest(tmp_path):
