@@ -16,6 +16,19 @@ RunnerFactory = Callable[[], Awaitable[Any]]
 
 
 @dataclass(frozen=True)
+class RestSubmitterBinding:
+    host: Any
+    collector: Any
+    callback: Callable[[Any], Awaitable[Any]]
+
+    def __post_init__(self) -> None:
+        if self.host is None or self.collector is None:
+            raise ValueError("REST submitter dependencies must not be None")
+        if not callable(self.callback):
+            raise TypeError("REST submitter callback must be callable")
+
+
+@dataclass(frozen=True)
 class StorageRunnerBinding:
     name: str
     runner: Any
@@ -201,8 +214,8 @@ class StorageIngestionHost:
                 self._active_operations -= 1
                 self._operation_condition.notify_all()
 
-    def rest_submitter_for(self, collector: Any) -> Callable[[Any], Awaitable[Any]]:
-        """Return a Host-gated callback for REST scheduler workers."""
+    def rest_submitter_for(self, collector: Any) -> RestSubmitterBinding:
+        """Return an explicit Host/Collector-bound callback contract."""
         collector_id = str(getattr(collector, "_collector_id", "")).strip()
         registered = self._rest_collectors.get(collector_id)
         if registered is None or registered is not collector:
@@ -213,7 +226,7 @@ class StorageIngestionHost:
                 collector, request, self._drain_capability
             )
 
-        return collect
+        return RestSubmitterBinding(host=self, collector=collector, callback=collect)
 
     def rest_schedule(self, collector: Any, *, schedule_id: str,
                       request_factory: Callable[[], Any], interval_sec: float,
