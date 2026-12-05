@@ -112,3 +112,30 @@ def test_missing_checkpoint_fails_closed(tmp_path):
         )
     assert store.fetch_raw_capture("capture-1") is None
     store.close()
+
+def test_bootstrap_is_idempotent_only_for_the_same_initial_sequence(tmp_path):
+    store = _store(tmp_path)
+    store.initialize_source_cursor_checkpoint(
+        source_identity="adapter-A", collector_id="futures", initial_sequence=0
+    )
+    assert store.load_source_cursor_checkpoint(
+        source_identity="adapter-A", collector_id="futures"
+    ) == 0
+
+    with pytest.raises(StorageError, match="bootstrap conflict"):
+        store.initialize_source_cursor_checkpoint(
+            source_identity="adapter-A", collector_id="futures", initial_sequence=7
+        )
+    assert store.load_source_cursor_checkpoint(
+        source_identity="adapter-A", collector_id="futures"
+    ) == 0
+    store.close()
+
+
+def test_bootstrap_rejects_empty_collector_identity(tmp_path):
+    store = _store(tmp_path)
+    with pytest.raises(ValueError, match="collector_id"):
+        store.initialize_source_cursor_checkpoint(
+            source_identity="adapter-A", collector_id=" ", initial_sequence=0
+        )
+    store.close()
