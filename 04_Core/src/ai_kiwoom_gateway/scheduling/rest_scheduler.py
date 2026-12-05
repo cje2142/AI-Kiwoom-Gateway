@@ -28,6 +28,7 @@ class RestSchedule:
     submit: RestSubmitter
     request_factory: RequestFactory
     interval_sec: float
+    submit_binding: Any | None = None
     min_interval_sec: float = 0.0
     request_factory_identity: Any | None = None
     manifest_sha256: str | None = None
@@ -43,6 +44,12 @@ class RestSchedule:
             raise ValueError("min_interval_sec must be >= 0")
         if not callable(self.submit) or not callable(self.request_factory):
             raise TypeError("submit and request_factory must be callable")
+        if self.submit_binding is not None:
+            from ai_kiwoom_gateway.runtime.storage_ingestion_host import RestSubmitterBinding
+            if type(self.submit_binding) is not RestSubmitterBinding:
+                raise TypeError("submit_binding must be RestSubmitterBinding")
+            if self.submit_binding.callback is not self.submit:
+                raise ValueError("submit callback must match explicit submit binding")
         if self.request_factory_identity is not None and not self.manifest_sha256:
             raise ValueError("manifest_sha256 is required with request_factory_identity")
         if self.manifest_sha256 is not None and self.request_factory_identity is None:
