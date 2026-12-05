@@ -60,11 +60,9 @@ class SyntheticStorageApplication:
     async def start(self) -> None:
         """Start Writer/inject collectors before any runner or scheduler."""
         await self.host.start()
-        started: list[Any] = []
         try:
             for scheduler in self._schedulers:
                 await scheduler.start()
-                started.append(scheduler)
         except BaseException:
             # Host owns scheduler shutdown after it has been attached. If a
             # later scheduler fails during startup, Host.stop drains/stops
@@ -80,14 +78,13 @@ def compose_synthetic_application(
     *,
     config: StorageIngestionConfig,
     inputs: SyntheticApplicationInputs,
-    scheduler_factory: Callable[[tuple[Any, ...]], Any] | None = None,
 ) -> SyntheticStorageApplication:
     """Compose a fake-only dependency graph without starting any dependency.
 
     Collector constructors and all provider objects are supplied by caller.
     This factory validates identities and injection slots but performs no I/O.
-    The injected Runtime factory is not replaceable here: the tested Runtime
-    must remain the sole owner of the central StorageWriter.
+    The Runtime is created internally and remains the sole owner of the
+    central StorageWriter.
     """
     rest_collectors = tuple(item.collector for item in inputs.rest)
     realtime_collectors = tuple(
