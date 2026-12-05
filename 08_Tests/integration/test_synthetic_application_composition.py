@@ -1,20 +1,17 @@
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-import httpx
 import pytest
 
 from ai_kiwoom_gateway.auth.models import AccessToken
 from ai_kiwoom_gateway.collectors.openapi_futures import OpenApiFuturesCollector
-from ai_kiwoom_gateway.collectors.realtime.models import RealtimeFrame, RealtimeSubscription
+from ai_kiwoom_gateway.collectors.realtime.models import RealtimeSubscription
 from ai_kiwoom_gateway.collectors.realtime.runner import RealtimeSubscriptionRunner
 from ai_kiwoom_gateway.collectors.rest.base import BaseRestCollector
 from ai_kiwoom_gateway.collectors.rest.models import CollectorRequest
-from ai_kiwoom_gateway.openapi_windows.client import OpenApiWindowsClient
 from ai_kiwoom_gateway.runtime.storage_ingestion import StorageIngestionConfig
 from ai_kiwoom_gateway.runtime.storage_ingestion_host import StorageRunnerBinding
 from ai_kiwoom_gateway.runtime.synthetic_application import (
@@ -43,20 +40,6 @@ def _config(tmp_path: Path, session_id: str) -> StorageIngestionConfig:
         queue_maxsize=8,
         sequence_range_size=8,
     )
-
-
-class FakeSecretProvider:
-    def __init__(self, events: list[str]) -> None:
-        self.events = events
-
-    def get_app_credentials(self):
-        self.events.append("secret.read")
-        return "fake-app-key", "fake-app-secret"
-
-
-class FakeTokenIssuer:
-    async def issue_token(self) -> AccessToken:
-        raise AssertionError("synthetic tests must never issue OAuth tokens")
 
 
 class FakeTokenManager:
@@ -140,20 +123,10 @@ class FakeAdapterClient:
 class FakeStorageSubmitter:
     def __init__(self, events: list[str]) -> None:
         self.events = events
-        self.capture_count = 0
 
     async def __call__(self, capture):
         self.events.append("pre-writer.submit")
         raise AssertionError("Collector submitter must be injected by Runtime")
-
-
-def _storage_ack(capture, sequence: int) -> StorageAck:
-    return StorageAck(
-        "PERSISTED",
-        capture.capture_id,
-        sequence,
-        "SYNTHETIC",
-    )
 
 
 @pytest.mark.asyncio
@@ -194,7 +167,7 @@ async def test_three_family_application_injects_writer_before_any_collector_runs
         execution_enabled=False,
     )
     assert rest_collector._storage_writer is not None
-    assert rest_collector._storage_writer.__class__ is object
+    assert rest_collector._storage_writer is object
 
     rest_request = CollectorRequest(
         request_id="rest-1",
@@ -211,10 +184,9 @@ async def test_three_family_application_injects_writer_before_any_collector_runs
     # ---- Realtime provider graph: fake token callback + fake transport. ----
     realtime_token = FakeRealtimeTokenProvider(events)
     realtime_transport = FakeRealtimeTransport()
-    realtime_collector = __import__(
-        "ai_kiwoom_gateway.collectors.realtime.base",
-        fromlist=["BaseRealtimeCollector"],
-    ).BaseRealtimeCollector(
+    from ai_kiwoom_gateway.collectors.realtime.base import BaseRealtimeCollector
+
+    realtime_collector = BaseRealtimeCollector(
         collector_id="synthetic-realtime",
         session_id="synthetic-three-families",
         storage_submitter=FakeStorageSubmitter(events),
@@ -292,7 +264,7 @@ async def test_three_family_application_injects_writer_before_any_collector_runs
     assert adapter_events == []
     assert app.runtime.state == "NEW"
     assert app.host.state == "NEW"
-    assert rest_collector._storage_writer is not None
+    assert rest_collector._storage_writer is object
 
     await app.start()
 
@@ -331,3 +303,4 @@ async def test_three_family_application_injects_writer_before_any_collector_runs
     assert polling_loop.closed is True
     assert adapter_client.closed is False  # Client close belongs to its provider owner, not the Collector.
     assert events.count("rest.transport") == 1
+    assert "pre-writer.submit" not in events
