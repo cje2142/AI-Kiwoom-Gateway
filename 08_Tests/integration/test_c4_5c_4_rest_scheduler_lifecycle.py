@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 from datetime import datetime, timezone
+from types import SimpleNamespace
 
 import pytest
 
@@ -141,6 +142,43 @@ def _factory():
     )
 
 
+
+
+class _CollectorRequestFactory:
+    """Convert the manifest-bound canonical fixture into the CollectorRequest model."""
+
+    def __init__(self, fixture_factory):
+        self._fixture_factory = fixture_factory
+
+    @property
+    def identity(self):
+        return self._fixture_factory.identity
+
+    @property
+    def manifest_sha256(self):
+        return self._fixture_factory.manifest_sha256
+
+    @property
+    def max_requests(self):
+        return self._fixture_factory.max_requests
+
+    @property
+    def cursor(self):
+        return self._fixture_factory.cursor
+
+    def __call__(self):
+        fixture = self._fixture_factory()
+        return CollectorRequest(
+            request_id=fixture["request_id"],
+            source_endpoint=fixture["source_endpoint"],
+            capture_reason=fixture["capture_reason"],
+            request_context=fixture["request_context"],
+            body=fixture["body"],
+            created_at=datetime.fromisoformat(fixture["created_at"]),
+            symbol=fixture["symbol"],
+        )
+
+
 def _runtime_factory(store, writer_holder):
     def store_factory(_path):
         return store
@@ -207,12 +245,13 @@ def _collector(session_id, transport=None):
 
 
 def _composition(store, writer_holder, collector, factory, session_id):
+    request_builder = _CollectorRequestFactory(factory)
     return build_synthetic_application(
         _config(session_id),
         rest_specs=(RestCollectorSpec(
             collector=collector,
             schedule_id="c4-5c-4-schedule",
-            request_factory=factory,
+            request_factory=request_builder,
             interval_sec=3600,
             request_factory_identity=factory.identity,
             manifest_sha256=MANIFEST_SHA256,
@@ -243,7 +282,7 @@ async def test_c4_5c_4_manifest_factory_scheduler_host_writer_lifecycle(monkeypa
         assert composition.rest_scheduler.state == "RUNNING"
         assert factory.cursor == 1
         result = await asyncio.wait_for(composition.rest_scheduler.get_result(), timeout=1)
-        assert result.status == "COMPLETED"
+        assert result.status == "COMPLETED", result.error_type
         assert result.value.status == "PERSISTED"
         assert result.value.capture_id == "c4-5c-4-request-001"
         assert store.captures[0].payload_raw == b'{"output":{"symbol":"005930","price":"1"}}'
@@ -323,7 +362,7 @@ async def test_c4_5c_4_direct_host_collection_is_rejected_after_host_stop(monkey
 
     await composition.start()
     result = await asyncio.wait_for(composition.rest_scheduler.get_result(), timeout=1)
-    assert result.status == "COMPLETED"
+    assert result.status == "COMPLETED", result.error_type
     await composition.stop(notes="C4-5C-4 direct collection test")
 
     direct = CollectorRequest(
