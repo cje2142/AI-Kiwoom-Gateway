@@ -317,6 +317,9 @@ async def test_c4_5c_4_direct_host_collection_is_rejected_after_host_stop(monkey
     factory = _factory()
     collector = _collector("c4-5c-4-direct")
     composition = _composition(store, writer_holder, collector, factory, "c4-5c-4-direct")
+    proof = verify_fake_dependency_graph(composition)
+    assert proof.verified is True
+    assert factory.cursor == 0
 
     await composition.start()
     result = await asyncio.wait_for(composition.rest_scheduler.get_result(), timeout=1)
