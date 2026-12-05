@@ -861,7 +861,7 @@ async def test_openapi_futures_poll_runner_is_host_owned_and_client_closes_befor
         OpenApiFuturesPollingConfig, OpenApiFuturesPollingRunner,
     )
     from ai_kiwoom_gateway.collectors.openapi_futures import (
-        OpenApiFuturesCollector, OpenApiPollResult,
+        OpenApiFuturesCollector,
     )
     from ai_kiwoom_gateway.runtime.storage_ingestion import (
         StorageIngestionConfig, StorageIngestionComponents,
@@ -872,8 +872,23 @@ async def test_openapi_futures_poll_runner_is_host_owned_and_client_closes_befor
     async def submit(_capture, **_kwargs):
         raise AssertionError("polling is synthetic and empty")
 
+    class EmptyAdapterClient:
+        async def events_after(self, after_sequence, *, limit):
+            from ai_kiwoom_gateway.openapi_windows.client import AdapterEventBatch
+            return AdapterEventBatch(
+                after_sequence=after_sequence,
+                oldest_sequence=None,
+                latest_sequence=after_sequence,
+                overflow_detected=False,
+                events=(),
+                event_count=0,
+            )
+
+        async def aclose(self):
+            events.append(("client.closed", runtime.state))
+
     collector = OpenApiFuturesCollector(
-        client=object(), storage_submitter=submit,
+        client=EmptyAdapterClient(), storage_submitter=submit,
         session_id="host-futures-session",
     )
     db_path = tmp_path / "host-futures-v02.sqlite3"
@@ -910,6 +925,7 @@ async def test_openapi_futures_poll_runner_is_host_owned_and_client_closes_befor
     async def close_runner_and_client():
         events.append(("runner.close", runtime.state))
         await runner.close()
+        await collector._client.aclose()
         events.append(("client.close", runtime.state))
 
     host = StorageIngestionHost(

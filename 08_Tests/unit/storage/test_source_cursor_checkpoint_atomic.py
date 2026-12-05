@@ -46,17 +46,9 @@ def _store(tmp_path):
     conn = sqlite3.connect(tmp_path / "cursor.sqlite3")
     conn.row_factory = sqlite3.Row
     store = SQLiteStore(conn)
-    store.initialize_schema("04_Core/storage/schema_v0.1.sql")
-    store.connection.execute(
-        """CREATE TABLE source_cursor_checkpoint(
-            source_identity TEXT NOT NULL,
-            collector_id TEXT NOT NULL,
-            last_adapter_sequence INTEGER NOT NULL CHECK(last_adapter_sequence >= 0),
-            updated_at TEXT NOT NULL,
-            PRIMARY KEY(source_identity, collector_id)
-        )"""
+    store.initialize_schema(
+        "04_Core/storage/schema_v0.2.sql", expected_version="0.2"
     )
-    store.connection.commit()
     store.create_session(session_id="session-a", gateway_version="test",
                          config_hash="test", host_instance_id="test")
     store.initialize_source_cursor_checkpoint(

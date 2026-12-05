@@ -206,7 +206,7 @@ async def test_start_failure_finalizes_created_session_as_crashed(tmp_path):
 
 @pytest.mark.asyncio
 async def test_openapi_futures_collector_receives_runtime_writer_and_rejecting_stop_binding(tmp_path):
-    async def old_submit(_capture):
+    async def old_submit(_capture, **_kwargs):
         raise AssertionError("constructor submitter must be replaced by Runtime")
 
     collector = OpenApiFuturesCollector(
@@ -214,8 +214,28 @@ async def test_openapi_futures_collector_receives_runtime_writer_and_rejecting_s
         storage_submitter=old_submit,
         session_id="openapi-runtime-binding",
     )
+    db_path = tmp_path / "openapi-runtime-binding.sqlite3"
+    seed = SQLiteStore.open(db_path)
+    seed.initialize_schema("04_Core/storage/schema_v0.2.sql", expected_version="0.2")
+    seed.initialize_source_cursor_checkpoint(
+        source_identity="adapter-runtime-binding",
+        collector_id=collector.collector_id,
+        initial_sequence=0,
+    )
+    seed.close()
+
     runtime = StorageIngestionRuntime(
-        _config(tmp_path, session_id="openapi-runtime-binding"),
+        StorageIngestionConfig(
+            database_path=db_path,
+            schema_path="04_Core/storage/schema_v0.2.sql",
+            realtime_root=tmp_path / "raw",
+            session_id="openapi-runtime-binding",
+            gateway_version="0.2-test",
+            config_hash="synthetic",
+            host_instance_id="pytest",
+            schema_version="0.2",
+            openapi_source_identity="adapter-runtime-binding",
+        ),
         components=StorageIngestionComponents(realtime_collectors=(collector,)),
     )
 
@@ -224,6 +244,8 @@ async def test_openapi_futures_collector_receives_runtime_writer_and_rejecting_s
     assert runtime.state == "RUNNING"
     assert collector._submit == runtime.writer.submit
     assert collector._submit.__self__ is runtime.writer
+    assert collector.source_identity == "adapter-runtime-binding"
+    assert collector.after_sequence == 0
 
     await runtime.stop(notes="OpenAPI submitter injection test")
     with pytest.raises(StorageError, match="stopping"):

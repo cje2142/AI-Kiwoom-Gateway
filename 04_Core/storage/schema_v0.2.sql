@@ -1,4 +1,4 @@
--- AI-Kiwoom-Gateway local storage schema v0.1
+-- AI-Kiwoom-Gateway local storage schema v0.2
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
 
