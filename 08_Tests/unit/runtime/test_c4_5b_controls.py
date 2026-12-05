@@ -522,7 +522,19 @@ def test_fake_graph_rejects_wrong_host_runner_type():
         ),),
     )
     binding = composition.host._runners[0]
-    object.__setattr__(composition.host, "_runners", (replace(binding, runner=object()),))
+
+    class WrongRunner:
+        async def run(self):
+            return None
+
+        async def close(self):
+            return None
+
+    wrong_runner = WrongRunner()
+    object.__setattr__(
+        composition.host, "_runners",
+        (replace(binding, runner=wrong_runner, close=wrong_runner.close),),
+    )
     with pytest.raises(FakeGraphError, match="HOST_RUNNER_REFERENCE_TYPE_UNSUPPORTED"):
         verify_fake_dependency_graph(composition)
 
