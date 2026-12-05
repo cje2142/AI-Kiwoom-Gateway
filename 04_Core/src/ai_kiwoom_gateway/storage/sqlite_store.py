@@ -240,6 +240,8 @@ class SQLiteStore:
         """Explicit bootstrap helper; never called automatically."""
         if not source_identity or not source_identity.strip() or initial_sequence < 0:
             raise ValueError("valid source identity and non-negative sequence are required")
+        if not collector_id or not collector_id.strip():
+            raise ValueError("collector_id must not be empty")
         try:
             self.connection.execute(
                 """INSERT INTO source_cursor_checkpoint
@@ -247,7 +249,19 @@ class SQLiteStore:
                    VALUES (?, ?, ?, ?) ON CONFLICT(source_identity, collector_id) DO NOTHING""",
                 (source_identity, collector_id, initial_sequence, datetime.now(timezone.utc).isoformat()),
             )
+            row = self.connection.execute(
+                """SELECT last_adapter_sequence FROM source_cursor_checkpoint
+                   WHERE source_identity=? AND collector_id=?""",
+                (source_identity, collector_id),
+            ).fetchone()
+            if row is None or int(row["last_adapter_sequence"]) != initial_sequence:
+                self.connection.rollback()
+                raise StorageError(
+                    "source cursor bootstrap conflict: existing checkpoint differs from requested initial sequence"
+                )
             self._commit_write()
+        except StorageError:
+            raise
         except sqlite3.Error as exc:
             self._rollback_write_failure(exc)
             raise StorageError("failed to initialize source cursor checkpoint") from exc
