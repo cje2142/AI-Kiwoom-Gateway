@@ -5,6 +5,7 @@ filesystem, network, credential, or lifecycle operations.
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 from dataclasses import dataclass
@@ -66,6 +67,7 @@ class FixtureSequenceRequestFactory:
     identity: RequestFactoryIdentity
     manifest_sha256: str
     fixtures: tuple[Any, ...]
+    _fixtures_canonical_json: bytes = b""
     _cursor: int = 0
 
     FACTORY_KIND = "C4_5C_FIXTURE_SEQUENCE"
@@ -85,17 +87,20 @@ class FixtureSequenceRequestFactory:
             raise ValueError("fixture sequence must not be empty")
         if len(self.fixtures) > 100:
             raise ValueError("fixture sequence exceeds hard limit")
-        actual_digest = self.digest_fixtures(self.fixtures)
+        canonical = self.canonical_fixtures_json(self.fixtures)
+        actual_digest = hashlib.sha256(canonical).hexdigest()
         if actual_digest != self.identity.fixture_sha256:
             raise ValueError("fixture sequence digest mismatch")
+        object.__setattr__(self, "_fixtures_canonical_json", canonical)
+        object.__setattr__(self, "fixtures", tuple(json.loads(canonical.decode("utf-8"))))
         if self._cursor != 0:
             raise ValueError("fixture sequence cursor must start at zero")
         object.__setattr__(self, "_cursor_lock", Lock())
 
     @staticmethod
-    def digest_fixtures(fixtures: tuple[Any, ...]) -> str:
+    def canonical_fixtures_json(fixtures: tuple[Any, ...]) -> bytes:
         try:
-            encoded = json.dumps(
+            return json.dumps(
                 fixtures,
                 ensure_ascii=False,
                 sort_keys=True,
@@ -104,7 +109,12 @@ class FixtureSequenceRequestFactory:
             ).encode("utf-8")
         except (TypeError, ValueError) as exc:
             raise ValueError("request fixtures must be canonical JSON values") from exc
-        return hashlib.sha256(encoded).hexdigest()
+
+    @staticmethod
+    def digest_fixtures(fixtures: tuple[Any, ...]) -> str:
+        return hashlib.sha256(
+            FixtureSequenceRequestFactory.canonical_fixtures_json(fixtures)
+        ).hexdigest()
 
     @property
     def max_requests(self) -> int:
@@ -120,7 +130,10 @@ class FixtureSequenceRequestFactory:
             if index >= len(self.fixtures):
                 raise RequestFactoryContractError("REQUEST_FIXTURE_SEQUENCE_EXHAUSTED")
             object.__setattr__(self, "_cursor", index + 1)
-            return self.fixtures[index]
+            # Return a detached value so callers cannot mutate the canonical
+            # fixture retained by this factory after it has been verified.
+            canonical_items = json.loads(self._fixtures_canonical_json.decode("utf-8"))
+            return canonical_items[index]
 
 
 def verify_manifest_bound_request_factory(
@@ -140,6 +153,6 @@ def verify_manifest_bound_request_factory(
         raise RequestFactoryContractError("REQUEST_FACTORY_BOUND_MISMATCH")
     if factory.cursor != 0:
         raise RequestFactoryContractError("REQUEST_FACTORY_ALREADY_CONSUMED")
-    if factory.digest_fixtures(factory.fixtures) != expected_identity.fixture_sha256:
+    if hashlib.sha256(factory._fixtures_canonical_json).hexdigest() != expected_identity.fixture_sha256:
         raise RequestFactoryContractError("REQUEST_FACTORY_FIXTURE_DIGEST_MISMATCH")
     return factory
