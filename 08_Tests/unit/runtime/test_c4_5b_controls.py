@@ -14,7 +14,6 @@ from ai_kiwoom_gateway.runtime.c4_5b_run_claim import (
 )
 from ai_kiwoom_gateway.runtime.c4_5b_fake_graph import (
     FakeGraphError, verify_fake_dependency_graph,
-    _verify_fake_token_provider, _verify_rest_dependencies,
 )
 
 
@@ -306,33 +305,6 @@ def test_claim_rejects_tampered_signed_approval_file(tmp_path):
             repository_root=repo_root, expected_repository=REPO,
             expected_manifest_sha256=digest, expected_run_id=manifest["run_id"],
         )
-
-def _verify_rest_dependencies(collectors):
-    """Pure dependency-type check used by composition verification and unit tests."""
-    from ai_kiwoom_gateway.auth.kiwoom_issuer import KiwoomTokenIssuer
-    from ai_kiwoom_gateway.auth.token_manager import TokenManager
-    from ai_kiwoom_gateway.collectors.rest.base import BaseRestCollector
-    from ai_kiwoom_gateway.runtime.c4_5b_test_fakes import FakeTokenIssuer
-    from ai_kiwoom_gateway.transport.fake_transport import FakeRestTransport
-    from ai_kiwoom_gateway.transport.httpx_transport import HttpxRestTransport
-
-    for collector in collectors:
-        if not isinstance(collector, BaseRestCollector):
-            raise FakeGraphError("REST_COLLECTOR_TYPE_UNSUPPORTED")
-        transport = getattr(collector, "_transport", None)
-        if type(transport) is not FakeRestTransport:
-            if isinstance(transport, HttpxRestTransport) or transport is not None:
-                raise FakeGraphError("REST_TRANSPORT_NOT_FAKE")
-            raise FakeGraphError("REST_TRANSPORT_MISSING")
-        token_manager = getattr(collector, "_token_manager", None)
-        if type(token_manager) is not TokenManager:
-            raise FakeGraphError("REST_TOKEN_MANAGER_NOT_SUPPORTED")
-        issuer = getattr(token_manager, "_issuer", None)
-        if isinstance(issuer, KiwoomTokenIssuer):
-            raise FakeGraphError("LIVE_TOKEN_ISSUER_FORBIDDEN")
-        if type(issuer) is not FakeTokenIssuer:
-            raise FakeGraphError("REST_TOKEN_ISSUER_NOT_FAKE")
-    return True
 
 
 def test_fake_graph_inspector_rejects_unknown_composition():
