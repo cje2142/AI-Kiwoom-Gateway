@@ -92,7 +92,7 @@ def test_ed25519_rejects_unknown_actor_wrong_digest_and_bad_signature():
     with pytest.raises(ApprovalAuthenticationError, match="APPROVAL_BINDING_MISMATCH"):
         authenticate_signed_approval(**{**common, "expected_manifest_sha256": "c" * 64})
     with pytest.raises(ApprovalAuthenticationError, match="APPROVAL_SIGNATURE_INVALID"):
-        authenticate_signed_approval(**{**common, "signature_b64url": base64.urlsafe_b64encode(b"\\x00" * 64).decode().rstrip("=")})
+        authenticate_signed_approval(**{**common, "signature_b64url": base64.urlsafe_b64encode(bytes(64)).decode().rstrip("=")})
 
 
 def _manifest_files(tmp_path):
