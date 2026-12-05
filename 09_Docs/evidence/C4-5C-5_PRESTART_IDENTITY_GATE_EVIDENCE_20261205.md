@@ -4,7 +4,7 @@
 - Pull request: [#199 — Synthetic pre-start Runner identity gate](https://github.com/cje2142/AI-Kiwoom-Gateway/pull/199)
 - Scope: Synthetic/Fake-only, inspection-only verification of the pre-start Runner callback ownership and composition identity.
 - Base SHA: `c552252b9d74a9c28c6ff24d9439bd487913e1a9`
-- Validated head SHA: `c51eaccb706d61f1cea0c949b4beed1b1fd2043a `
+- Implementation validation SHA: `c51eaccb706d61f1cea0c949b4beed1b1fd2043a`
 
 ## Owner-run Windows validation
 
@@ -39,3 +39,9 @@ These are owner-run results, not tests executed by the GitHub connector.
 - Fake-only gate is not a production activation gate.
 - No Actions, merge, main changes, runtime start, Ops, Adapter/Consumer operations, network, credentials, DB/SQLite, or orders are authorized by this evidence.
 - Any production activation path requires separate explicit authorization and authenticated identity/lifecycle approval.
+
+
+## Evidence-record commit
+
+- Evidence record committed at: `0952c3298fa8eadbbdf76189e0bce07d6896e96e`
+- The documentation-only commit changes the PR head after the owner test run. No source code changed in that commit; the 626-test run remains attributable to implementation SHA `c51eaccb706d61f1cea0c949b4beed1b1fd2043a`, not to the documentation commit.
