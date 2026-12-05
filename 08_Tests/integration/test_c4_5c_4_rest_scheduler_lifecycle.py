@@ -267,17 +267,24 @@ async def test_c4_5c_4_host_shutdown_drains_accepted_manifest_request(monkeypatc
     entered = asyncio.Event()
     release = asyncio.Event()
 
-    class BlockingTransport(FakeRestTransport):
-        async def request(self, request):
-            entered.set()
-            await release.wait()
-            return await super().request(request)
-
-    transport = BlockingTransport()
+    transport = FakeRestTransport()
     transport.enqueue_response(body_bytes=b'{"output":{"symbol":"005930","price":"1"}}')
+    original_request = transport.request
+
+    async def blocked_request(request):
+        entered.set()
+        await release.wait()
+        return await original_request(request)
+
+    # Keep the exact allowlisted FakeRestTransport type while blocking one
+    # synthetic request to exercise Host-owned drain ordering.
+    monkeypatch.setattr(transport, "request", blocked_request)
     factory = _factory()
     collector = _collector("c4-5c-4-drain", transport)
     composition = _composition(store, writer_holder, collector, factory, "c4-5c-4-drain")
+    proof = verify_fake_dependency_graph(composition)
+    assert proof.verified is True
+    assert factory.cursor == 0
 
     start_task = asyncio.create_task(composition.start())
     await asyncio.wait_for(entered.wait(), timeout=1)
