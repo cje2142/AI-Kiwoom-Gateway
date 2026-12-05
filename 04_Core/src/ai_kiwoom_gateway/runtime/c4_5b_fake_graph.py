@@ -304,8 +304,6 @@ def verify_pre_start_identity_gate(
         raise FakeGraphError("PRESTART_SCHEDULER_NOT_NEW")
     if host._runtime is not runtime:
         raise FakeGraphError("PRESTART_HOST_RUNTIME_IDENTITY_MISMATCH")
-    if tuple(host._runners) != tuple(host._runners):
-        raise FakeGraphError("PRESTART_HOST_RUNNER_BINDINGS_UNSTABLE")
     if tuple(host._rest_schedulers) != (() if scheduler is None else (scheduler,)):
         raise FakeGraphError("PRESTART_HOST_SCHEDULER_IDENTITY_MISMATCH")
 
