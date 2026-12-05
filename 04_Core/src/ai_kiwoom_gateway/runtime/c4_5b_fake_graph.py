@@ -49,6 +49,37 @@ def _verify_fake_token_provider(value: Any, role: str) -> str:
     return "FakeTokenProvider"
 
 
+def _verify_rest_dependencies(collectors: tuple[Any, ...]) -> bool:
+    """Prove only primitive REST dependencies; never invokes them."""
+    for collector in collectors:
+        if not isinstance(collector, BaseRestCollector):
+            raise FakeGraphError("REST_COLLECTOR_TYPE_UNSUPPORTED")
+        transport = getattr(collector, "_transport", None)
+        if type(transport) is not FakeRestTransport:
+            if isinstance(transport, HttpxRestTransport) or transport is not None:
+                raise FakeGraphError("REST_TRANSPORT_NOT_FAKE")
+            raise FakeGraphError("REST_TRANSPORT_MISSING")
+        token_manager = getattr(collector, "_token_manager", None)
+        if type(token_manager) is not TokenManager:
+            raise FakeGraphError("REST_TOKEN_MANAGER_NOT_SUPPORTED")
+        issuer = getattr(token_manager, "_issuer", None)
+        if isinstance(issuer, KiwoomTokenIssuer):
+            raise FakeGraphError("LIVE_TOKEN_ISSUER_FORBIDDEN")
+        if type(issuer) is not FakeTokenIssuer:
+            raise FakeGraphError("REST_TOKEN_ISSUER_NOT_FAKE")
+        secrets_provider = getattr(issuer, "_secrets", None)
+        if isinstance(secrets_provider, (EnvironmentSecretProvider, WindowsCredentialManagerSecretProvider)):
+            raise FakeGraphError("SECRET_PROVIDER_FORBIDDEN")
+        if type(getattr(issuer, "_transport", None)) is not FakeRestTransport:
+            raise FakeGraphError("ISSUER_TRANSPORT_NOT_FAKE")
+        from ai_kiwoom_gateway.collectors.rest.base import _default_resolver
+        if getattr(collector, "_endpoint_resolver", None) is not _default_resolver:
+            raise FakeGraphError("REST_ENDPOINT_RESOLVER_NOT_ALLOWLISTED")
+        if getattr(collector, "_execution_enabled", True) is not False:
+            raise FakeGraphError("REST_EXECUTION_FLAG_NOT_FALSE")
+    return True
+
+
 def verify_fake_dependency_graph(
     composition: ApplicationComposition,
 ) -> FakeGraphEvidence:
@@ -94,37 +125,12 @@ def verify_fake_dependency_graph(
         # test-only request factory contract exists, this graph is unprovable.
         raise FakeGraphError("REST_SCHEDULER_REQUEST_FACTORY_UNVERIFIABLE")
 
+    _verify_rest_dependencies(tuple(composition.rest_collectors))
     for index, collector in enumerate(composition.rest_collectors):
-        if not isinstance(collector, BaseRestCollector):
-            raise FakeGraphError("REST_COLLECTOR_TYPE_UNSUPPORTED")
-        if id(collector) in seen:
-            raise FakeGraphError("DEPENDENCY_INSTANCE_REUSED")
-        seen.add(id(collector))
-        transport = getattr(collector, "_transport", None)
-        token_manager = getattr(collector, "_token_manager", None)
-        if type(transport) is not FakeRestTransport:
-            if isinstance(transport, HttpxRestTransport) or transport is not None:
-                raise FakeGraphError("REST_TRANSPORT_NOT_FAKE")
-            raise FakeGraphError("REST_TRANSPORT_MISSING")
-        if type(token_manager) is not TokenManager:
-            raise FakeGraphError("REST_TOKEN_MANAGER_NOT_SUPPORTED")
-        issuer = getattr(token_manager, "_issuer", None)
-        if type(issuer) is not FakeTokenIssuer:
-            if isinstance(issuer, KiwoomTokenIssuer):
-                raise FakeGraphError("LIVE_TOKEN_ISSUER_FORBIDDEN")
-            raise FakeGraphError("REST_TOKEN_ISSUER_NOT_FAKE")
-        secrets = getattr(issuer, "_secrets", None)
-        if isinstance(secrets, (EnvironmentSecretProvider, WindowsCredentialManagerSecretProvider)):
-            raise FakeGraphError("SECRET_PROVIDER_FORBIDDEN")
-        issuer_transport = getattr(issuer, "_transport", None)
-        if type(issuer_transport) is not FakeRestTransport:
-            raise FakeGraphError("ISSUER_TRANSPORT_NOT_FAKE")
-        endpoint_resolver = getattr(collector, "_endpoint_resolver", None)
-        from ai_kiwoom_gateway.collectors.rest.base import _default_resolver
-        if endpoint_resolver is not _default_resolver:
-            raise FakeGraphError("REST_ENDPOINT_RESOLVER_NOT_ALLOWLISTED")
-        if getattr(collector, "_execution_enabled", True) is not False:
-            raise FakeGraphError("REST_EXECUTION_FLAG_NOT_FALSE")
+        transport = collector._transport
+        token_manager = collector._token_manager
+        issuer = token_manager._issuer
+        issuer_transport = issuer._transport
         nodes.extend((
             (f"rest[{index}].collector", type(collector).__qualname__),
             (f"rest[{index}].transport", type(transport).__qualname__),
@@ -133,7 +139,7 @@ def verify_fake_dependency_graph(
             (f"rest[{index}].issuer_transport", type(issuer_transport).__qualname__),
             (f"rest[{index}].endpoint_resolver", "allowlisted-default"),
         ))
-        seen.update((id(transport), id(token_manager), id(issuer), id(issuer_transport)))
+        seen.update((id(collector), id(transport), id(token_manager), id(issuer), id(issuer_transport)))
         rest_count += 1
         issuer_count += 1
 
