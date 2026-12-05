@@ -8,7 +8,8 @@ import pytest
 
 from ai_kiwoom_gateway.auth.token_manager import TokenManager
 from ai_kiwoom_gateway.capture.models import PendingRawCapture
-from ai_kiwoom_gateway.collectors.rest.base import BaseRestCollector
+from ai_kiwoom_gateway.collectors.rest import base as rest_base
+from ai_kiwoom_gateway.collectors.rest.base import BaseRestCollector, _default_resolver
 from ai_kiwoom_gateway.collectors.rest.models import CollectorRequest, EndpointSpec
 from ai_kiwoom_gateway.errors import StorageError
 from ai_kiwoom_gateway.runtime.c4_5b_fake_graph import verify_fake_dependency_graph
@@ -165,8 +166,8 @@ def _runtime_factory(store, writer_holder):
     return factory
 
 
-def _collector(session_id, transport=None):
-    def endpoint_resolver(source_endpoint: str, execution_enabled: bool):
+def _allow_synthetic_endpoint(monkeypatch):
+    def resolve(source_endpoint: str, *, execution_enabled: bool):
         assert execution_enabled is False
         assert source_endpoint == "c4-5c-4-synthetic"
         return EndpointSpec(
@@ -181,6 +182,12 @@ def _collector(session_id, transport=None):
             asset_class="SYNTHETIC",
         )
 
+    # The collector keeps the exact allowlisted resolver object. Only its
+    # test-time endpoint lookup is replaced; production registry stays untouched.
+    monkeypatch.setattr(rest_base, "require_endpoint_allowed", resolve)
+
+
+def _collector(session_id, transport=None):
     token_manager = TokenManager(
         issuer=FakeTokenIssuer(transport=FakeRestTransport()),
         refresh_safety_margin_sec=0,
@@ -194,7 +201,7 @@ def _collector(session_id, transport=None):
         token_manager=token_manager,
         transport=transport or FakeRestTransport(),
         storage_writer=object(),
-        endpoint_resolver=endpoint_resolver,
+        endpoint_resolver=_default_resolver,
         execution_enabled=False,
     )
 
@@ -215,7 +222,8 @@ def _composition(store, writer_holder, collector, factory, session_id):
 
 
 @pytest.mark.asyncio
-async def test_c4_5c_4_manifest_factory_scheduler_host_writer_lifecycle():
+async def test_c4_5c_4_manifest_factory_scheduler_host_writer_lifecycle(monkeypatch):
+    _allow_synthetic_endpoint(monkeypatch)
     store = _InertStore()
     writer_holder = {}
     factory = _factory()
@@ -252,7 +260,8 @@ async def test_c4_5c_4_manifest_factory_scheduler_host_writer_lifecycle():
 
 
 @pytest.mark.asyncio
-async def test_c4_5c_4_host_shutdown_drains_accepted_manifest_request():
+async def test_c4_5c_4_host_shutdown_drains_accepted_manifest_request(monkeypatch):
+    _allow_synthetic_endpoint(monkeypatch)
     store = _InertStore()
     writer_holder = {}
     entered = asyncio.Event()
@@ -294,7 +303,8 @@ async def test_c4_5c_4_host_shutdown_drains_accepted_manifest_request():
 
 
 @pytest.mark.asyncio
-async def test_c4_5c_4_direct_host_collection_is_rejected_after_host_stop():
+async def test_c4_5c_4_direct_host_collection_is_rejected_after_host_stop(monkeypatch):
+    _allow_synthetic_endpoint(monkeypatch)
     store = _InertStore()
     writer_holder = {}
     factory = _factory()
