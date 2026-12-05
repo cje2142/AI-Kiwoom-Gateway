@@ -47,6 +47,16 @@ class OpenApiFuturesCollector:
         self._builder = OpenApiFuturesRawBuilder()
         self._reset_required = False
 
+    def bind_storage_submitter(self, storage_submitter: Submitter) -> None:
+        """Bind the central StorageWriter submit callback during Runtime.start.
+
+        The Collector keeps its established `_submit` call path; Runtime owns
+        the injection timing and supplies the one shared Writer callback.
+        """
+        if not callable(storage_submitter):
+            raise TypeError("storage_submitter must be callable")
+        self._submit = storage_submitter
+
     @property
     def after_sequence(self) -> int:
         return self._after
