@@ -32,9 +32,6 @@ from ai_kiwoom_gateway.transport.fake_transport import FakeRestTransport
 MANIFEST_SHA256 = hashlib.sha256(b"c4-5c-4-lifecycle-manifest-v1").hexdigest()
 
 
-MANIFEST_SHA256 = hashlib.sha256(b"c4-5c-4-lifecycle-manifest-v1").hexdigest()
-
-
 class _InertStore:
     """In-memory test store contract; it never opens SQLite or the filesystem."""
 
