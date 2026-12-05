@@ -8,6 +8,7 @@ import pytest
 
 from ai_kiwoom_gateway.capture.models import PendingRawCapture
 from ai_kiwoom_gateway.errors import StorageError
+from ai_kiwoom_gateway.collectors.openapi_futures import OpenApiFuturesCollector
 from ai_kiwoom_gateway.runtime.storage_ingestion import (
     StorageIngestionComponents,
     StorageIngestionConfig,
@@ -161,7 +162,7 @@ async def test_invalid_collector_injection_point_fails_before_opening_database(t
         store_factory=store_factory,
     )
 
-    with pytest.raises(TypeError, match="_storage_submitter"):
+    with pytest.raises(TypeError, match="supported storage submitter binding"):
         await runtime.start()
     assert opened is False
     assert runtime.state == "FAILED"
@@ -200,3 +201,29 @@ async def test_start_failure_finalizes_created_session_as_crashed(tmp_path):
         assert "RuntimeError" in row[1]
     finally:
         connection.close()
+
+
+@pytest.mark.asyncio
+async def test_openapi_futures_collector_receives_runtime_writer_and_rejecting_stop_binding(tmp_path):
+    async def old_submit(_capture):
+        raise AssertionError("constructor submitter must be replaced by Runtime")
+
+    collector = OpenApiFuturesCollector(
+        client=object(),
+        storage_submitter=old_submit,
+        session_id="openapi-runtime-binding",
+    )
+    runtime = StorageIngestionRuntime(
+        _config(tmp_path, session_id="openapi-runtime-binding"),
+        components=StorageIngestionComponents(realtime_collectors=(collector,)),
+    )
+
+    assert collector._submit is old_submit
+    await runtime.start()
+    assert runtime.state == "RUNNING"
+    assert collector._submit == runtime.writer.submit
+    assert collector._submit.__self__ is runtime.writer
+
+    await runtime.stop(notes="OpenAPI submitter injection test")
+    with pytest.raises(StorageError, match="stopping"):
+        await collector._submit(_capture("openapi-runtime-binding", "after-stop"))
