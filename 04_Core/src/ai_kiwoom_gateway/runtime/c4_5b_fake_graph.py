@@ -126,6 +126,7 @@ def verify_fake_dependency_graph(
         raise FakeGraphError("REST_SCHEDULER_REQUEST_FACTORY_UNVERIFIABLE")
 
     _verify_rest_dependencies(tuple(composition.rest_collectors))
+    _verify_rest_dependencies(tuple(composition.rest_collectors))
     for index, collector in enumerate(composition.rest_collectors):
         transport = collector._transport
         token_manager = collector._token_manager
