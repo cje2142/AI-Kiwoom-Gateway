@@ -852,3 +852,65 @@ async def test_host_rest_schedule_rejects_after_host_stop_and_direct_bypass_is_n
     assert called is False
     await scheduler.stop()
     assert host.state == "CLOSED"
+
+
+
+@pytest.mark.asyncio
+async def test_openapi_futures_poll_runner_is_host_owned_and_client_closes_before_runtime(tmp_path):
+    from ai_kiwoom_gateway.runtime.openapi_futures_runner import (
+        OpenApiFuturesPollingConfig, OpenApiFuturesPollingRunner,
+    )
+    from ai_kiwoom_gateway.collectors.openapi_futures import OpenApiPollResult
+
+    events = []
+    class Collector:
+        collector_id = "host-futures"
+        session_id = "host-futures-session"
+        after_sequence = 0
+        last_persisted_sequence = 0
+        async def poll_once(self, *, limit):
+            events.append("poll")
+            return OpenApiPollResult(0, 0, 0, False, "CONTIGUOUS")
+
+    class Cursor:
+        async def load(self, *, collector_id, session_id):
+            return 0
+        async def save(self, *, collector_id, session_id, sequence):
+            events.append(("cursor", sequence))
+
+    class Client:
+        async def aclose(self):
+            events.append(("client.close", runtime.state))
+
+    collector = Collector()
+    runner = OpenApiFuturesPollingRunner(
+        collector,
+        config=OpenApiFuturesPollingConfig(30, 10),
+        checkpoint_store=Cursor(),
+    )
+    runtime = StorageIngestionRuntime(_config(tmp_path, "host-futures-runner"))
+
+    async def run_runner():
+        await runner.run()
+
+    async def close_runner_and_client():
+        events.append(("runner.close", runtime.state))
+        await runner.close()
+        await Client().aclose()
+
+    host = StorageIngestionHost(
+        runtime,
+        runners=(StorageRunnerBinding("openapi-futures", run_runner, close_runner_and_client),),
+    )
+    await host.start()
+    for _ in range(100):
+        if "poll" in events:
+            break
+        await asyncio.sleep(0.001)
+    assert "poll" in events
+
+    await host.stop()
+    assert runner.state == "CLOSED"
+    assert ("runner.close", "RUNNING") in events
+    assert ("client.close", "RUNNING") in events
+    assert runtime.state == "CLOSED"
