@@ -43,7 +43,7 @@ These are owner-run results, not tests executed by the GitHub connector.
 
 ## Evidence-record commit
 
-- Prior evidence-record commits: `0952c3298fa8eadbbdf76189e0bce07d6896e96e` and `d934c7c3ad408131639235135dbf3f4b791eb514`.
+- Evidence-record history includes `0952c3298fa8eadbbdf76189e0bce07d6896e96e`, `d934c7c3ad408131639235135dbf3f4b791eb514`, and this follow-up documentation revision.
 - The documentation-only commit changes the PR head after the owner test run. No source code changed in that commit; the 626-test run remains attributable to implementation SHA `c51eaccb706d61f1cea0c949b4beed1b1fd2043a`, not to the documentation commit.
 
 ## Follow-up source commit
@@ -51,3 +51,5 @@ These are owner-run results, not tests executed by the GitHub connector.
 - Close-owner focused test update: `8770bb081ca563df59845288638d15a76afd7e33`.
 - This source commit has not yet been validated by the owner on Windows. Do not attribute the earlier 626-pass result to this commit.
 - After validation, replace this pending status with the exact owner-run command/results SHA.
+
+- Latest evidence-document commit (this revision): `e83eb4f2cae9e9f1bb93d02fc1a339c33ab9649e`.
