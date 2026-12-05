@@ -58,6 +58,14 @@ class OpenApiFuturesCollector:
         self._submit = storage_submitter
 
     @property
+    def collector_id(self) -> str:
+        return self._collector_id
+
+    @property
+    def session_id(self) -> str:
+        return self._session_id
+
+    @property
     def after_sequence(self) -> int:
         return self._after
 
