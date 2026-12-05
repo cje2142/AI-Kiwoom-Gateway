@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import hashlib
 from datetime import datetime, timezone
-from types import SimpleNamespace
 
 import pytest
 
