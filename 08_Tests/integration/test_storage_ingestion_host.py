@@ -8,6 +8,7 @@ import pytest
 
 from ai_kiwoom_gateway.capture.models import PendingRawCapture
 from ai_kiwoom_gateway.errors import StorageError
+from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
 from ai_kiwoom_gateway.runtime.storage_ingestion import (
     StorageIngestionConfig,
     StorageIngestionRuntime,

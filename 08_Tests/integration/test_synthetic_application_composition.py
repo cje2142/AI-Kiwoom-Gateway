@@ -25,6 +25,7 @@ from ai_kiwoom_gateway.runtime.synthetic_application import (
     compose_synthetic_application,
 )
 from ai_kiwoom_gateway.storage.models import StorageAck
+from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
 from ai_kiwoom_gateway.transport.fake_realtime import FakeRealtimeTransport
 from ai_kiwoom_gateway.transport.models import TransportResponse
 
@@ -33,15 +34,36 @@ def _config(tmp_path: Path, session_id: str) -> StorageIngestionConfig:
     root = Path(__file__).resolve().parents[2]
     return StorageIngestionConfig(
         database_path=tmp_path / f"{session_id}.sqlite3",
-        schema_path=root / "04_Core" / "storage" / "schema_v0.1.sql",
+        schema_path=root / "04_Core" / "storage" / "schema_v0.2.sql",
         realtime_root=tmp_path / "segments",
         session_id=session_id,
         gateway_version="0.1.0-synthetic",
         config_hash=f"synthetic-{session_id}",
         host_instance_id="synthetic-host",
+        schema_version="0.2",
+        openapi_source_identity="synthetic-adapter",
         queue_maxsize=8,
         sequence_range_size=8,
     )
+
+
+
+def _seed_openapi_cursor(tmp_path: Path, session_id: str, collector_id: str) -> None:
+    root = Path(__file__).resolve().parents[2]
+    db_path = tmp_path / f"{session_id}.sqlite3"
+    store = SQLiteStore.open(db_path)
+    try:
+        store.initialize_schema(
+            root / "04_Core" / "storage" / "schema_v0.2.sql",
+            expected_version="0.2",
+        )
+        store.initialize_source_cursor_checkpoint(
+            source_identity="synthetic-adapter",
+            collector_id=collector_id,
+            initial_sequence=0,
+        )
+    finally:
+        store.close()
 
 
 class FakeTokenManager:
@@ -268,6 +290,11 @@ async def test_three_family_application_injects_writer_before_any_collector_runs
     assert app.host.state == "NEW"
     assert rest_collector._storage_writer is initial_rest_writer
     assert not (tmp_path / "synthetic-three-families.sqlite3").exists()
+
+    # Explicit test-only bootstrap: Runtime itself never auto-creates a cursor.
+    _seed_openapi_cursor(
+        tmp_path, "synthetic-three-families", openapi_collector.collector_id
+    )
 
     await app.start()
     assert app.runtime.state == "RUNNING"

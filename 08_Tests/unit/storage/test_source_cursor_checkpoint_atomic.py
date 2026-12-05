@@ -77,7 +77,7 @@ def test_cas_conflict_rolls_back_raw_insert(tmp_path):
     with pytest.raises(StorageError, match="compare-and-set"):
         store.persist_raw_capture_with_source_cursor(
             capture, store_sequence=1, source_identity="adapter-A",
-            expected_previous_sequence=1, adapter_sequence=2,
+            expected_previous_sequence=0, adapter_sequence=2,
         )
     assert store.fetch_raw_capture(capture.capture_id) is None
     assert store.load_source_cursor_checkpoint(

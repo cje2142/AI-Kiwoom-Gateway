@@ -56,6 +56,7 @@ async def test_collector_persists_in_adapter_sequence_order() -> None:
             client=OpenApiWindowsClient(client=http),
             storage_submitter=submit,
             session_id="s",
+            source_identity="adapter-A",
         )
         result = await collector.poll_once()
         assert result.persisted_count == 2
