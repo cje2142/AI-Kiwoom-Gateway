@@ -1072,9 +1072,15 @@ async def test_host_runner_persists_synthetic_openapi_event_and_resumes_checkpoi
     assert client.closed is True
     assert host.state == "CLOSED"
 
-    client2 = OneEventAdapterClient()
+    class ResumeOnlyAdapterClient:
+        async def events_after(self, after_sequence, *, limit):
+            raise AssertionError("resume test must verify Runtime cursor injection before polling")
+
+        async def aclose(self):
+            return None
+
     collector2 = OpenApiFuturesCollector(
-        client=client2,
+        client=ResumeOnlyAdapterClient(),
         storage_submitter=lambda *_args, **_kwargs: None,
         session_id="host-openapi-e2e-next-session",
         collector_id=collector_id,
