@@ -78,6 +78,12 @@ class OpenApiFuturesCollector:
         if self._reset_required:
             return OpenApiPollResult(0, 0, self._after, True, "RESET_REQUIRED")
         batch = await self._client.events_after(self._after, limit=limit)
+        declared_event_count = getattr(batch, "event_count", len(batch.events))
+        if int(declared_event_count) != len(batch.events):
+            self._reset_required = True
+        if batch.latest_sequence is not None and batch.events:
+            if int(batch.events[-1]["AdapterSequence"]) > int(batch.latest_sequence):
+                self._reset_required = True
         if batch.overflow_detected:
             self._reset_required = True
 
