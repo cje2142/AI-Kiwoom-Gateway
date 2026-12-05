@@ -141,43 +141,6 @@ def _factory():
     )
 
 
-
-
-class _CollectorRequestFactory:
-    """Convert the manifest-bound canonical fixture into the CollectorRequest model."""
-
-    def __init__(self, fixture_factory):
-        self._fixture_factory = fixture_factory
-
-    @property
-    def identity(self):
-        return self._fixture_factory.identity
-
-    @property
-    def manifest_sha256(self):
-        return self._fixture_factory.manifest_sha256
-
-    @property
-    def max_requests(self):
-        return self._fixture_factory.max_requests
-
-    @property
-    def cursor(self):
-        return self._fixture_factory.cursor
-
-    def __call__(self):
-        fixture = self._fixture_factory()
-        return CollectorRequest(
-            request_id=fixture["request_id"],
-            source_endpoint=fixture["source_endpoint"],
-            capture_reason=fixture["capture_reason"],
-            request_context=fixture["request_context"],
-            body=fixture["body"],
-            created_at=datetime.fromisoformat(fixture["created_at"]),
-            symbol=fixture["symbol"],
-        )
-
-
 def _runtime_factory(store, writer_holder):
     def store_factory(_path):
         return store
@@ -244,13 +207,31 @@ def _collector(session_id, transport=None):
 
 
 def _composition(store, writer_holder, collector, factory, session_id):
-    request_builder = _CollectorRequestFactory(factory)
+    # The manifest verifier requires the exact FixtureSequenceRequestFactory.
+    # Its canonical JSON fixture is converted only at this test collector boundary
+    # into the typed CollectorRequest expected by BaseRestCollector.
+    original_collect = collector.collect
+
+    async def collect_manifest_fixture(request):
+        if isinstance(request, dict):
+            request = CollectorRequest(
+                request_id=request["request_id"],
+                source_endpoint=request["source_endpoint"],
+                capture_reason=request["capture_reason"],
+                request_context=request["request_context"],
+                body=request["body"],
+                created_at=datetime.fromisoformat(request["created_at"]),
+                symbol=request["symbol"],
+            )
+        return await original_collect(request)
+
+    collector.collect = collect_manifest_fixture
     return build_synthetic_application(
         _config(session_id),
         rest_specs=(RestCollectorSpec(
             collector=collector,
             schedule_id="c4-5c-4-schedule",
-            request_factory=request_builder,
+            request_factory=factory,
             interval_sec=3600,
             request_factory_identity=factory.identity,
             manifest_sha256=MANIFEST_SHA256,
