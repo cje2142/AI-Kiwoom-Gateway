@@ -17,6 +17,37 @@ from ai_kiwoom_gateway.runtime.storage_ingestion_host import (
     StorageRunnerBinding,
 )
 
+def test_storage_runner_binding_requires_explicit_runner_reference():
+    class Runner:
+        async def run(self):
+            return None
+
+        async def close(self):
+            return None
+
+    runner = Runner()
+    async def run_binding():
+        return await runner.run()
+
+    binding = StorageRunnerBinding(
+        name="explicit-runner",
+        runner=runner,
+        run=run_binding,
+        close=runner.close,
+    )
+    assert binding.runner is runner
+    assert binding.run is run_binding
+    assert binding.close == runner.close
+
+    with pytest.raises(ValueError, match="runner reference must not be None"):
+        StorageRunnerBinding(
+            name="missing-runner",
+            runner=None,
+            run=run_binding,
+            close=runner.close,
+        )
+
+
 
 def _config(tmp_path, session_id="host-session"):
     return StorageIngestionConfig(
