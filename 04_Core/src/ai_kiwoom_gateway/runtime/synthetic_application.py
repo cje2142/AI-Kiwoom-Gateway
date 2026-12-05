@@ -95,6 +95,7 @@ class ApplicationComposition:
     rest_scheduler: RestScheduler | None
     rest_collectors: tuple[Any, ...]
     realtime_runners: tuple[Any, ...]
+    rest_schedules: tuple[RestSchedule, ...] = ()
 
     async def start(self) -> None:
         """Start Writer/Host first, then its attached REST Scheduler."""
@@ -202,6 +203,8 @@ def build_synthetic_application(
         schedules,
         queue_maxsize=rest_scheduler_queue_maxsize,
     ) if schedules else None
+    if scheduler is not None and tuple(getattr(scheduler, "_schedules", ())) != schedules:
+        raise ValueError("REST scheduler factory must retain supplied schedule objects")
 
     runner_bindings = tuple(
         StorageRunnerBinding(
@@ -227,6 +230,7 @@ def build_synthetic_application(
         rest_scheduler=scheduler,
         rest_collectors=rest_collectors,
         realtime_runners=tuple(spec.runner for spec in realtime_specs),
+        rest_schedules=schedules,
     )
 
 
