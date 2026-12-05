@@ -114,6 +114,10 @@ class FakeAdapterClient:
                     },
                 ),
                 "overflow_detected": False,
+                "after_sequence": after_sequence,
+                "oldest_sequence": after_sequence + 1,
+                "latest_sequence": after_sequence + 1,
+                "event_count": 1,
             },
         )()
 

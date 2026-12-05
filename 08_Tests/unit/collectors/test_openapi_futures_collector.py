@@ -62,6 +62,7 @@ async def test_collector_persists_in_adapter_sequence_order() -> None:
         assert result.latest_sequence == 2
         assert result.continuity_status == "CONTIGUOUS"
         assert [x.collector_sequence for x in captures] == [1, 2]
+        assert collector.last_persisted_sequence == 2
 
 
 @pytest.mark.asyncio
@@ -104,3 +105,68 @@ async def test_collector_marks_reset_required_on_adapter_buffer_overflow() -> No
         result = await collector.poll_once()
         assert result.overflow_detected is True
         assert result.continuity_status == "RESET_REQUIRED"
+        assert collector.last_persisted_sequence == 1
+
+
+@pytest.mark.asyncio
+async def test_collector_rejects_non_contiguous_sequence_and_event_count_mismatch() -> None:
+    payload = {
+        "after_sequence": 0,
+        "oldest_sequence": 1,
+        "latest_sequence": 3,
+        "overflow_detected": False,
+        "event_count": 2,
+        "events": [
+            {
+                "SchemaVersion": "0.1",
+                "EventType": "FUTURES_TRADE_RAW",
+                "Symbol": "A016C000",
+                "RealType": "선물시세",
+                "AdapterSequence": 1,
+                "ReceivedAt": "2026-09-24T10:00:00+00:00",
+                "Fields": {"20": "190000"},
+                "SourceVerification": "VERIFIED_DIRECT_FID_REGISTRY",
+                "ExecutionEnabled": False,
+            },
+            {
+                "SchemaVersion": "0.1",
+                "EventType": "FUTURES_TRADE_RAW",
+                "Symbol": "A016C000",
+                "RealType": "선물시세",
+                "AdapterSequence": 3,
+                "ReceivedAt": "2026-09-24T10:00:00+00:00",
+                "Fields": {"20": "190000"},
+                "SourceVerification": "VERIFIED_DIRECT_FID_REGISTRY",
+                "ExecutionEnabled": False,
+            },
+        ],
+    }
+    async def submit(capture):
+        return StorageAck("PERSISTED", capture.capture_id, 1, "TEST")
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda request: httpx.Response(200, json=payload))
+    ) as http:
+        collector = OpenApiFuturesCollector(
+            client=OpenApiWindowsClient(client=http),
+            storage_submitter=submit,
+            session_id="s",
+        )
+        result = await collector.poll_once()
+        assert result.continuity_status == "RESET_REQUIRED"
+        assert result.persisted_count == 0
+        assert collector.last_persisted_sequence == 0
+
+    payload["events"] = payload["events"][:1]
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda request: httpx.Response(200, json=payload))
+    ) as http:
+        collector = OpenApiFuturesCollector(
+            client=OpenApiWindowsClient(client=http),
+            storage_submitter=submit,
+            session_id="s",
+        )
+        result = await collector.poll_once()
+        assert result.continuity_status == "RESET_REQUIRED"
+        assert result.persisted_count == 0
+        assert collector.last_persisted_sequence == 0

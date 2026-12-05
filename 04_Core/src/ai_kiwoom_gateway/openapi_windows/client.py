@@ -15,6 +15,7 @@ class AdapterEventBatch:
     latest_sequence: int | None
     overflow_detected: bool
     events: tuple[dict[str, Any], ...]
+    event_count: int | None = None
 
 
 class OpenApiWindowsClient:
@@ -81,6 +82,7 @@ class OpenApiWindowsClient:
             latest_sequence=_optional_int(payload.get("latest_sequence")),
             overflow_detected=bool(payload.get("overflow_detected", False)),
             events=tuple(normalized_events),
+            event_count=_optional_int(payload.get("event_count", len(normalized_events))),
         )
 
     async def aclose(self) -> None:
