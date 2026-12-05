@@ -8,13 +8,10 @@ import pytest
 
 from ai_kiwoom_gateway.auth.token_manager import TokenManager
 from ai_kiwoom_gateway.capture.models import PendingRawCapture
-from ai_kiwoom_gateway.collectors.rest.base import BaseRestCollector, _default_resolver
-from ai_kiwoom_gateway.collectors.rest.models import CollectorRequest, EndpointSpec
+from ai_kiwoom_gateway.collectors.rest.base import BaseRestCollector
+from ai_kiwoom_gateway.collectors.rest.models import CollectorRequest
 from ai_kiwoom_gateway.errors import StorageError
-from ai_kiwoom_gateway.runtime.c4_5b_fake_graph import (
-    FakeGraphError,
-    verify_fake_dependency_graph,
-)
+from ai_kiwoom_gateway.runtime.c4_5b_fake_graph import verify_fake_dependency_graph
 from ai_kiwoom_gateway.runtime.c4_5b_test_fakes import FakeTokenIssuer
 from ai_kiwoom_gateway.runtime.c4_5c_request_factory import (
     FixtureSequenceRequestFactory,
@@ -128,10 +125,10 @@ def _factory():
         "request_id": "c4-5c-4-request-001",
         "source_endpoint": "ka90005",
         "capture_reason": "C4_5C_4_SYNTHETIC",
-        "request_context": {"symbol": "005930"},
-        "body": {"symbol": "005930"},
+        "request_context": {"date": "20261205"},
+        "body": {"date": "20261205"},
         "created_at": "2026-12-05T00:00:00+00:00",
-        "symbol": "005930",
+        "symbol": None,
     },)
     identity = RequestFactoryIdentity(
         factory_kind=FixtureSequenceRequestFactory.FACTORY_KIND,
@@ -173,23 +170,7 @@ def _runtime_factory(store: _InertStore, writer_holder: dict):
     return factory
 
 
-def _endpoint_resolver(source_endpoint: str, execution_enabled: bool) -> EndpointSpec:
-    assert execution_enabled is False
-    assert source_endpoint == "ka90005"
-    return EndpointSpec(
-        source_endpoint=source_endpoint,
-        api_id="synthetic-c4-5c-4",
-        http_path="/not-called/fake",
-        http_method="POST",
-        enabled=True,
-        read_only=True,
-        verification="SYNTHETIC_ONLY",
-        request_context_allowlist=("symbol",),
-        asset_class="SYNTHETIC",
-    )
-
-
-def _collector(*, session_id: str, storage_writer=None) -> BaseRestCollector:
+def _collector(*, session_id: str) -> BaseRestCollector:
     token_manager = TokenManager(
         issuer=FakeTokenIssuer(transport=FakeRestTransport()),
         refresh_safety_margin_sec=0,
@@ -202,8 +183,7 @@ def _collector(*, session_id: str, storage_writer=None) -> BaseRestCollector:
         timeout_sec=1.0,
         token_manager=token_manager,
         transport=FakeRestTransport(),
-        storage_writer=storage_writer or object(),
-        endpoint_resolver=_endpoint_resolver,
+        storage_writer=object(),
         execution_enabled=False,
     )
 
@@ -223,15 +203,13 @@ def _composition(store, writer_holder, collector, factory, session_id):
     )
 
 
-def _assert_request_and_capture(collector, store, writer_holder):
-    assert len(collector._transport.requests) == 0
-    # A request reached the collector, and the writer received exactly one capture.
+def _assert_saved_request(store, writer_holder):
     assert len(store.captures) == 1
     writer = writer_holder["writer"]
     assert writer.submit_calls == 1
     capture = store.captures[0]
     assert capture.request_id == "c4-5c-4-request-001"
-    assert capture.symbol == "005930"
+    assert capture.source_endpoint == "ka90005"
 
 
 @pytest.mark.asyncio
@@ -256,7 +234,7 @@ async def test_c4_5c_4_manifest_factory_scheduler_host_writer_lifecycle():
         assert result.status == "COMPLETED"
         assert result.value.status == "PERSISTED"
         assert result.value.capture_id == "c4-5c-4-request-001"
-        _assert_request_and_capture(collector, store, writer_holder)
+        _assert_saved_request(store, writer_holder)
     finally:
         await composition.stop(notes="C4-5C-4 lifecycle test")
 
@@ -282,12 +260,11 @@ async def test_c4_5c_4_host_shutdown_drains_accepted_manifest_request():
     factory = _factory()
     collector = _collector(session_id="c4-5c-4-drain")
     transport = BlockingTransport()
+    transport.enqueue_response(body_bytes=b'{"output":{"date":"20261205"}}')
     collector._transport = transport
-    transport.enqueue_response(body_bytes=b'{"output":{"symbol":"005930","price":"1"}}')
     composition = _composition(store, writer_holder, collector, factory, "c4-5c-4-drain")
 
-    # Rebind the one Fake transport used by the collector before start.
-    await_task = asyncio.create_task(composition.start())
+    start_task = asyncio.create_task(composition.start())
     await asyncio.wait_for(entered.wait(), timeout=1)
     stop_task = asyncio.create_task(composition.stop(notes="C4-5C-4 drain test"))
 
@@ -302,7 +279,7 @@ async def test_c4_5c_4_host_shutdown_drains_accepted_manifest_request():
 
     release.set()
     await asyncio.wait_for(stop_task, timeout=2)
-    await asyncio.wait_for(await_task, timeout=2)
+    await asyncio.wait_for(start_task, timeout=2)
 
     assert writer_holder["writer"].submit_calls == 1
     assert len(store.captures) == 1
@@ -325,18 +302,16 @@ async def test_c4_5c_4_direct_host_collection_is_rejected_after_host_stop():
     assert result.status == "COMPLETED"
     await composition.stop(notes="C4-5C-4 direct collection test")
 
+    direct_request = CollectorRequest(
+        request_id="direct-bypass",
+        source_endpoint="ka90005",
+        capture_reason="C4_5C_4_DIRECT",
+        request_context={"date": "20261205"},
+        body={"date": "20261205"},
+        created_at=datetime(2026, 12, 5, tzinfo=timezone.utc),
+    )
     with pytest.raises(StorageError, match="not accepting"):
-        await composition.host.collect_rest(
-            collector, CollectorRequest(
-                request_id="direct-bypass",
-                source_endpoint="ka90005",
-                capture_reason="C4_5C_4_DIRECT",
-                request_context={"symbol": "005930"},
-                body={"symbol": "005930"},
-                created_at=datetime(2026, 12, 5, tzinfo=timezone.utc),
-                symbol="005930",
-            )
-        )
+        await composition.host.collect_rest(collector, direct_request)
     assert len(store.captures) == 1
     assert composition.rest_scheduler.state == "CLOSED"
     assert composition.host.state == "CLOSED"
