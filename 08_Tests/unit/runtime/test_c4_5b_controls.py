@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from ai_kiwoom_gateway.runtime.storage_ingestion import StorageIngestionConfig
 from ai_kiwoom_gateway.runtime.c4_5b_approval_auth import (
     ApprovalAuthenticationError, TrustedOperator,
     authenticate_signed_approval, canonical_approval_payload,
