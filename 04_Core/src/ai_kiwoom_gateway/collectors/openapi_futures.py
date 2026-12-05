@@ -12,8 +12,7 @@ from ai_kiwoom_gateway.openapi_windows.client import (
     AdapterEventBatch,
     OpenApiWindowsClient,
 )
-from ai_kiwoom_gateway.storage.models import StorageAck
-from ai_kiwoom_gateway.storage.writer import SourceCursorMetadata
+from ai_kiwoom_gateway.storage.models import SourceCursorMetadata, StorageAck
 
 
 Submitter = Callable[[object], Awaitable[StorageAck]]

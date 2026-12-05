@@ -14,7 +14,7 @@ from ai_kiwoom_gateway.observability.runtime_metrics import (
     RuntimeMetricsRecorder,
     get_process_runtime_metrics,
 )
-from ai_kiwoom_gateway.storage.models import StorageAck
+from ai_kiwoom_gateway.storage.models import SourceCursorMetadata, StorageAck
 from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
 from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
 
@@ -35,13 +35,6 @@ class _WriterState(str, Enum):
     CLOSING = "CLOSING"
     CLOSED = "CLOSED"
     FAILED = "FAILED"
-
-
-@dataclass(frozen=True)
-class SourceCursorMetadata:
-    source_identity: str
-    expected_previous_sequence: int
-    adapter_sequence: int
 
 
 @dataclass
