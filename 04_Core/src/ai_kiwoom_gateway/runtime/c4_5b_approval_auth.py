@@ -153,7 +153,7 @@ def authenticate_signed_approval(
     payload_bytes = canonical_approval_payload(payload)
     signature = _b64url_decode(signature_b64url)
     if len(signature) != 64:
-        raise ApprovalAuthenticationError("APPROVAL_SIGNATURE_LENGTH_INVALID")
+        raise ApprovalAuthenticationError("APPROVAL_SIGNATURE_INVALID")
     try:
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
         Ed25519PublicKey.from_public_bytes(trusted.public_key_ed25519).verify(
