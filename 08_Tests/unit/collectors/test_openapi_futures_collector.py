@@ -62,6 +62,7 @@ async def test_collector_persists_in_adapter_sequence_order() -> None:
         assert result.latest_sequence == 2
         assert result.continuity_status == "CONTIGUOUS"
         assert [x.collector_sequence for x in captures] == [1, 2]
+        assert collector.last_persisted_sequence == 2
 
 
 @pytest.mark.asyncio
@@ -104,3 +105,4 @@ async def test_collector_marks_reset_required_on_adapter_buffer_overflow() -> No
         result = await collector.poll_once()
         assert result.overflow_detected is True
         assert result.continuity_status == "RESET_REQUIRED"
+        assert collector.last_persisted_sequence == 1
