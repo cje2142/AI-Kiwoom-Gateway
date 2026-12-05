@@ -45,8 +45,8 @@ async def test_collector_persists_in_adapter_sequence_order() -> None:
         )
 
     captures = []
-    async def submit(capture):
-        captures.append(capture)
+    async def submit(capture, *, source_cursor):
+        captures.append((capture, source_cursor))
         return StorageAck("PERSISTED", capture.capture_id, len(captures), "TEST")
 
     async with httpx.AsyncClient(
@@ -62,7 +62,11 @@ async def test_collector_persists_in_adapter_sequence_order() -> None:
         assert result.persisted_count == 2
         assert result.latest_sequence == 2
         assert result.continuity_status == "CONTIGUOUS"
-        assert [x.collector_sequence for x in captures] == [1, 2]
+        assert [item[0].collector_sequence for item in captures] == [1, 2]
+        assert [
+            (item[1].source_identity, item[1].expected_previous_sequence, item[1].adapter_sequence)
+            for item in captures
+        ] == [("adapter-A", 0, 1), ("adapter-A", 1, 2)]
         assert collector.last_persisted_sequence == 2
 
 
