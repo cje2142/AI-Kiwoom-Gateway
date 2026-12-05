@@ -18,6 +18,7 @@ class FakeCollector:
     def __init__(self, results, start=0):
         self.results = list(results)
         self.after_sequence = start
+        self.last_persisted_sequence = start
         self.calls = 0
 
     async def poll_once(self, *, limit):
@@ -25,6 +26,8 @@ class FakeCollector:
         if self.results:
             result = self.results.pop(0)
             self.after_sequence = result.latest_sequence
+            if result.persisted_count:
+                self.last_persisted_sequence = result.latest_sequence
             return result
         await asyncio.Event().wait()
 
