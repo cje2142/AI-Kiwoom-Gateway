@@ -24,6 +24,9 @@ class RestSubmitterBinding:
     def __post_init__(self) -> None:
         if self.host is None or self.collector is None:
             raise ValueError("REST submitter dependencies must not be None")
+        collector_id = str(getattr(self.collector, "_collector_id", "")).strip()
+        if not collector_id or getattr(self.host, "_rest_collectors", {}).get(collector_id) is not self.collector:
+            raise ValueError("REST submitter collector must be registered with its Host")
         if not callable(self.callback):
             raise TypeError("REST submitter callback must be callable")
 
