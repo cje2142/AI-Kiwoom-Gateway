@@ -1,0 +1,100 @@
+# OpenAPI Futures Durable Cursor and Storage Host Injection Design v0.1
+
+## Status
+
+Draft design attached to the OpenAPI Futures polling implementation stack. This document is not operational authorization.
+
+## Existing evidence and baseline
+
+- PR #203/#204 integrated baseline: `39e67b556d80b1dcd748734cfd041b8980641e00`; owner Windows/Python 3.12 validation: 532 passed.
+- PR #206 Polling Runner exact HEAD: `6535ed468e8b70459e7128ccc5ca98a09004e6d6`; owner Windows/Python 3.12 validation: 539 passed, 1 warning; compileall, diff-check, exact HEAD and clean worktree passed.
+- PR #206 introduces `CursorCheckpointStore.load/save` as a protocol only. It has no durable implementation.
+- Storage Runtime owns the sole `SQLiteStore` connection, StoreSequenceAllocator, realtime backend and central StorageWriter.
+- Storage Host owns already-constructed RunnerBinding tasks and binding close callbacks. It does not construct the Provider graph, transports, token issuers or processes.
+- Adapter process/login/registration remains operator-owned. ConsumerRuntime remains separate.
+
+## Cursor identity
+
+The persisted source cursor is an Adapter sequence, not the gateway-global `store_sequence`. These sequence domains must never be substituted for one another.
+
+Checkpoint identity is stable across Storage capture sessions and is keyed by:
+- `source_identity`: stable identity of the Adapter event stream / source installation (must be explicitly configured and verified by provider composition; never inferred from session id);
+- `collector_id`: stable logical OpenAPI Futures collector identity.
+
+The Storage `session_id` is capture provenance only. It must not scope the durable checkpoint because a process restart may create a new capture session while resuming the same Adapter stream.
+
+A change of source identity, Adapter buffer reset, sequence regression, overflow or missing checkpoint is a hard continuity break. No automatic reset, skip, or rebase is allowed. Rebase requires a separately specified operator action and audit evidence.
+
+## Persistence invariant
+
+A source cursor may advance if and only if its corresponding Raw capture is durably committed.
+
+For each OpenAPI Futures event, the Writer must atomically:
+1. insert the Raw capture and its gateway `store_sequence`;
+2. compare-and-set the checkpoint from the expected previous Adapter sequence to the new Adapter sequence;
+3. commit both records in one SQLite transaction;
+4. only then return `StorageAck(status='PERSISTED')`.
+
+If either operation fails, roll back both. A returned `PERSISTED` ACK is therefore evidence that Raw and its matching source checkpoint are committed in the same transaction.
+
+This transaction must execute through the Runtime-owned `SQLiteStore` connection and central Writer worker. No second SQLite connection, ad-hoc file checkpoint, direct Collector DB access, or Host-owned database repository is permitted.
+
+Realtime Segment persistence is not used by this OpenAPI futures transaction path. The OpenAPI builder produces a structured Raw capture stored in `raw_capture`; this transaction must remain isolated from the 0B/0D file Segment path.
+
+## Storage schema contract
+
+Add a dedicated table (name reserved for implementation: `source_cursor_checkpoint`) with:
+- `source_identity TEXT NOT NULL`
+- `collector_id TEXT NOT NULL`
+- `last_adapter_sequence INTEGER NOT NULL CHECK(last_adapter_sequence >= 0)`
+- `updated_at TEXT NOT NULL`
+- composite primary key `(source_identity, collector_id)`
+
+No foreign key to `capture_session`: checkpoint lifetime spans capture sessions. Do not store access tokens, credentials, raw payloads or host secrets in this table.
+
+Schema compatibility must be explicit. Because schema v0.1 is already recorded, implementation must not silently mutate a database claiming a different unsupported schema version. The migration/upgrade policy must be addressed before using this table with an existing production database.
+
+## Storage API and Writer boundary
+
+- `SQLiteStore` owns the transactional implementation.
+- `StorageWriter` remains the only write worker. Extend its request envelope with optional OpenAPI source cursor metadata; ordinary REST/Realtime writes remain unchanged.
+- The OpenAPI Collector passes the Adapter sequence with the corresponding Raw capture through an explicit submit call contract. It must not call the checkpoint repository itself.
+- The Writer delegates the OpenAPI event to a SQLiteStore transactional method; the method inserts Raw and compare-and-sets the checkpoint in one transaction.
+- A stale expected cursor, duplicate event, non-monotonic sequence or source identity mismatch returns a non-PERSISTED acknowledgement or raises a classified fail-closed StorageError. It never advances the cursor.
+- Runtime constructs the checkpoint-store facade from its existing Store and injects the facade/configured source identity into the already-constructed OpenAPI runner/provider composition before Host starts bindings.
+- Host remains ignorant of SQLite, table names and checkpoint SQL. It continues to own only runner task and close callback lifecycle.
+
+## Restart behavior
+
+At composition/startup, Runtime reads the checkpoint for the configured stable source identity and collector id. The Collector's starting Adapter cursor must be initialized from that durable value before the Host starts the Runner. A missing checkpoint is not equivalent to zero except for a separately approved first-bootstrap mode; no bootstrap mode is enabled in v0.1.
+
+The Runner must not require the checkpoint to match a constructor default of zero. It must receive the Runtime-resolved checkpoint and verify equality before the first poll. If a source stream identity or checkpoint is inconsistent, startup fails before any Adapter polling.
+
+## Required tests
+
+1. Store transaction commits Raw + source cursor together.
+2. Injected failure between Raw insertion and checkpoint compare-and-set rolls both back.
+3. Checkpoint write failure never returns PERSISTED.
+4. Crash/reopen with a new capture session resumes from the prior source cursor.
+5. Source identity + collector id partition checkpoints; separate sources do not share cursors.
+6. Compare-and-set rejects stale, duplicate, backward and skipped sequence updates.
+7. Missing checkpoint fails closed; first bootstrap is not silently inferred.
+8. Runtime constructs/injects the repository using the exact Runtime-owned Store connection.
+9. Host has no Store/SQLite/checkpoint SQL dependency; shutdown order remains scheduler drain, Runner cancellation/await, binding close, in-flight operation drain, Runtime stop.
+10. Existing REST, 0B/0D Realtime Segment, StoreSequenceAllocator and complete repository suite regressions.
+
+## Explicit non-goals
+
+- No Adapter or Consumer process start/stop.
+- No login, subscription registration, real network calls or provider polling in tests.
+- No credentials, OAuth, tokens, KMS/HSM or signing key material.
+- No Ops configuration or activation.
+- No REST or 0B/0D provider composition.
+- No change to `main`, no merge, no Actions run, no Ready transition.
+- No production schema migration or production database access in this work.
+
+## Open blocker
+
+The current Raw Writer acknowledges per-event commits. The implementation must carry Adapter sequence metadata through Collector -> Writer and update Raw + cursor in one Store transaction. Adding a checkpoint CRUD class after the current ACK is insufficient and is rejected as not crash-safe.
+
+The durable store is not operationally usable until transaction/restart tests pass on an exact Windows HEAD and the separate Lifecycle Identity Gate / provider evidence requirements are satisfied.
