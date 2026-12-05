@@ -217,7 +217,11 @@ class StorageIngestionHost:
                 self._active_operations -= 1
                 self._operation_condition.notify_all()
 
-    def rest_submitter_for(self, collector: Any) -> RestSubmitterBinding:
+    def rest_submitter_for(self, collector: Any) -> Callable[[Any], Awaitable[Any]]:
+        """Return a callable Host-gated callback for REST scheduler workers."""
+        return self.rest_submitter_binding_for(collector).callback
+
+    def rest_submitter_binding_for(self, collector: Any) -> RestSubmitterBinding:
         """Return an explicit Host/Collector-bound callback contract."""
         collector_id = str(getattr(collector, "_collector_id", "")).strip()
         registered = self._rest_collectors.get(collector_id)
@@ -239,7 +243,7 @@ class StorageIngestionHost:
         """Build a schedule bound to this Host's in-flight REST gate."""
         from ai_kiwoom_gateway.scheduling.rest_scheduler import RestSchedule
 
-        submit_binding = self.rest_submitter_for(collector)
+        submit_binding = self.rest_submitter_binding_for(collector)
         return RestSchedule(
             schedule_id=schedule_id,
             collector_id=str(getattr(collector, "_collector_id", "")),
