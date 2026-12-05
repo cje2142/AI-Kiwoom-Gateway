@@ -171,6 +171,7 @@ Historical source evidence:
 
 ### 5.3 Missing / unavailable dependencies
 
+- OpenAPI Futures writer injection is now explicitly supported: `OpenApiFuturesCollector.bind_storage_submitter()` is accepted by `StorageIngestionRuntime`, which binds the central `StorageWriter.submit` at start and a rejecting callback during shutdown. This seam was validated at integrated exact HEAD `39e67b556d80b1dcd748734cfd041b8980641e00` (Windows/Python 3.12: 532 passed). This resolves collector-to-writer injection only; it does not provide a production poll Runner, cadence, durable cursor, restart/overflow recovery or Host-owned production provider composition.
 - No Host-owned poll loop/Runner implementation for `OpenApiFuturesCollector` has been identified.
 - No approved Storage Host config key supplies the Client base URL, poll cadence, batch size, initial/recovered cursor or collector identity.
 - Existing Consumer OpenAPI Futures Bridge is a separate ConsumerRuntime ingestion path and is not this Raw Collector; its lifecycle belongs to `run_consumer_api.py`. Do not reuse its task or change its owner.
