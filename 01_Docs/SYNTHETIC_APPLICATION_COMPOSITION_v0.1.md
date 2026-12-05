@@ -1,6 +1,6 @@
 # Synthetic Three-Family Application Composition v0.1
 
-Status: IMPLEMENTED IN ISOLATED BRANCH / RUNTIME TEST NOT EXECUTED  
+Status: SYNTHETIC COMPOSITION CONTRACT ADDED / OPENAPI FUTURES INJECTION BLOCKER IDENTIFIED / RUNTIME TEST NOT EXECUTED  
 Date: 2026-12-05  
 Base: PR #180 HEAD `e3ae060cb59f2fdd2b5d2c967387a28f0f4fe62b`
 
@@ -73,7 +73,7 @@ The REST resolver is injected only in this test so that the production default R
 
 This is a real source-level composition mismatch. The synthetic integration test cannot be considered executable / passing until a reviewed, explicit adapter seam is added (or the component family is split to distinguish generic async submitters). Do not hide this with test-only monkey-patching or by mutating private fields in a production composition.
 
-The current PR therefore records the three-family architecture and the uncovered injection mismatch. Do not claim all three live-compatible Collectors are connected.
+The integration test now expects this mismatch to fail closed during Runtime.start, before the database is opened and before any RunnerBinding starts. This proves the guard only after local execution; from GitHub source review alone it remains an expected assertion, not a test PASS. The current PR therefore records the three-family architecture and the uncovered injection mismatch. Do not claim all three live-compatible Collectors are connected.
 
 ## 7. Runtime verification status
 
