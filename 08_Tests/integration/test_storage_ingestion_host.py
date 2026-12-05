@@ -17,6 +17,17 @@ from ai_kiwoom_gateway.runtime.storage_ingestion_host import (
     StorageRunnerBinding,
 )
 
+
+def _runner_ref(run, close):
+    class RunnerRef:
+        pass
+
+    value = RunnerRef()
+    value.run = run
+    value.close = close
+    return value
+
+
 def test_storage_runner_binding_requires_explicit_runner_reference():
     class Runner:
         async def run(self):
@@ -26,6 +37,7 @@ def test_storage_runner_binding_requires_explicit_runner_reference():
             return None
 
     runner = Runner()
+
     async def run_binding():
         return await runner.run()
 
@@ -46,7 +58,6 @@ def test_storage_runner_binding_requires_explicit_runner_reference():
             run=run_binding,
             close=runner.close,
         )
-
 
 
 def _config(tmp_path, session_id="host-session"):
@@ -443,6 +454,7 @@ async def test_host_with_real_realtime_runner_closes_blocked_receive_without_net
         runners=(
             StorageRunnerBinding(
                 "realtime",
+                runner,
                 run_runner,
                 runner.close,
             ),
@@ -511,6 +523,7 @@ async def test_host_realtime_runner_close_failure_marks_session_crashed(tmp_path
         runners=(
             StorageRunnerBinding(
                 "realtime",
+                runner,
                 lambda: runner.run(
                     subscription=RealtimeSubscription(
                         subscription_id="synthetic-close-fail",
