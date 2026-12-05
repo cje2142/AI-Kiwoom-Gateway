@@ -46,6 +46,7 @@ class OpenApiFuturesCollector:
         self._after = start_after_sequence
         self._builder = OpenApiFuturesRawBuilder()
         self._reset_required = False
+        self._last_persisted_sequence = start_after_sequence
 
     def bind_storage_submitter(self, storage_submitter: Submitter) -> None:
         """Bind the central StorageWriter submit callback during Runtime.start.
@@ -69,16 +70,35 @@ class OpenApiFuturesCollector:
     def after_sequence(self) -> int:
         return self._after
 
+    @property
+    def last_persisted_sequence(self) -> int:
+        return self._last_persisted_sequence
+
     async def poll_once(self, *, limit: int = 500) -> OpenApiPollResult:
+        if self._reset_required:
+            return OpenApiPollResult(0, 0, self._after, True, "RESET_REQUIRED")
         batch = await self._client.events_after(self._after, limit=limit)
         if batch.overflow_detected:
             self._reset_required = True
 
+        if batch.after_sequence != self._after:
+            self._reset_required = True
+        if len(batch.events) > limit:
+            self._reset_required = True
+        if batch.events and batch.oldest_sequence is not None:
+            if int(batch.events[0]["AdapterSequence"]) != batch.oldest_sequence:
+                self._reset_required = True
+
         persisted = 0
+        expected_sequence = self._after + 1
         for event in batch.events:
             sequence = int(event["AdapterSequence"])
             if sequence <= self._after:
-                continue
+                self._reset_required = True
+                break
+            if sequence != expected_sequence:
+                self._reset_required = True
+                break
             capture = self._builder.build(
                 event,
                 session_id=self._session_id,
@@ -88,7 +108,10 @@ class OpenApiFuturesCollector:
             if ack.status == "PERSISTED":
                 persisted += 1
                 self._after = sequence
+                self._last_persisted_sequence = sequence
+                expected_sequence = sequence + 1
             else:
+                self._reset_required = True
                 break
 
         continuity = "RESET_REQUIRED" if self._reset_required else "CONTIGUOUS"
