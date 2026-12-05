@@ -111,11 +111,21 @@ def verify_fake_dependency_graph(
     runner_bindings = tuple(host._runners)
     if len(runner_bindings) != len(composition.realtime_runners):
         raise FakeGraphError("HOST_RUNNER_BINDING_COUNT_MISMATCH")
-    if runner_bindings:
-        # The Host currently stores wrapper closures rather than runner refs.
-        # Do not infer hidden closure contents as proof. Without a stable,
-        # explicit runner identity binding the graph cannot be proven.
-        raise FakeGraphError("HOST_RUNNER_BINDING_IDENTITY_UNVERIFIABLE")
+    binding_names = tuple(binding.name for binding in runner_bindings)
+    if len(binding_names) != len(set(binding_names)):
+        raise FakeGraphError("HOST_RUNNER_BINDING_NAME_DUPLICATE")
+    exposed_runners = tuple(composition.realtime_runners)
+    for index, (binding, runner) in enumerate(zip(runner_bindings, exposed_runners)):
+        if type(binding.runner) is not RealtimeSubscriptionRunner:
+            raise FakeGraphError("HOST_RUNNER_REFERENCE_TYPE_UNSUPPORTED")
+        if binding.runner is not runner:
+            raise FakeGraphError("HOST_RUNNER_REFERENCE_IDENTITY_MISMATCH")
+        if binding.run is None or not callable(binding.run):
+            raise FakeGraphError("HOST_RUNNER_RUN_CALLBACK_MISSING")
+        if binding.close is not runner.close:
+            raise FakeGraphError("HOST_RUNNER_CLOSE_CALLBACK_IDENTITY_MISMATCH")
+        if runner in exposed_runners[:index]:
+            raise FakeGraphError("DEPENDENCY_INSTANCE_REUSED")
 
     nodes: list[tuple[str, str]] = []
     rest_count = realtime_count = issuer_count = 0
