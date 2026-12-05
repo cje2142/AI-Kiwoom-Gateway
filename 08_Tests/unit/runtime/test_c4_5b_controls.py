@@ -783,15 +783,6 @@ def test_pre_start_identity_gate_rejects_foreign_close_owner(monkeypatch):
     runner = composition.realtime_runners[0]
     binding = composition.host._runners[0]
 
-    # Keep the production base graph verifier intact and passing. Substitute
-    # only its inspection result for this unit test so execution reaches the
-    # supplemental verifier's own close-owner branch deterministically.
-    verify_base = c4_5b_fake_graph.verify_fake_dependency_graph
-    monkeypatch.setattr(
-        c4_5b_fake_graph, "verify_fake_dependency_graph",
-        lambda _composition: verify_base(_composition),
-    )
-
     class OtherOwner:
         async def close(self):
             return None
@@ -806,7 +797,19 @@ def test_pre_start_identity_gate_rejects_foreign_close_owner(monkeypatch):
             close=other.close,
         ),),
     )
-    # The supplemental branch is tested directly. No callback is executed.
+
+    # The base verifier has its own close-owner assertion. This test isolates
+    # the supplemental gate's duplicate assertion by replacing only the
+    # base-verifier call result. The accepted-composition test above continues
+    # to exercise both real verifiers end-to-end.
+    from ai_kiwoom_gateway.runtime.c4_5b_fake_graph import FakeGraphEvidence
+    monkeypatch.setattr(
+        c4_5b_fake_graph, "verify_fake_dependency_graph",
+        lambda _composition: FakeGraphEvidence(
+            graph_sha256="0" * 64, nodes=(),
+            fake_rest_count=0, fake_realtime_count=1, fake_issuer_count=0,
+        ),
+    )
     with pytest.raises(FakeGraphError, match="PRESTART_RUNNER_CLOSE_OWNER_MISMATCH"):
         verify_pre_start_identity_gate(composition)
 
