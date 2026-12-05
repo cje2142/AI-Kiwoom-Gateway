@@ -636,11 +636,15 @@ async def test_host_drain_admission_is_scoped_to_scheduler_submitter(tmp_path):
     with pytest.raises(StorageError, match="not accepting"):
         await host.collect_rest(collector, {"request_id": "direct"})
 
-    # The private capability is not represented by a forgeable boolean.
-    with pytest.raises(StorageError, match="unexpected keyword"):
+    # The public Host API exposes no caller-controlled drain override.
+    with pytest.raises(TypeError, match="unexpected keyword"):
         await host.collect_rest(
             collector, {"request_id": "forged"}, allow_drain=True
         )
+
+    # The Host-generated callback is rejected after the drain window closes.
+    with pytest.raises(StorageError, match="not accepting"):
+        await scheduler_submitter({"request_id": "late-scheduler-call"})
 
     assert host.active_operations == 0
     assert host.state == "CLOSED"
