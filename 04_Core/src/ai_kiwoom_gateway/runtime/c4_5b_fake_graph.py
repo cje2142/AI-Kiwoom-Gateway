@@ -122,7 +122,13 @@ def verify_fake_dependency_graph(
             raise FakeGraphError("HOST_RUNNER_REFERENCE_IDENTITY_MISMATCH")
         if binding.run is None or not callable(binding.run):
             raise FakeGraphError("HOST_RUNNER_RUN_CALLBACK_MISSING")
-        if binding.close is not runner.close:
+        close_callback = binding.close
+        runner_close = runner.close
+        if (
+            getattr(close_callback, "__self__", None) is not runner
+            or getattr(close_callback, "__func__", None)
+            is not getattr(runner_close, "__func__", None)
+        ):
             raise FakeGraphError("HOST_RUNNER_CLOSE_CALLBACK_IDENTITY_MISMATCH")
         if runner in exposed_runners[:index]:
             raise FakeGraphError("DEPENDENCY_INSTANCE_REUSED")
