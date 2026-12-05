@@ -280,9 +280,11 @@ class RestScheduler:
                 # Invoke the public submit callback with its documented single
                 # request argument. Host-bound submitters close over drain
                 # admission internally; plain callbacks need no private keyword.
-                submit_task = asyncio.create_task(schedule.submit(request))
-                await asyncio.sleep(0)
-                self._first_submission_events[schedule.schedule_id].set()
+                async def observe_submit() -> Any:
+                    self._first_submission_events[schedule.schedule_id].set()
+                    return await schedule.submit(request)
+
+                submit_task = asyncio.create_task(observe_submit())
                 value = await submit_task
             except asyncio.CancelledError:
                 raise
