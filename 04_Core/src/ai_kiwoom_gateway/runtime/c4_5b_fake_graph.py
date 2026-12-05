@@ -251,6 +251,122 @@ def verify_fake_dependency_graph(
         realtime_count += 1
 
     encoded = json.dumps(nodes, sort_keys=True, separators=(",", ":")).encode()
+
+
+@dataclass(frozen=True)
+class PreStartIdentityEvidence:
+    """Inspection-only proof that a composition is intact and not started."""
+
+    graph_sha256: str
+    runner_count: int
+    rest_schedule_count: int
+    runtime_state: str
+    host_state: str
+    scheduler_state: str | None
+    verified: bool = True
+
+
+def _runner_callback_captures(callback: Any) -> dict[str, Any]:
+    """Read a Python function closure without executing it."""
+    if not isinstance(callback, type(lambda: None)):
+        raise FakeGraphError("HOST_RUNNER_RUN_CALLBACK_NOT_PYTHON_FUNCTION")
+    code = getattr(callback, "__code__", None)
+    closure = getattr(callback, "__closure__", None)
+    if code is None or closure is None:
+        raise FakeGraphError("HOST_RUNNER_RUN_CALLBACK_CLOSURE_MISSING")
+    names = code.co_freevars
+    if len(names) != len(closure):
+        raise FakeGraphError("HOST_RUNNER_RUN_CALLBACK_CLOSURE_INVALID")
+    try:
+        return {name: cell.cell_contents for name, cell in zip(names, closure)}
+    except ValueError as exc:
+        raise FakeGraphError("HOST_RUNNER_RUN_CALLBACK_CLOSURE_EMPTY") from exc
+
+
+def verify_pre_start_identity_gate(
+    composition: ApplicationComposition,
+) -> PreStartIdentityEvidence:
+    """Fail-closed, side-effect-free identity gate immediately before start.
+
+    This gate is supplemental to the Fake-only dependency graph verifier. It
+    never invokes a callback, factory, constructor, or lifecycle method.
+    """
+    graph = verify_fake_dependency_graph(composition)
+    runtime = composition.runtime
+    host = composition.host
+    scheduler = composition.rest_scheduler
+
+    if runtime.state != "NEW":
+        raise FakeGraphError("PRESTART_RUNTIME_NOT_NEW")
+    if host.state != "NEW":
+        raise FakeGraphError("PRESTART_HOST_NOT_NEW")
+    if scheduler is not None and scheduler.state != "NEW":
+        raise FakeGraphError("PRESTART_SCHEDULER_NOT_NEW")
+    if host._runtime is not runtime:
+        raise FakeGraphError("PRESTART_HOST_RUNTIME_IDENTITY_MISMATCH")
+    if tuple(host._runners) != tuple(host._runners):
+        raise FakeGraphError("PRESTART_HOST_RUNNER_BINDINGS_UNSTABLE")
+    if tuple(host._rest_schedulers) != (() if scheduler is None else (scheduler,)):
+        raise FakeGraphError("PRESTART_HOST_SCHEDULER_IDENTITY_MISMATCH")
+
+    for index, (binding, runner) in enumerate(zip(host._runners, composition.realtime_runners)):
+        if binding.runner is not runner:
+            raise FakeGraphError("PRESTART_RUNNER_IDENTITY_MISMATCH")
+        close_callback = binding.close
+        runner_close = runner.close
+        if (
+            getattr(close_callback, "__self__", None) is not runner
+            or getattr(close_callback, "__func__", None)
+            is not getattr(runner_close, "__func__", None)
+        ):
+            raise FakeGraphError("PRESTART_RUNNER_CLOSE_OWNER_MISMATCH")
+
+        captures = _runner_callback_captures(binding.run)
+        if set(captures) != {"runner", "subscription", "max_frames"}:
+            raise FakeGraphError("PRESTART_RUNNER_RUN_CLOSURE_SHAPE_MISMATCH")
+        if captures["runner"] is not runner:
+            raise FakeGraphError("PRESTART_RUNNER_RUN_OWNER_MISMATCH")
+        if captures["subscription"] is None:
+            raise FakeGraphError("PRESTART_RUNNER_SUBSCRIPTION_MISSING")
+        if captures["max_frames"] is not None and (
+            type(captures["max_frames"]) is not int or captures["max_frames"] <= 0
+        ):
+            raise FakeGraphError("PRESTART_RUNNER_MAX_FRAMES_INVALID")
+
+    schedule_factory_cursors = []
+    for schedule in composition.rest_schedules:
+        factory = schedule.request_factory
+        cursor = getattr(factory, "cursor", None)
+        if type(cursor) is not int or cursor != 0:
+            raise FakeGraphError("PRESTART_REQUEST_FACTORY_CURSOR_NOT_ZERO")
+        schedule_factory_cursors.append((schedule.schedule_id, cursor))
+
+    identity_nodes = [
+        ("base_graph_sha256", graph.graph_sha256),
+        ("runtime_state", runtime.state),
+        ("host_state", host.state),
+        ("scheduler_state", scheduler.state if scheduler is not None else "NONE"),
+    ]
+    identity_nodes.extend(
+        (f"runner[{index}]", type(binding.runner).__qualname__)
+        for index, binding in enumerate(host._runners)
+    )
+    identity_nodes.extend(
+        (f"factory[{schedule_id}].cursor", str(cursor))
+        for schedule_id, cursor in schedule_factory_cursors
+    )
+    digest = hashlib.sha256(
+        json.dumps(identity_nodes, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    return PreStartIdentityEvidence(
+        graph_sha256=digest,
+        runner_count=len(host._runners),
+        rest_schedule_count=len(composition.rest_schedules),
+        runtime_state=runtime.state,
+        host_state=host.state,
+        scheduler_state=scheduler.state if scheduler is not None else None,
+    )
+
     return FakeGraphEvidence(
         graph_sha256=hashlib.sha256(encoded).hexdigest(),
         nodes=tuple(nodes),
