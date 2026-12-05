@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import base64
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -201,6 +201,11 @@ def _manifest_files(tmp_path):
 
 def _authenticated_claim_fixture(tmp_path):
     repo_root, parent, manifest_path, approval_path, signed_approval_path, digest, manifest = _manifest_files(tmp_path)
+    fixture_now = datetime.now(timezone.utc)
+    approved_at_utc = fixture_now.replace(microsecond=0)
+    expires_at_utc = approved_at_utc + timedelta(days=365)
+    approved_at_text = approved_at_utc.isoformat().replace("+00:00", "Z")
+    expires_at_text = expires_at_utc.isoformat().replace("+00:00", "Z")
     payload = {
         "schema": "C4-5B-SIGNED-APPROVAL-1",
         "operator_id": "operator-01",
@@ -211,8 +216,8 @@ def _authenticated_claim_fixture(tmp_path):
         "approval_id": manifest["approval_id"],
         "approved_action": "ONE_LOCAL_SYNTHETIC_TEST_RUN",
         "max_runs": 1,
-        "approved_at_utc": "2026-12-04T00:00:00Z",
-        "expires_at_utc": "2026-12-04T01:00:00Z",
+        "approved_at_utc": approved_at_text,
+        "expires_at_utc": expires_at_text,
     }
     key, public = _signing_material()
     signature = base64.urlsafe_b64encode(
