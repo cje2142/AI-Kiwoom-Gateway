@@ -29,6 +29,8 @@ class RestSchedule:
     request_factory: RequestFactory
     interval_sec: float
     min_interval_sec: float = 0.0
+    request_factory_identity: Any | None = None
+    manifest_sha256: str | None = None
 
     def __post_init__(self) -> None:
         if not self.schedule_id.strip():
@@ -41,6 +43,10 @@ class RestSchedule:
             raise ValueError("min_interval_sec must be >= 0")
         if not callable(self.submit) or not callable(self.request_factory):
             raise TypeError("submit and request_factory must be callable")
+        if self.request_factory_identity is not None and not self.manifest_sha256:
+            raise ValueError("manifest_sha256 is required with request_factory_identity")
+        if self.manifest_sha256 is not None and self.request_factory_identity is None:
+            raise ValueError("request_factory_identity is required with manifest_sha256")
 
 
 @dataclass(frozen=True)

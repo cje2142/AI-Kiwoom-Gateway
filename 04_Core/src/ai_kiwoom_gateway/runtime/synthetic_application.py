@@ -20,6 +20,11 @@ from ai_kiwoom_gateway.runtime.storage_ingestion_host import (
     StorageRunnerBinding,
 )
 from ai_kiwoom_gateway.scheduling.rest_scheduler import RestSchedule, RestScheduler
+from ai_kiwoom_gateway.runtime.c4_5c_request_factory import (
+    FixtureSequenceRequestFactory,
+    RequestFactoryIdentity,
+    verify_manifest_bound_request_factory,
+)
 
 
 @dataclass(frozen=True)
@@ -31,6 +36,8 @@ class RestCollectorSpec:
     request_factory: Callable[[], Any]
     interval_sec: float
     min_interval_sec: float = 0.0
+    request_factory_identity: RequestFactoryIdentity | None = None
+    manifest_sha256: str | None = None
 
     def __post_init__(self) -> None:
         if not self.schedule_id.strip():
@@ -45,6 +52,16 @@ class RestCollectorSpec:
             raise TypeError("REST collector must expose a non-empty _collector_id")
         if not callable(self.request_factory):
             raise TypeError("REST request_factory must be callable")
+        if self.request_factory_identity is not None:
+            if self.manifest_sha256 is None:
+                raise ValueError("manifest_sha256 is required with request_factory_identity")
+            verify_manifest_bound_request_factory(
+                self.request_factory,
+                expected_manifest_sha256=self.manifest_sha256,
+                expected_identity=self.request_factory_identity,
+            )
+        elif self.manifest_sha256 is not None:
+            raise ValueError("request_factory_identity is required with manifest_sha256")
 
 
 @dataclass(frozen=True)
@@ -175,6 +192,8 @@ def build_synthetic_application(
             submit=make_rest_submitter(spec.collector),
             request_factory=spec.request_factory,
             interval_sec=spec.interval_sec,
+            request_factory_identity=spec.request_factory_identity,
+            manifest_sha256=spec.manifest_sha256,
             min_interval_sec=spec.min_interval_sec,
         )
         for spec in rest_specs
