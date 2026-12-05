@@ -11,7 +11,6 @@ from dataclasses import dataclass
 from typing import Any
 
 from ai_kiwoom_gateway.auth.kiwoom_issuer import KiwoomTokenIssuer
-from ai_kiwoom_gateway.auth.models import AccessToken
 from ai_kiwoom_gateway.auth.token_manager import TokenManager
 from ai_kiwoom_gateway.collectors.realtime.base import BaseRealtimeCollector
 from ai_kiwoom_gateway.collectors.realtime.runner import RealtimeSubscriptionRunner
@@ -23,6 +22,7 @@ from ai_kiwoom_gateway.runtime.synthetic_application import ApplicationCompositi
 from ai_kiwoom_gateway.transport.fake_realtime import FakeRealtimeTransport
 from ai_kiwoom_gateway.transport.fake_transport import FakeRestTransport
 from ai_kiwoom_gateway.transport.httpx_transport import HttpxRestTransport
+from ai_kiwoom_gateway.runtime.c4_5b_test_fakes import FakeTokenIssuer, FakeTokenProvider
 
 
 class FakeGraphError(ValueError):
@@ -40,7 +40,6 @@ class FakeGraphEvidence:
 
 
 def _verify_fake_token_provider(value: Any, role: str) -> str:
-    from ai_kiwoom_gateway.runtime.c4_5b_test_fakes import FakeTokenProvider
     if type(value) is not FakeTokenProvider:
         raise FakeGraphError(f"{role}_OPAQUE_OR_UNVERIFIABLE")
     if getattr(value, "__c4_5b_fake_token_provider__", False) is not True:
@@ -110,7 +109,7 @@ def verify_fake_dependency_graph(
         if type(token_manager) is not TokenManager:
             raise FakeGraphError("REST_TOKEN_MANAGER_NOT_SUPPORTED")
         issuer = getattr(token_manager, "_issuer", None)
-        if issuer is None or type(issuer).__name__ != "FakeTokenIssuer":
+        if type(issuer) is not FakeTokenIssuer:
             if isinstance(issuer, KiwoomTokenIssuer):
                 raise FakeGraphError("LIVE_TOKEN_ISSUER_FORBIDDEN")
             raise FakeGraphError("REST_TOKEN_ISSUER_NOT_FAKE")
