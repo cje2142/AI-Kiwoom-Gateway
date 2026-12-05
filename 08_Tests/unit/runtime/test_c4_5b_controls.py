@@ -552,7 +552,6 @@ def test_fake_token_provider_gate_rejects_arbitrary_provider():
 
 
 def test_fake_graph_verifies_manifest_bound_rest_scheduler_composition():
-    from ai_kiwoom_gateway.auth.models import AccessToken
     from ai_kiwoom_gateway.collectors.rest.base import BaseRestCollector
     from ai_kiwoom_gateway.runtime.synthetic_application import (
         RestCollectorSpec, build_synthetic_application,
@@ -562,7 +561,6 @@ def test_fake_graph_verifies_manifest_bound_rest_scheduler_composition():
     )
     from ai_kiwoom_gateway.runtime.c4_5b_test_fakes import FakeTokenIssuer
     from ai_kiwoom_gateway.transport.fake_transport import FakeRestTransport
-    from datetime import datetime, timezone
     from ai_kiwoom_gateway.auth.token_manager import TokenManager
 
     fixtures = ({"symbol": "005930"},)
