@@ -194,6 +194,7 @@ async def test_three_family_application_injects_writer_before_any_collector_runs
         execution_enabled=False,
     )
     assert rest_collector._storage_writer is not None
+    assert rest_collector._storage_writer.__class__ is object
 
     rest_request = CollectorRequest(
         request_id="rest-1",
@@ -328,5 +329,5 @@ async def test_three_family_application_injects_writer_before_any_collector_runs
     assert app.host.state == "CLOSED"
     assert app.runtime.state == "CLOSED"
     assert polling_loop.closed is True
-    assert adapter_client.closed is False  # Client close is owned separately by adapter provider.
+    assert adapter_client.closed is False  # Client close belongs to its provider owner, not the Collector.
     assert events.count("rest.transport") == 1
