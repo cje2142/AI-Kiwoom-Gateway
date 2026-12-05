@@ -68,6 +68,8 @@ def _verify_rest_dependencies(collectors: tuple[Any, ...]) -> bool:
         if type(issuer) is not FakeTokenIssuer:
             raise FakeGraphError("REST_TOKEN_ISSUER_NOT_FAKE")
         secrets_provider = getattr(issuer, "_secrets", None)
+        if secrets_provider is not None:
+            raise FakeGraphError("SECRET_PROVIDER_FORBIDDEN")
         if isinstance(secrets_provider, (EnvironmentSecretProvider, WindowsCredentialManagerSecretProvider)):
             raise FakeGraphError("SECRET_PROVIDER_FORBIDDEN")
         if type(getattr(issuer, "_transport", None)) is not FakeRestTransport:
@@ -107,7 +109,6 @@ def verify_fake_dependency_graph(
     if {id(item) for item in host_rest} != {id(item) for item in exposed_rest}:
         raise FakeGraphError("HOST_REST_GRAPH_MISMATCH")
     runner_bindings = tuple(host._runners)
-    exposed_runner_ids = {id(item) for item in composition.realtime_runners}
     if len(runner_bindings) != len(composition.realtime_runners):
         raise FakeGraphError("HOST_RUNNER_BINDING_COUNT_MISMATCH")
     if runner_bindings:
@@ -124,6 +125,10 @@ def verify_fake_dependency_graph(
         # current scheduler invokes them itself. Until a manifest-bound
         # test-only request factory contract exists, this graph is unprovable.
         raise FakeGraphError("REST_SCHEDULER_REQUEST_FACTORY_UNVERIFIABLE")
+
+    # The graph-level result must apply every primitive REST safety gate too;
+    # testing this helper alone is not sufficient to prove the composed graph.
+    _verify_rest_dependencies(tuple(composition.rest_collectors))
 
     for index, collector in enumerate(composition.rest_collectors):
         transport = collector._transport
