@@ -104,13 +104,14 @@ class OpenApiFuturesPollingRunner:
                 if result.persisted_count != result.event_count and result.event_count > 0:
                     raise StorageError("OpenAPI Futures batch was not fully persisted")
 
-                if result.latest_sequence > checkpoint:
+                persisted_sequence = self._collector.last_persisted_sequence
+                if persisted_sequence > checkpoint:
                     await self._checkpoint_store.save(
                         collector_id=self._collector.collector_id,
                         session_id=self._collector.session_id,
-                        sequence=result.latest_sequence,
+                        sequence=persisted_sequence,
                     )
-                    checkpoint = result.latest_sequence
+                    checkpoint = persisted_sequence
 
                 try:
                     await asyncio.wait_for(
