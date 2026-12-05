@@ -134,3 +134,60 @@ def test_factory_rejects_fixture_digest_mismatch_and_unbounded_input():
             manifest_sha256=MANIFEST,
             fixtures=large,
         )
+
+
+def test_rest_collector_spec_rejects_lambda_when_manifest_proof_is_requested():
+    from ai_kiwoom_gateway.runtime.synthetic_application import RestCollectorSpec
+
+    collector = type("Collector", (), {"_collector_id": "rest-1", "collect": lambda self, request: None})()
+    factory = _factory()
+    with pytest.raises(RequestFactoryContractError, match="REQUEST_FACTORY_TYPE_UNSUPPORTED"):
+        RestCollectorSpec(
+            collector=collector,
+            schedule_id="schedule-1",
+            request_factory=lambda: {"symbol": "005930"},
+            interval_sec=60.0,
+            request_factory_identity=factory.identity,
+            manifest_sha256=MANIFEST,
+        )
+
+
+def test_rest_schedule_carries_factory_identity_without_invoking_factory():
+    from ai_kiwoom_gateway.scheduling.rest_scheduler import RestSchedule
+
+    factory = _factory()
+    called = False
+
+    async def submit(_request):
+        return None
+
+    schedule = RestSchedule(
+        schedule_id="schedule-1",
+        collector_id="rest-1",
+        submit=submit,
+        request_factory=factory,
+        interval_sec=60.0,
+        request_factory_identity=factory.identity,
+        manifest_sha256=MANIFEST,
+    )
+    assert schedule.request_factory is factory
+    assert schedule.request_factory_identity == factory.identity
+    assert schedule.manifest_sha256 == MANIFEST
+    assert called is False
+
+
+def test_rest_schedule_rejects_partial_identity_metadata():
+    from ai_kiwoom_gateway.scheduling.rest_scheduler import RestSchedule
+
+    async def submit(_request):
+        return None
+
+    with pytest.raises(ValueError, match="manifest_sha256 is required"):
+        RestSchedule(
+            schedule_id="schedule-1",
+            collector_id="rest-1",
+            submit=submit,
+            request_factory=lambda: None,
+            interval_sec=60.0,
+            request_factory_identity=_factory().identity,
+        )
