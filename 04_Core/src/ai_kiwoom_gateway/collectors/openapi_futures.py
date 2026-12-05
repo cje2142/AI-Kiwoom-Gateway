@@ -13,6 +13,7 @@ from ai_kiwoom_gateway.openapi_windows.client import (
     OpenApiWindowsClient,
 )
 from ai_kiwoom_gateway.storage.models import StorageAck
+from ai_kiwoom_gateway.storage.writer import SourceCursorMetadata
 
 
 Submitter = Callable[[object], Awaitable[StorageAck]]
@@ -36,6 +37,7 @@ class OpenApiFuturesCollector:
         session_id: str,
         collector_id: str = "kiwoom-openapi-windows-futures",
         start_after_sequence: int = 0,
+        source_identity: str | None = None,
     ) -> None:
         if start_after_sequence < 0:
             raise ValueError("start_after_sequence must be >= 0")
@@ -44,6 +46,7 @@ class OpenApiFuturesCollector:
         self._session_id = session_id
         self._collector_id = collector_id
         self._after = start_after_sequence
+        self._source_identity = source_identity
         self._builder = OpenApiFuturesRawBuilder()
         self._reset_required = False
         self._last_persisted_sequence = start_after_sequence
@@ -57,6 +60,19 @@ class OpenApiFuturesCollector:
         if not callable(storage_submitter):
             raise TypeError("storage_submitter must be callable")
         self._submit = storage_submitter
+
+    @property
+    def source_identity(self) -> str | None:
+        return self._source_identity
+
+    def resolve_start_cursor(self, sequence: int, *, source_identity: str) -> None:
+        if sequence < 0 or not source_identity or not source_identity.strip():
+            raise ValueError('valid source identity and non-negative sequence are required')
+        if self._after != self._last_persisted_sequence:
+            raise RuntimeError('cannot resolve cursor after polling has started')
+        self._source_identity = source_identity
+        self._after = sequence
+        self._last_persisted_sequence = sequence
 
     @property
     def collector_id(self) -> str:
@@ -133,7 +149,17 @@ class OpenApiFuturesCollector:
                 session_id=self._session_id,
                 collector_id=self._collector_id,
             )
-            ack = await self._submit(capture)
+            if not self._source_identity:
+                self._reset_required = True
+                break
+            ack = await self._submit(
+                capture,
+                source_cursor=SourceCursorMetadata(
+                    source_identity=self._source_identity,
+                    expected_previous_sequence=sequence - 1,
+                    adapter_sequence=sequence,
+                ),
+            )
             if ack.status == "PERSISTED":
                 persisted += 1
                 self._after = sequence

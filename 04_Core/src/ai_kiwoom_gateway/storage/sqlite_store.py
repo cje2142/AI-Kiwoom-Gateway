@@ -96,79 +96,110 @@ class SQLiteStore:
             self._rollback_write_failure(exc)
             raise StorageError("failed to create capture session") from exc
 
-    def insert_raw_capture(
-        self,
-        capture: PendingRawCapture,
-        *,
-        store_sequence: int,
-    ) -> None:
+    def _insert_raw_capture_row(self, capture: PendingRawCapture, *, store_sequence: int) -> None:
+        self.connection.execute(
+            """INSERT INTO raw_capture(
+                capture_id, store_sequence, session_id, collector_id, collector_sequence,
+                source, source_channel, source_endpoint, transport, capture_type,
+                asset_class, market, symbol, request_id, subscription_id,
+                source_time_raw, source_time, source_time_quality, received_at,
+                capture_completed_at, capture_fidelity, request_context_json,
+                payload_encoding, payload_raw, payload_sha256, payload_size_bytes,
+                transport_status, validation_json, metadata_json, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                      ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                capture.capture_id, store_sequence, capture.session_id,
+                capture.collector_id, capture.collector_sequence, capture.source,
+                capture.source_channel, capture.source_endpoint, capture.transport,
+                capture.capture_type, capture.asset_class, capture.market, capture.symbol,
+                capture.request_id, capture.subscription_id, capture.source_time_raw,
+                _iso(capture.source_time), capture.source_time_quality,
+                _iso(capture.received_at), _iso(capture.capture_completed_at),
+                capture.capture_fidelity,
+                json.dumps(dict(capture.request_context), ensure_ascii=False, sort_keys=True),
+                capture.payload_encoding, sqlite3.Binary(capture.payload_raw),
+                capture.payload_sha256, capture.payload_size_bytes, capture.transport_status,
+                json.dumps(dict(capture.validation), ensure_ascii=False, sort_keys=True),
+                json.dumps(dict(capture.metadata), ensure_ascii=False, sort_keys=True),
+                datetime.now(timezone.utc).isoformat(),
+            ),
+        )
+
+    def insert_raw_capture(self, capture: PendingRawCapture, *, store_sequence: int) -> None:
         try:
-            self.connection.execute(
-                """INSERT INTO raw_capture(
-                    capture_id, store_sequence, session_id,
-                    collector_id, collector_sequence,
-                    source, source_channel, source_endpoint, transport, capture_type,
-                    asset_class, market, symbol,
-                    request_id, subscription_id,
-                    source_time_raw, source_time, source_time_quality,
-                    received_at, capture_completed_at,
-                    capture_fidelity, request_context_json,
-                    payload_encoding, payload_raw, payload_sha256, payload_size_bytes,
-                    transport_status, validation_json, metadata_json, created_at
-                ) VALUES (
-                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-                )""",
-                (
-                    capture.capture_id,
-                    store_sequence,
-                    capture.session_id,
-                    capture.collector_id,
-                    capture.collector_sequence,
-                    capture.source,
-                    capture.source_channel,
-                    capture.source_endpoint,
-                    capture.transport,
-                    capture.capture_type,
-                    capture.asset_class,
-                    capture.market,
-                    capture.symbol,
-                    capture.request_id,
-                    capture.subscription_id,
-                    capture.source_time_raw,
-                    _iso(capture.source_time),
-                    capture.source_time_quality,
-                    _iso(capture.received_at),
-                    _iso(capture.capture_completed_at),
-                    capture.capture_fidelity,
-                    json.dumps(
-                        dict(capture.request_context),
-                        ensure_ascii=False,
-                        sort_keys=True,
-                    ),
-                    capture.payload_encoding,
-                    sqlite3.Binary(capture.payload_raw),
-                    capture.payload_sha256,
-                    capture.payload_size_bytes,
-                    capture.transport_status,
-                    json.dumps(
-                        dict(capture.validation),
-                        ensure_ascii=False,
-                        sort_keys=True,
-                    ),
-                    json.dumps(
-                        dict(capture.metadata),
-                        ensure_ascii=False,
-                        sort_keys=True,
-                    ),
-                    datetime.now(timezone.utc).isoformat(),
-                ),
-            )
+            self._insert_raw_capture_row(capture, store_sequence=store_sequence)
             self._commit_write()
         except sqlite3.Error as exc:
             self._rollback_write_failure(exc)
             raise StorageError("failed to persist raw capture") from exc
+
+    def persist_raw_capture_with_source_cursor(
+        self, capture: PendingRawCapture, *, store_sequence: int,
+        source_identity: str, expected_previous_sequence: int, adapter_sequence: int,
+    ) -> None:
+        """Atomically insert OpenAPI Raw and CAS its Adapter cursor."""
+        if not source_identity or not source_identity.strip():
+            raise ValueError("source_identity must not be empty")
+        if capture.capture_type != "RAW_REALTIME_EVENT" or capture.source_channel != "KIWOOM_OPENAPI_PLUS":
+            raise ValueError("source cursor transaction accepts only OpenAPI+ Raw events")
+        if capture.collector_sequence != adapter_sequence:
+            raise ValueError("capture sequence does not match Adapter sequence")
+        if expected_previous_sequence < 0 or adapter_sequence != expected_previous_sequence + 1:
+            raise ValueError("Adapter sequence must advance by exactly one")
+        try:
+            self.connection.execute("BEGIN IMMEDIATE")
+            row = self.connection.execute(
+                """SELECT last_adapter_sequence FROM source_cursor_checkpoint
+                   WHERE source_identity=? AND collector_id=?""",
+                (source_identity, capture.collector_id),
+            ).fetchone()
+            if row is None:
+                raise StorageError("source cursor checkpoint is missing")
+            if int(row["last_adapter_sequence"]) != expected_previous_sequence:
+                raise StorageError("source cursor compare-and-set conflict")
+            self._insert_raw_capture_row(capture, store_sequence=store_sequence)
+            result = self.connection.execute(
+                """UPDATE source_cursor_checkpoint SET last_adapter_sequence=?, updated_at=?
+                   WHERE source_identity=? AND collector_id=? AND last_adapter_sequence=?""",
+                (adapter_sequence, datetime.now(timezone.utc).isoformat(),
+                 source_identity, capture.collector_id, expected_previous_sequence),
+            )
+            if result.rowcount != 1:
+                raise StorageError("source cursor compare-and-set conflict")
+            self._commit_write()
+        except Exception as exc:
+            self.connection.rollback()
+            self._metrics.record_sqlite_write_failure(type(exc).__name__)
+            if isinstance(exc, StorageError):
+                raise
+            raise StorageError("failed to atomically persist Raw and source cursor") from exc
+
+    def load_source_cursor_checkpoint(self, *, source_identity: str, collector_id: str) -> int | None:
+        row = self.connection.execute(
+            """SELECT last_adapter_sequence FROM source_cursor_checkpoint
+               WHERE source_identity=? AND collector_id=?""",
+            (source_identity, collector_id),
+        ).fetchone()
+        return None if row is None else int(row["last_adapter_sequence"])
+
+    def initialize_source_cursor_checkpoint(
+        self, *, source_identity: str, collector_id: str, initial_sequence: int = 0
+    ) -> None:
+        """Explicit bootstrap helper; never called automatically."""
+        if not source_identity or not source_identity.strip() or initial_sequence < 0:
+            raise ValueError("valid source identity and non-negative sequence are required")
+        try:
+            self.connection.execute(
+                """INSERT INTO source_cursor_checkpoint
+                   (source_identity, collector_id, last_adapter_sequence, updated_at)
+                   VALUES (?, ?, ?, ?) ON CONFLICT(source_identity, collector_id) DO NOTHING""",
+                (source_identity, collector_id, initial_sequence, datetime.now(timezone.utc).isoformat()),
+            )
+            self._commit_write()
+        except sqlite3.Error as exc:
+            self._rollback_write_failure(exc)
+            raise StorageError("failed to initialize source cursor checkpoint") from exc
 
     def fetch_raw_capture(self, capture_id: str) -> sqlite3.Row | None:
         return self.connection.execute(
