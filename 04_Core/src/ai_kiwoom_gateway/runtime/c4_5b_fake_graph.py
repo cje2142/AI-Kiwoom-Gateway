@@ -133,14 +133,67 @@ def verify_fake_dependency_graph(
         if runner in exposed_runners[:index]:
             raise FakeGraphError("DEPENDENCY_INSTANCE_REUSED")
 
+    from ai_kiwoom_gateway.scheduling.rest_scheduler import RestSchedule, RestScheduler
+    from ai_kiwoom_gateway.runtime.storage_ingestion_host import RestSubmitterBinding
+    from ai_kiwoom_gateway.runtime.c4_5c_request_factory import (
+        RequestFactoryContractError,
+        verify_manifest_bound_request_factory,
+    )
+
+    schedules = tuple(composition.rest_schedules)
+    if composition.rest_scheduler is None:
+        if schedules:
+            raise FakeGraphError("REST_SCHEDULER_MISSING_FOR_SCHEDULES")
+        if tuple(host._rest_schedulers):
+            raise FakeGraphError("HOST_REST_SCHEDULER_ORPHANED")
+    else:
+        scheduler = composition.rest_scheduler
+        if type(scheduler) is not RestScheduler:
+            raise FakeGraphError("REST_SCHEDULER_TYPE_UNSUPPORTED")
+        if not schedules:
+            raise FakeGraphError("REST_SCHEDULER_SCHEDULES_MISSING")
+        if tuple(getattr(scheduler, "_schedules", ())) != schedules:
+            raise FakeGraphError("REST_SCHEDULER_SCHEDULE_BINDING_MISMATCH")
+        if tuple(host._rest_schedulers) != (scheduler,):
+            raise FakeGraphError("HOST_REST_SCHEDULER_BINDING_MISMATCH")
+        if len(schedules) != len(composition.rest_collectors):
+            raise FakeGraphError("REST_SCHEDULE_COLLECTOR_COUNT_MISMATCH")
+        schedule_ids = tuple(item.schedule_id for item in schedules)
+        if len(schedule_ids) != len(set(schedule_ids)):
+            raise FakeGraphError("REST_SCHEDULE_ID_DUPLICATE")
+        for schedule, collector in zip(schedules, composition.rest_collectors):
+            if type(schedule) is not RestSchedule:
+                raise FakeGraphError("REST_SCHEDULE_TYPE_UNSUPPORTED")
+            collector_id = str(getattr(collector, "_collector_id", "")).strip()
+            if schedule.collector_id != collector_id:
+                raise FakeGraphError("REST_SCHEDULE_COLLECTOR_ID_MISMATCH")
+            if host._rest_collectors.get(collector_id) is not collector:
+                raise FakeGraphError("REST_SCHEDULE_HOST_COLLECTOR_MISMATCH")
+            binding = schedule.submit_binding
+            if type(binding) is not RestSubmitterBinding:
+                raise FakeGraphError("REST_SCHEDULE_SUBMIT_BINDING_UNVERIFIABLE")
+            if binding.host is not host:
+                raise FakeGraphError("REST_SCHEDULE_SUBMIT_HOST_MISMATCH")
+            if binding.collector is not collector:
+                raise FakeGraphError("REST_SCHEDULE_SUBMIT_COLLECTOR_MISMATCH")
+            if binding.callback is not schedule.submit:
+                raise FakeGraphError("REST_SCHEDULE_SUBMIT_CALLBACK_MISMATCH")
+            if schedule.request_factory_identity is None or schedule.manifest_sha256 is None:
+                raise FakeGraphError("REST_SCHEDULER_REQUEST_FACTORY_UNVERIFIABLE")
+            try:
+                verified_factory = verify_manifest_bound_request_factory(
+                    schedule.request_factory,
+                    expected_manifest_sha256=schedule.manifest_sha256,
+                    expected_identity=schedule.request_factory_identity,
+                )
+            except (RequestFactoryContractError, TypeError, ValueError) as exc:
+                raise FakeGraphError("REST_SCHEDULER_REQUEST_FACTORY_UNVERIFIABLE") from exc
+            if verified_factory.cursor != 0:
+                raise FakeGraphError("REST_SCHEDULER_REQUEST_FACTORY_ALREADY_CONSUMED")
+
     nodes: list[tuple[str, str]] = []
     rest_count = realtime_count = issuer_count = 0
     seen: set[int] = set()
-    if composition.rest_scheduler is not None:
-        # RestSchedule accepts arbitrary request_factory callables and the
-        # current scheduler invokes them itself. Until a manifest-bound
-        # test-only request factory contract exists, this graph is unprovable.
-        raise FakeGraphError("REST_SCHEDULER_REQUEST_FACTORY_UNVERIFIABLE")
 
     # The graph-level result must apply every primitive REST safety gate too;
     # testing this helper alone is not sufficient to prove the composed graph.

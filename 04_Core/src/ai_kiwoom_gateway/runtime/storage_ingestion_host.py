@@ -16,6 +16,22 @@ RunnerFactory = Callable[[], Awaitable[Any]]
 
 
 @dataclass(frozen=True)
+class RestSubmitterBinding:
+    host: Any
+    collector: Any
+    callback: Callable[[Any], Awaitable[Any]]
+
+    def __post_init__(self) -> None:
+        if self.host is None or self.collector is None:
+            raise ValueError("REST submitter dependencies must not be None")
+        collector_id = str(getattr(self.collector, "_collector_id", "")).strip()
+        if not collector_id or getattr(self.host, "_rest_collectors", {}).get(collector_id) is not self.collector:
+            raise ValueError("REST submitter collector must be registered with its Host")
+        if not callable(self.callback):
+            raise TypeError("REST submitter callback must be callable")
+
+
+@dataclass(frozen=True)
 class StorageRunnerBinding:
     name: str
     runner: Any
@@ -202,7 +218,11 @@ class StorageIngestionHost:
                 self._operation_condition.notify_all()
 
     def rest_submitter_for(self, collector: Any) -> Callable[[Any], Awaitable[Any]]:
-        """Return a Host-gated callback for REST scheduler workers."""
+        """Return a callable Host-gated callback for REST scheduler workers."""
+        return self.rest_submitter_binding_for(collector).callback
+
+    def rest_submitter_binding_for(self, collector: Any) -> RestSubmitterBinding:
+        """Return an explicit Host/Collector-bound callback contract."""
         collector_id = str(getattr(collector, "_collector_id", "")).strip()
         registered = self._rest_collectors.get(collector_id)
         if registered is None or registered is not collector:
@@ -213,21 +233,27 @@ class StorageIngestionHost:
                 collector, request, self._drain_capability
             )
 
-        return collect
+        return RestSubmitterBinding(host=self, collector=collector, callback=collect)
 
     def rest_schedule(self, collector: Any, *, schedule_id: str,
                       request_factory: Callable[[], Any], interval_sec: float,
-                      min_interval_sec: float = 0.0) -> Any:
+                      min_interval_sec: float = 0.0,
+                      request_factory_identity: Any | None = None,
+                      manifest_sha256: str | None = None) -> Any:
         """Build a schedule bound to this Host's in-flight REST gate."""
         from ai_kiwoom_gateway.scheduling.rest_scheduler import RestSchedule
 
+        submit_binding = self.rest_submitter_binding_for(collector)
         return RestSchedule(
             schedule_id=schedule_id,
             collector_id=str(getattr(collector, "_collector_id", "")),
-            submit=self.rest_submitter_for(collector),
+            submit=submit_binding.callback,
             request_factory=request_factory,
             interval_sec=interval_sec,
             min_interval_sec=min_interval_sec,
+            request_factory_identity=request_factory_identity,
+            manifest_sha256=manifest_sha256,
+            submit_binding=submit_binding,
         )
 
     def attach_rest_scheduler(self, scheduler: Any) -> None:

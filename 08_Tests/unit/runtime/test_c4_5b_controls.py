@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from ai_kiwoom_gateway.runtime.storage_ingestion import StorageIngestionConfig
 from ai_kiwoom_gateway.runtime.c4_5b_approval_auth import (
     ApprovalAuthenticationError, TrustedOperator,
     authenticate_signed_approval, canonical_approval_payload,
@@ -549,6 +550,147 @@ def test_fake_token_provider_gate_rejects_arbitrary_provider():
 
     with pytest.raises(FakeGraphError, match="REALTIME_TOKEN_PROVIDER_OPAQUE_OR_UNVERIFIABLE"):
         _verify_fake_token_provider(arbitrary_provider, "REALTIME_TOKEN_PROVIDER")
+
+
+def test_fake_graph_verifies_manifest_bound_rest_scheduler_composition():
+    from ai_kiwoom_gateway.collectors.rest.base import BaseRestCollector
+    from ai_kiwoom_gateway.runtime.synthetic_application import (
+        RestCollectorSpec, build_synthetic_application,
+    )
+    from ai_kiwoom_gateway.runtime.c4_5c_request_factory import (
+        FixtureSequenceRequestFactory, RequestFactoryIdentity,
+    )
+    from ai_kiwoom_gateway.runtime.c4_5b_test_fakes import FakeTokenIssuer
+    from ai_kiwoom_gateway.transport.fake_transport import FakeRestTransport
+    from ai_kiwoom_gateway.auth.token_manager import TokenManager
+
+    fixtures = ({"symbol": "005930"},)
+    fixture_digest = FixtureSequenceRequestFactory.digest_fixtures(fixtures)
+    identity = RequestFactoryIdentity(
+        factory_kind=FixtureSequenceRequestFactory.FACTORY_KIND,
+        factory_version=FixtureSequenceRequestFactory.FACTORY_VERSION,
+        fixture_id="c4-5c-3-fixture-01",
+        fixture_sha256=fixture_digest,
+    )
+    manifest = "d" * 64
+    factory = FixtureSequenceRequestFactory(
+        identity=identity, manifest_sha256=manifest, fixtures=fixtures,
+    )
+    issuer = FakeTokenIssuer(
+        transport=FakeRestTransport(),
+    )
+    token_manager = TokenManager(issuer=issuer)
+    collector = BaseRestCollector(
+        base_url="https://synthetic.invalid",
+        collector_id="c4-5c-3-rest",
+        session_id="c4-5c-3-session",
+        timeout_sec=1.0,
+        token_manager=token_manager,
+        transport=FakeRestTransport(),
+        storage_writer=object(),
+        execution_enabled=False,
+    )
+    spec = RestCollectorSpec(
+        collector=collector,
+        schedule_id="c4-5c-3-schedule",
+        request_factory=factory,
+        interval_sec=3600,
+        request_factory_identity=identity,
+        manifest_sha256=manifest,
+    )
+    cfg = StorageIngestionConfig(
+        database_path="unused.sqlite3", schema_path="schema.sql",
+        realtime_root="unused-segments", session_id="c4-5c-3-session",
+        gateway_version="test", config_hash="0"*64,
+        host_instance_id="c4-5c-3-host",
+    )
+    composition = build_synthetic_application(cfg, rest_specs=(spec,))
+    evidence = verify_fake_dependency_graph(composition)
+    assert evidence.verified is True
+    assert evidence.fake_rest_count == 1
+    assert composition.rest_schedules[0] is composition.rest_scheduler._schedules[0]
+    assert composition.rest_schedules[0].submit_binding.host is composition.host
+    assert composition.rest_schedules[0].submit_binding.collector is collector
+    assert composition.rest_schedules[0].submit_binding.callback is composition.rest_schedules[0].submit
+    assert factory.cursor == 0
+
+
+def test_fake_graph_rejects_rest_scheduler_submit_binding_host_mismatch():
+    from dataclasses import replace
+    from ai_kiwoom_gateway.runtime.synthetic_application import (
+        RestCollectorSpec, build_synthetic_application,
+    )
+    from ai_kiwoom_gateway.runtime.c4_5c_request_factory import (
+        FixtureSequenceRequestFactory, RequestFactoryIdentity,
+    )
+    from ai_kiwoom_gateway.collectors.rest.base import BaseRestCollector
+    from ai_kiwoom_gateway.auth.token_manager import TokenManager
+    from ai_kiwoom_gateway.runtime.c4_5b_test_fakes import FakeTokenIssuer
+    from ai_kiwoom_gateway.transport.fake_transport import FakeRestTransport
+
+    fixtures = ({"symbol": "005930"},)
+    identity = RequestFactoryIdentity(
+        FixtureSequenceRequestFactory.FACTORY_KIND,
+        FixtureSequenceRequestFactory.FACTORY_VERSION,
+        "c4-5c-3-fixture-02",
+        FixtureSequenceRequestFactory.digest_fixtures(fixtures),
+    )
+    factory = FixtureSequenceRequestFactory(identity, "e"*64, fixtures)
+    collector = BaseRestCollector(
+        base_url="https://synthetic.invalid", collector_id="c4-5c-3-rest-mismatch",
+        session_id="c4-5c-3-session", timeout_sec=1.0,
+        token_manager=TokenManager(FakeTokenIssuer(transport=FakeRestTransport())),
+        transport=FakeRestTransport(), storage_writer=object(), execution_enabled=False,
+    )
+    composition = build_synthetic_application(
+        StorageIngestionConfig(
+            database_path="unused.sqlite3", schema_path="schema.sql",
+            realtime_root="unused-segments", session_id="c4-5c-3-session",
+            gateway_version="test", config_hash="0"*64, host_instance_id="c4-5c-3-host",
+        ),
+        rest_specs=(RestCollectorSpec(
+            collector, "c4-5c-3-schedule-mismatch", factory, 3600,
+            request_factory_identity=identity, manifest_sha256="e"*64,
+        ),),
+    )
+    schedule = composition.rest_schedules[0]
+    bad_binding = object.__new__(type(schedule.submit_binding))
+    object.__setattr__(bad_binding, "host", object())
+    object.__setattr__(bad_binding, "collector", schedule.submit_binding.collector)
+    object.__setattr__(bad_binding, "callback", schedule.submit_binding.callback)
+    object.__setattr__(schedule, "submit_binding", bad_binding)
+    with pytest.raises(FakeGraphError, match="REST_SCHEDULE_SUBMIT_HOST_MISMATCH"):
+        verify_fake_dependency_graph(composition)
+
+
+def test_fake_graph_rejects_unmanifested_rest_request_factory():
+    from ai_kiwoom_gateway.runtime.synthetic_application import (
+        RestCollectorSpec, build_synthetic_application,
+    )
+    from ai_kiwoom_gateway.collectors.rest.base import BaseRestCollector
+    from ai_kiwoom_gateway.auth.token_manager import TokenManager
+    from ai_kiwoom_gateway.runtime.c4_5b_test_fakes import FakeTokenIssuer
+    from ai_kiwoom_gateway.transport.fake_transport import FakeRestTransport
+
+    collector = BaseRestCollector(
+        base_url="https://synthetic.invalid", collector_id="c4-5c-3-rest-unmanifested",
+        session_id="c4-5c-3-session", timeout_sec=1.0,
+        token_manager=TokenManager(FakeTokenIssuer(transport=FakeRestTransport())),
+        transport=FakeRestTransport(), storage_writer=object(), execution_enabled=False,
+    )
+    composition = build_synthetic_application(
+        StorageIngestionConfig(
+            database_path="unused.sqlite3", schema_path="schema.sql",
+            realtime_root="unused-segments", session_id="c4-5c-3-session",
+            gateway_version="test", config_hash="0"*64, host_instance_id="c4-5c-3-host",
+        ),
+        rest_specs=(RestCollectorSpec(
+            collector, "c4-5c-3-schedule-unmanifested",
+            lambda: {"symbol": "005930"}, 3600,
+        ),),
+    )
+    with pytest.raises(FakeGraphError, match="REST_SCHEDULER_REQUEST_FACTORY_UNVERIFIABLE"):
+        verify_fake_dependency_graph(composition)
 
 
 def test_fake_graph_rejects_untyped_composition():

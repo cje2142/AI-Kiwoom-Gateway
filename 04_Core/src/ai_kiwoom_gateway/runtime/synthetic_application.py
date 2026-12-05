@@ -95,6 +95,7 @@ class ApplicationComposition:
     rest_scheduler: RestScheduler | None
     rest_collectors: tuple[Any, ...]
     realtime_runners: tuple[Any, ...]
+    rest_schedules: tuple[RestSchedule, ...] = ()
 
     async def start(self) -> None:
         """Start Writer/Host first, then its attached REST Scheduler."""
@@ -178,31 +179,6 @@ def build_synthetic_application(
         ),
     )
 
-    holder: dict[str, StorageIngestionHost] = {}
-
-    def make_rest_submitter(collector: Any):
-        async def submit(request: Any):
-            return await holder["host"].collect_rest(collector, request)
-        return submit
-
-    schedules = tuple(
-        RestSchedule(
-            schedule_id=spec.schedule_id,
-            collector_id=str(spec.collector._collector_id),
-            submit=make_rest_submitter(spec.collector),
-            request_factory=spec.request_factory,
-            interval_sec=spec.interval_sec,
-            request_factory_identity=spec.request_factory_identity,
-            manifest_sha256=spec.manifest_sha256,
-            min_interval_sec=spec.min_interval_sec,
-        )
-        for spec in rest_specs
-    )
-    scheduler = scheduler_factory(
-        schedules,
-        queue_maxsize=rest_scheduler_queue_maxsize,
-    ) if schedules else None
-
     runner_bindings = tuple(
         StorageRunnerBinding(
             name=spec.name,
@@ -217,7 +193,24 @@ def build_synthetic_application(
         runners=runner_bindings,
         rest_collectors=rest_collectors,
     )
-    holder["host"] = host
+    schedules = tuple(
+        host.rest_schedule(
+            spec.collector,
+            schedule_id=spec.schedule_id,
+            request_factory=spec.request_factory,
+            interval_sec=spec.interval_sec,
+            min_interval_sec=spec.min_interval_sec,
+            request_factory_identity=spec.request_factory_identity,
+            manifest_sha256=spec.manifest_sha256,
+        )
+        for spec in rest_specs
+    )
+    scheduler = scheduler_factory(
+        schedules,
+        queue_maxsize=rest_scheduler_queue_maxsize,
+    ) if schedules else None
+    if scheduler is not None and tuple(getattr(scheduler, "_schedules", ())) != schedules:
+        raise ValueError("REST scheduler factory must retain supplied schedule objects")
     if scheduler is not None:
         host.attach_rest_scheduler(scheduler)
 
@@ -227,6 +220,7 @@ def build_synthetic_application(
         rest_scheduler=scheduler,
         rest_collectors=rest_collectors,
         realtime_runners=tuple(spec.runner for spec in realtime_specs),
+        rest_schedules=schedules,
     )
 
 
