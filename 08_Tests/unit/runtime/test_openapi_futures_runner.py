@@ -81,7 +81,7 @@ async def test_runner_polls_repeatedly_and_persists_monotonic_cursor():
 async def test_runner_fails_closed_on_missing_or_mismatched_checkpoint():
     missing = OpenApiFuturesPollingRunner(
         FakeCollector([]), config=OpenApiFuturesPollingConfig(1),
-        checkpoint_store=type("Missing", (), {"load": lambda *_a, **_k: _none(), "save": None})(),
+        checkpoint_store=type("Missing", (), {"load": staticmethod(_none), "save": None})(),
     )
     with pytest.raises(StorageError, match="checkpoint is missing"):
         await missing.run()
