@@ -654,7 +654,10 @@ def test_fake_graph_rejects_rest_scheduler_submit_binding_host_mismatch():
         ),),
     )
     schedule = composition.rest_schedules[0]
-    bad_binding = replace(schedule.submit_binding, host=object())
+    bad_binding = object.__new__(type(schedule.submit_binding))
+    object.__setattr__(bad_binding, "host", object())
+    object.__setattr__(bad_binding, "collector", schedule.submit_binding.collector)
+    object.__setattr__(bad_binding, "callback", schedule.submit_binding.callback)
     object.__setattr__(schedule, "submit_binding", bad_binding)
     with pytest.raises(FakeGraphError, match="REST_SCHEDULE_SUBMIT_HOST_MISMATCH"):
         verify_fake_dependency_graph(composition)
