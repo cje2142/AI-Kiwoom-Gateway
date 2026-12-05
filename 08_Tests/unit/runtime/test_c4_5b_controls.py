@@ -91,7 +91,7 @@ def test_ed25519_rejects_unknown_actor_wrong_digest_and_bad_signature():
     with pytest.raises(ApprovalAuthenticationError, match="APPROVAL_BINDING_MISMATCH"):
         authenticate_signed_approval(**{**common, "expected_manifest_sha256": "c" * 64})
     with pytest.raises(ApprovalAuthenticationError, match="APPROVAL_SIGNATURE_INVALID"):
-        authenticate_signed_approval(**{**common, "signature_b64url": "AA"})
+        authenticate_signed_approval(**{**common, "signature_b64url": base64.urlsafe_b64encode(b"\\x00" * 64).decode().rstrip("=")})
 
 
 def _manifest_files(tmp_path):
@@ -220,7 +220,6 @@ def _authenticated_claim_fixture(tmp_path):
         expected_approval_id=manifest["approval_id"],
         validation_time_utc=datetime(2026, 12, 4, 0, 30, tzinfo=timezone.utc),
     )
-    from ai_kiwoom_gateway.runtime.c4_5b_approval_auth import canonical_approval_payload
     signed_approval_path.write_bytes(canonical_approval_payload(payload))
     return approval, repo_root, parent, manifest_path, approval_path, signed_approval_path, key, public, digest, manifest
 
