@@ -702,3 +702,122 @@ def test_fake_graph_rejects_untyped_composition():
     )
     with pytest.raises(FakeGraphError, match="RUNTIME_TYPE_UNSUPPORTED"):
         verify_fake_dependency_graph(composition)
+
+
+def _prestart_realtime_composition():
+    from ai_kiwoom_gateway.collectors.realtime.base import BaseRealtimeCollector
+    from ai_kiwoom_gateway.collectors.realtime.models import RealtimeSubscription
+    from ai_kiwoom_gateway.collectors.realtime.runner import RealtimeSubscriptionRunner
+    from ai_kiwoom_gateway.runtime.synthetic_application import RealtimeRunnerSpec, build_synthetic_application
+    from ai_kiwoom_gateway.runtime.c4_5b_test_fakes import fake_token_provider
+    from ai_kiwoom_gateway.transport.fake_realtime import FakeRealtimeTransport
+
+    collector = BaseRealtimeCollector(
+        collector_id="prestart-identity-gate-collector",
+        session_id="prestart-identity-gate",
+        storage_submitter=lambda _capture: None,
+    )
+    collector._execution_enabled = False
+    runner = RealtimeSubscriptionRunner(
+        transport=FakeRealtimeTransport(),
+        collector=collector,
+        token_provider=fake_token_provider(),
+    )
+    cfg = StorageIngestionConfig(
+        database_path="unused.sqlite3",
+        schema_path="schema.sql",
+        realtime_root="unused-segments",
+        session_id="prestart-identity-gate",
+        gateway_version="test",
+        config_hash="0" * 64,
+        host_instance_id="prestart-identity-gate-host",
+    )
+    return build_synthetic_application(
+        cfg,
+        realtime_specs=(RealtimeRunnerSpec(
+            name="prestart-runner",
+            runner=runner,
+            subscription=RealtimeSubscription(
+                subscription_id="prestart-sub",
+                symbols=("005930",),
+                source_endpoints=("0B",),
+            ),
+            max_frames=1,
+        ),),
+    )
+
+
+def test_pre_start_identity_gate_accepts_unstarted_runner_graph():
+    from ai_kiwoom_gateway.runtime.c4_5b_fake_graph import verify_pre_start_identity_gate
+
+    proof = verify_pre_start_identity_gate(_prestart_realtime_composition())
+    assert proof.verified is True
+    assert proof.runner_count == 1
+    assert proof.runtime_state == "NEW"
+    assert proof.host_state == "NEW"
+    assert proof.scheduler_state is None
+
+
+def test_pre_start_identity_gate_rejects_foreign_run_callback():
+    from dataclasses import replace
+    from ai_kiwoom_gateway.runtime.c4_5b_fake_graph import FakeGraphError, verify_pre_start_identity_gate
+
+    composition = _prestart_realtime_composition()
+    binding = composition.host._runners[0]
+
+    async def foreign_run():
+        return None
+
+    object.__setattr__(composition.host, "_runners", (replace(binding, run=foreign_run),))
+    with pytest.raises(FakeGraphError, match="HOST_RUNNER_RUN_CALLBACK_CLOSURE_INVALID"):
+        verify_pre_start_identity_gate(composition)
+
+
+def test_pre_start_identity_gate_rejects_foreign_close_owner(monkeypatch):
+    from ai_kiwoom_gateway.runtime import c4_5b_fake_graph
+    from ai_kiwoom_gateway.runtime.c4_5b_fake_graph import (
+        FakeGraphError, verify_pre_start_identity_gate,
+    )
+
+    composition = _prestart_realtime_composition()
+    runner = composition.realtime_runners[0]
+    binding = composition.host._runners[0]
+
+    class OtherOwner:
+        async def close(self):
+            return None
+
+    other = OtherOwner()
+    object.__setattr__(
+        composition.host, "_runners",
+        (type(binding)(
+            name=binding.name,
+            runner=runner,
+            run=binding.run,
+            close=other.close,
+        ),),
+    )
+
+    # The base verifier has its own close-owner assertion. This test isolates
+    # the supplemental gate's duplicate assertion by replacing only the
+    # base-verifier call result. The accepted-composition test above continues
+    # to exercise both real verifiers end-to-end.
+    from ai_kiwoom_gateway.runtime.c4_5b_fake_graph import FakeGraphEvidence
+    monkeypatch.setattr(
+        c4_5b_fake_graph, "verify_fake_dependency_graph",
+        lambda _composition: FakeGraphEvidence(
+            graph_sha256="0" * 64, nodes=(),
+            fake_rest_count=0, fake_realtime_count=1, fake_issuer_count=0,
+        ),
+    )
+    with pytest.raises(FakeGraphError, match="PRESTART_RUNNER_CLOSE_OWNER_MISMATCH"):
+        verify_pre_start_identity_gate(composition)
+
+
+def test_pre_start_identity_gate_rejects_started_runtime():
+    from ai_kiwoom_gateway.runtime.c4_5b_fake_graph import FakeGraphError, verify_pre_start_identity_gate
+
+    composition = _prestart_realtime_composition()
+    composition.runtime._state = "RUNNING"
+    with pytest.raises(FakeGraphError, match="PRESTART_RUNTIME_NOT_NEW"):
+        verify_pre_start_identity_gate(composition)
