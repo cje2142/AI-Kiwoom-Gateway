@@ -99,6 +99,21 @@ def claim_single_run(
         raise RunClaimError("RUN_ID_BINDING_MISMATCH")
     if preflight.approval_id != approved.approval_id:
         raise RunClaimError("APPROVAL_ID_BINDING_MISMATCH")
+    # Bind the claim directory to the exact test_root_parent approved in the
+    # validated manifest. The caller cannot redirect a valid approval to an
+    # unrelated safe directory.
+    try:
+        manifest_data = _read_json(
+            Path(manifest_path), max_bytes=MAX_APPROVAL_BYTES * 4
+        )
+        manifest_parent = Path(
+            str(manifest_data["test_root_parent"])
+        ).absolute()
+    except Exception as exc:
+        raise RunClaimError("MANIFEST_CLAIM_PARENT_UNREADABLE") from exc
+    parent = Path(approved_parent).absolute()
+    if os.path.normcase(str(parent)) != os.path.normcase(str(manifest_parent)):
+        raise RunClaimError("CLAIM_PARENT_MANIFEST_BINDING_MISMATCH")
     try:
         signed_payload = _read_json(
             Path(signed_approval_path), max_bytes=MAX_APPROVAL_BYTES
@@ -146,7 +161,6 @@ def claim_single_run(
         approved.run_id, code_sha, approved.operator_id,
     )).encode("utf-8")
     claim_id = hashlib.sha256(claim_identity).hexdigest()
-    parent = Path(approved_parent).absolute()
     try:
         _assert_existing_path_chain_has_no_links(
             parent, code="CLAIM_PARENT_LINKED"
