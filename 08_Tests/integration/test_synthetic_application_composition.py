@@ -155,6 +155,7 @@ async def test_three_family_application_injects_writer_before_any_collector_runs
             market=None,
         )
 
+    initial_rest_writer = object()
     rest_collector = FakeRestCollector(
         base_url="http://synthetic.invalid",
         collector_id="synthetic-rest",
@@ -162,11 +163,11 @@ async def test_three_family_application_injects_writer_before_any_collector_runs
         timeout_sec=0.1,
         token_manager=rest_token_manager,
         transport=rest_transport,
-        storage_writer=object(),  # Replaced by Runtime before any operation.
+        storage_writer=initial_rest_writer,  # Replaced by Runtime before any operation.
         endpoint_resolver=synthetic_endpoint,
         execution_enabled=False,
     )
-    assert type(rest_collector._storage_writer) is object
+    assert rest_collector._storage_writer is initial_rest_writer
 
     rest_request = CollectorRequest(
         request_id="rest-1",
@@ -261,7 +262,7 @@ async def test_three_family_application_injects_writer_before_any_collector_runs
     assert adapter_events == []
     assert app.runtime.state == "NEW"
     assert app.host.state == "NEW"
-    assert rest_collector._storage_writer is object
+    assert rest_collector._storage_writer is initial_rest_writer
     assert not (tmp_path / "synthetic-three-families.sqlite3").exists()
 
     await app.start()
