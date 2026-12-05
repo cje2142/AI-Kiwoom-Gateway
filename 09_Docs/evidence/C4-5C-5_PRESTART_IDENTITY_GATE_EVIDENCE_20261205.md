@@ -29,12 +29,12 @@ These are owner-run results, not tests executed by the GitHub connector.
 
 1. The supplemental gate calls the existing Fake-only dependency graph verifier, then checks Runtime, Host and optional Scheduler NEW state; Host references to Runtime/Scheduler; Runner binding and callback ownership; closure capture of the matching Runner, subscription, and bounded max_frames; and request factory cursor zero.
 2. New gate implementation is inspection-only: it reads fields and function closure cells and does not invoke callbacks or lifecycle methods.
-3. Non-blocking coverage gap: the foreign-close-owner test is rejected by the existing base verifier before the supplemental gate's distinct `PRESTART_RUNNER_CLOSE_OWNER_MISMATCH` branch. The test proves fail-closed behavior but does not independently cover that supplemental branch.
+3. Follow-up correction: the foreign-close-owner test was changed to monkeypatch the Runner class method while keeping the original bound callback in the binding. This allows the base verifier's comparison to pass, then exercises the supplemental gate's `PRESTART_RUNNER_CLOSE_OWNER_MISMATCH` branch. The test does not invoke the callback; owner exact-HEAD execution is pending.
 4. Evidence digest is a compact fingerprint of selected type/state/configuration descriptors. It does not encode process-stable object identity or complete subscription values. It must not be represented as canonical graph identity, tamper-proof attestation, durable authorization, or TOCTOU prevention.
 
 ## Acceptance boundary
 
-- Classification: implementation and owner exact-HEAD validation complete; review outcome COMMENT with a non-blocking follow-up.
+- Classification: supplemental close-owner branch test corrected in source; owner exact-HEAD validation of this correction is pending. Prior Windows test results apply only to implementation SHA `c51eaccb706d61f1cea0c949b4beed1b1fd2043a`.
 - PR remains Draft / Open / Unmerged.
 - Fake-only gate is not a production activation gate.
 - No Actions, merge, main changes, runtime start, Ops, Adapter/Consumer operations, network, credentials, DB/SQLite, or orders are authorized by this evidence.
@@ -43,5 +43,11 @@ These are owner-run results, not tests executed by the GitHub connector.
 
 ## Evidence-record commit
 
-- Evidence record committed at: `0952c3298fa8eadbbdf76189e0bce07d6896e96e`
+- Prior evidence-record commits: `0952c3298fa8eadbbdf76189e0bce07d6896e96e` and `d934c7c3ad408131639235135dbf3f4b791eb514`.
 - The documentation-only commit changes the PR head after the owner test run. No source code changed in that commit; the 626-test run remains attributable to implementation SHA `c51eaccb706d61f1cea0c949b4beed1b1fd2043a`, not to the documentation commit.
+
+## Follow-up source commit
+
+- Close-owner focused test update: `8770bb081ca563df59845288638d15a76afd7e33`.
+- This source commit has not yet been validated by the owner on Windows. Do not attribute the earlier 626-pass result to this commit.
+- After validation, replace this pending status with the exact owner-run command/results SHA.
