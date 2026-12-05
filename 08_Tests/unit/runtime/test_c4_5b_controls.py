@@ -14,6 +14,7 @@ from ai_kiwoom_gateway.runtime.c4_5b_run_claim import (
 )
 from ai_kiwoom_gateway.runtime.c4_5b_fake_graph import (
     FakeGraphError, verify_fake_dependency_graph,
+    _verify_fake_token_provider, _verify_rest_dependencies,
 )
 
 
@@ -91,7 +92,7 @@ def test_ed25519_rejects_unknown_actor_wrong_digest_and_bad_signature():
     with pytest.raises(ApprovalAuthenticationError, match="APPROVAL_BINDING_MISMATCH"):
         authenticate_signed_approval(**{**common, "expected_manifest_sha256": "c" * 64})
     with pytest.raises(ApprovalAuthenticationError, match="APPROVAL_SIGNATURE_INVALID"):
-        authenticate_signed_approval(**{**common, "signature_b64url": "AA"})
+        authenticate_signed_approval(**{**common, "signature_b64url": base64.urlsafe_b64encode(bytes(64)).decode().rstrip("=")})
 
 
 def _manifest_files(tmp_path):
@@ -162,6 +163,14 @@ def _manifest_files(tmp_path):
         "non_interference_statement": "NO_LIVE_PROCESSES_NETWORK_CREDENTIALS_PRODUCTION_DB_OR_ORDERS",
     }
     digest = hashlib.sha256(canonical_json_bytes(manifest)).hexdigest()
+    # Keep both the legacy C4-5A approval and the detached C4-5B
+    # approval valid for the actual execution time of the Claim tests.
+    fixture_now = datetime.now(timezone.utc)
+    approved_at_utc = fixture_now.replace(microsecond=0)
+    expires_at_utc = approved_at_utc.replace(year=approved_at_utc.year + 1)
+    approved_at_text = approved_at_utc.isoformat().replace("+00:00", "Z")
+    expires_at_text = expires_at_utc.isoformat().replace("+00:00", "Z")
+
     approval = {
         "schema": APPROVAL_SCHEMA,
         "approval_id": manifest["approval_id"],
@@ -169,8 +178,8 @@ def _manifest_files(tmp_path):
         "run_id": manifest["run_id"],
         "approved_action": "ONE_LOCAL_SYNTHETIC_TEST_RUN", "max_runs": 1,
         "approved_by": "legacy-attribution-only",
-        "approved_at_utc": "2026-12-04T00:00:00Z",
-        "expires_at_utc": "2026-12-04T01:00:00Z",
+        "approved_at_utc": approved_at_text,
+        "expires_at_utc": expires_at_text,
     }
     signed_approval = {
         "schema": "C4-5B-SIGNED-APPROVAL-1",
@@ -178,8 +187,8 @@ def _manifest_files(tmp_path):
         "manifest_sha256": digest, "repository": REPO, "commit_sha": COMMIT,
         "run_id": manifest["run_id"], "approval_id": manifest["approval_id"],
         "approved_action": "ONE_LOCAL_SYNTHETIC_TEST_RUN", "max_runs": 1,
-        "approved_at_utc": "2026-12-04T00:00:00Z",
-        "expires_at_utc": "2026-12-04T01:00:00Z",
+        "approved_at_utc": approved_at_text,
+        "expires_at_utc": expires_at_text,
     }
     manifest_path = input_dir / "manifest.json"
     approval_path = input_dir / "approval.json"
@@ -218,9 +227,8 @@ def _authenticated_claim_fixture(tmp_path):
         expected_manifest_sha256=digest, expected_repository=REPO,
         expected_commit_sha=COMMIT, expected_run_id=manifest["run_id"],
         expected_approval_id=manifest["approval_id"],
-        validation_time_utc=datetime(2026, 12, 4, 0, 30, tzinfo=timezone.utc),
+        validation_time_utc=fixture_now,
     )
-    from ai_kiwoom_gateway.runtime.c4_5b_approval_auth import canonical_approval_payload
     signed_approval_path.write_bytes(canonical_approval_payload(payload))
     return approval, repo_root, parent, manifest_path, approval_path, signed_approval_path, key, public, digest, manifest
 
@@ -242,6 +250,27 @@ def test_claim_revalidates_c4_5a_and_blocks_replay(tmp_path):
     assert first.claim_path.exists()
     with pytest.raises(RunClaimError, match="ALREADY_CONSUMED"):
         claim_single_run(**args)
+
+def test_claim_rejects_parent_not_bound_to_manifest(tmp_path):
+    approval, repo_root, parent, manifest_path, approval_path, signed_path, key, public, digest, manifest = _authenticated_claim_fixture(tmp_path)
+    unrelated_parent = tmp_path / "unrelated-runs"
+    unrelated_parent.mkdir()
+    payload = json.loads(signed_path.read_text(encoding="utf-8"))
+    signature = base64.urlsafe_b64encode(
+        key.sign(canonical_approval_payload(payload))
+    ).decode().rstrip("=")
+    with pytest.raises(RunClaimError, match="CLAIM_PARENT_MANIFEST_BINDING_MISMATCH"):
+        claim_single_run(
+            approved=approval, approved_parent=unrelated_parent, code_sha=COMMIT,
+            manifest_path=manifest_path, approval_path=approval_path,
+            signed_approval_path=signed_path, signature_b64url=signature,
+            trusted_operators={"operator-01": TrustedOperator(
+                "operator-01", public, frozenset({"ONE_LOCAL_SYNTHETIC_TEST_RUN"})
+            )},
+            repository_root=repo_root, expected_repository=REPO,
+            expected_manifest_sha256=digest, expected_run_id=manifest["run_id"],
+        )
+
 
 
 def test_claim_rejects_unauthenticated_actor_and_changed_manifest(tmp_path):
@@ -286,37 +315,40 @@ def test_claim_rejects_tampered_signed_approval_file(tmp_path):
             expected_manifest_sha256=digest, expected_run_id=manifest["run_id"],
         )
 
+
 def test_fake_graph_inspector_rejects_unknown_composition():
     with pytest.raises(FakeGraphError, match="COMPOSITION_TYPE_UNSUPPORTED"):
         verify_fake_dependency_graph(object())
 
 
 
-def test_fake_graph_verifies_concrete_synthetic_rest_graph():
+def _fake_rest_collector(transport=None, issuer=None):
     from ai_kiwoom_gateway.auth.token_manager import TokenManager
     from ai_kiwoom_gateway.collectors.rest.base import BaseRestCollector
     from ai_kiwoom_gateway.runtime.c4_5b_test_fakes import FakeTokenIssuer
-    from ai_kiwoom_gateway.runtime.storage_ingestion import StorageIngestionConfig
-    from ai_kiwoom_gateway.runtime.synthetic_application import (
-        RestCollectorSpec, build_synthetic_application,
-    )
     from ai_kiwoom_gateway.transport.fake_transport import FakeRestTransport
-    from ai_kiwoom_gateway.storage.writer import StorageWriter
 
-    rest_transport = FakeRestTransport()
-    issuer_transport = FakeRestTransport()
-    issuer = FakeTokenIssuer(transport=issuer_transport)
-    manager = TokenManager(issuer)
+    rest_transport = transport or FakeRestTransport()
+    token_issuer = issuer or FakeTokenIssuer(transport=FakeRestTransport())
     collector = BaseRestCollector(
         base_url="https://fake.invalid",
         collector_id="c4-5b-rest",
         session_id="c4-5b-session",
         timeout_sec=1.0,
-        token_manager=manager,
+        token_manager=TokenManager(token_issuer),
         transport=rest_transport,
         storage_writer=object(),
     )
-    # The config is inert. Composition constructs wiring objects only.
+    return collector
+
+
+def test_fake_graph_blocks_rest_scheduler_request_factory():
+    from ai_kiwoom_gateway.runtime.storage_ingestion import StorageIngestionConfig
+    from ai_kiwoom_gateway.runtime.synthetic_application import (
+        RestCollectorSpec, build_synthetic_application,
+    )
+
+    collector = _fake_rest_collector()
     cfg = StorageIngestionConfig(
         database_path="unused.sqlite3", schema_path="schema.sql",
         realtime_root="unused-segments", session_id="c4-5b-session",
@@ -330,61 +362,32 @@ def test_fake_graph_verifies_concrete_synthetic_rest_graph():
             request_factory=lambda: object(), interval_sec=60.0,
         ),),
     )
-    evidence = verify_fake_dependency_graph(composition)
-    assert evidence.verified is True
-    assert evidence.fake_rest_count == 1
-    assert evidence.fake_issuer_count == 1
-    assert evidence.fake_realtime_count == 0
-    assert evidence.graph_sha256
+    with pytest.raises(FakeGraphError, match="REST_SCHEDULER_REQUEST_FACTORY_UNVERIFIABLE"):
+        verify_fake_dependency_graph(composition)
 
 
 def test_fake_graph_rejects_live_kiwoom_issuer_and_httpx_transport():
     from ai_kiwoom_gateway.auth.kiwoom_issuer import KiwoomTokenIssuer
-    from ai_kiwoom_gateway.auth.token_manager import TokenManager
-    from ai_kiwoom_gateway.collectors.rest.base import BaseRestCollector
-    from ai_kiwoom_gateway.runtime.synthetic_application import (
-        ApplicationComposition,
-    )
     from ai_kiwoom_gateway.transport.fake_transport import FakeRestTransport
-    from ai_kiwoom_gateway.transport.httpx_transport import HttpxRestTransport
 
     live_issuer = KiwoomTokenIssuer(
         base_url="https://example.invalid", token_path="/oauth",
         transport=FakeRestTransport(), secrets=object(), timeout_sec=1.0,
     )
-    collector = BaseRestCollector(
-        base_url="https://example.invalid", collector_id="live",
-        session_id="session", timeout_sec=1.0,
-        token_manager=TokenManager(live_issuer),
-        transport=FakeRestTransport(), storage_writer=object(),
-    )
-    composition = ApplicationComposition(
-        runtime=object(), host=object(), rest_scheduler=None,
-        rest_collectors=(collector,), realtime_runners=(),
-    )
+    collector = _fake_rest_collector(issuer=live_issuer)
     with pytest.raises(FakeGraphError, match="LIVE_TOKEN_ISSUER_FORBIDDEN"):
-        verify_fake_dependency_graph(composition)
+        _verify_rest_dependencies((collector,))
 
-    # A real HTTP transport is rejected by concrete type before any request.
-    http = HttpxRestTransport()
-    try:
-        collector2 = BaseRestCollector(
-            base_url="https://example.invalid", collector_id="http",
-            session_id="session", timeout_sec=1.0,
-            token_manager=TokenManager(object()), transport=http,
-            storage_writer=object(),
-        )
-        composition2 = ApplicationComposition(
-            runtime=object(), host=object(), rest_scheduler=None,
-            rest_collectors=(collector2,), realtime_runners=(),
-        )
-        with pytest.raises(FakeGraphError, match="REST_TRANSPORT_NOT_FAKE"):
-            verify_fake_dependency_graph(composition2)
-    finally:
-        import asyncio
-        asyncio.run(http.aclose())
+    # Bypass the composition constructor only to exercise this pure type gate;
+    # no Httpx client is constructed and no request method is called.
+    from ai_kiwoom_gateway.transport.httpx_transport import HttpxRestTransport
+    http_transport = object.__new__(HttpxRestTransport)
+    collector2 = _fake_rest_collector(transport=http_transport)
+    with pytest.raises(FakeGraphError, match="REST_TRANSPORT_NOT_FAKE"):
+        _verify_rest_dependencies((collector2,))
 
-def test_fake_graph_verifies_realtime_fake_transport_and_provider():
+
+def test_fake_graph_blocks_host_runner_wrapper_identity():
     from ai_kiwoom_gateway.collectors.realtime.base import BaseRealtimeCollector
     from ai_kiwoom_gateway.collectors.realtime.models import RealtimeSubscription
     from ai_kiwoom_gateway.collectors.realtime.runner import RealtimeSubscriptionRunner
@@ -395,13 +398,12 @@ def test_fake_graph_verifies_realtime_fake_transport_and_provider():
     from ai_kiwoom_gateway.runtime.c4_5b_test_fakes import fake_token_provider
     from ai_kiwoom_gateway.transport.fake_realtime import FakeRealtimeTransport
 
-    transport = FakeRealtimeTransport()
     collector = BaseRealtimeCollector(
         collector_id="c4-5b-rt-collector", session_id="c4-5b-session",
         storage_submitter=lambda _capture: None,
     )
     runner = RealtimeSubscriptionRunner(
-        transport=transport, collector=collector,
+        transport=FakeRealtimeTransport(), collector=collector,
         token_provider=fake_token_provider(),
     )
     cfg = StorageIngestionConfig(
@@ -421,48 +423,24 @@ def test_fake_graph_verifies_realtime_fake_transport_and_provider():
             max_frames=1,
         ),),
     )
-    evidence = verify_fake_dependency_graph(composition)
-    assert evidence.verified is True
-    assert evidence.fake_realtime_count == 1
-    assert evidence.fake_rest_count == 0
+    with pytest.raises(FakeGraphError, match="HOST_RUNNER_BINDING_IDENTITY_UNVERIFIABLE"):
+        verify_fake_dependency_graph(composition)
 
 
-def test_fake_graph_rejects_realtime_non_fake_token_provider():
-    from ai_kiwoom_gateway.collectors.realtime.base import BaseRealtimeCollector
-    from ai_kiwoom_gateway.collectors.realtime.models import RealtimeSubscription
-    from ai_kiwoom_gateway.collectors.realtime.runner import RealtimeSubscriptionRunner
-    from ai_kiwoom_gateway.runtime.synthetic_application import (
-        RealtimeRunnerSpec, build_synthetic_application,
-    )
-    from ai_kiwoom_gateway.runtime.storage_ingestion import StorageIngestionConfig
-    from ai_kiwoom_gateway.transport.fake_realtime import FakeRealtimeTransport
-
-    collector = BaseRealtimeCollector(
-        collector_id="c4-5b-rt-collector", session_id="c4-5b-session",
-        storage_submitter=lambda _capture: None,
-    )
+def test_fake_token_provider_gate_rejects_arbitrary_provider():
     async def arbitrary_provider() -> str:
         return "not-an-approved-fake-provider"
-    runner = RealtimeSubscriptionRunner(
-        transport=FakeRealtimeTransport(), collector=collector,
-        token_provider=arbitrary_provider,
+
+    with pytest.raises(FakeGraphError, match="REALTIME_TOKEN_PROVIDER_OPAQUE_OR_UNVERIFIABLE"):
+        _verify_fake_token_provider(arbitrary_provider, "REALTIME_TOKEN_PROVIDER")
+
+
+def test_fake_graph_rejects_untyped_composition():
+    from ai_kiwoom_gateway.runtime.synthetic_application import ApplicationComposition
+
+    composition = ApplicationComposition(
+        runtime=object(), host=object(), rest_scheduler=None,
+        rest_collectors=(), realtime_runners=(),
     )
-    cfg = StorageIngestionConfig(
-        database_path="unused.sqlite3", schema_path="schema.sql",
-        realtime_root="unused-segments", session_id="c4-5b-session",
-        gateway_version="test", config_hash="0"*64,
-        host_instance_id="c4-5b-host",
-    )
-    composition = build_synthetic_application(
-        cfg,
-        realtime_specs=(RealtimeRunnerSpec(
-            name="c4-5b-realtime", runner=runner,
-            subscription=RealtimeSubscription(
-                subscription_id="c4-5b-sub", symbols=("005930",),
-                source_endpoints=("0B",),
-            ),
-            max_frames=1,
-        ),),
-    )
-    with pytest.raises(FakeGraphError, match="REALTIME_TOKEN_PROVIDER_OPAQUE"):
+    with pytest.raises(FakeGraphError, match="RUNTIME_TYPE_UNSUPPORTED"):
         verify_fake_dependency_graph(composition)
