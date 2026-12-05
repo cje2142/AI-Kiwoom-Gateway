@@ -105,6 +105,8 @@ class OpenApiFuturesPollingRunner:
                     raise StorageError("OpenAPI Futures batch was not fully persisted")
 
                 persisted_sequence = self._collector.last_persisted_sequence
+                if persisted_sequence < checkpoint:
+                    raise StorageError("OpenAPI Futures persisted cursor moved backwards")
                 if persisted_sequence > checkpoint:
                     await self._checkpoint_store.save(
                         collector_id=self._collector.collector_id,
