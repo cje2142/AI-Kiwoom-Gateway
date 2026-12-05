@@ -23,6 +23,7 @@ from ai_kiwoom_gateway.transport.fake_realtime import FakeRealtimeTransport
 from ai_kiwoom_gateway.transport.fake_transport import FakeRestTransport
 from ai_kiwoom_gateway.transport.httpx_transport import HttpxRestTransport
 from ai_kiwoom_gateway.runtime.c4_5b_test_fakes import FakeTokenIssuer, FakeTokenProvider
+from ai_kiwoom_gateway.runtime.c4_5b_test_fakes import FakeTokenIssuer, FakeTokenProvider
 
 
 class FakeGraphError(ValueError):
@@ -125,7 +126,6 @@ def verify_fake_dependency_graph(
         # test-only request factory contract exists, this graph is unprovable.
         raise FakeGraphError("REST_SCHEDULER_REQUEST_FACTORY_UNVERIFIABLE")
 
-    _verify_rest_dependencies(tuple(composition.rest_collectors))
     _verify_rest_dependencies(tuple(composition.rest_collectors))
     for index, collector in enumerate(composition.rest_collectors):
         transport = collector._transport
