@@ -43,6 +43,12 @@ Realtime Segment persistence is not used by this OpenAPI futures transaction pat
 
 ## Storage schema contract
 
+- `schema_v0.1.sql` remains immutable and describes only Storage schema v0.1.
+- `schema_v0.2.sql` is the fresh-database schema for the durable source cursor and records version `0.2`.
+- Runtime requires `StorageIngestionConfig.schema_version` to match the selected schema file and any version already recorded in the DB.
+- Runtime never upgrades a v0.1 database in place. A version mismatch, unversioned non-empty DB, or missing cursor fails closed. An explicit offline migration needs its own reviewed procedure and backup/rollback evidence.
+- First source registration is not auto-created on Runtime start. An operator-reviewed bootstrap must explicitly insert the first `(source_identity, collector_id, initial_sequence)` row in a controlled procedure.
+
 Add a dedicated table (name reserved for implementation: `source_cursor_checkpoint`) with:
 - `source_identity TEXT NOT NULL`
 - `collector_id TEXT NOT NULL`
@@ -68,7 +74,7 @@ Schema compatibility must be explicit. Because schema v0.1 is already recorded, 
 
 At composition/startup, Runtime reads the checkpoint for the configured stable source identity and collector id. The Collector's starting Adapter cursor must be initialized from that durable value before the Host starts the Runner. A missing checkpoint is not equivalent to zero except for a separately approved first-bootstrap mode; no bootstrap mode is enabled in v0.1.
 
-The Runner must not require the checkpoint to match a constructor default of zero. It must receive the Runtime-resolved checkpoint and verify equality before the first poll. If a source stream identity or checkpoint is inconsistent, startup fails before any Adapter polling.
+The Runner receives an already-resolved Collector from Runtime before Host starts it. It verifies that a source identity exists and that the Collector's cursor is internally consistent before the first poll. It performs no checkpoint read or post-ACK save. Each cursor advance is committed atomically with its corresponding Raw record by StorageWriter. If a source stream identity or checkpoint is inconsistent, startup fails before any Adapter polling.
 
 ## Required tests
 
@@ -93,8 +99,8 @@ The Runner must not require the checkpoint to match a constructor default of zer
 - No change to `main`, no merge, no Actions run, no Ready transition.
 - No production schema migration or production database access in this work.
 
-## Open blocker
+## Implementation status
 
-The current Raw Writer acknowledges per-event commits. The implementation must carry Adapter sequence metadata through Collector -> Writer and update Raw + cursor in one Store transaction. Adding a checkpoint CRUD class after the current ACK is insufficient and is rejected as not crash-safe.
+The implementation path is present on the isolated feature branch: Storage v0.2 schema, Runtime version/source-identity checks, same-Store checkpoint resolution, Collector injection, and Raw+cursor transaction through StorageWriter. Operational readiness remains blocked on owner Windows exact-HEAD tests, migration review, explicit bootstrap evidence and provider source identity verification.
 
 The durable store is not operationally usable until transaction/restart tests pass on an exact Windows HEAD and the separate Lifecycle Identity Gate / provider evidence requirements are satisfied.

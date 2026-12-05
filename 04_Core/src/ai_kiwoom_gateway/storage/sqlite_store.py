@@ -52,7 +52,58 @@ class SQLiteStore:
         self.connection.rollback()
         self._metrics.record_sqlite_write_failure(type(exc).__name__)
 
-    def initialize_schema(self, schema_path: str | Path) -> None:
+    def initialize_schema(self, schema_path: str | Path, *, expected_version: str = "0.1") -> None:
+        """Initialize a fresh DB or verify an exact existing schema version.
+
+        Existing databases are never silently upgraded. A different recorded
+        version fails closed and requires an explicit migration workflow.
+        """
+        path = Path(schema_path)
+        try:
+            script = path.read_text(encoding="utf-8")
+        except OSError as exc:
+            raise StorageError("failed to read SQLite schema") from exc
+
+        if expected_version not in {"0.1", "0.2"}:
+            raise ValueError("unsupported expected storage schema version")
+        if f"'{expected_version}'" not in script:
+            raise StorageError("schema file does not declare the expected version")
+
+        existing_tables = {
+            str(row[0]) for row in self.connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            ).fetchall()
+        }
+        has_schema_meta = "schema_meta" in existing_tables
+        recorded_version = None
+        if has_schema_meta:
+            row = self.connection.execute(
+                "SELECT value FROM schema_meta WHERE key='storage_schema_version'"
+            ).fetchone()
+            recorded_version = None if row is None else str(row[0])
+
+        if has_schema_meta and recorded_version is None:
+            raise StorageError("existing database has no recorded storage schema version")
+        if recorded_version is not None and recorded_version != expected_version:
+            raise StorageError(
+                f"storage schema version mismatch: expected {expected_version}, found {recorded_version}; explicit migration required"
+            )
+        if recorded_version is None and existing_tables:
+            raise StorageError("unversioned non-empty database is not initialized automatically")
+
+        try:
+            self.connection.executescript(script)
+            self._commit_write()
+        except sqlite3.Error as exc:
+            self._rollback_write_failure(exc)
+            raise StorageError("failed to initialize SQLite schema") from exc
+
+        version_row = self.connection.execute(
+            "SELECT value FROM schema_meta WHERE key='storage_schema_version'"
+        ).fetchone()
+        if version_row is None or str(version_row[0]) != expected_version:
+            raise StorageError("initialized storage schema version does not match expectation")
+
         try:
             script = Path(schema_path).read_text(encoding="utf-8")
         except OSError as exc:
