@@ -28,10 +28,10 @@ class RestSchedule:
     submit: RestSubmitter
     request_factory: RequestFactory
     interval_sec: float
-    submit_binding: Any | None = None
     min_interval_sec: float = 0.0
     request_factory_identity: Any | None = None
     manifest_sha256: str | None = None
+    submit_binding: Any | None = None
 
     def __post_init__(self) -> None:
         if not self.schedule_id.strip():
