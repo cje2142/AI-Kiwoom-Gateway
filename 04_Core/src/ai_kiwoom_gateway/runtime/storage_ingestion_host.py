@@ -230,7 +230,9 @@ class StorageIngestionHost:
 
     def rest_schedule(self, collector: Any, *, schedule_id: str,
                       request_factory: Callable[[], Any], interval_sec: float,
-                      min_interval_sec: float = 0.0) -> Any:
+                      min_interval_sec: float = 0.0,
+                      request_factory_identity: Any | None = None,
+                      manifest_sha256: str | None = None) -> Any:
         """Build a schedule bound to this Host's in-flight REST gate."""
         from ai_kiwoom_gateway.scheduling.rest_scheduler import RestSchedule
 
@@ -242,6 +244,8 @@ class StorageIngestionHost:
             request_factory=request_factory,
             interval_sec=interval_sec,
             min_interval_sec=min_interval_sec,
+            request_factory_identity=request_factory_identity,
+            manifest_sha256=manifest_sha256,
             submit_binding=submit_binding,
         )
 
