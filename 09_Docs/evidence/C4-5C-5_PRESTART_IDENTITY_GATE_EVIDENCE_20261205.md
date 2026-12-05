@@ -61,3 +61,10 @@ These are owner-run results, not tests executed by the GitHub connector.
 - This is a unit-level branch isolation technique; the normal successful-composition test continues to execute the real base verifier and supplemental verifier together.
 - New test commit: `a2145fb4018a5c3d2a1a267e0c781ae6a9c05d8f`.
 - The corrected test is not yet validated by the owner. Prior 626-pass evidence must not be applied to this revision.
+
+## Latest retry after second failed validation
+
+- Owner transcript confirms the `fdf3efe6ad11bea52d21c37195334d6ad0f45f2b` attempt still failed at the Base verifier with `HOST_RUNNER_CLOSE_CALLBACK_IDENTITY_MISMATCH` (20 passed, 1 failed in focused test; 625 passed, 1 failed, 2 skipped full suite).
+- The next test revision removes the ineffective delegating monkeypatch and replaces the pre-start gate's imported Base-verifier reference with a minimal `FakeGraphEvidence` stub for this one branch-isolation test. The normal accepted-composition test still calls the real Base verifier and supplemental verifier together.
+- Updated test commit: `598666a08a8d2b754b732800a556eff7f3da97c1`.
+- This latest revision is not owner-validated yet. Do not treat earlier passing totals as applying to it.
