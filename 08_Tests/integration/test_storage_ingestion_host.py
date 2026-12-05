@@ -925,7 +925,6 @@ async def test_openapi_futures_poll_runner_is_host_owned_and_client_closes_befor
     async def close_runner_and_client():
         events.append(("runner.close", runtime.state))
         await runner.close()
-        await collector._client.aclose()
         events.append(("client.close", runtime.state))
 
     host = StorageIngestionHost(
