@@ -106,7 +106,6 @@ class _InertWriter:
 
 
 def _config(session_id: str = "c4-5c-4-lifecycle") -> StorageIngestionConfig:
-    # These are never opened: test factories replace every effectful backend.
     return StorageIngestionConfig(
         database_path="C4-5C-4-NOT-OPENED.sqlite3",
         schema_path="C4-5C-4-NOT-READ.sql",
@@ -123,12 +122,12 @@ def _config(session_id: str = "c4-5c-4-lifecycle") -> StorageIngestionConfig:
 def _factory():
     fixtures = ({
         "request_id": "c4-5c-4-request-001",
-        "source_endpoint": "ka90005",
+        "source_endpoint": "c4-5c-4-synthetic",
         "capture_reason": "C4_5C_4_SYNTHETIC",
-        "request_context": {"date": "20261205"},
-        "body": {"date": "20261205"},
+        "request_context": {"symbol": "005930"},
+        "body": {"symbol": "005930"},
         "created_at": "2026-12-05T00:00:00+00:00",
-        "symbol": None,
+        "symbol": "005930",
     },)
     identity = RequestFactoryIdentity(
         factory_kind=FixtureSequenceRequestFactory.FACTORY_KIND,
@@ -170,22 +169,40 @@ def _runtime_factory(store: _InertStore, writer_holder: dict):
     return factory
 
 
-def _collector(*, session_id: str) -> BaseRestCollector:
+def _collector(*, session_id: str, transport=None) -> BaseRestCollector:
+    def endpoint_resolver(source_endpoint: str, execution_enabled: bool):
+        from ai_kiwoom_gateway.collectors.rest.models import EndpointSpec
+        assert execution_enabled is False
+        assert source_endpoint == "c4-5c-4-synthetic"
+        return EndpointSpec(
+            source_endpoint=source_endpoint,
+            api_id="synthetic-c4-5c-4",
+            http_path="/not-called/fake",
+            http_method="POST",
+            enabled=True,
+            read_only=True,
+            verification="SYNTHETIC_ONLY",
+            request_context_allowlist=("symbol",),
+            asset_class="SYNTHETIC",
+        )
+
     token_manager = TokenManager(
         issuer=FakeTokenIssuer(transport=FakeRestTransport()),
         refresh_safety_margin_sec=0,
         now_fn=lambda: datetime(2026, 12, 5, tzinfo=timezone.utc),
     )
-    return BaseRestCollector(
+    value = BaseRestCollector(
         base_url="https://synthetic.invalid",
         collector_id="c4-5c-4-rest",
         session_id=session_id,
         timeout_sec=1.0,
         token_manager=token_manager,
-        transport=FakeRestTransport(),
+        transport=transport or FakeRestTransport(),
         storage_writer=object(),
+        endpoint_resolver=endpoint_resolver,
         execution_enabled=False,
     )
+    return value
 
 
 def _composition(store, writer_holder, collector, factory, session_id):
@@ -205,11 +222,11 @@ def _composition(store, writer_holder, collector, factory, session_id):
 
 def _assert_saved_request(store, writer_holder):
     assert len(store.captures) == 1
-    writer = writer_holder["writer"]
-    assert writer.submit_calls == 1
+    assert writer_holder["writer"].submit_calls == 1
     capture = store.captures[0]
     assert capture.request_id == "c4-5c-4-request-001"
-    assert capture.source_endpoint == "ka90005"
+    assert capture.source_endpoint == "c4-5c-4-synthetic"
+    assert capture.symbol == "005930"
 
 
 @pytest.mark.asyncio
@@ -217,7 +234,9 @@ async def test_c4_5c_4_manifest_factory_scheduler_host_writer_lifecycle():
     store = _InertStore()
     writer_holder = {}
     factory = _factory()
-    collector = _collector(session_id="c4-5c-4-lifecycle")
+    transport = FakeRestTransport()
+    transport.enqueue_response(body_bytes=b'{"output":{"symbol":"005930","price":"1"}}')
+    collector = _collector(session_id="c4-5c-4-lifecycle", transport=transport)
     composition = _composition(store, writer_holder, collector, factory, "c4-5c-4-lifecycle")
 
     evidence = verify_fake_dependency_graph(composition)
@@ -235,6 +254,7 @@ async def test_c4_5c_4_manifest_factory_scheduler_host_writer_lifecycle():
         assert result.value.status == "PERSISTED"
         assert result.value.capture_id == "c4-5c-4-request-001"
         _assert_saved_request(store, writer_holder)
+        assert len(transport.requests) == 1
     finally:
         await composition.stop(notes="C4-5C-4 lifecycle test")
 
@@ -257,11 +277,10 @@ async def test_c4_5c_4_host_shutdown_drains_accepted_manifest_request():
             await release.wait()
             return await super().request(request)
 
-    factory = _factory()
-    collector = _collector(session_id="c4-5c-4-drain")
     transport = BlockingTransport()
-    transport.enqueue_response(body_bytes=b'{"output":{"date":"20261205"}}')
-    collector._transport = transport
+    transport.enqueue_response(body_bytes=b'{"output":{"symbol":"005930","price":"1"}}')
+    factory = _factory()
+    collector = _collector(session_id="c4-5c-4-drain", transport=transport)
     composition = _composition(store, writer_holder, collector, factory, "c4-5c-4-drain")
 
     start_task = asyncio.create_task(composition.start())
@@ -304,11 +323,12 @@ async def test_c4_5c_4_direct_host_collection_is_rejected_after_host_stop():
 
     direct_request = CollectorRequest(
         request_id="direct-bypass",
-        source_endpoint="ka90005",
+        source_endpoint="c4-5c-4-synthetic",
         capture_reason="C4_5C_4_DIRECT",
-        request_context={"date": "20261205"},
-        body={"date": "20261205"},
+        request_context={"symbol": "005930"},
+        body={"symbol": "005930"},
         created_at=datetime(2026, 12, 5, tzinfo=timezone.utc),
+        symbol="005930",
     )
     with pytest.raises(StorageError, match="not accepting"):
         await composition.host.collect_rest(collector, direct_request)
