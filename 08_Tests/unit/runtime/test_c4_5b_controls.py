@@ -426,7 +426,104 @@ def test_fake_graph_blocks_host_runner_wrapper_identity():
             max_frames=1,
         ),),
     )
-    with pytest.raises(FakeGraphError, match="HOST_RUNNER_BINDING_IDENTITY_UNVERIFIABLE"):
+    evidence = verify_fake_dependency_graph(composition)
+    assert evidence.verified is True
+    assert evidence.fake_realtime_count == 1
+    assert ("realtime[0].runner", "RealtimeSubscriptionRunner") in evidence.nodes
+
+
+def test_fake_graph_rejects_mismatched_explicit_host_runner_reference():
+    from dataclasses import replace
+    from ai_kiwoom_gateway.collectors.realtime.base import BaseRealtimeCollector
+    from ai_kiwoom_gateway.collectors.realtime.models import RealtimeSubscription
+    from ai_kiwoom_gateway.collectors.realtime.runner import RealtimeSubscriptionRunner
+    from ai_kiwoom_gateway.runtime.synthetic_application import (
+        RealtimeRunnerSpec, build_synthetic_application,
+    )
+    from ai_kiwoom_gateway.runtime.storage_ingestion import StorageIngestionConfig
+    from ai_kiwoom_gateway.runtime.c4_5b_test_fakes import fake_token_provider
+    from ai_kiwoom_gateway.transport.fake_realtime import FakeRealtimeTransport
+
+    collector = BaseRealtimeCollector(
+        collector_id="c4-5b-rt-collector", session_id="c4-5b-session",
+        storage_submitter=lambda _capture: None,
+    )
+    runner = RealtimeSubscriptionRunner(
+        transport=FakeRealtimeTransport(), collector=collector,
+        token_provider=fake_token_provider(),
+    )
+    other_runner = RealtimeSubscriptionRunner(
+        transport=FakeRealtimeTransport(),
+        collector=BaseRealtimeCollector(
+            collector_id="c4-5b-other-collector", session_id="c4-5b-session",
+            storage_submitter=lambda _capture: None,
+        ),
+        token_provider=fake_token_provider(),
+    )
+    cfg = StorageIngestionConfig(
+        database_path="unused.sqlite3", schema_path="schema.sql",
+        realtime_root="unused-segments", session_id="c4-5b-session",
+        gateway_version="test", config_hash="0"*64,
+        host_instance_id="c4-5b-host",
+    )
+    composition = build_synthetic_application(
+        cfg,
+        realtime_specs=(RealtimeRunnerSpec(
+            name="c4-5b-realtime", runner=runner,
+            subscription=RealtimeSubscription(
+                subscription_id="c4-5b-sub", symbols=("005930",),
+                source_endpoints=("0B",),
+            ),
+            max_frames=1,
+        ),),
+    )
+    binding = composition.host._runners[0]
+    altered_binding = replace(binding, runner=other_runner)
+    object.__setattr__(composition.host, "_runners", (altered_binding,))
+    with pytest.raises(FakeGraphError, match="HOST_RUNNER_REFERENCE_IDENTITY_MISMATCH"):
+        verify_fake_dependency_graph(composition)
+
+
+def test_fake_graph_rejects_wrong_host_runner_type():
+    from dataclasses import replace
+    from ai_kiwoom_gateway.collectors.realtime.base import BaseRealtimeCollector
+    from ai_kiwoom_gateway.collectors.realtime.models import RealtimeSubscription
+    from ai_kiwoom_gateway.collectors.realtime.runner import RealtimeSubscriptionRunner
+    from ai_kiwoom_gateway.runtime.synthetic_application import (
+        RealtimeRunnerSpec, build_synthetic_application,
+    )
+    from ai_kiwoom_gateway.runtime.storage_ingestion import StorageIngestionConfig
+    from ai_kiwoom_gateway.runtime.c4_5b_test_fakes import fake_token_provider
+    from ai_kiwoom_gateway.transport.fake_realtime import FakeRealtimeTransport
+
+    collector = BaseRealtimeCollector(
+        collector_id="c4-5b-rt-collector-type", session_id="c4-5b-session",
+        storage_submitter=lambda _capture: None,
+    )
+    runner = RealtimeSubscriptionRunner(
+        transport=FakeRealtimeTransport(), collector=collector,
+        token_provider=fake_token_provider(),
+    )
+    cfg = StorageIngestionConfig(
+        database_path="unused.sqlite3", schema_path="schema.sql",
+        realtime_root="unused-segments", session_id="c4-5b-session",
+        gateway_version="test", config_hash="0"*64,
+        host_instance_id="c4-5b-host",
+    )
+    composition = build_synthetic_application(
+        cfg,
+        realtime_specs=(RealtimeRunnerSpec(
+            name="c4-5b-realtime", runner=runner,
+            subscription=RealtimeSubscription(
+                subscription_id="c4-5b-sub", symbols=("005930",),
+                source_endpoints=("0B",),
+            ),
+            max_frames=1,
+        ),),
+    )
+    binding = composition.host._runners[0]
+    object.__setattr__(composition.host, "_runners", (replace(binding, runner=object()),))
+    with pytest.raises(FakeGraphError, match="HOST_RUNNER_REFERENCE_TYPE_UNSUPPORTED"):
         verify_fake_dependency_graph(composition)
 
 
