@@ -161,6 +161,8 @@ async def test_factory_injects_one_writer_and_routes_fake_rest_and_realtime(tmp_
 
     # Construction is inert: no token, REST request or WebSocket connection.
     assert composition.runtime.state == "NEW"
+    assert tuple(binding.runner for binding in composition.host._runners) == (realtime_runner,)
+    assert composition.host._runners[0].run is not realtime_runner.run
     assert not rest_transport.requests
     assert not realtime_transport.connect_calls
     assert rest_token_manager.calls == 0
