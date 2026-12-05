@@ -447,8 +447,6 @@ def test_fake_graph_blocks_host_runner_wrapper_identity():
 
 
 def test_fake_token_provider_gate_rejects_arbitrary_provider():
-    from ai_kiwoom_gateway.runtime.c4_5b_fake_graph import _verify_fake_token_provider
-
     async def arbitrary_provider() -> str:
         return "not-an-approved-fake-provider"
 
