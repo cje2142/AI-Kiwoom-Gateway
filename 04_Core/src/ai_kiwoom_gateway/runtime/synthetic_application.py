@@ -206,6 +206,7 @@ def build_synthetic_application(
     runner_bindings = tuple(
         StorageRunnerBinding(
             name=spec.name,
+            runner=spec.runner,
             run=_runner_run(spec.runner, spec.subscription, spec.max_frames),
             close=spec.runner.close,
         )
