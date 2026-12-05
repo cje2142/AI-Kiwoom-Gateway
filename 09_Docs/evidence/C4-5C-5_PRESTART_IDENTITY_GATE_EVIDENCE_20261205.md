@@ -29,7 +29,7 @@ These are owner-run results, not tests executed by the GitHub connector.
 
 1. The supplemental gate calls the existing Fake-only dependency graph verifier, then checks Runtime, Host and optional Scheduler NEW state; Host references to Runtime/Scheduler; Runner binding and callback ownership; closure capture of the matching Runner, subscription, and bounded max_frames; and request factory cursor zero.
 2. New gate implementation is inspection-only: it reads fields and function closure cells and does not invoke callbacks or lifecycle methods.
-3. Follow-up correction: the foreign-close-owner test was changed to monkeypatch the Runner class method while keeping the original bound callback in the binding. This allows the base verifier's comparison to pass, then exercises the supplemental gate's `PRESTART_RUNNER_CLOSE_OWNER_MISMATCH` branch. The test does not invoke the callback; owner exact-HEAD execution is pending.
+3. Follow-up correction: the foreign-close-owner test now substitutes only the base-verifier function with a delegating wrapper and presents the supplemental verifier with a binding whose `close` callback belongs to a foreign owner. This isolates the supplemental `PRESTART_RUNNER_CLOSE_OWNER_MISMATCH` branch without invoking any callback. Owner exact-HEAD execution is pending.
 4. Evidence digest is a compact fingerprint of selected type/state/configuration descriptors. It does not encode process-stable object identity or complete subscription values. It must not be represented as canonical graph identity, tamper-proof attestation, durable authorization, or TOCTOU prevention.
 
 ## Acceptance boundary
@@ -53,3 +53,11 @@ These are owner-run results, not tests executed by the GitHub connector.
 - After validation, replace this pending status with the exact owner-run command/results SHA.
 
 - Latest evidence-document commit (this revision): `e83eb4f2cae9e9f1bb93d02fc1a339c33ab9649e`.
+
+## Isolated close-owner test correction
+
+- The first attempted isolation using a class-level method monkeypatch still failed in the base verifier on Windows. That attempt is superseded.
+- The current test keeps the production source unchanged and bypasses only the base verifier in this one unit test by delegating to it on the valid composition, then replacing the Host runner binding with a foreign `close` owner before the supplemental gate inspects it.
+- This is a unit-level branch isolation technique; the normal successful-composition test continues to execute the real base verifier and supplemental verifier together.
+- New test commit: `a2145fb4018a5c3d2a1a267e0c781ae6a9c05d8f`.
+- The corrected test is not yet validated by the owner. Prior 626-pass evidence must not be applied to this revision.
