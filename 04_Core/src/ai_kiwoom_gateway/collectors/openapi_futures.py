@@ -108,6 +108,20 @@ class OpenApiFuturesCollector:
         expected_sequence = self._after + 1
         for event in batch.events:
             sequence = int(event["AdapterSequence"])
+            if sequence <= self._after or sequence != expected_sequence:
+                self._reset_required = True
+                return OpenApiPollResult(
+                    event_count=len(batch.events),
+                    persisted_count=0,
+                    latest_sequence=self._after,
+                    overflow_detected=batch.overflow_detected,
+                    continuity_status="RESET_REQUIRED",
+                )
+            expected_sequence = sequence + 1
+
+        expected_sequence = self._after + 1
+        for event in batch.events:
+            sequence = int(event["AdapterSequence"])
             if sequence <= self._after:
                 self._reset_required = True
                 break
