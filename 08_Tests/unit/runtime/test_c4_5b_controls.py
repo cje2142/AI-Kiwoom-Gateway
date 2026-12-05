@@ -405,6 +405,10 @@ def test_fake_graph_blocks_host_runner_wrapper_identity():
         collector_id="c4-5b-rt-collector", session_id="c4-5b-session",
         storage_submitter=lambda _capture: None,
     )
+    # The collector constructor defaults execution off but does not expose
+    # an execution flag attribute; this fixture makes the asserted safety
+    # invariant explicit for the graph verifier.
+    collector._execution_enabled = False
     runner = RealtimeSubscriptionRunner(
         transport=FakeRealtimeTransport(), collector=collector,
         token_provider=fake_token_provider(),
