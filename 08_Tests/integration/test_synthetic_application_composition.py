@@ -7,6 +7,8 @@ from pathlib import Path
 import pytest
 
 from ai_kiwoom_gateway.auth.models import AccessToken
+from ai_kiwoom_gateway.collectors.rest.models import EndpointSpec
+from ai_kiwoom_gateway.collectors.realtime.base import BaseRealtimeCollector
 from ai_kiwoom_gateway.collectors.openapi_futures import OpenApiFuturesCollector
 from ai_kiwoom_gateway.collectors.realtime.models import RealtimeSubscription
 from ai_kiwoom_gateway.collectors.realtime.runner import RealtimeSubscriptionRunner
@@ -136,9 +138,7 @@ async def test_three_family_application_injects_writer_before_any_collector_runs
     # ---- REST provider graph: all objects are inert synthetic fakes. ----
     rest_token_manager = FakeTokenManager(events)
     rest_transport = FakeRestTransport(events)
-    # A syntactically valid, allowlisted test endpoint is injected by resolver.
-    from ai_kiwoom_gateway.collectors.rest.models import EndpointSpec
-
+    # A synthetic-only resolver isolates the test from the disabled real registry.
     def synthetic_endpoint(source_endpoint: str, execution_enabled: bool):
         assert execution_enabled is False
         assert source_endpoint == "ka10063"
@@ -166,8 +166,7 @@ async def test_three_family_application_injects_writer_before_any_collector_runs
         endpoint_resolver=synthetic_endpoint,
         execution_enabled=False,
     )
-    assert rest_collector._storage_writer is not None
-    assert rest_collector._storage_writer is object
+    assert type(rest_collector._storage_writer) is object
 
     rest_request = CollectorRequest(
         request_id="rest-1",
@@ -184,8 +183,6 @@ async def test_three_family_application_injects_writer_before_any_collector_runs
     # ---- Realtime provider graph: fake token callback + fake transport. ----
     realtime_token = FakeRealtimeTokenProvider(events)
     realtime_transport = FakeRealtimeTransport()
-    from ai_kiwoom_gateway.collectors.realtime.base import BaseRealtimeCollector
-
     realtime_collector = BaseRealtimeCollector(
         collector_id="synthetic-realtime",
         session_id="synthetic-three-families",
@@ -264,7 +261,7 @@ async def test_three_family_application_injects_writer_before_any_collector_runs
     assert adapter_events == []
     assert app.runtime.state == "NEW"
     assert app.host.state == "NEW"
-    assert rest_collector._storage_writer is object
+    assert type(rest_collector._storage_writer) is object
 
     await app.start()
 
@@ -296,6 +293,7 @@ async def test_three_family_application_injects_writer_before_any_collector_runs
     assert openapi_collector.after_sequence == 1
     assert "realtime.token" in events
     assert "adapter.poll" in adapter_events
+    assert "pre-writer.submit" not in events
 
     await app.stop()
     assert app.host.state == "CLOSED"
@@ -303,4 +301,3 @@ async def test_three_family_application_injects_writer_before_any_collector_runs
     assert polling_loop.closed is True
     assert adapter_client.closed is False  # Client close belongs to its provider owner, not the Collector.
     assert events.count("rest.transport") == 1
-    assert "pre-writer.submit" not in events
