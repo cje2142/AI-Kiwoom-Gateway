@@ -191,3 +191,14 @@ def test_rest_schedule_rejects_partial_identity_metadata():
             interval_sec=60.0,
             request_factory_identity=_factory().identity,
         )
+
+
+def test_factory_returns_detached_fixture_values():
+    factory = _factory()
+    first = factory()
+    first["symbol"] = "999999"
+    assert factory.identity.fixture_sha256 == FixtureSequenceRequestFactory.digest_fixtures(
+        ({"symbol": "005930"},)
+    )
+    with pytest.raises(RequestFactoryContractError, match="REQUEST_FIXTURE_SEQUENCE_EXHAUSTED"):
+        factory()
