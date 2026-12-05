@@ -23,7 +23,6 @@ from ai_kiwoom_gateway.transport.fake_realtime import FakeRealtimeTransport
 from ai_kiwoom_gateway.transport.fake_transport import FakeRestTransport
 from ai_kiwoom_gateway.transport.httpx_transport import HttpxRestTransport
 from ai_kiwoom_gateway.runtime.c4_5b_test_fakes import FakeTokenIssuer, FakeTokenProvider
-from ai_kiwoom_gateway.runtime.c4_5b_test_fakes import FakeTokenIssuer, FakeTokenProvider
 
 
 class FakeGraphError(ValueError):
