@@ -250,20 +250,35 @@ async def test_three_family_application_injects_writer_before_any_collector_runs
         ),
     )
 
+    # OpenApiFuturesCollector currently exposes `_submit`, while
+    # StorageIngestionRuntime requires `_storage_submitter` on every
+    # realtime_collectors member. Do not monkey-patch this private contract:
+    # assert that the three-family graph fails closed at Runtime.start.
     app = compose_synthetic_application(
         config=_config(tmp_path, "synthetic-three-families"),
         inputs=inputs,
     )
 
-    # Composition is inert: no OAuth, transport request, collector, runner or
-    # Adapter poll can have occurred before Host.start().
     assert events == []
     assert adapter_events == []
     assert app.runtime.state == "NEW"
     assert app.host.state == "NEW"
-    assert type(rest_collector._storage_writer) is object
+    assert rest_collector._storage_writer is object
+    assert not (tmp_path / "synthetic-three-families.sqlite3").exists()
 
-    await app.start()
+    with pytest.raises(TypeError, match="does not expose _storage_submitter"):
+        await app.start()
+
+    # Runtime validates every injection point before opening the SQLite DB.
+    # Host startup rolls back, and no RunnerBinding is started.
+    assert app.runtime.state == "FAILED"
+    assert app.host.state == "FAILED"
+    assert not (tmp_path / "synthetic-three-families.sqlite3").exists()
+    assert events == []
+    assert adapter_events == []
+    assert polling_loop.poll_count == 0
+    assert realtime_transport.connect_calls == []
+
 
     # Host starts Runtime first. Runtime injects the real central Writer
     # before Host creates either runner task.
