@@ -10,28 +10,12 @@ from __future__ import annotations
 import asyncio
 import math
 from dataclasses import dataclass
-from typing import Protocol
 
 from ai_kiwoom_gateway.errors import StorageError
 from ai_kiwoom_gateway.collectors.openapi_futures import (
     OpenApiFuturesCollector,
     OpenApiPollResult,
 )
-
-
-class CursorCheckpointStore(Protocol):
-    """Durable, provider-owned Adapter cursor checkpoint contract.
-
-    Implementations must persist the checkpoint atomically and monotonically.
-    The checkpoint is advanced only after the Collector reports persisted Raw
-    records. The Storage v0.1 schema does not currently provide this store.
-    """
-
-    async def load(self, *, collector_id: str, session_id: str) -> int | None: ...
-
-    async def save(
-        self, *, collector_id: str, session_id: str, sequence: int
-    ) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -59,11 +43,9 @@ class OpenApiFuturesPollingRunner:
         collector: OpenApiFuturesCollector,
         *,
         config: OpenApiFuturesPollingConfig,
-        checkpoint_store: CursorCheckpointStore,
     ) -> None:
         self._collector = collector
         self._config = config
-        self._checkpoint_store = checkpoint_store
         self._stop = asyncio.Event()
         self._state = "NEW"
         self._last_result: OpenApiPollResult | None = None
@@ -86,14 +68,10 @@ class OpenApiFuturesPollingRunner:
             raise StorageError(f"OpenAPI Futures Polling Runner cannot run from {self._state}")
         self._state = "STARTING"
         try:
-            checkpoint = await self._checkpoint_store.load(
-                collector_id=self._collector.collector_id,
-                session_id=self._collector.session_id,
-            )
-            if checkpoint is None:
-                raise StorageError("OpenAPI Futures durable cursor checkpoint is missing")
-            if checkpoint != self._collector.after_sequence:
-                raise StorageError("OpenAPI Futures cursor checkpoint does not match collector start sequence")
+            if not self._collector.source_identity:
+                raise StorageError("OpenAPI Futures source identity was not injected by Storage Runtime")
+            if self._collector.after_sequence != self._collector.last_persisted_sequence:
+                raise StorageError("OpenAPI Futures resolved cursor is inconsistent before polling")
 
             self._state = "RUNNING"
             while not self._stop.is_set():
@@ -105,16 +83,8 @@ class OpenApiFuturesPollingRunner:
                 if result.persisted_count != result.event_count and result.event_count > 0:
                     raise StorageError("OpenAPI Futures batch was not fully persisted")
 
-                persisted_sequence = self._collector.last_persisted_sequence
-                if persisted_sequence < checkpoint:
-                    raise StorageError("OpenAPI Futures persisted cursor moved backwards")
-                if persisted_sequence > checkpoint:
-                    await self._checkpoint_store.save(
-                        collector_id=self._collector.collector_id,
-                        session_id=self._collector.session_id,
-                        sequence=persisted_sequence,
-                    )
-                    checkpoint = persisted_sequence
+                # Cursor advancement is part of each Writer Raw transaction.
+                # Runner intentionally performs no post-ACK checkpoint write.
 
                 try:
                     await asyncio.wait_for(

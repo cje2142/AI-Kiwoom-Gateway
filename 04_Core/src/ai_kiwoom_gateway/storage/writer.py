@@ -14,7 +14,7 @@ from ai_kiwoom_gateway.observability.runtime_metrics import (
     RuntimeMetricsRecorder,
     get_process_runtime_metrics,
 )
-from ai_kiwoom_gateway.storage.models import StorageAck
+from ai_kiwoom_gateway.storage.models import SourceCursorMetadata, StorageAck
 from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
 from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
 
@@ -41,6 +41,7 @@ class _WriterState(str, Enum):
 class _WriteRequest:
     capture: PendingRawCapture
     future: asyncio.Future[StorageAck]
+    source_cursor: SourceCursorMetadata | None = None
 
 
 class StorageWriter:
@@ -180,10 +181,10 @@ class StorageWriter:
                 else:
                     self._state = _WriterState.FAILED
 
-    async def submit(self, capture: PendingRawCapture) -> StorageAck:
+    async def submit(self, capture: PendingRawCapture, *, source_cursor: SourceCursorMetadata | None = None) -> StorageAck:
         loop = asyncio.get_running_loop()
         future: asyncio.Future[StorageAck] = loop.create_future()
-        request = _WriteRequest(capture, future)
+        request = _WriteRequest(capture, future, source_cursor)
 
         # Admission and transition to CLOSING are serialized by the same lock.
         async with self._state_lock:
@@ -289,7 +290,16 @@ class StorageWriter:
         store_sequence: int | None = None
         try:
             store_sequence = await self._allocator.next_sequence()
-            if (
+            if item.source_cursor is not None:
+                cursor = item.source_cursor
+                self._store.persist_raw_capture_with_source_cursor(
+                    item.capture, store_sequence=store_sequence,
+                    source_identity=cursor.source_identity,
+                    expected_previous_sequence=cursor.expected_previous_sequence,
+                    adapter_sequence=cursor.adapter_sequence,
+                )
+                storage_location = "SQLITE:raw_capture+source_cursor_checkpoint"
+            elif (
                 self._realtime_backend is not None
                 and item.capture.capture_type == "RAW_REALTIME_EVENT"
             ):

@@ -35,8 +35,14 @@ class StorageIngestionConfig:
     queue_maxsize: int = 1024
     sequence_range_size: int = 10_000
     realtime_max_events: int | None = None
+    schema_version: str = "0.1"
+    openapi_source_identity: str | None = None
 
     def __post_init__(self) -> None:
+        if self.schema_version not in {"0.1", "0.2"}:
+            raise ValueError("schema_version must be 0.1 or 0.2")
+        if self.openapi_source_identity is not None and not self.openapi_source_identity.strip():
+            raise ValueError("openapi_source_identity must not be empty")
         if not self.session_id.strip():
             raise ValueError("session_id must not be empty")
         if not self.gateway_version.strip():
@@ -168,7 +174,27 @@ class StorageIngestionRuntime:
                 self._validate_component_injection_points()
                 cfg = self._config
                 self._store = self._store_factory(cfg.database_path)
-                self._store.initialize_schema(cfg.schema_path)
+                openapi_collectors = tuple(
+                    collector for collector in self._components.realtime_collectors
+                    if type(collector).__name__ == "OpenApiFuturesCollector"
+                )
+                if openapi_collectors and cfg.schema_version != "0.2":
+                    raise StorageError("OpenAPI durable cursor requires Storage schema v0.2")
+                if openapi_collectors and not cfg.openapi_source_identity:
+                    raise StorageError("OpenAPI durable cursor requires explicit source identity")
+
+                self._store.initialize_schema(cfg.schema_path, expected_version=cfg.schema_version)
+                if openapi_collectors:
+                    for collector in openapi_collectors:
+                        cursor = self._store.load_source_cursor_checkpoint(
+                            source_identity=cfg.openapi_source_identity,
+                            collector_id=collector.collector_id,
+                        )
+                        if cursor is None:
+                            raise StorageError("OpenAPI durable cursor checkpoint is missing; explicit bootstrap required")
+                        collector.resolve_start_cursor(
+                            cursor, source_identity=cfg.openapi_source_identity
+                        )
                 self._store.create_session(
                     session_id=cfg.session_id,
                     gateway_version=cfg.gateway_version,

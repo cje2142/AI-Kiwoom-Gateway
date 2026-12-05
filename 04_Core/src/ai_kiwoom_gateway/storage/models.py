@@ -6,6 +6,13 @@ from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
+class SourceCursorMetadata:
+    source_identity: str
+    expected_previous_sequence: int
+    adapter_sequence: int
+
+
+@dataclass(frozen=True)
 class StorageAck:
     status: str
     capture_id: str

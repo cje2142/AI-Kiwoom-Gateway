@@ -8,6 +8,7 @@ import pytest
 
 from ai_kiwoom_gateway.capture.models import PendingRawCapture
 from ai_kiwoom_gateway.errors import StorageError
+from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
 from ai_kiwoom_gateway.runtime.storage_ingestion import (
     StorageIngestionConfig,
     StorageIngestionRuntime,
@@ -860,35 +861,64 @@ async def test_openapi_futures_poll_runner_is_host_owned_and_client_closes_befor
     from ai_kiwoom_gateway.runtime.openapi_futures_runner import (
         OpenApiFuturesPollingConfig, OpenApiFuturesPollingRunner,
     )
-    from ai_kiwoom_gateway.collectors.openapi_futures import OpenApiPollResult
+    from ai_kiwoom_gateway.collectors.openapi_futures import (
+        OpenApiFuturesCollector,
+    )
+    from ai_kiwoom_gateway.runtime.storage_ingestion import (
+        StorageIngestionConfig, StorageIngestionComponents,
+        StorageIngestionRuntime,
+    )
 
     events = []
-    class Collector:
-        collector_id = "host-futures"
-        session_id = "host-futures-session"
-        after_sequence = 0
-        last_persisted_sequence = 0
-        async def poll_once(self, *, limit):
-            events.append("poll")
-            return OpenApiPollResult(0, 0, 0, False, "CONTIGUOUS")
+    async def submit(_capture, **_kwargs):
+        raise AssertionError("polling is synthetic and empty")
 
-    class Cursor:
-        async def load(self, *, collector_id, session_id):
-            return 0
-        async def save(self, *, collector_id, session_id, sequence):
-            events.append(("cursor", sequence))
+    class EmptyAdapterClient:
+        async def events_after(self, after_sequence, *, limit):
+            from ai_kiwoom_gateway.openapi_windows.client import AdapterEventBatch
+            return AdapterEventBatch(
+                after_sequence=after_sequence,
+                oldest_sequence=None,
+                latest_sequence=after_sequence,
+                overflow_detected=False,
+                events=(),
+                event_count=0,
+            )
 
-    class Client:
         async def aclose(self):
-            events.append(("client.close", runtime.state))
+            events.append(("client.closed", runtime.state))
 
-    collector = Collector()
-    runner = OpenApiFuturesPollingRunner(
-        collector,
-        config=OpenApiFuturesPollingConfig(30, 10),
-        checkpoint_store=Cursor(),
+    collector = OpenApiFuturesCollector(
+        client=EmptyAdapterClient(), storage_submitter=submit,
+        session_id="host-futures-session",
     )
-    runtime = StorageIngestionRuntime(_config(tmp_path, "host-futures-runner"))
+    db_path = tmp_path / "host-futures-v02.sqlite3"
+    seed = SQLiteStore.open(db_path)
+    seed.initialize_schema("04_Core/storage/schema_v0.2.sql", expected_version="0.2")
+    seed.initialize_source_cursor_checkpoint(
+        source_identity="adapter-host-test",
+        collector_id=collector.collector_id,
+        initial_sequence=0,
+    )
+    seed.close()
+
+    runtime = StorageIngestionRuntime(
+        StorageIngestionConfig(
+            database_path=db_path,
+            schema_path="04_Core/storage/schema_v0.2.sql",
+            realtime_root=tmp_path / "raw",
+            session_id="host-futures-session",
+            gateway_version="0.2-test",
+            config_hash="synthetic-host",
+            host_instance_id="pytest-host",
+            schema_version="0.2",
+            openapi_source_identity="adapter-host-test",
+        ),
+        components=StorageIngestionComponents(realtime_collectors=(collector,)),
+    )
+    runner = OpenApiFuturesPollingRunner(
+        collector, config=OpenApiFuturesPollingConfig(30, 10)
+    )
 
     async def run_runner():
         await runner.run()
@@ -896,7 +926,7 @@ async def test_openapi_futures_poll_runner_is_host_owned_and_client_closes_befor
     async def close_runner_and_client():
         events.append(("runner.close", runtime.state))
         await runner.close()
-        await Client().aclose()
+        events.append(("client.close", runtime.state))
 
     host = StorageIngestionHost(
         runtime,
@@ -904,13 +934,188 @@ async def test_openapi_futures_poll_runner_is_host_owned_and_client_closes_befor
     )
     await host.start()
     for _ in range(100):
-        if "poll" in events:
+        if runner.state == "RUNNING":
             break
         await asyncio.sleep(0.001)
-    assert "poll" in events
+    assert runner.state == "RUNNING"
+    assert collector.source_identity == "adapter-host-test"
+    assert collector.after_sequence == 0
 
     await host.stop()
     assert runner.state == "CANCELLED"
     assert ("runner.close", "RUNNING") in events
     assert ("client.close", "RUNNING") in events
     assert runtime.state == "CLOSED"
+
+@pytest.mark.asyncio
+async def test_host_runner_persists_synthetic_openapi_event_and_resumes_checkpoint(tmp_path):
+    from ai_kiwoom_gateway.openapi_windows.client import AdapterEventBatch
+    from ai_kiwoom_gateway.collectors.openapi_futures import OpenApiFuturesCollector
+    from ai_kiwoom_gateway.runtime.openapi_futures_runner import (
+        OpenApiFuturesPollingConfig,
+        OpenApiFuturesPollingRunner,
+    )
+    from ai_kiwoom_gateway.runtime.storage_ingestion import StorageIngestionComponents
+
+    db_path = tmp_path / "host-openapi-event.sqlite3"
+    schema_path = "04_Core/storage/schema_v0.2.sql"
+    source_identity = "synthetic-adapter-host-e2e"
+    collector_id = "kiwoom-openapi-windows-futures"
+
+    seed = SQLiteStore.open(db_path)
+    seed.initialize_schema(schema_path, expected_version="0.2")
+    seed.initialize_source_cursor_checkpoint(
+        source_identity=source_identity,
+        collector_id=collector_id,
+        initial_sequence=0,
+    )
+    seed.close()
+
+    class OneEventAdapterClient:
+        def __init__(self):
+            self.calls = []
+            self.closed = False
+
+        async def events_after(self, after_sequence, *, limit):
+            self.calls.append((after_sequence, limit))
+            if after_sequence == 0:
+                event = {
+                    "SchemaVersion": "0.1",
+                    "EventType": "FUTURES_TRADE_RAW",
+                    "Symbol": "A016C000",
+                    "RealType": "선물시세",
+                    "AdapterSequence": 1,
+                    "ReceivedAt": "2026-12-05T01:00:00+00:00",
+                    "Fields": {"20": "010000", "15": "+1"},
+                    "SourceVerification": "SYNTHETIC_TEST_ONLY",
+                    "ExecutionEnabled": False,
+                }
+                return AdapterEventBatch(
+                    after_sequence=0, oldest_sequence=1, latest_sequence=1,
+                    overflow_detected=False, events=(event,), event_count=1,
+                )
+            return AdapterEventBatch(
+                after_sequence=after_sequence, oldest_sequence=None,
+                latest_sequence=after_sequence, overflow_detected=False,
+                events=(), event_count=0,
+            )
+
+        async def aclose(self):
+            self.closed = True
+
+    client = OneEventAdapterClient()
+    collector = OpenApiFuturesCollector(
+        client=client,
+        storage_submitter=lambda *_args, **_kwargs: None,
+        session_id="host-openapi-e2e-session",
+        collector_id=collector_id,
+    )
+    runtime = StorageIngestionRuntime(
+        StorageIngestionConfig(
+            database_path=db_path,
+            schema_path=schema_path,
+            realtime_root=tmp_path / "raw",
+            session_id="host-openapi-e2e-session",
+            gateway_version="0.2-test",
+            config_hash="host-openapi-e2e",
+            host_instance_id="pytest-host-e2e",
+            schema_version="0.2",
+            openapi_source_identity=source_identity,
+            sequence_range_size=4,
+        ),
+        components=StorageIngestionComponents(realtime_collectors=(collector,)),
+    )
+    runner = OpenApiFuturesPollingRunner(
+        collector, config=OpenApiFuturesPollingConfig(0.01, 10)
+    )
+
+    async def run_runner():
+        await runner.run()
+
+    async def close_runner_and_client():
+        await runner.close()
+        await client.aclose()
+
+    host = StorageIngestionHost(
+        runtime,
+        runners=(StorageRunnerBinding("openapi-futures-e2e", run_runner, close_runner_and_client),),
+    )
+    await host.start()
+    try:
+        for _ in range(200):
+            if collector.last_persisted_sequence == 1:
+                break
+            await asyncio.sleep(0.005)
+        assert runner.state == "RUNNING"
+        assert collector.source_identity == source_identity
+        assert collector.last_persisted_sequence == 1
+        assert client.calls[0][0] == 0
+        assert runtime.writer._store is runtime.store
+
+        row = runtime.store.connection.execute(
+            "SELECT session_id, collector_id, collector_sequence, source_channel, capture_type "
+            "FROM raw_capture WHERE collector_id=?",
+            (collector_id,),
+        ).fetchone()
+        assert row is not None
+        assert row["session_id"] == "host-openapi-e2e-session"
+        assert row["collector_sequence"] == 1
+        assert row["source_channel"] == "KIWOOM_OPENAPI_PLUS"
+        assert row["capture_type"] == "RAW_REALTIME_EVENT"
+        assert runtime.store.load_source_cursor_checkpoint(
+            source_identity=source_identity, collector_id=collector_id
+        ) == 1
+    finally:
+        await host.stop(notes="synthetic Host-to-Writer durable cursor integration")
+
+    assert runner.state == "CANCELLED"
+    assert client.closed is True
+    assert host.state == "CLOSED"
+
+    class ResumeOnlyAdapterClient:
+        async def events_after(self, after_sequence, *, limit):
+            raise AssertionError("resume test must verify Runtime cursor injection before polling")
+
+        async def aclose(self):
+            return None
+
+    collector2 = OpenApiFuturesCollector(
+        client=ResumeOnlyAdapterClient(),
+        storage_submitter=lambda *_args, **_kwargs: None,
+        session_id="host-openapi-e2e-next-session",
+        collector_id=collector_id,
+    )
+    runtime2 = StorageIngestionRuntime(
+        StorageIngestionConfig(
+            database_path=db_path,
+            schema_path=schema_path,
+            realtime_root=tmp_path / "raw-next",
+            session_id="host-openapi-e2e-next-session",
+            gateway_version="0.2-test",
+            config_hash="host-openapi-e2e-next",
+            host_instance_id="pytest-host-e2e-next",
+            schema_version="0.2",
+            openapi_source_identity=source_identity,
+            sequence_range_size=4,
+        ),
+        components=StorageIngestionComponents(realtime_collectors=(collector2,)),
+    )
+    await runtime2.start()
+    try:
+        assert collector2.session_id == "host-openapi-e2e-next-session"
+        assert collector2.after_sequence == 1
+        assert collector2.last_persisted_sequence == 1
+    finally:
+        await runtime2.stop(notes="synthetic Host-to-Writer resume verification")
+
+    check = SQLiteStore.open(db_path)
+    try:
+        assert check.load_source_cursor_checkpoint(
+            source_identity=source_identity, collector_id=collector_id
+        ) == 1
+        count = check.connection.execute(
+            "SELECT COUNT(*) FROM raw_capture WHERE collector_id=?", (collector_id,)
+        ).fetchone()[0]
+        assert count == 1
+    finally:
+        check.close()

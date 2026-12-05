@@ -8,6 +8,7 @@ import pytest
 
 from ai_kiwoom_gateway.capture.models import PendingRawCapture
 from ai_kiwoom_gateway.errors import StorageError
+from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
 from ai_kiwoom_gateway.collectors.openapi_futures import OpenApiFuturesCollector
 from ai_kiwoom_gateway.runtime.storage_ingestion import (
     StorageIngestionComponents,
@@ -205,7 +206,7 @@ async def test_start_failure_finalizes_created_session_as_crashed(tmp_path):
 
 @pytest.mark.asyncio
 async def test_openapi_futures_collector_receives_runtime_writer_and_rejecting_stop_binding(tmp_path):
-    async def old_submit(_capture):
+    async def old_submit(_capture, **_kwargs):
         raise AssertionError("constructor submitter must be replaced by Runtime")
 
     collector = OpenApiFuturesCollector(
@@ -213,8 +214,28 @@ async def test_openapi_futures_collector_receives_runtime_writer_and_rejecting_s
         storage_submitter=old_submit,
         session_id="openapi-runtime-binding",
     )
+    db_path = tmp_path / "openapi-runtime-binding.sqlite3"
+    seed = SQLiteStore.open(db_path)
+    seed.initialize_schema("04_Core/storage/schema_v0.2.sql", expected_version="0.2")
+    seed.initialize_source_cursor_checkpoint(
+        source_identity="adapter-runtime-binding",
+        collector_id=collector.collector_id,
+        initial_sequence=0,
+    )
+    seed.close()
+
     runtime = StorageIngestionRuntime(
-        _config(tmp_path, session_id="openapi-runtime-binding"),
+        StorageIngestionConfig(
+            database_path=db_path,
+            schema_path="04_Core/storage/schema_v0.2.sql",
+            realtime_root=tmp_path / "raw",
+            session_id="openapi-runtime-binding",
+            gateway_version="0.2-test",
+            config_hash="synthetic",
+            host_instance_id="pytest",
+            schema_version="0.2",
+            openapi_source_identity="adapter-runtime-binding",
+        ),
         components=StorageIngestionComponents(realtime_collectors=(collector,)),
     )
 
@@ -223,7 +244,137 @@ async def test_openapi_futures_collector_receives_runtime_writer_and_rejecting_s
     assert runtime.state == "RUNNING"
     assert collector._submit == runtime.writer.submit
     assert collector._submit.__self__ is runtime.writer
+    assert collector.source_identity == "adapter-runtime-binding"
+    assert collector.after_sequence == 0
 
     await runtime.stop(notes="OpenAPI submitter injection test")
     with pytest.raises(StorageError, match="stopping"):
         await collector._submit(_capture("openapi-runtime-binding", "after-stop"))
+
+
+
+@pytest.mark.asyncio
+async def test_runtime_v02_resolves_durable_cursor_before_runner_and_reuses_same_store(tmp_path):
+    async def noop_submit(_capture, **_kwargs):
+        raise AssertionError("polling is not expected in this composition test")
+
+    collector = OpenApiFuturesCollector(
+        client=object(), storage_submitter=noop_submit,
+        session_id="new-capture-session",
+    )
+    db_path = tmp_path / "durable-v02.sqlite3"
+    runtime = StorageIngestionRuntime(
+        StorageIngestionConfig(
+            database_path=db_path,
+            schema_path="04_Core/storage/schema_v0.2.sql",
+            realtime_root=tmp_path / "raw",
+            session_id="new-capture-session",
+            gateway_version="0.2-test",
+            config_hash="synthetic",
+            host_instance_id="pytest",
+            schema_version="0.2",
+            openapi_source_identity="adapter-installation-A",
+        ),
+        components=StorageIngestionComponents(realtime_collectors=(collector,)),
+    )
+    # Seed the durable source cursor through the same v0.2 schema/Store API.
+    seed = SQLiteStore.open(db_path)
+    seed.initialize_schema("04_Core/storage/schema_v0.2.sql", expected_version="0.2")
+    seed.initialize_source_cursor_checkpoint(
+        source_identity="adapter-installation-A",
+        collector_id=collector.collector_id,
+        initial_sequence=42,
+    )
+    seed.close()
+
+    await runtime.start()
+    try:
+        assert collector.source_identity == "adapter-installation-A"
+        assert collector.after_sequence == 42
+        assert collector.last_persisted_sequence == 42
+        assert runtime.writer._store is runtime.store
+        assert runtime.writer._allocator._connection is runtime.store.connection
+    finally:
+        await runtime.stop(notes="synthetic durable cursor injection test")
+
+    # A new capture session reuses the source cursor. It is not keyed by session.
+    collector2 = OpenApiFuturesCollector(
+        client=object(), storage_submitter=noop_submit,
+        session_id="next-capture-session",
+    )
+    runtime2 = StorageIngestionRuntime(
+        StorageIngestionConfig(
+            database_path=db_path,
+            schema_path="04_Core/storage/schema_v0.2.sql",
+            realtime_root=tmp_path / "raw2",
+            session_id="next-capture-session",
+            gateway_version="0.2-test",
+            config_hash="synthetic",
+            host_instance_id="pytest-2",
+            schema_version="0.2",
+            openapi_source_identity="adapter-installation-A",
+        ),
+        components=StorageIngestionComponents(realtime_collectors=(collector2,)),
+    )
+    await runtime2.start()
+    try:
+        assert collector2.session_id == "next-capture-session"
+        assert collector2.after_sequence == 42
+    finally:
+        await runtime2.stop(notes="synthetic new-session resume test")
+
+
+@pytest.mark.asyncio
+async def test_runtime_rejects_v01_for_openapi_and_missing_cursor(tmp_path):
+    async def noop_submit(_capture, **_kwargs):
+        return None
+    collector = OpenApiFuturesCollector(
+        client=object(), storage_submitter=noop_submit, session_id="blocked"
+    )
+    runtime = StorageIngestionRuntime(
+        _config(tmp_path, session_id="blocked"),
+        components=StorageIngestionComponents(realtime_collectors=(collector,)),
+    )
+    with pytest.raises(StorageError, match="requires Storage schema v0.2"):
+        await runtime.start()
+
+    db_path = tmp_path / "missing-cursor.sqlite3"
+    collector2 = OpenApiFuturesCollector(
+        client=object(), storage_submitter=noop_submit, session_id="missing"
+    )
+    runtime2 = StorageIngestionRuntime(
+        StorageIngestionConfig(
+            database_path=db_path,
+            schema_path="04_Core/storage/schema_v0.2.sql",
+            realtime_root=tmp_path / "raw",
+            session_id="missing",
+            gateway_version="0.2-test",
+            config_hash="synthetic",
+            host_instance_id="pytest",
+            schema_version="0.2",
+            openapi_source_identity="unknown-adapter",
+        ),
+        components=StorageIngestionComponents(realtime_collectors=(collector2,)),
+    )
+    with pytest.raises(StorageError, match="checkpoint is missing"):
+        await runtime2.start()
+
+
+
+def test_schema_version_mismatch_fails_closed_without_mutating_v01(tmp_path):
+    db_path = tmp_path / "schema-version.sqlite3"
+    store = SQLiteStore.open(db_path)
+    store.initialize_schema("04_Core/storage/schema_v0.1.sql", expected_version="0.1")
+    store.close()
+    reopened = SQLiteStore.open(db_path)
+    with pytest.raises(StorageError, match="version mismatch"):
+        reopened.initialize_schema("04_Core/storage/schema_v0.2.sql", expected_version="0.2")
+    version = reopened.connection.execute(
+        "SELECT value FROM schema_meta WHERE key='storage_schema_version'"
+    ).fetchone()[0]
+    checkpoint_table = reopened.connection.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='source_cursor_checkpoint'"
+    ).fetchone()
+    assert version == "0.1"
+    assert checkpoint_table is None
+    reopened.close()
