@@ -163,6 +163,14 @@ def _manifest_files(tmp_path):
         "non_interference_statement": "NO_LIVE_PROCESSES_NETWORK_CREDENTIALS_PRODUCTION_DB_OR_ORDERS",
     }
     digest = hashlib.sha256(canonical_json_bytes(manifest)).hexdigest()
+    # Keep both the legacy C4-5A approval and the detached C4-5B
+    # approval valid for the actual execution time of the Claim tests.
+    fixture_now = datetime.now(timezone.utc)
+    approved_at_utc = fixture_now.replace(microsecond=0)
+    expires_at_utc = approved_at_utc.replace(year=approved_at_utc.year + 1)
+    approved_at_text = approved_at_utc.isoformat().replace("+00:00", "Z")
+    expires_at_text = expires_at_utc.isoformat().replace("+00:00", "Z")
+
     approval = {
         "schema": APPROVAL_SCHEMA,
         "approval_id": manifest["approval_id"],
@@ -170,8 +178,8 @@ def _manifest_files(tmp_path):
         "run_id": manifest["run_id"],
         "approved_action": "ONE_LOCAL_SYNTHETIC_TEST_RUN", "max_runs": 1,
         "approved_by": "legacy-attribution-only",
-        "approved_at_utc": "2026-12-04T00:00:00Z",
-        "expires_at_utc": "2026-12-04T01:00:00Z",
+        "approved_at_utc": approved_at_text,
+        "expires_at_utc": expires_at_text,
     }
     signed_approval = {
         "schema": "C4-5B-SIGNED-APPROVAL-1",
@@ -179,8 +187,8 @@ def _manifest_files(tmp_path):
         "manifest_sha256": digest, "repository": REPO, "commit_sha": COMMIT,
         "run_id": manifest["run_id"], "approval_id": manifest["approval_id"],
         "approved_action": "ONE_LOCAL_SYNTHETIC_TEST_RUN", "max_runs": 1,
-        "approved_at_utc": "2026-12-04T00:00:00Z",
-        "expires_at_utc": "2026-12-04T01:00:00Z",
+        "approved_at_utc": approved_at_text,
+        "expires_at_utc": expires_at_text,
     }
     manifest_path = input_dir / "manifest.json"
     approval_path = input_dir / "approval.json"
@@ -219,7 +227,7 @@ def _authenticated_claim_fixture(tmp_path):
         expected_manifest_sha256=digest, expected_repository=REPO,
         expected_commit_sha=COMMIT, expected_run_id=manifest["run_id"],
         expected_approval_id=manifest["approval_id"],
-        validation_time_utc=datetime(2026, 12, 4, 0, 30, tzinfo=timezone.utc),
+        validation_time_utc=fixture_now,
     )
     signed_approval_path.write_bytes(canonical_approval_payload(payload))
     return approval, repo_root, parent, manifest_path, approval_path, signed_approval_path, key, public, digest, manifest
