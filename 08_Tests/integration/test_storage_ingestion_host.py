@@ -860,35 +860,49 @@ async def test_openapi_futures_poll_runner_is_host_owned_and_client_closes_befor
     from ai_kiwoom_gateway.runtime.openapi_futures_runner import (
         OpenApiFuturesPollingConfig, OpenApiFuturesPollingRunner,
     )
-    from ai_kiwoom_gateway.collectors.openapi_futures import OpenApiPollResult
+    from ai_kiwoom_gateway.collectors.openapi_futures import (
+        OpenApiFuturesCollector, OpenApiPollResult,
+    )
+    from ai_kiwoom_gateway.runtime.storage_ingestion import (
+        StorageIngestionConfig, StorageIngestionComponents,
+        StorageIngestionRuntime,
+    )
 
     events = []
-    class Collector:
-        collector_id = "host-futures"
-        session_id = "host-futures-session"
-        after_sequence = 0
-        last_persisted_sequence = 0
-        async def poll_once(self, *, limit):
-            events.append("poll")
-            return OpenApiPollResult(0, 0, 0, False, "CONTIGUOUS")
+    async def submit(_capture, **_kwargs):
+        raise AssertionError("polling is synthetic and empty")
 
-    class Cursor:
-        async def load(self, *, collector_id, session_id):
-            return 0
-        async def save(self, *, collector_id, session_id, sequence):
-            events.append(("cursor", sequence))
-
-    class Client:
-        async def aclose(self):
-            events.append(("client.close", runtime.state))
-
-    collector = Collector()
-    runner = OpenApiFuturesPollingRunner(
-        collector,
-        config=OpenApiFuturesPollingConfig(30, 10),
-        checkpoint_store=Cursor(),
+    collector = OpenApiFuturesCollector(
+        client=object(), storage_submitter=submit,
+        session_id="host-futures-session",
     )
-    runtime = StorageIngestionRuntime(_config(tmp_path, "host-futures-runner"))
+    db_path = tmp_path / "host-futures-v02.sqlite3"
+    seed = SQLiteStore.open(db_path)
+    seed.initialize_schema("04_Core/storage/schema_v0.2.sql", expected_version="0.2")
+    seed.initialize_source_cursor_checkpoint(
+        source_identity="adapter-host-test",
+        collector_id=collector.collector_id,
+        initial_sequence=0,
+    )
+    seed.close()
+
+    runtime = StorageIngestionRuntime(
+        StorageIngestionConfig(
+            database_path=db_path,
+            schema_path="04_Core/storage/schema_v0.2.sql",
+            realtime_root=tmp_path / "raw",
+            session_id="host-futures-session",
+            gateway_version="0.2-test",
+            config_hash="synthetic-host",
+            host_instance_id="pytest-host",
+            schema_version="0.2",
+            openapi_source_identity="adapter-host-test",
+        ),
+        components=StorageIngestionComponents(realtime_collectors=(collector,)),
+    )
+    runner = OpenApiFuturesPollingRunner(
+        collector, config=OpenApiFuturesPollingConfig(30, 10)
+    )
 
     async def run_runner():
         await runner.run()
@@ -896,7 +910,7 @@ async def test_openapi_futures_poll_runner_is_host_owned_and_client_closes_befor
     async def close_runner_and_client():
         events.append(("runner.close", runtime.state))
         await runner.close()
-        await Client().aclose()
+        events.append(("client.close", runtime.state))
 
     host = StorageIngestionHost(
         runtime,
@@ -904,10 +918,12 @@ async def test_openapi_futures_poll_runner_is_host_owned_and_client_closes_befor
     )
     await host.start()
     for _ in range(100):
-        if "poll" in events:
+        if runner.state == "RUNNING":
             break
         await asyncio.sleep(0.001)
-    assert "poll" in events
+    assert runner.state == "RUNNING"
+    assert collector.source_identity == "adapter-host-test"
+    assert collector.after_sequence == 0
 
     await host.stop()
     assert runner.state == "CANCELLED"
