@@ -242,6 +242,27 @@ def test_claim_revalidates_c4_5a_and_blocks_replay(tmp_path):
     with pytest.raises(RunClaimError, match="ALREADY_CONSUMED"):
         claim_single_run(**args)
 
+def test_claim_rejects_parent_not_bound_to_manifest(tmp_path):
+    approval, repo_root, parent, manifest_path, approval_path, signed_path, key, public, digest, manifest = _authenticated_claim_fixture(tmp_path)
+    unrelated_parent = tmp_path / "unrelated-runs"
+    unrelated_parent.mkdir()
+    payload = json.loads(signed_path.read_text(encoding="utf-8"))
+    signature = base64.urlsafe_b64encode(
+        key.sign(canonical_approval_payload(payload))
+    ).decode().rstrip("=")
+    with pytest.raises(RunClaimError, match="CLAIM_PARENT_MANIFEST_BINDING_MISMATCH"):
+        claim_single_run(
+            approved=approval, approved_parent=unrelated_parent, code_sha=COMMIT,
+            manifest_path=manifest_path, approval_path=approval_path,
+            signed_approval_path=signed_path, signature_b64url=signature,
+            trusted_operators={"operator-01": TrustedOperator(
+                "operator-01", public, frozenset({"ONE_LOCAL_SYNTHETIC_TEST_RUN"})
+            )},
+            repository_root=repo_root, expected_repository=REPO,
+            expected_manifest_sha256=digest, expected_run_id=manifest["run_id"],
+        )
+
+
 
 def test_claim_rejects_unauthenticated_actor_and_changed_manifest(tmp_path):
     from dataclasses import replace
