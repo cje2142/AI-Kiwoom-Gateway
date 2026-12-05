@@ -702,3 +702,112 @@ def test_fake_graph_rejects_untyped_composition():
     )
     with pytest.raises(FakeGraphError, match="RUNTIME_TYPE_UNSUPPORTED"):
         verify_fake_dependency_graph(composition)
+
+
+def _prestart_realtime_composition():
+    from ai_kiwoom_gateway.collectors.realtime.base import BaseRealtimeCollector
+    from ai_kiwoom_gateway.collectors.realtime.models import RealtimeSubscription
+    from ai_kiwoom_gateway.collectors.realtime.runner import RealtimeSubscriptionRunner
+    from ai_kiwoom_gateway.runtime.synthetic_application import (
+        RealtimeRunnerSpec, build_synthetic_application,
+    )
+    from ai_kiwoom_gateway.runtime.c4_5b_test_fakes import fake_token_provider
+    from ai_kiwoom_gateway.transport.fake_realtime import FakeRealtimeTransport
+
+    collector = BaseRealtimeCollector(
+        collector_id="c4-5c-5-prestart-collector",
+        session_id="c4-5c-5-prestart",
+        storage_submitter=lambda _capture: None,
+    )
+    runner = RealtimeSubscriptionRunner(
+        transport=FakeRealtimeTransport(),
+        collector=collector,
+        token_provider=fake_token_provider(),
+    )
+    cfg = StorageIngestionConfig(
+        database_path="unused.sqlite3", schema_path="schema.sql",
+        realtime_root="unused-segments", session_id="c4-5c-5-prestart",
+        gateway_version="test", config_hash="0"*64,
+        host_instance_id="c4-5c-5-prestart-host",
+    )
+    return build_synthetic_application(
+        cfg,
+        realtime_specs=(RealtimeRunnerSpec(
+            name="prestart-runner",
+            runner=runner,
+            subscription=RealtimeSubscription(
+                subscription_id="prestart-sub",
+                symbols=("005930",),
+                source_endpoints=("0B",),
+            ),
+            max_frames=1,
+        ),),
+    )
+
+
+def test_pre_start_identity_gate_accepts_exact_unstarted_runner_graph():
+    from ai_kiwoom_gateway.runtime.c4_5b_fake_graph import verify_pre_start_identity_gate
+
+    composition = _prestart_realtime_composition()
+    evidence = verify_pre_start_identity_gate(composition)
+
+    assert evidence.verified is True
+    assert evidence.runner_count == 1
+    assert evidence.rest_schedule_count == 0
+    assert evidence.runtime_state == "NEW"
+    assert evidence.host_state == "NEW"
+    assert evidence.scheduler_state is None
+
+
+def test_pre_start_identity_gate_rejects_runner_run_closure_owner_mismatch():
+    from ai_kiwoom_gateway.runtime.c4_5b_fake_graph import (
+        FakeGraphError, verify_pre_start_identity_gate,
+    )
+
+    composition = _prestart_realtime_composition()
+    binding = composition.host._runners[0]
+
+    async def foreign_run():
+        return None
+
+    from dataclasses import replace
+    object.__setattr__(
+        composition.host,
+        "_runners",
+        (replace(binding, run=foreign_run),),
+    )
+    with pytest.raises(FakeGraphError, match="HOST_RUNNER_RUN_OWNER_MISMATCH"):
+        verify_pre_start_identity_gate(composition)
+
+
+def test_pre_start_identity_gate_rejects_runner_close_owner_mismatch():
+    from ai_kiwoom_gateway.runtime.c4_5b_fake_graph import (
+        FakeGraphError, verify_pre_start_identity_gate,
+    )
+
+    composition = _prestart_realtime_composition()
+    binding = composition.host._runners[0]
+
+    class OtherOwner:
+        async def close(self):
+            return None
+
+    from dataclasses import replace
+    object.__setattr__(
+        composition.host,
+        "_runners",
+        (replace(binding, close=OtherOwner().close),),
+    )
+    with pytest.raises(FakeGraphError, match="HOST_RUNNER_CLOSE_CALLBACK_IDENTITY_MISMATCH"):
+        verify_pre_start_identity_gate(composition)
+
+
+def test_pre_start_identity_gate_rejects_already_started_runtime():
+    from ai_kiwoom_gateway.runtime.c4_5b_fake_graph import (
+        FakeGraphError, verify_pre_start_identity_gate,
+    )
+
+    composition = _prestart_realtime_composition()
+    composition.runtime._state = "RUNNING"
+    with pytest.raises(FakeGraphError, match="PRESTART_RUNTIME_NOT_NEW"):
+        verify_pre_start_identity_gate(composition)
