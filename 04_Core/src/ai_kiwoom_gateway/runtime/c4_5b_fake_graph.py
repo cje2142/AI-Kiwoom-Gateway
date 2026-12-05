@@ -134,6 +134,7 @@ def verify_fake_dependency_graph(
             raise FakeGraphError("DEPENDENCY_INSTANCE_REUSED")
 
     from ai_kiwoom_gateway.scheduling.rest_scheduler import RestSchedule, RestScheduler
+    from ai_kiwoom_gateway.runtime.storage_ingestion_host import RestSubmitterBinding
     from ai_kiwoom_gateway.runtime.c4_5c_request_factory import (
         RequestFactoryContractError,
         verify_manifest_bound_request_factory,
@@ -168,18 +169,15 @@ def verify_fake_dependency_graph(
                 raise FakeGraphError("REST_SCHEDULE_COLLECTOR_ID_MISMATCH")
             if host._rest_collectors.get(collector_id) is not collector:
                 raise FakeGraphError("REST_SCHEDULE_HOST_COLLECTOR_MISMATCH")
-            submit = schedule.submit
-            closure = getattr(submit, "__closure__", None)
-            if closure is None or len(closure) != 2:
+            binding = schedule.submit_binding
+            if type(binding) is not RestSubmitterBinding:
                 raise FakeGraphError("REST_SCHEDULE_SUBMIT_BINDING_UNVERIFIABLE")
-            try:
-                closure_values = tuple(cell.cell_contents for cell in closure)
-            except ValueError as exc:
-                raise FakeGraphError("REST_SCHEDULE_SUBMIT_BINDING_UNVERIFIABLE") from exc
-            if not any(value is host for value in closure_values):
+            if binding.host is not host:
                 raise FakeGraphError("REST_SCHEDULE_SUBMIT_HOST_MISMATCH")
-            if not any(value is collector for value in closure_values):
+            if binding.collector is not collector:
                 raise FakeGraphError("REST_SCHEDULE_SUBMIT_COLLECTOR_MISMATCH")
+            if binding.callback is not schedule.submit:
+                raise FakeGraphError("REST_SCHEDULE_SUBMIT_CALLBACK_MISMATCH")
             if schedule.request_factory_identity is None or schedule.manifest_sha256 is None:
                 raise FakeGraphError("REST_SCHEDULER_REQUEST_FACTORY_UNVERIFIABLE")
             try:
