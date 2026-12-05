@@ -773,20 +773,26 @@ def test_pre_start_identity_gate_rejects_foreign_run_callback():
         verify_pre_start_identity_gate(composition)
 
 
-def test_pre_start_identity_gate_rejects_foreign_close_owner():
-    from dataclasses import replace
-    from ai_kiwoom_gateway.runtime.c4_5b_fake_graph import FakeGraphError, verify_pre_start_identity_gate
+def test_pre_start_identity_gate_rejects_foreign_close_owner(monkeypatch):
+    from ai_kiwoom_gateway.runtime.c4_5b_fake_graph import (
+        FakeGraphError, verify_pre_start_identity_gate,
+    )
 
     composition = _prestart_realtime_composition()
-    binding = composition.host._runners[0]
+    runner = composition.realtime_runners[0]
+    original_close = runner.close
 
-    class OtherOwner:
-        async def close(self):
-            return None
+    async def foreign_close(self):
+        return None
 
-    other = OtherOwner()
-    object.__setattr__(composition.host, "_runners", (replace(binding, close=other.close),))
-    with pytest.raises(FakeGraphError, match="HOST_RUNNER_CLOSE_CALLBACK_IDENTITY_MISMATCH"):
+    # Keep the binding callback unchanged. The base verifier compares it with
+    # the runner's current method, so let that check pass; the supplemental
+    # gate then compares the same callback with the changed Runner method and
+    # must reject it. No callback is invoked.
+    monkeypatch.setattr(type(runner), "close", foreign_close)
+    assert composition.host._runners[0].close.__self__ is runner
+    assert composition.host._runners[0].close.__func__ is original_close.__func__
+    with pytest.raises(FakeGraphError, match="PRESTART_RUNNER_CLOSE_OWNER_MISMATCH"):
         verify_pre_start_identity_gate(composition)
 
 
