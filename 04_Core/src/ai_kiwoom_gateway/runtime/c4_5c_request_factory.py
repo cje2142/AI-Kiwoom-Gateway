@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
+from threading import Lock
 from typing import Any, Protocol, runtime_checkable
 
 
@@ -65,6 +66,7 @@ class FixtureSequenceRequestFactory:
     identity: RequestFactoryIdentity
     manifest_sha256: str
     fixtures: tuple[Any, ...]
+    _cursor: int = 0
 
     FACTORY_KIND = "C4_5C_FIXTURE_SEQUENCE"
     FACTORY_VERSION = "1"
@@ -86,7 +88,9 @@ class FixtureSequenceRequestFactory:
         actual_digest = self.digest_fixtures(self.fixtures)
         if actual_digest != self.identity.fixture_sha256:
             raise ValueError("fixture sequence digest mismatch")
-        object.__setattr__(self, "_next_index", 0)
+        if self._cursor != 0:
+            raise ValueError("fixture sequence cursor must start at zero")
+        object.__setattr__(self, "_cursor_lock", Lock())
 
     @staticmethod
     def digest_fixtures(fixtures: tuple[Any, ...]) -> str:
@@ -106,12 +110,17 @@ class FixtureSequenceRequestFactory:
     def max_requests(self) -> int:
         return len(self.fixtures)
 
+    @property
+    def cursor(self) -> int:
+        return self._cursor
+
     def __call__(self) -> Any:
-        index = self._next_index
-        if index >= len(self.fixtures):
-            raise RequestFactoryContractError("REQUEST_FIXTURE_SEQUENCE_EXHAUSTED")
-        object.__setattr__(self, "_next_index", index + 1)
-        return self.fixtures[index]
+        with self._cursor_lock:
+            index = self._cursor
+            if index >= len(self.fixtures):
+                raise RequestFactoryContractError("REQUEST_FIXTURE_SEQUENCE_EXHAUSTED")
+            object.__setattr__(self, "_cursor", index + 1)
+            return self.fixtures[index]
 
 
 def verify_manifest_bound_request_factory(
@@ -129,7 +138,7 @@ def verify_manifest_bound_request_factory(
         raise RequestFactoryContractError("REQUEST_FACTORY_MANIFEST_MISMATCH")
     if factory.max_requests != len(factory.fixtures):
         raise RequestFactoryContractError("REQUEST_FACTORY_BOUND_MISMATCH")
-    if factory._next_index != 0:
+    if factory.cursor != 0:
         raise RequestFactoryContractError("REQUEST_FACTORY_ALREADY_CONSUMED")
     if factory.digest_fixtures(factory.fixtures) != expected_identity.fixture_sha256:
         raise RequestFactoryContractError("REQUEST_FACTORY_FIXTURE_DIGEST_MISMATCH")
