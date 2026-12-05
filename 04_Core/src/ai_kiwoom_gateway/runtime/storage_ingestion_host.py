@@ -234,13 +234,15 @@ class StorageIngestionHost:
         """Build a schedule bound to this Host's in-flight REST gate."""
         from ai_kiwoom_gateway.scheduling.rest_scheduler import RestSchedule
 
+        submit_binding = self.rest_submitter_for(collector)
         return RestSchedule(
             schedule_id=schedule_id,
             collector_id=str(getattr(collector, "_collector_id", "")),
-            submit=self.rest_submitter_for(collector),
+            submit=submit_binding.callback,
             request_factory=request_factory,
             interval_sec=interval_sec,
             min_interval_sec=min_interval_sec,
+            submit_binding=submit_binding,
         )
 
     def attach_rest_scheduler(self, scheduler: Any) -> None:
