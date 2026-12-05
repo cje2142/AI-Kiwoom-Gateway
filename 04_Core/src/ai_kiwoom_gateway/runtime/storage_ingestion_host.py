@@ -18,12 +18,21 @@ RunnerFactory = Callable[[], Awaitable[Any]]
 @dataclass(frozen=True)
 class StorageRunnerBinding:
     name: str
+    runner: Any
     run: RunnerFactory
     close: Callable[[], Awaitable[None]]
 
     def __post_init__(self) -> None:
-        if not self.name.strip():
+        if not isinstance(self.name, str) or not self.name.strip():
             raise ValueError("runner name must not be empty")
+        if self.runner is None:
+            raise ValueError("runner reference must not be None")
+        if not callable(getattr(self.runner, "run", None)):
+            raise TypeError("runner reference must expose run()")
+        if not callable(getattr(self.runner, "close", None)):
+            raise TypeError("runner reference must expose close()")
+        if not callable(self.run) or not callable(self.close):
+            raise TypeError("runner binding callbacks must be callable")
 
 
 class StorageIngestionHost:
