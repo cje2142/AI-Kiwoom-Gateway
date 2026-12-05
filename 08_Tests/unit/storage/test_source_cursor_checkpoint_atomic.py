@@ -73,7 +73,7 @@ def test_raw_and_cursor_commit_together(tmp_path):
 
 def test_cas_conflict_rolls_back_raw_insert(tmp_path):
     store = _store(tmp_path)
-    capture = _capture()
+    capture = _capture(sequence=2)
     with pytest.raises(StorageError, match="compare-and-set"):
         store.persist_raw_capture_with_source_cursor(
             capture, store_sequence=1, source_identity="adapter-A",
