@@ -238,6 +238,7 @@ async def test_c4_5c_4_manifest_factory_scheduler_host_writer_lifecycle():
         assert result.status == "COMPLETED"
         assert result.value.status == "PERSISTED"
         assert result.value.capture_id == "c4-5c-4-request-001"
+        assert store.captures[0].payload_raw == b'{"output":{"symbol":"005930","price":"1"}}'
         assert writer_holder["writer"].submit_calls == 1
         assert len(store.captures) == 1
         assert len(transport.requests) == 1
