@@ -124,7 +124,7 @@ async def test_host_starts_storage_before_runner_and_drains_before_store_close(t
 
     host = StorageIngestionHost(
         runtime,
-        runners=(StorageRunnerBinding("fake", run, close),),
+        runners=(StorageRunnerBinding("fake", _runner_ref(run, close), run, close),),
     )
     await host.start()
     assert host.state == "RUNNING"
@@ -172,7 +172,7 @@ async def test_host_runner_close_failure_is_fail_closed_and_session_crashed(tmp_
 
     host = StorageIngestionHost(
         runtime,
-        runners=(StorageRunnerBinding("fake", run, close),),
+        runners=(StorageRunnerBinding("fake", _runner_ref(run, close), run, close),),
     )
     await host.start()
 
@@ -220,7 +220,7 @@ async def test_host_storage_start_failure_never_starts_runner_and_rolls_back(tmp
 
     host = StorageIngestionHost(
         runtime,  # type: ignore[arg-type]
-        runners=(StorageRunnerBinding("must-not-start", run, close),),
+        runners=(StorageRunnerBinding("must-not-start", _runner_ref(run, close), run, close),),
     )
     with pytest.raises(RuntimeError, match="storage startup failure"):
         await host.start()
@@ -251,7 +251,7 @@ async def test_host_operation_gate_waits_for_inflight_rest_operation_before_writ
 
     host = StorageIngestionHost(
         runtime,
-        runners=(StorageRunnerBinding("idle", runner, close),),
+        runners=(StorageRunnerBinding("idle", _runner_ref(runner, close), runner, close),),
     )
     await host.start()
     op_task = asyncio.create_task(host.run_operation(operation))
@@ -287,7 +287,7 @@ async def test_host_rejects_new_operation_after_stop_gate_closes(tmp_path):
 
     host = StorageIngestionHost(
         runtime,
-        runners=(StorageRunnerBinding("idle", runner, close),),
+        runners=(StorageRunnerBinding("idle", _runner_ref(runner, close), runner, close),),
     )
     await host.start()
 
@@ -325,7 +325,7 @@ async def test_host_health_snapshot_is_sanitized_and_tracks_queue_and_runner(tmp
 
     host = StorageIngestionHost(
         runtime,
-        runners=(StorageRunnerBinding("health-runner", runner, close),),
+        runners=(StorageRunnerBinding("health-runner", _runner_ref(runner, close), runner, close),),
     )
     await host.start()
     try:
@@ -362,7 +362,7 @@ async def test_host_reports_runner_failure_and_marks_storage_session_crashed(tmp
 
     host = StorageIngestionHost(
         runtime,
-        runners=(StorageRunnerBinding("failing-runner", runner, close),),
+        runners=(StorageRunnerBinding("failing-runner", _runner_ref(runner, close), runner, close),),
     )
     await host.start()
     await asyncio.wait_for(ready.wait(), timeout=1)
@@ -715,7 +715,7 @@ async def test_host_cancelled_stop_waiter_does_not_cancel_shared_shutdown(tmp_pa
 
     host = StorageIngestionHost(
         runtime,
-        runners=(StorageRunnerBinding("cancel-waiter", run, close),),
+        runners=(StorageRunnerBinding("cancel-waiter", _runner_ref(run, close), run, close),),
     )
     await host.start()
     await asyncio.wait_for(runner_started.wait(), timeout=1)
