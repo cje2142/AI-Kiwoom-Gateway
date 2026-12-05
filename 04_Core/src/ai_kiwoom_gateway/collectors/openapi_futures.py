@@ -95,6 +95,15 @@ class OpenApiFuturesCollector:
             if int(batch.events[0]["AdapterSequence"]) != batch.oldest_sequence:
                 self._reset_required = True
 
+        if self._reset_required:
+            return OpenApiPollResult(
+                event_count=len(batch.events),
+                persisted_count=0,
+                latest_sequence=self._after,
+                overflow_detected=batch.overflow_detected,
+                continuity_status="RESET_REQUIRED",
+            )
+
         persisted = 0
         expected_sequence = self._after + 1
         for event in batch.events:

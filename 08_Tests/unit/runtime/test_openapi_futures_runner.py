@@ -99,7 +99,7 @@ async def test_runner_fails_closed_on_missing_or_mismatched_checkpoint():
     assert mismatch.state == "FAILED"
 
 
-async def _none():
+async def _none(*, collector_id: str, session_id: str):
     return None
 
 

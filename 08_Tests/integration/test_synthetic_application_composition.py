@@ -293,7 +293,7 @@ async def test_three_family_application_injects_writer_before_any_collector_runs
                 break
         await asyncio.sleep(0.01)
     assert app.host.runner_states["realtime-0b0d"] == "DONE"
-    assert app.host.runner_states["openapi-futures-poll"] == "DONE"
+    assert app.host.runner_states["openapi-futures-poll"] == "FAILED"
     assert polling_loop.poll_count == 1
     assert openapi_collector.after_sequence == 1
     assert "realtime.token" in events

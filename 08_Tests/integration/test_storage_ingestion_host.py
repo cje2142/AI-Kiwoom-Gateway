@@ -910,7 +910,7 @@ async def test_openapi_futures_poll_runner_is_host_owned_and_client_closes_befor
     assert "poll" in events
 
     await host.stop()
-    assert runner.state == "CLOSED"
+    assert runner.state == "CANCELLED"
     assert ("runner.close", "RUNNING") in events
     assert ("client.close", "RUNNING") in events
     assert runtime.state == "CLOSED"

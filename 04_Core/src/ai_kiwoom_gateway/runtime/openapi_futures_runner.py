@@ -8,8 +8,9 @@ callback after this task has stopped.
 from __future__ import annotations
 
 import asyncio
+import math
 from dataclasses import dataclass
-from typing import Awaitable, Callable, Protocol
+from typing import Protocol
 
 from ai_kiwoom_gateway.errors import StorageError
 from ai_kiwoom_gateway.collectors.openapi_futures import (
@@ -39,7 +40,7 @@ class OpenApiFuturesPollingConfig:
     batch_limit: int = 500
 
     def __post_init__(self) -> None:
-        if self.interval_sec <= 0:
+        if not math.isfinite(self.interval_sec) or self.interval_sec <= 0:
             raise ValueError("interval_sec must be > 0")
         if not 1 <= self.batch_limit <= 1000:
             raise ValueError("batch_limit must be between 1 and 1000")
@@ -135,4 +136,3 @@ class OpenApiFuturesPollingRunner:
         self._stop.set()
         if self._state == "NEW":
             self._state = "CLOSED"
-

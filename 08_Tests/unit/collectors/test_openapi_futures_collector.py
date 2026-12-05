@@ -154,8 +154,8 @@ async def test_collector_rejects_non_contiguous_sequence_and_event_count_mismatc
         )
         result = await collector.poll_once()
         assert result.continuity_status == "RESET_REQUIRED"
-        assert result.persisted_count == 1
-        assert collector.last_persisted_sequence == 1
+        assert result.persisted_count == 0
+        assert collector.last_persisted_sequence == 0
 
     payload["events"] = payload["events"][:1]
     async with httpx.AsyncClient(
