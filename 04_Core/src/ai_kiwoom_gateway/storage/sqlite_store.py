@@ -66,7 +66,7 @@ class SQLiteStore:
 
         if expected_version not in {"0.1", "0.2"}:
             raise ValueError("unsupported expected storage schema version")
-        if f"'{expected_version}'" not in script:
+        if f"VALUES ('storage_schema_version', '{expected_version}')" not in script:
             raise StorageError("schema file does not declare the expected version")
 
         existing_tables = {

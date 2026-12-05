@@ -18,7 +18,6 @@ from ai_kiwoom_gateway.storage.realtime_catalog_writer import (
 from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
 from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
 from ai_kiwoom_gateway.storage.writer import StorageWriter
-from ai_kiwoom_gateway.storage.models import SourceCursorMetadata
 
 
 @dataclass(frozen=True)
@@ -175,16 +174,17 @@ class StorageIngestionRuntime:
                 self._validate_component_injection_points()
                 cfg = self._config
                 self._store = self._store_factory(cfg.database_path)
-                self._store.initialize_schema(cfg.schema_path, expected_version=cfg.schema_version)
                 openapi_collectors = tuple(
                     collector for collector in self._components.realtime_collectors
                     if type(collector).__name__ == "OpenApiFuturesCollector"
                 )
+                if openapi_collectors and cfg.schema_version != "0.2":
+                    raise StorageError("OpenAPI durable cursor requires Storage schema v0.2")
+                if openapi_collectors and not cfg.openapi_source_identity:
+                    raise StorageError("OpenAPI durable cursor requires explicit source identity")
+
+                self._store.initialize_schema(cfg.schema_path, expected_version=cfg.schema_version)
                 if openapi_collectors:
-                    if cfg.schema_version != "0.2":
-                        raise StorageError("OpenAPI durable cursor requires Storage schema v0.2")
-                    if not cfg.openapi_source_identity:
-                        raise StorageError("OpenAPI durable cursor requires explicit source identity")
                     for collector in openapi_collectors:
                         cursor = self._store.load_source_cursor_checkpoint(
                             source_identity=cfg.openapi_source_identity,

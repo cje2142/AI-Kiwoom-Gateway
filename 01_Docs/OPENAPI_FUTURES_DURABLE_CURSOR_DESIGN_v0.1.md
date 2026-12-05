@@ -8,7 +8,7 @@ Draft design attached to the OpenAPI Futures polling implementation stack. This 
 
 - PR #203/#204 integrated baseline: `39e67b556d80b1dcd748734cfd041b8980641e00`; owner Windows/Python 3.12 validation: 532 passed.
 - PR #206 Polling Runner exact HEAD: `6535ed468e8b70459e7128ccc5ca98a09004e6d6`; owner Windows/Python 3.12 validation: 539 passed, 1 warning; compileall, diff-check, exact HEAD and clean worktree passed.
-- PR #206 introduces `CursorCheckpointStore.load/save` as a protocol only. It has no durable implementation.
+- PR #206 initially introduced a temporary `CursorCheckpointStore.load/save` protocol. The durable implementation replaces that path with Runtime resolution and Writer transaction coupling.
 - Storage Runtime owns the sole `SQLiteStore` connection, StoreSequenceAllocator, realtime backend and central StorageWriter.
 - Storage Host owns already-constructed RunnerBinding tasks and binding close callbacks. It does not construct the Provider graph, transports, token issuers or processes.
 - Adapter process/login/registration remains operator-owned. ConsumerRuntime remains separate.
@@ -101,6 +101,6 @@ The Runner receives an already-resolved Collector from Runtime before Host start
 
 ## Implementation status
 
-The implementation path is present on the isolated feature branch: Storage v0.2 schema, Runtime version/source-identity checks, same-Store checkpoint resolution, Collector injection, and Raw+cursor transaction through StorageWriter. Operational readiness remains blocked on owner Windows exact-HEAD tests, migration review, explicit bootstrap evidence and provider source identity verification.
+The implementation path is present on the isolated feature branch: Storage v0.2 schema, exact version/source-identity checks, same-Store checkpoint resolution before capture-session creation, Collector injection, and Raw+cursor transaction through StorageWriter. The Runner performs no checkpoint CRUD. Operational readiness remains blocked on owner Windows exact-HEAD tests, migration review, explicit bootstrap evidence and provider source identity verification.
 
 The durable store is not operationally usable until transaction/restart tests pass on an exact Windows HEAD and the separate Lifecycle Identity Gate / provider evidence requirements are satisfied.
