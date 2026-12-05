@@ -717,6 +717,7 @@ def _prestart_realtime_composition():
         session_id="prestart-identity-gate",
         storage_submitter=lambda _capture: None,
     )
+    collector._execution_enabled = False
     runner = RealtimeSubscriptionRunner(
         transport=FakeRealtimeTransport(),
         collector=collector,
