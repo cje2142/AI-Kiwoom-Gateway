@@ -264,7 +264,8 @@ async def test_c4_5c_4_manifest_factory_scheduler_host_writer_lifecycle(monkeypa
         result = await asyncio.wait_for(composition.rest_scheduler.get_result(), timeout=1)
         assert result.status == "COMPLETED", result.error_type
         assert result.value.status == "PERSISTED"
-        assert result.value.capture_id == "c4-5c-4-request-001"
+        assert result.value.capture_id == store.captures[0].capture_id
+        assert store.captures[0].request_id == "c4-5c-4-request-001"
         assert store.captures[0].payload_raw == b'{"output":{"symbol":"005930","price":"1"}}'
         assert writer_holder["writer"].submit_calls == 1
         assert len(store.captures) == 1
@@ -334,7 +335,9 @@ async def test_c4_5c_4_direct_host_collection_is_rejected_after_host_stop(monkey
     store = _InertStore()
     writer_holder = {}
     factory = _factory()
-    collector = _collector("c4-5c-4-direct")
+    transport = FakeRestTransport()
+    transport.enqueue_response(body_bytes=b'{"output":{"symbol":"005930","price":"1"}}')
+    collector = _collector("c4-5c-4-direct", transport)
     composition = _composition(store, writer_holder, collector, factory, "c4-5c-4-direct")
     proof = verify_fake_dependency_graph(composition)
     assert proof.verified is True
