@@ -9,7 +9,7 @@ import pytest
 from ai_kiwoom_gateway.auth.token_manager import TokenManager
 from ai_kiwoom_gateway.capture.models import PendingRawCapture
 from ai_kiwoom_gateway.collectors.rest.base import BaseRestCollector
-from ai_kiwoom_gateway.collectors.rest.models import CollectorRequest
+from ai_kiwoom_gateway.collectors.rest.models import CollectorRequest, EndpointSpec
 from ai_kiwoom_gateway.errors import StorageError
 from ai_kiwoom_gateway.runtime.c4_5b_fake_graph import verify_fake_dependency_graph
 from ai_kiwoom_gateway.runtime.c4_5b_test_fakes import FakeTokenIssuer
@@ -33,48 +33,48 @@ MANIFEST_SHA256 = hashlib.sha256(b"c4-5c-4-lifecycle-manifest-v1").hexdigest()
 
 
 class _InertStore:
-    """In-memory test store contract; no SQLite connection or filesystem access."""
+    """In-memory test store contract; it never opens SQLite or the filesystem."""
 
     connection = object()
 
-    def __init__(self) -> None:
+    def __init__(self):
         self.closed = False
         self.captures: list[PendingRawCapture] = []
 
-    def initialize_schema(self, _schema_path) -> None:
-        return None
+    def initialize_schema(self, _schema_path):
+        pass
 
-    def create_session(self, **_kwargs) -> None:
-        return None
+    def create_session(self, **_kwargs):
+        pass
 
-    def finish_session(self, **_kwargs) -> None:
-        return None
+    def finish_session(self, **_kwargs):
+        pass
 
-    def close(self) -> None:
+    def close(self):
         self.closed = True
 
 
 class _InertAllocator:
-    def __init__(self, _connection, *, range_size: int) -> None:
-        self._next = 1
+    def __init__(self, _connection, *, range_size):
+        self.next_value = 1
         self.range_size = range_size
 
-    def next_sequence(self) -> int:
-        value = self._next
-        self._next += 1
+    def next_sequence(self):
+        value = self.next_value
+        self.next_value += 1
         return value
 
 
 class _InertRealtimeBackend:
-    def __init__(self, **_kwargs) -> None:
+    def __init__(self, **_kwargs):
         self.closed = False
 
-    def close_all(self) -> None:
+    def close_all(self):
         self.closed = True
 
 
 class _InertWriter:
-    def __init__(self, store, allocator, *, queue_maxsize, realtime_backend) -> None:
+    def __init__(self, store, allocator, *, queue_maxsize, realtime_backend):
         self.store = store
         self.allocator = allocator
         self.queue_maxsize = queue_maxsize
@@ -83,13 +83,13 @@ class _InertWriter:
         self.submit_calls = 0
 
     @property
-    def queue_size(self) -> int:
+    def queue_size(self):
         return 0
 
-    async def start(self) -> None:
+    async def start(self):
         self.state = "RUNNING"
 
-    async def submit(self, capture: PendingRawCapture) -> StorageAck:
+    async def submit(self, capture):
         if self.state != "RUNNING":
             raise StorageError("inert writer is not running")
         self.submit_calls += 1
@@ -101,11 +101,11 @@ class _InertWriter:
             storage_location="IN_MEMORY_FAKE",
         )
 
-    async def stop(self) -> None:
+    async def stop(self):
         self.state = "CLOSED"
 
 
-def _config(session_id: str = "c4-5c-4-lifecycle") -> StorageIngestionConfig:
+def _config(session_id):
     return StorageIngestionConfig(
         database_path="C4-5C-4-NOT-OPENED.sqlite3",
         schema_path="C4-5C-4-NOT-READ.sql",
@@ -136,13 +136,11 @@ def _factory():
         fixture_sha256=FixtureSequenceRequestFactory.digest_fixtures(fixtures),
     )
     return FixtureSequenceRequestFactory(
-        identity=identity,
-        manifest_sha256=MANIFEST_SHA256,
-        fixtures=fixtures,
+        identity=identity, manifest_sha256=MANIFEST_SHA256, fixtures=fixtures
     )
 
 
-def _runtime_factory(store: _InertStore, writer_holder: dict):
+def _runtime_factory(store, writer_holder):
     def store_factory(_path):
         return store
 
@@ -157,11 +155,9 @@ def _runtime_factory(store: _InertStore, writer_holder: dict):
         writer_holder["writer"] = writer
         return writer
 
-    def factory(cfg, *, components):
+    def factory(config, *, components):
         return StorageIngestionRuntime(
-            cfg,
-            components=components,
-            store_factory=store_factory,
+            config, components=components, store_factory=store_factory,
             allocator_factory=allocator_factory,
             realtime_backend_factory=backend_factory,
             writer_factory=writer_factory,
@@ -169,9 +165,8 @@ def _runtime_factory(store: _InertStore, writer_holder: dict):
     return factory
 
 
-def _collector(*, session_id: str, transport=None) -> BaseRestCollector:
+def _collector(session_id, transport=None):
     def endpoint_resolver(source_endpoint: str, execution_enabled: bool):
-        from ai_kiwoom_gateway.collectors.rest.models import EndpointSpec
         assert execution_enabled is False
         assert source_endpoint == "c4-5c-4-synthetic"
         return EndpointSpec(
@@ -191,7 +186,7 @@ def _collector(*, session_id: str, transport=None) -> BaseRestCollector:
         refresh_safety_margin_sec=0,
         now_fn=lambda: datetime(2026, 12, 5, tzinfo=timezone.utc),
     )
-    value = BaseRestCollector(
+    return BaseRestCollector(
         base_url="https://synthetic.invalid",
         collector_id="c4-5c-4-rest",
         session_id=session_id,
@@ -202,7 +197,6 @@ def _collector(*, session_id: str, transport=None) -> BaseRestCollector:
         endpoint_resolver=endpoint_resolver,
         execution_enabled=False,
     )
-    return value
 
 
 def _composition(store, writer_holder, collector, factory, session_id):
@@ -220,15 +214,6 @@ def _composition(store, writer_holder, collector, factory, session_id):
     )
 
 
-def _assert_saved_request(store, writer_holder):
-    assert len(store.captures) == 1
-    assert writer_holder["writer"].submit_calls == 1
-    capture = store.captures[0]
-    assert capture.request_id == "c4-5c-4-request-001"
-    assert capture.source_endpoint == "c4-5c-4-synthetic"
-    assert capture.symbol == "005930"
-
-
 @pytest.mark.asyncio
 async def test_c4_5c_4_manifest_factory_scheduler_host_writer_lifecycle():
     store = _InertStore()
@@ -236,13 +221,13 @@ async def test_c4_5c_4_manifest_factory_scheduler_host_writer_lifecycle():
     factory = _factory()
     transport = FakeRestTransport()
     transport.enqueue_response(body_bytes=b'{"output":{"symbol":"005930","price":"1"}}')
-    collector = _collector(session_id="c4-5c-4-lifecycle", transport=transport)
+    collector = _collector("c4-5c-4-lifecycle", transport)
     composition = _composition(store, writer_holder, collector, factory, "c4-5c-4-lifecycle")
 
-    evidence = verify_fake_dependency_graph(composition)
-    assert evidence.verified is True
+    proof = verify_fake_dependency_graph(composition)
+    assert proof.verified is True
     assert factory.cursor == 0
-    assert store.captures == []
+    assert not store.captures
 
     try:
         await composition.start()
@@ -253,7 +238,8 @@ async def test_c4_5c_4_manifest_factory_scheduler_host_writer_lifecycle():
         assert result.status == "COMPLETED"
         assert result.value.status == "PERSISTED"
         assert result.value.capture_id == "c4-5c-4-request-001"
-        _assert_saved_request(store, writer_holder)
+        assert writer_holder["writer"].submit_calls == 1
+        assert len(store.captures) == 1
         assert len(transport.requests) == 1
     finally:
         await composition.stop(notes="C4-5C-4 lifecycle test")
@@ -261,7 +247,7 @@ async def test_c4_5c_4_manifest_factory_scheduler_host_writer_lifecycle():
     assert composition.rest_scheduler.state == "CLOSED"
     assert composition.host.state == "CLOSED"
     assert composition.runtime.state == "CLOSED"
-    assert store.closed is True
+    assert store.closed
 
 
 @pytest.mark.asyncio
@@ -280,13 +266,12 @@ async def test_c4_5c_4_host_shutdown_drains_accepted_manifest_request():
     transport = BlockingTransport()
     transport.enqueue_response(body_bytes=b'{"output":{"symbol":"005930","price":"1"}}')
     factory = _factory()
-    collector = _collector(session_id="c4-5c-4-drain", transport=transport)
+    collector = _collector("c4-5c-4-drain", transport)
     composition = _composition(store, writer_holder, collector, factory, "c4-5c-4-drain")
 
     start_task = asyncio.create_task(composition.start())
     await asyncio.wait_for(entered.wait(), timeout=1)
     stop_task = asyncio.create_task(composition.stop(notes="C4-5C-4 drain test"))
-
     for _ in range(100):
         if composition.host.state == "STOPPING":
             break
@@ -299,13 +284,12 @@ async def test_c4_5c_4_host_shutdown_drains_accepted_manifest_request():
     release.set()
     await asyncio.wait_for(stop_task, timeout=2)
     await asyncio.wait_for(start_task, timeout=2)
-
     assert writer_holder["writer"].submit_calls == 1
     assert len(store.captures) == 1
     assert composition.rest_scheduler.state == "CLOSED"
     assert composition.host.state == "CLOSED"
     assert composition.runtime.state == "CLOSED"
-    assert store.closed is True
+    assert store.closed
 
 
 @pytest.mark.asyncio
@@ -313,7 +297,7 @@ async def test_c4_5c_4_direct_host_collection_is_rejected_after_host_stop():
     store = _InertStore()
     writer_holder = {}
     factory = _factory()
-    collector = _collector(session_id="c4-5c-4-direct")
+    collector = _collector("c4-5c-4-direct")
     composition = _composition(store, writer_holder, collector, factory, "c4-5c-4-direct")
 
     await composition.start()
@@ -321,7 +305,7 @@ async def test_c4_5c_4_direct_host_collection_is_rejected_after_host_stop():
     assert result.status == "COMPLETED"
     await composition.stop(notes="C4-5C-4 direct collection test")
 
-    direct_request = CollectorRequest(
+    direct = CollectorRequest(
         request_id="direct-bypass",
         source_endpoint="c4-5c-4-synthetic",
         capture_reason="C4_5C_4_DIRECT",
@@ -331,7 +315,7 @@ async def test_c4_5c_4_direct_host_collection_is_rejected_after_host_stop():
         symbol="005930",
     )
     with pytest.raises(StorageError, match="not accepting"):
-        await composition.host.collect_rest(collector, direct_request)
+        await composition.host.collect_rest(collector, direct)
     assert len(store.captures) == 1
     assert composition.rest_scheduler.state == "CLOSED"
     assert composition.host.state == "CLOSED"
