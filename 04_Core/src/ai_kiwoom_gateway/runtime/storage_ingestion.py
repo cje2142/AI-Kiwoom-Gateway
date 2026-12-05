@@ -214,9 +214,10 @@ class StorageIngestionRuntime:
                     f"{type(collector).__name__} does not expose _storage_writer"
                 )
         for collector in self._components.realtime_collectors:
-            if not hasattr(collector, "_storage_submitter"):
+            binder = getattr(collector, "bind_storage_submitter", None)
+            if not callable(binder) and not hasattr(collector, "_storage_submitter"):
                 raise TypeError(
-                    f"{type(collector).__name__} does not expose _storage_submitter"
+                    f"{type(collector).__name__} does not expose a supported storage submitter binding"
                 )
 
     def _inject_collectors(self) -> None:
@@ -224,13 +225,21 @@ class StorageIngestionRuntime:
         for collector in self._components.rest_collectors:
             collector._storage_writer = self._writer
         for collector in self._components.realtime_collectors:
-            collector._storage_submitter = self._writer.submit
+            binder = getattr(collector, "bind_storage_submitter", None)
+            if callable(binder):
+                binder(self._writer.submit)
+            else:
+                collector._storage_submitter = self._writer.submit
 
     def _reject_collector_intake(self) -> None:
         for collector in self._components.rest_collectors:
             collector._storage_writer = _RejectingStorageWriter()
         for collector in self._components.realtime_collectors:
-            collector._storage_submitter = _reject_storage_submit
+            binder = getattr(collector, "bind_storage_submitter", None)
+            if callable(binder):
+                binder(_reject_storage_submit)
+            else:
+                collector._storage_submitter = _reject_storage_submit
 
     async def submit(self, capture: Any):
         async with self._lifecycle_lock:
