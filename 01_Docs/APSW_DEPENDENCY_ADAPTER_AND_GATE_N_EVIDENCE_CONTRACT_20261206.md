@@ -13,6 +13,25 @@ Baseline: PR #219 HEAD `f9813a2b2b930577d2c5321a17aea014cd477239`
 - StoreSequenceAllocator also imports sqlite3 and catches sqlite3.Error.
 - No production APSW adapter exists and no production migration is approved.
 
+
+## 2A. Owner Windows installation evidence — 2026-12-06
+
+Source: owner-provided PowerShell transcript from detached worktree `wt-apsw-store-boundary-validation-v1`. The transcript reports:
+
+- Python: CPython 3.12.10, MSC v.1943, 64-bit AMD64; executable under the user's Python312 installation.
+- Platform: Windows 11 build family 10.0.26100.
+- Distribution: package name `apsw`, version `3.54.1.0`, installer metadata `pip`.
+- `direct_url.json`: absent (`None`). This does not identify the index or download URL used by pip.
+- Imported extension: `__init__.cp312-win_amd64.pyd`; extension filename supports the CPython 3.12 Windows AMD64 compatibility tuple for this installed module.
+- APSW reports version `3.54.1.0`, linked SQLite `3.54.1`, and VFS names `win32`, `memdb`, `win32-longpath-none`, `win32-none`, `win32-longpath`.
+- Compile options report MSVC compiler `msvc-1951`, `THREADSAFE=1`, `MUTEX_W32`, `ENABLE_SETLK_TIMEOUT`, and the other options recorded in the submitted transcript.
+- Installed extension SHA256: `__init__.cp312-win_amd64.pyd` = `285d4aac7467b7e5130f1bfac349600953ffa7fb46655c1c8d985b783a37eaa4`; `_unicode.cp312-win_amd64.pyd` = `49058e36542120870ea42a0b88b82edd6ccbc7fb67add22c7479fe40d3facdf4`.
+- `pip cache list apsw` reported `No locally built wheels cached.`
+
+### Evidence interpretation
+
+This establishes installed-runtime identity and hashes of the installed extension binaries. It does **not** establish the original wheel filename, wheel SHA256, package index/origin, whether the wheel was downloaded from PyPI or another index, nor a reproducible hash-pinned installation. Installed-file SHA256 values are not substitutes for wheel SHA256 values. APSW dependency approval therefore remains **UNVERIFIED / NOT APPROVED**.
+
 ## 2. Dependency decision — not approved
 
 Observed runtime versions are feasibility evidence only. They do not establish the downloaded wheel origin, integrity, ABI suitability or reproducible deployment.
