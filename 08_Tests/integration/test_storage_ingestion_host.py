@@ -989,6 +989,7 @@ async def test_host_runner_persists_synthetic_openapi_event_and_resumes_checkpoi
                     "ReceivedAt": "2026-12-05T01:00:00+00:00",
                     "Fields": {"20": "010000", "15": "+1"},
                     "SourceVerification": "SYNTHETIC_TEST_ONLY",
+                    "SourceIdentity": source_identity,
                     "ExecutionEnabled": False,
                 }
                 return AdapterEventBatch(
