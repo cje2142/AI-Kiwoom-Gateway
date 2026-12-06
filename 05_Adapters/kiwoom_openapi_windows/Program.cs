@@ -20,8 +20,9 @@ internal static class Program
             return AdapterSelfTest.Run();
 
         ApplicationConfiguration.Initialize();
-        var state = new AdapterStateStore(options);
-        var realtime = new FuturesRealtimeEventStore();
+        var streamEpochId = Guid.NewGuid().ToString("D");
+        var state = new AdapterStateStore(options, streamEpochId);
+        var realtime = new FuturesRealtimeEventStore(state.Snapshot().SourceIdentity);
         var stockRealtime = new StockRealtimeEventStore(options.StockSymbols);
         var research = new ResearchHistoryProbeBridge();
         var server = new LocalStatusServer(options, state, realtime, stockRealtime, research);
