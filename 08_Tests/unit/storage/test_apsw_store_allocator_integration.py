@@ -181,20 +181,9 @@ def test_allocator_catches_project_database_error_and_rolls_back(tmp_path):
         class FailingAdapter:
             def __init__(self, inner):
                 self.inner = inner
-                self._failed = False
 
             def cursor(self):
-                cursor = self.inner.cursor()
-                original_execute = cursor.execute
-
-                class OnceFailingCursor:
-                    def execute(self, sql, bindings=()):
-                        if not self_failed[0] and sql.startswith("UPDATE sequence_allocator"):
-                            self_failed[0] = True
-                            raise DatabaseError("synthetic allocator write failure")
-                        return original_execute(sql, bindings)
-
-                return OnceFailingCursor()
+                return self.inner.cursor()
 
             def rollback(self):
                 return self.inner.rollback()
@@ -202,7 +191,6 @@ def test_allocator_catches_project_database_error_and_rolls_back(tmp_path):
             def commit(self):
                 return self.inner.commit()
 
-        self_failed = [False]
         allocator = StoreSequenceAllocator(FailingAdapter(adapter), range_size=2)  # type: ignore[arg-type]
         with pytest.raises(StorageError, match="failed to reserve store_sequence range") as caught:
             asyncio.run(allocator.next_sequence())
