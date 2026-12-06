@@ -104,18 +104,6 @@ class SQLiteStore:
         if version_row is None or str(version_row[0]) != expected_version:
             raise StorageError("initialized storage schema version does not match expectation")
 
-        try:
-            script = Path(schema_path).read_text(encoding="utf-8")
-        except OSError as exc:
-            raise StorageError("failed to read SQLite schema") from exc
-
-        try:
-            self.connection.executescript(script)
-            self._commit_write()
-        except sqlite3.Error as exc:
-            self._rollback_write_failure(exc)
-            raise StorageError("failed to initialize SQLite schema") from exc
-
     def create_session(
         self,
         *,
