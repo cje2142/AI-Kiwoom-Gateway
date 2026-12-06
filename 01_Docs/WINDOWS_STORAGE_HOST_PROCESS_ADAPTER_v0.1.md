@@ -16,7 +16,7 @@ The backend obtains PID, Windows process creation time, and image path from a pr
 - Non-Windows construction fails closed.
 - Executable and working directory must be absolute; the executable must be `.exe`.
 - Launch uses `shell=False`, disabled stdin/stdout/stderr inheritance, and `CREATE_NEW_PROCESS_GROUP`.
-- Termination rechecks exact PID + creation time + executable + backend-retained fingerprint and uses the retained Popen child, not `taskkill` or PID-only termination.
+- Termination rechecks PID + creation time + executable through the retained Popen process HANDLE and calls `TerminateProcess` on that handle, not `taskkill`, `Popen.terminate()` or a newly opened PID handle. Command fingerprint is bound to the exact argv/cwd used by this backend instance; foreign processes cannot be adopted.
 - Owner directory must already exist; it is never created by the adapter.
 - Owner records use bounded reads and schema checks. Malformed/stale/mismatched files are preserved for manual reconciliation.
 - Create, read, and exact-match release share the same persistent OS file lock. Acquisition itself uses `CREATE_NEW`; a competing owner receives `False`.
