@@ -63,6 +63,11 @@ class OpenApiFuturesPollingRunner:
             raise StorageError(
                 f"OpenAPI Futures Polling Runner failed before readiness: {self._state}"
             )
+        await asyncio.sleep(0)
+        if self._state != "RUNNING":
+            raise StorageError(
+                f"OpenAPI Futures Polling Runner exited during readiness: {self._state}"
+            )
 
     @property
     def failure_reason(self) -> str | None:
