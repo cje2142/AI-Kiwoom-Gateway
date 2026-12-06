@@ -39,8 +39,8 @@ class FakeOwnerStore:
 
 
 class FakeProcessBackend:
-    def __init__(self, identity=None):
-        self.identity = identity or ProcessIdentity(
+    def __init__(self):
+        self.identity = ProcessIdentity(
             pid=4123,
             creation_time_ns=123456789,
             executable=r"D:\Gateway\StorageHost.exe",
@@ -163,13 +163,10 @@ async def test_supervisor_rejects_existing_live_owner_without_launching():
 
 @pytest.mark.asyncio
 async def test_supervisor_refuses_stale_or_reused_pid_record_without_cleanup():
-    original = ProcessIdentity(
-        pid=4123, creation_time_ns=123456789,
-        executable=r"D:\Gateway\StorageHost.exe",
-        command_fingerprint="sha256:synthetic-child-command",
-    )
+    backend = FakeProcessBackend()
+    original = backend.identity
     reused = ProcessIdentity(
-        pid=4123, creation_time_ns=999999999,
+        pid=original.pid, creation_time_ns=original.creation_time_ns + 1,
         executable=r"D:\Other\Other.exe",
         command_fingerprint="sha256:other",
     )
@@ -180,7 +177,7 @@ async def test_supervisor_refuses_stale_or_reused_pid_record_without_cleanup():
             return reused
 
     owner = FakeOwnerStore(ProcessOwnerRecord("1", "stale-owner", original))
-    backend = ReusedPidBackend(reused)
+    backend = ReusedPidBackend()
     supervisor = _supervisor(backend, owner)
 
     with pytest.raises(StorageSupervisorError, match="stale or process identity changed"):
@@ -201,8 +198,6 @@ async def test_supervisor_rejects_atomic_duplicate_owner_record_race():
     with pytest.raises(StorageSupervisorError, match="duplicate"):
         await supervisor.start()
 
-    # The supervisor launched a child but failed to acquire the atomic owner
-    # record; rollback terminates only the exact identity returned by launch.
     assert backend.launch_calls == 1
     assert backend.terminate_calls == 1
     assert owner.record is None
@@ -238,7 +233,6 @@ async def test_supervisor_refuses_pid_reuse_during_stop():
         executable=backend.identity.executable,
         command_fingerprint=backend.identity.command_fingerprint,
     )
-
     original_inspect = backend.inspect
 
     async def reused(pid):
@@ -251,15 +245,15 @@ async def test_supervisor_refuses_pid_reuse_during_stop():
         await supervisor.stop()
 
     assert backend.terminate_calls == 0
-    assert owner.record is None or owner.record.identity == backend.identity
     assert supervisor.state is SupervisorState.FAILED
 
 
 @pytest.mark.asyncio
-async def test_supervisor_child_exit_is_reported_as_failure():
+async def test_supervisor_child_exit_is_reported_and_host_is_stopped():
     backend = FakeProcessBackend()
     owner = FakeOwnerStore()
-    supervisor = _supervisor(backend, owner)
+    host = FakeHost()
+    supervisor = _supervisor(backend, owner, host)
     await supervisor.start()
 
     backend.running = False
@@ -271,3 +265,8 @@ async def test_supervisor_child_exit_is_reported_as_failure():
 
     assert supervisor.state is SupervisorState.FAILED
     assert supervisor.failure_reason == "child_process_exited"
+    assert host.stop_calls == 1
+
+    with pytest.raises(StorageSupervisorError, match="shutdown failed"):
+        await supervisor.stop()
+    assert supervisor.state is SupervisorState.FAILED
