@@ -244,3 +244,35 @@ def test_cas_rowcount_is_not_inflated_by_trigger_writes_to_other_table(tmp_path)
         ).fetchone()[0] == 21
     finally:
         db.close()
+
+
+def test_production_store_and_allocator_accept_actual_adapter_object_identity(tmp_path):
+    """Inject the maintained adapter object into both production constructors.
+
+    This is a constructor/identity contract probe only. The current production
+    methods still catch sqlite3.Error and use sqlite3.Binary; therefore full
+    Store I/O is intentionally not claimed by this test.
+    """
+    import sqlite3
+
+    from ai_kiwoom_gateway.storage.apsw_adapter import APSWConnectionAdapter
+    from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
+    from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
+
+    adapter = APSWConnectionAdapter.open_synthetic(str(tmp_path / "identity-injection.sqlite3"))
+    store = SQLiteStore(adapter)  # type: ignore[arg-type]
+    allocator = StoreSequenceAllocator(adapter, range_size=2)  # type: ignore[arg-type]
+
+    try:
+        assert store.connection is adapter
+        assert allocator._connection is adapter
+        assert store.connection is allocator._connection
+        assert isinstance(adapter._raw, apsw.Connection)
+
+        # The current production modules are not yet migrated: they still
+        # explicitly depend on sqlite3 exception and Binary semantics.
+        assert issubclass(sqlite3.Error, Exception)
+        assert not isinstance(adapter, sqlite3.Connection)
+        assert not isinstance(adapter, sqlite3.Error)
+    finally:
+        adapter.close()
