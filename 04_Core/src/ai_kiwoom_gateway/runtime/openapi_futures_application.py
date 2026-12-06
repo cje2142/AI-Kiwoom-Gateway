@@ -98,6 +98,12 @@ def compose_openapi_futures_storage_application(
         raise OpenApiFuturesCompositionError(
             "Runtime rejected the Store Factory capability binding"
         ) from exc
+    try:
+        runtime.bind_store_factory_capability(store_factory_capability)
+    except Exception as exc:
+        raise OpenApiFuturesCompositionError(
+            "Runtime rejected the Store Factory capability binding"
+        ) from exc
     if runtime._storage_resources_factory is not None:
         raise OpenApiFuturesCompositionError(
             "a separate Storage Resources Factory cannot coexist with the Store Factory capability"
