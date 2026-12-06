@@ -25,9 +25,14 @@ class _ApswCursorFacade:
     def execute(self, sql: str, bindings: tuple[Any, ...] = ()) -> "_ApswCursorFacade":
         self._cursor = self._connection.raw.cursor()
         self._cursor.execute(sql, bindings)
-        description = self._cursor.getdescription()
+        # APSW getdescription() is only valid while a statement is active.
+        # For zero-row DDL/DML, no result description exists by contract.
+        try:
+            description = self._cursor.getdescription()
+        except apsw.ExecutionCompleteError:
+            description = None
         self._columns = tuple(column[0] for column in description) if description else ()
-        self.rowcount = int(self._cursor.getconnection().changes())
+        self.rowcount = int(self._connection.raw.changes())
         return self
 
     def fetchone(self) -> "_RowCompat | None":
