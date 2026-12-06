@@ -149,7 +149,7 @@ def test_actual_store_source_cursor_cas_success_conflict_and_post_insert_rollbac
         # A real duplicate Raw key forces an APSW constraint error after BEGIN.
         # Production Store must translate it into StorageError and roll back.
         duplicate = _capture("apsw-cursor-success", collector_sequence=2)
-        with pytest.raises(StorageError, match="failed to atomically persist"):
+        with pytest.raises(StorageError, match="failed to atomically persist") as duplicate_error:
             store.persist_raw_capture_with_source_cursor(
                 duplicate,
                 store_sequence=3,
@@ -157,6 +157,10 @@ def test_actual_store_source_cursor_cas_success_conflict_and_post_insert_rollbac
                 expected_previous_sequence=1,
                 adapter_sequence=2,
             )
+        assert duplicate_error.value.__cause__ is not None
+        assert duplicate_error.value.__cause__.__class__.__name__ == "DatabaseError"
+        assert duplicate_error.value.__cause__.__cause__ is not None
+        assert duplicate_error.value.__cause__.__cause__.__class__.__name__ == "ConstraintError"
         assert store.load_source_cursor_checkpoint(
             source_identity="synthetic-provider",
             collector_id="apsw-collector",
