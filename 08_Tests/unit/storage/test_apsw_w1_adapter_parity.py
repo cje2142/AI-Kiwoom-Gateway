@@ -77,13 +77,13 @@ class _ApswConnectionFacade:
 
     def commit(self) -> None:
         self._ensure_open()
-        # APSW exposes transaction state independently of sqlite3's API.
         if not self.raw.get_autocommit():
             self.raw.execute("COMMIT")
 
     def rollback(self) -> None:
         self._ensure_open()
-        self.raw.execute("ROLLBACK")
+        if not self.raw.get_autocommit():
+            self.raw.execute("ROLLBACK")
 
     def executescript(self, script: str) -> None:
         """Run script statements within one explicit transaction.
@@ -93,12 +93,10 @@ class _ApswConnectionFacade:
         reviewed complete SQL statement parser/runner.
         """
         self._ensure_open()
+        statements = _split_sql_statements(script)
         self.raw.execute("BEGIN")
         try:
-            # APSW's exec_trace callback receives complete prepared statements,
-            # so semicolons inside SQL string literals are not split manually.
-            self.raw.execute("SELECT 1")
-            for statement in _split_sql_statements(script):
+            for statement in statements:
                 self.raw.execute(statement)
             self.raw.execute("COMMIT")
         except Exception:
@@ -121,7 +119,7 @@ def _split_sql_statements(script: str) -> list[str]:
     statements: list[str] = []
     pending = ""
     for line in script.splitlines():
-        pending += line + "\\n"
+        pending += line + "\n"
         if sqlite3.complete_statement(pending):
             statement = pending.strip()
             if statement:
@@ -228,16 +226,19 @@ def test_begin_immediate_contention_is_reported_and_no_partial_update(tmp_path: 
         second.close()
 
 
+class _StoreDatabaseError(RuntimeError):
+    pass
+
+
+def _translate_database_error(operation: str, exc: Exception) -> _StoreDatabaseError:
+    translated = _StoreDatabaseError(f"{operation} failed")
+    translated.__cause__ = exc
+    return translated
+
+
 def test_adapter_error_translation_contract_preserves_cause() -> None:
-    """Validate the intended boundary without pretending APSW is sqlite3.Error."""
-
-    def translate(operation: str, exc: Exception) -> RuntimeError:
-        return RuntimeError(f"{operation} failed")
-
-    try:
-        raise apsw.ConstraintError("synthetic constraint failure")
-    except apsw.Error as exc:
-        translated = translate("write", exc)
-        assert str(translated) == "write failed"
-        translated.__cause__ = exc
-        assert translated.__cause__ is exc
+    """APSW exceptions are wrapped at one adapter boundary with cause intact."""
+    source = apsw.ConstraintError("synthetic constraint failure")
+    translated = _translate_database_error("write", source)
+    assert str(translated) == "write failed"
+    assert translated.__cause__ is source
