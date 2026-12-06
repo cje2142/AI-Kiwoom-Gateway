@@ -91,6 +91,7 @@ class StorageIngestionRuntime:
         self._config = config
         self._components = components
         self._store_factory = store_factory
+        self._store_factory_capability: Any | None = None
         self._allocator_factory = allocator_factory
         self._storage_resources_factory = storage_resources_factory
         self._storage_resources: Any | None = None
@@ -105,6 +106,49 @@ class StorageIngestionRuntime:
         self._stop_task: asyncio.Task[None] | None = None
         self._stop_error: BaseException | None = None
         self._session_created = False
+
+    def bind_store_factory_capability(self, capability: Any) -> None:
+        """Bind one inert capability while NEW; Runtime remains sole Factory invoker."""
+        from ai_kiwoom_gateway.runtime.openapi_futures_config import AuthorizedStoreFactoryCapability
+        from ai_kiwoom_gateway.runtime.storage_path_policy import is_validated_storage_target
+
+        if self._state != "NEW":
+            raise StorageError("Store Factory capability can only bind while Runtime is NEW")
+        if self._storage_resources_factory is not None:
+            raise StorageError("Store Factory capability cannot coexist with Storage Resources Factory")
+        if not isinstance(capability, AuthorizedStoreFactoryCapability):
+            raise StorageError("a valid AuthorizedStoreFactoryCapability is required")
+        if not is_validated_storage_target(capability.target):
+            raise StorageError("Store Factory capability target is not policy validated")
+        if self._store_factory is not capability.factory:
+            raise StorageError("Runtime Store Factory does not match the bound capability")
+        if str(self._config.database_path).casefold() != capability.target.database_path.casefold():
+            raise StorageError("Runtime database path does not match the bound capability target")
+        if self._store_factory_capability is not None and self._store_factory_capability is not capability:
+            raise StorageError("Runtime Store Factory capability is already bound")
+        self._store_factory_capability = capability
+
+    def _require_store_factory_capability(self) -> None:
+        """Revalidate target capability immediately before Store Factory invocation."""
+        from ai_kiwoom_gateway.runtime.openapi_futures_config import AuthorizedStoreFactoryCapability
+        from ai_kiwoom_gateway.runtime.storage_path_policy import (
+            StorageTargetState,
+            is_validated_storage_target,
+        )
+
+        capability = self._store_factory_capability
+        if not isinstance(capability, AuthorizedStoreFactoryCapability):
+            raise StorageError("OpenAPI Store Factory capability is missing")
+        if capability.factory is not self._store_factory:
+            raise StorageError("Runtime Store Factory no longer matches capability")
+        if not is_validated_storage_target(capability.target):
+            raise StorageError("Store Factory target is not policy validated")
+        if capability.target.state is not StorageTargetState.ABSENT_REQUIRES_ACTIVATION:
+            raise StorageError("Store Factory target is not absent/activation-required")
+        if capability.target.database_exists or capability.target.realtime_root_exists:
+            raise StorageError("Store Factory target has pre-existing DB/segment state")
+        if str(self._config.database_path).casefold() != capability.target.database_path.casefold():
+            raise StorageError("Runtime Store Factory path no longer matches capability target")
 
     @property
     def state(self) -> str:
@@ -177,6 +221,17 @@ class StorageIngestionRuntime:
                 self._validate_component_injection_points()
                 cfg = self._config
                 if self._storage_resources_factory is None:
+                    # Generic StorageIngestionRuntime remains compatible
+                    # with existing non-OpenAPI Host use. OpenAPI v0.2 with an
+                    # explicit source identity opts into the G1 capability gate.
+                    # A bound capability is always rechecked immediately before
+                    # Factory invocation, including synthetic boundary tests.
+                    openapi_activation_required = (
+                        cfg.schema_version == "0.2"
+                        and cfg.openapi_source_identity is not None
+                    )
+                    if openapi_activation_required or self._store_factory_capability is not None:
+                        self._require_store_factory_capability()
                     self._store = self._store_factory(cfg.database_path)
                 else:
                     # The resource owner creates/opens the approved database and

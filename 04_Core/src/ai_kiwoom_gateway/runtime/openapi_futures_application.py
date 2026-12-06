@@ -78,6 +78,12 @@ def compose_openapi_futures_storage_application(
         )
     if not isinstance(store_factory_capability, AuthorizedStoreFactoryCapability):
         raise TypeError("store_factory_capability must be an AuthorizedStoreFactoryCapability")
+    # Complete all pure composition checks before mutating Runtime's inert
+    # capability binding, so a more specific configuration error is preserved.
+    if runtime._storage_resources_factory is not None:
+        raise OpenApiFuturesCompositionError(
+            "a separate Storage Resources Factory cannot coexist with the Store Factory capability"
+        )
     if store_factory_capability.target != config.storage_target:
         raise OpenApiFuturesCompositionError(
             "Store Factory capability target does not match validated StorageTargetPaths"
@@ -86,20 +92,64 @@ def compose_openapi_futures_storage_application(
         raise OpenApiFuturesCompositionError(
             "Runtime must own the exact Store Factory granted by the capability"
         )
-    if runtime._storage_resources_factory is not None:
-        raise OpenApiFuturesCompositionError(
-            "a separate Storage Resources Factory cannot coexist with the Store Factory capability"
-        )
     runtime_config_for_target = getattr(runtime, "_config", None)
     if runtime_config_for_target is None:
         raise OpenApiFuturesCompositionError("Runtime config is unavailable")
     if not _same_windows_path(
         runtime_config_for_target.database_path,
-        store_factory_capability.target.database_path,
+        config.storage_target.database_path,
     ):
         raise OpenApiFuturesCompositionError(
-            "Runtime Store Factory target does not match the capability database path"
+            "Runtime database path does not match validated StorageTargetPaths"
         )
+    if not _same_windows_path(
+        runtime_config_for_target.realtime_root,
+        store_factory_capability.target.realtime_root,
+    ):
+        raise OpenApiFuturesCompositionError(
+            "Runtime segment path does not match the capability target"
+        )
+    if not _same_windows_path(
+        runtime_config_for_target.schema_path,
+        config.schema_path,
+    ):
+        raise OpenApiFuturesCompositionError(
+            "Runtime schema path does not match validated config"
+        )
+    if runtime_config_for_target.schema_version != config.schema_version:
+        raise OpenApiFuturesCompositionError(
+            "Runtime schema version does not match validated config"
+        )
+    if runtime_config_for_target.openapi_source_identity != config.source_identity:
+        raise OpenApiFuturesCompositionError(
+            "Runtime SourceIdentity does not match validated config"
+        )
+    if runtime_config_for_target.queue_maxsize != config.queue_maxsize:
+        raise OpenApiFuturesCompositionError(
+            "Runtime queue_maxsize does not match validated config"
+        )
+    if runtime_config_for_target.sequence_range_size != config.sequence_range_size:
+        raise OpenApiFuturesCompositionError(
+            "Runtime sequence_range_size does not match validated config"
+        )
+    if runtime_config_for_target.realtime_max_events != config.realtime_max_events:
+        raise OpenApiFuturesCompositionError(
+            "Runtime realtime_max_events does not match validated config"
+        )
+    if runtime_config_for_target.config_hash != config.config_hash:
+        raise OpenApiFuturesCompositionError(
+            "Runtime config_hash does not match validated config"
+        )
+    if runtime_config_for_target.host_instance_id != config.host_instance_id:
+        raise OpenApiFuturesCompositionError(
+            "Runtime host_instance_id does not match validated config"
+        )
+    try:
+        runtime.bind_store_factory_capability(store_factory_capability)
+    except Exception as exc:
+        raise OpenApiFuturesCompositionError(
+            f"Runtime rejected the Store Factory capability binding: {exc}"
+        ) from exc
     if adapter_client is None or not callable(getattr(adapter_client, "events_after", None)):
         raise OpenApiFuturesCompositionError("adapter_client must be preconstructed and expose events_after")
     if collector is None:

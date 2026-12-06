@@ -15,19 +15,25 @@ from ai_kiwoom_gateway.runtime.openapi_futures_config import (
     authorize_storage_activation,
     StorageEnvironment,
 )
+from ai_kiwoom_gateway.errors import StorageError
 from ai_kiwoom_gateway.runtime.storage_ingestion import (
     StorageIngestionConfig,
     StorageIngestionRuntime,
     StorageIngestionComponents,
 )
 from ai_kiwoom_gateway.runtime.storage_ingestion_host import StorageRunnerBinding
-from ai_kiwoom_gateway.runtime.storage_path_policy import StorageTargetPaths, StorageTargetState
+from ai_kiwoom_gateway.runtime.storage_path_policy import (
+    StoragePathError,
+    StorageTargetPaths,
+    StorageTargetState,
+    validate_storage_target,
+)
 
 
-ROOT = r"D:\\ApprovedStorage"
-DB = ROOT + r"\\storage_raw.sqlite3"
-SEGMENTS = ROOT + r"\\raw_segments"
-SCHEMA = r"D:\\repo\\04_Core\\storage\\schema_v0.2.sql"
+ROOT = r"D:\ApprovedStorage"
+DB = ROOT + r"\storage_raw.sqlite3"
+SEGMENTS = ROOT + r"\raw_segments"
+SCHEMA = r"D:\repo\04_Core\storage\schema_v0.2.sql"
 SCHEMA_SHA = "b3875222347ad71d43ffc62a5744a1719940655b"
 IDENTITY = "00000000-0000-4000-8000-0000000000aa/00000000-0000-4000-8000-0000000000a1"
 
@@ -50,6 +56,9 @@ class FakeCollector:
         self._collector_id = "kiwoom-openapi-windows-futures"
         self._source_identity = None
 
+    def bind_storage_submitter(self, submitter):
+        self._storage_submitter = submitter
+
 
 class FakeRunner:
     def __init__(self):
@@ -59,17 +68,55 @@ class FakeRunner:
         self.run_calls += 1
 
 
-def make_config():
-    storage_target = StorageTargetPaths(
+class FakePathInspector:
+    def __init__(self, *, root=ROOT, database_exists=False, realtime_root_exists=False):
+        import ntpath
+
+        self._norm = lambda value: ntpath.normcase(ntpath.normpath(str(value)))
+        self.root = self._norm(root)
+        self.database_path = self._norm(ntpath.join(root, "storage_raw.sqlite3"))
+        self.realtime_root = self._norm(ntpath.join(root, "raw_segments"))
+        self.database_exists = database_exists
+        self.realtime_root_exists = realtime_root_exists
+
+    def is_directory(self, path):
+        value = self._norm(path)
+        return value == self.root or (
+            value == self.realtime_root and self.realtime_root_exists
+        )
+
+    def exists(self, path):
+        value = self._norm(path)
+        return value == self.root or (
+            value == self.database_path and self.database_exists
+        ) or (
+            value == self.realtime_root and self.realtime_root_exists
+        )
+
+    def is_reparse_point(self, path):
+        return False
+
+    def volume_identity(self, path):
+        return "SYNTHETIC-VOLUME"
+
+
+def make_storage_target(*, root=ROOT, database_exists=False, realtime_root_exists=False):
+    return validate_storage_target(
         environment="VALIDATION",
-        canonical_root=ROOT,
-        database_path=DB,
-        realtime_root=SEGMENTS,
-        volume_identity="SYNTHETIC-VOLUME",
-        database_exists=False,
-        realtime_root_exists=False,
-        state=StorageTargetState.ABSENT_REQUIRES_ACTIVATION,
+        approved_root=root,
+        repository_root=r"D:\\repo",
+        forbidden_database_paths=(r"D:\\legacy\\market_raw.sqlite3",),
+        expected_volume_identity="SYNTHETIC-VOLUME",
+        inspector=FakePathInspector(
+            root=root,
+            database_exists=database_exists,
+            realtime_root_exists=realtime_root_exists,
+        ),
     )
+
+
+def make_config():
+    storage_target = make_storage_target()
     return OpenApiFuturesConfigSnapshot(
         environment=StorageEnvironment.VALIDATION,
         storage_target=storage_target,
@@ -210,7 +257,9 @@ def test_runtime_path_mismatch_fails_before_return(tmp_path):
     adapter = FakeAdapter()
     collector = FakeCollector(adapter)
     runtime = make_runtime(tmp_path, collector=collector, database_path=tmp_path / "different.sqlite")
-    with pytest.raises(OpenApiFuturesCompositionError, match="database path"):
+    with pytest.raises(
+        OpenApiFuturesCompositionError, match="Runtime database path does not match validated"
+    ):
         compose(runtime=runtime, adapter=adapter, collector=collector)
 
 
@@ -352,6 +401,8 @@ def test_ops_composition_accepts_runtime_with_exact_capability_factory(tmp_path)
     assert app.runtime is runtime
     assert runtime.state == "NEW"
     assert runtime._store is None
+    assert runtime._store_factory_capability is not None
+    assert runtime._store_factory_capability.factory is authorized_factory
     assert capability_calls == []
     assert adapter.calls == []
 
@@ -405,3 +456,103 @@ def test_ops_composition_rejects_separate_storage_resources_owner(tmp_path):
     assert runtime.state == "NEW"
     assert runtime._store is None
     assert adapter.calls == []
+
+def test_runtime_requires_capability_before_invoking_store_factory(tmp_path):
+    import asyncio
+
+    calls = []
+    adapter = FakeAdapter()
+    collector = FakeCollector(adapter)
+
+    def factory(path):
+        calls.append(path)
+        raise AssertionError("Store Factory must not run without capability")
+
+    runtime = StorageIngestionRuntime(
+        StorageIngestionConfig(
+            database_path=PureWindowsPath(DB),
+            schema_path=PureWindowsPath(SCHEMA),
+            realtime_root=PureWindowsPath(SEGMENTS),
+            session_id="composition-test",
+            gateway_version="test",
+            config_hash="config-test",
+            host_instance_id="host-test-1",
+            schema_version="0.2",
+            openapi_source_identity=IDENTITY,
+        ),
+        components=StorageIngestionComponents(realtime_collectors=(collector,)),
+        store_factory=factory,
+    )
+    # Explicit OpenAPI v0.2 + SourceIdentity opts into G1 activation.
+    with pytest.raises(StorageError, match="capability is missing"):
+        asyncio.run(runtime.start())
+    assert calls == []
+    assert runtime.state == "FAILED"
+    assert runtime._store is None
+    assert adapter.calls == []
+
+
+def test_runtime_store_factory_boundary_rechecks_capability_and_target(tmp_path):
+    import asyncio
+
+    adapter = FakeAdapter()
+    collector = FakeCollector(adapter)
+    config = make_config()
+    factory_calls = []
+
+    def factory(path):
+        factory_calls.append(path)
+        raise AssertionError("target capability mismatch must stop before Factory call")
+
+    runtime = StorageIngestionRuntime(
+        StorageIngestionConfig(
+            database_path=PureWindowsPath(r"D:\\DifferentRoot\\storage_raw.sqlite3"),
+            schema_path=PureWindowsPath(SCHEMA),
+            realtime_root=PureWindowsPath(SEGMENTS),
+            session_id="composition-test",
+            gateway_version="test",
+            config_hash="config-test",
+            host_instance_id="host-test-1",
+            schema_version="0.2",
+            openapi_source_identity=IDENTITY,
+        ),
+        components=StorageIngestionComponents(realtime_collectors=(collector,)),
+        store_factory=factory,
+    )
+    capability = make_capability(config, factory)
+    with pytest.raises(StorageError, match="database path"):
+        runtime.bind_store_factory_capability(capability)
+    with pytest.raises(StorageError, match="capability is missing"):
+        asyncio.run(runtime.start())
+    assert factory_calls == []
+    assert runtime._store is None
+    assert runtime.state == "FAILED"
+
+
+def test_runtime_accepts_capability_binding_without_invoking_factory(tmp_path):
+    config = make_config()
+    factory_calls = []
+
+    def factory(path):
+        factory_calls.append(path)
+        raise AssertionError("Runtime.start is not part of capability binding test")
+
+    runtime = StorageIngestionRuntime(
+        StorageIngestionConfig(
+            database_path=PureWindowsPath(DB),
+            schema_path=PureWindowsPath(SCHEMA),
+            realtime_root=PureWindowsPath(SEGMENTS),
+            session_id="composition-test",
+            gateway_version="test",
+            config_hash="config-test",
+            host_instance_id="host-test-1",
+            schema_version="0.2",
+            openapi_source_identity=IDENTITY,
+        ),
+        components=StorageIngestionComponents(),
+        store_factory=factory,
+    )
+    runtime.bind_store_factory_capability(make_capability(config, factory))
+    assert runtime.state == "NEW"
+    assert runtime._store is None
+    assert factory_calls == []

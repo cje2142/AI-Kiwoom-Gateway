@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, replace
 
 import pytest
 
@@ -15,28 +15,66 @@ from ai_kiwoom_gateway.runtime.openapi_futures_config import (
     resolve_openapi_futures_config,
 )
 from ai_kiwoom_gateway.runtime.storage_path_policy import (
+    StoragePathError,
     StorageTargetPaths,
     StorageTargetState,
+    validate_storage_target,
 )
 
 
-ROOT = r"D:\\ApprovedStorage"
-DB = ROOT + r"\\storage_raw.sqlite3"
-SEGMENTS = ROOT + r"\\raw_segments"
+ROOT = r"D:\ApprovedStorage"
+DB = ROOT + r"\storage_raw.sqlite3"
+SEGMENTS = ROOT + r"\raw_segments"
 SCHEMA_SHA = "b3875222347ad71d43ffc62a5744a1719940655b"
 IDENTITY = "00000000-0000-4000-8000-0000000000aa/00000000-0000-4000-8000-0000000000a1"
 
 
-def target(*, state=StorageTargetState.ABSENT_REQUIRES_ACTIVATION):
-    return StorageTargetPaths(
+class FakeInspector:
+    def __init__(self, *, root=ROOT, database_exists=False, realtime_root_exists=False):
+        import ntpath
+
+        self._norm = lambda value: ntpath.normcase(ntpath.normpath(str(value)))
+        self.root = self._norm(root)
+        self.database_path = self._norm(ntpath.join(root, "storage_raw.sqlite3"))
+        self.realtime_root = self._norm(ntpath.join(root, "raw_segments"))
+        self.database_exists = database_exists
+        self.realtime_root_exists = realtime_root_exists
+
+    def is_directory(self, path):
+        value = self._norm(path)
+        return value == self.root or (
+            value == self.realtime_root and self.realtime_root_exists
+        )
+
+    def exists(self, path):
+        value = self._norm(path)
+        return (
+            value == self.root
+            or (value == self.database_path and self.database_exists)
+            or (value == self.realtime_root and self.realtime_root_exists)
+        )
+
+    def is_reparse_point(self, path):
+        return False
+
+    def volume_identity(self, path):
+        return "SYNTHETIC-VOLUME"
+
+
+def target(*, state=StorageTargetState.ABSENT_REQUIRES_ACTIVATION,
+           database_exists=False, realtime_root_exists=False):
+    if state is StorageTargetState.EXISTS_REQUIRES_GATE_A:
+        database_exists = True
+    return validate_storage_target(
         environment="VALIDATION",
-        canonical_root=ROOT,
-        database_path=DB,
-        realtime_root=SEGMENTS,
-        volume_identity="SYNTHETIC-VOLUME",
-        database_exists=False,
-        realtime_root_exists=False,
-        state=state,
+        approved_root=ROOT,
+        repository_root=r"D:\\repo",
+        forbidden_database_paths=(r"D:\\legacy\\market_raw.sqlite3",),
+        expected_volume_identity="SYNTHETIC-VOLUME",
+        inspector=FakeInspector(
+            database_exists=database_exists,
+            realtime_root_exists=realtime_root_exists,
+        ),
     )
 
 
@@ -182,18 +220,18 @@ def test_wrong_schema_version_or_git_blob_sha_rejected():
 
 
 def test_derived_paths_cannot_be_overridden():
-    bad_target = StorageTargetPaths(
-        environment="VALIDATION",
-        canonical_root=ROOT,
+    class BadTargetInspector(FakeInspector):
+        pass
+
+    valid = target()
+    bad_target = replace(
+        valid,
         database_path=r"E:\\other.sqlite",
-        realtime_root=SEGMENTS,
-        volume_identity="SYNTHETIC-VOLUME",
-        database_exists=False,
-        realtime_root_exists=False,
-        state=StorageTargetState.ABSENT_REQUIRES_ACTIVATION,
     )
-    with pytest.raises(OpenApiFuturesConfigError, match="database path"):
-        resolve(storage_target=bad_target)
+    # A modified target must lose its policy provenance before it can be
+    # mistaken for an Inspector-produced immutable target.
+    with pytest.raises(StoragePathError, match="produced by validate_storage_target"):
+        replace(bad_target, validation_marker="")
 
 
 def activation_evidence(*, volume="SYNTHETIC-VOLUME"):
@@ -267,4 +305,26 @@ def test_store_factory_capability_rejects_missing_factory():
             config=resolve(),
             evidence=activation_evidence(),
             store_factory=None,
+        )
+
+def test_store_factory_capability_rejects_preexisting_segment_root():
+    with pytest.raises(OpenApiFuturesConfigError, match="pre-existing realtime root"):
+        authorize_storage_activation(
+            config=resolve(storage_target=target(realtime_root_exists=True)),
+            evidence=activation_evidence(),
+            store_factory=lambda _path: None,
+        )
+
+
+def test_config_rejects_direct_unvalidated_storage_target():
+    with pytest.raises(StoragePathError, match="produced by validate_storage_target"):
+        StorageTargetPaths(
+            environment="VALIDATION",
+            canonical_root=ROOT,
+            database_path=DB,
+            realtime_root=SEGMENTS,
+            volume_identity="SYNTHETIC-VOLUME",
+            database_exists=False,
+            realtime_root_exists=False,
+            state=StorageTargetState.ABSENT_REQUIRES_ACTIVATION,
         )
