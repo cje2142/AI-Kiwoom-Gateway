@@ -111,6 +111,25 @@ Correction from the official PyPI release page:
 
 Status: Official PyPI artifact metadata/provenance is established; owner-side download and digest verification remains PENDING. No mismatch has been demonstrated because no file was downloaded. Do not record PASS.
 
+
+## 2E. Owner-side official wheel checksum verification — 2026-12-06
+
+Source: owner-provided PowerShell transcript from worktree `wt-apsw-store-boundary-validation-v1`.
+
+Observed:
+- Exact local file: `C:\Users\CJE\Downloads\apsw-3.54.1.0-cp312-cp312-win_amd64.whl`
+- Expected PyPI SHA256: `c145762714b42b352a746c2677c2dc2efb627990ca1c30218bc049ed0cbb8775`
+- Locally computed SHA256 using PowerShell `Get-FileHash -Algorithm SHA256`: `c145762714b42b352a746c2677c2dc2efb627990ca1c30218bc049ed0cbb8775`
+- Owner comparison completed without exception and emitted `APSW_OFFICIAL_WHEEL_SHA256=PASS`.
+
+Interpretation:
+- **Downloaded artifact byte integrity: PASS** — the downloaded wheel bytes match the SHA256 published by PyPI for the exact CPython 3.12 / Windows x64 wheel.
+- Together with the official PyPI release/provenance record in §2C, this verifies the provenance/integrity of this separately downloaded artifact to the extent represented by PyPI's published checksum and attestation.
+- This does **not** retroactively prove that the APSW binary already installed in the Python environment was installed from this exact wheel. The original installed-package source remains unknown because `direct_url.json` was absent and no cached wheel was present.
+- This checksum result does not by itself approve APSW for production dependency use, implement the production adapter, or pass Gate N / Gate A.
+
+No installation, environment replacement, dependency pin, production DB access, runtime activation or workflow execution was performed.
+
 ## 3. Production adapter contract
 
 The production adapter must be a maintained component, not the PR #219 test facade.
