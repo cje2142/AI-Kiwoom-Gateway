@@ -357,7 +357,14 @@ class _StoreBoundaryApswConnection(_ApswConnection):
 
     def cursor(self) -> _StoreBoundaryCursor:
         self.ensure_open()
+        self.execute_connection_ids.append(id(self.raw))
         return _StoreBoundaryCursor(self)
+
+    def executescript(self, script: str) -> None:
+        try:
+            super().executescript(script)
+        except apsw.Error as exc:
+            raise _SqliteCompatibleApswError(str(exc)) from exc
 
     def commit(self) -> None:
         self.ensure_open()
@@ -378,9 +385,10 @@ class _StoreBoundaryApswConnection(_ApswConnection):
                 raise _SqliteCompatibleApswError(str(exc)) from exc
 
     @staticmethod
-    def binary(value: bytes) -> bytes:
-        # APSW accepts Python buffer-protocol values as BLOB bindings.
-        return bytes(value)
+    def binary(value: bytes) -> memoryview:
+        # This is the exact object type returned by sqlite3.Binary().
+        # APSW must accept its buffer protocol without opening another DB handle.
+        return sqlite3.Binary(value)
 
 
 def test_store_boundary_uses_one_apsw_connection_and_row_blob_contract(tmp_path: Path) -> None:
@@ -460,13 +468,48 @@ def test_store_boundary_rolls_back_transaction_after_apsw_constraint_error(
         db.execute("BEGIN IMMEDIATE")
         with pytest.raises(_SqliteCompatibleApswError):
             db.execute("INSERT INTO checked_sample(value) VALUES (?)", (-1,))
-        assert isinstance(
-            # Exception translation keeps APSW as the direct cause.
-            db.raw.get_autocommit(),
-            bool,
-        )
+        assert db.raw.get_autocommit() is False
         db.rollback()
         assert db.execute("SELECT COUNT(*) FROM checked_sample").fetchone()[0] == 0
         assert db.raw.get_autocommit()
+    finally:
+        db.close()
+
+
+def test_store_boundary_accepts_sqlite3_binary_and_translates_script_errors(
+    tmp_path: Path,
+) -> None:
+    db = _StoreBoundaryApswConnection(
+        apsw.Connection(str(tmp_path / "store-boundary-script.sqlite3"))
+    )
+    try:
+        # Match the actual SQLiteStore argument construction exactly.
+        payload = b"\\x00\\x01\\xffStoreBinary"
+        sqlite_binary = sqlite3.Binary(payload)
+        assert isinstance(sqlite_binary, memoryview)
+
+        db.execute(
+            "CREATE TABLE binary_sample(payload BLOB NOT NULL)"
+        )
+        db.execute(
+            "INSERT INTO binary_sample(payload) VALUES (?)",
+            (sqlite_binary,),
+        )
+        db.commit()
+        stored = db.execute("SELECT payload FROM binary_sample").fetchone()
+        assert stored is not None and bytes(stored[0]) == payload
+
+        with pytest.raises(_SqliteCompatibleApswError) as captured:
+            db.executescript(
+                "CREATE TABLE script_partial_boundary(id INTEGER);\\n"
+                "INSERT INTO missing_script_table(id) VALUES (1);\\n"
+            )
+        assert isinstance(captured.value, sqlite3.Error)
+        assert isinstance(captured.value.__cause__, apsw.Error)
+        # This mirrors stdlib executescript's completed-statement behavior.
+        assert db.execute(
+            "SELECT COUNT(*) FROM sqlite_master "
+            "WHERE type='table' AND name='script_partial_boundary'"
+        ).fetchone()[0] == 1
     finally:
         db.close()
