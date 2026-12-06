@@ -245,6 +245,8 @@ def test_c4_policy_artifacts_are_disabled_and_do_not_wire_existing_launcher():
     assert "Start-Process" not in preflight_text
     assert "Start-Process" not in status_text
     assert "hash-object" in preflight_text
+    assert "schema_git_blob_sha" in preflight_text
+    assert "ReparsePoint" in preflight_text
     assert "Get-Acl" in preflight_text
     assert "AvailableFreeSpace" in preflight_text
     assert "sqlite3.connect" not in preflight_text
