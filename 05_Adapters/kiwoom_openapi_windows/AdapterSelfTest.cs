@@ -12,7 +12,8 @@ internal static class AdapterSelfTest
             {
                 "--bind", "127.0.0.1",
                 "--port", "18765",
-                "--self-test"
+                "--self-test",
+                "--source-installation-id", "00000000-0000-4000-8000-000000000001"
             });
             if (options.BindHost != "127.0.0.1" || options.Port != 18765)
                 return Fail("option_parse");
@@ -23,8 +24,14 @@ internal static class AdapterSelfTest
             if (Thread.CurrentThread.GetApartmentState() != ApartmentState.STA)
                 return Fail("entrypoint_sta");
 
-            var state = new AdapterStateStore(options);
+            var state = new AdapterStateStore(
+                options,
+                "00000000-0000-4000-8000-000000000002");
             var status = state.Snapshot();
+            if (status.SourceInstallationId != "00000000-0000-4000-8000-000000000001"
+                || status.StreamEpochId != "00000000-0000-4000-8000-000000000002"
+                || status.SourceIdentity != "00000000-0000-4000-8000-000000000001/00000000-0000-4000-8000-000000000002")
+                return Fail("source_identity_epoch_contract");
             if (status.ExecutionEnabled)
                 return Fail("execution_must_be_disabled");
             if (status.BindHost != "127.0.0.1")
@@ -131,18 +138,21 @@ internal static class AdapterSelfTest
                 "A016C000",
                 FuturesRealtimeSpec.TradeRealType,
                 fid => fakeFields.TryGetValue(fid, out var value) ? value : "",
-                state.NextSequence());
+                state.NextSequence(),
+                state.Snapshot().SourceIdentity);
             if (rawTrade is null
                 || rawTrade.EventType != "FUTURES_TRADE_RAW"
                 || rawTrade.Fields["15"] != "+3"
                 || rawTrade.ExecutionEnabled)
                 return Fail("futures_trade_extractor");
 
-            var realtimeStore = new FuturesRealtimeEventStore();
+            var realtimeStore = new FuturesRealtimeEventStore(state.Snapshot().SourceIdentity);
             realtimeStore.Publish(rawTrade);
             var rawTrade2 = rawTrade with { AdapterSequence = state.NextSequence() };
             realtimeStore.Publish(rawTrade2);
             var queryJson = JsonSerializer.Serialize(realtimeStore.QueryAfter(0, 10));
+            if (!queryJson.Contains("\"source_identity\":\"00000000-0000-4000-8000-000000000001/00000000-0000-4000-8000-000000000002\"", StringComparison.Ordinal))
+                return Fail("realtime_source_identity_envelope");
             if (!queryJson.Contains("\"event_count\":2", StringComparison.Ordinal)
                 || !queryJson.Contains("\"overflow_detected\":false", StringComparison.Ordinal))
                 return Fail("realtime_buffer_query");
@@ -181,6 +191,7 @@ internal static class AdapterSelfTest
             Console.WriteLine("futures_fid_registry=true");
             Console.WriteLine("realtime_extractor=true");
             Console.WriteLine("realtime_buffer=true");
+            Console.WriteLine("source_identity_epoch=true");
             Console.WriteLine("stock_fid_registry=true");
             Console.WriteLine("stock_realtime_opt_in=true");
             Console.WriteLine("stock_event_buffer=true");
