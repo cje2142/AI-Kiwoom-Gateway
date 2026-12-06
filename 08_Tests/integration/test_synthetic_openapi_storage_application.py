@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -61,7 +62,7 @@ class FakeAdapterClient:
         self.closed = True
 
 
-def _seed_synthetic_checkpoint(app, root: Path) -> None:
+def _seed_synthetic_checkpoint(app) -> None:
     config = app.runtime._config
     store = SQLiteStore.open(config.database_path)
     try:
@@ -100,7 +101,7 @@ async def test_fake_adapter_factory_runs_real_runner_through_writer_and_closes_i
     )
 
     # Explicit bootstrap only against this disposable synthetic database.
-    _seed_synthetic_checkpoint(app, tmp_path)
+    _seed_synthetic_checkpoint(app)
 
     await app.start()
     try:
@@ -112,7 +113,7 @@ async def test_fake_adapter_factory_runs_real_runner_through_writer_and_closes_i
         for _ in range(200):
             if app.collector.last_persisted_sequence == 1:
                 break
-            await __import__("asyncio").sleep(0.005)
+            await asyncio.sleep(0.005)
 
         assert app.collector.last_persisted_sequence == 1
         assert app.runner.state == "RUNNING"
@@ -173,7 +174,7 @@ def test_synthetic_factory_rejects_repository_path_and_real_adapter_client(tmp_p
     repository_root = Path(__file__).resolve().parents[2]
     with pytest.raises(ValueError, match="outside the repository"):
         compose_synthetic_openapi_storage_application(
-            disposable_root=repository_root / "runtime_data" / "test-only",
+            disposable_root=repository_root,
             session_id="unsafe-path",
             fake_adapter_client=FakeAdapterClient(),
         )
@@ -187,11 +188,8 @@ def test_synthetic_factory_rejects_repository_path_and_real_adapter_client(tmp_p
                 fake_adapter_client=real_client,
             )
     finally:
-        awaitable = real_client.aclose()
-        # Close is a coroutine and no client has been opened; execute it in a
-        # fresh loop to leave no owned resource behind.
-        import asyncio
-        asyncio.run(awaitable)
+        # No request was issued, so close is a no-op on the unopened client.
+        asyncio.run(real_client.aclose())
 
 
 def test_c4_policy_artifacts_are_disabled_and_do_not_wire_existing_launcher():
