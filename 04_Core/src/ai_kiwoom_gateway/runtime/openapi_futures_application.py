@@ -12,6 +12,7 @@ import ntpath
 from typing import Any
 
 from ai_kiwoom_gateway.runtime.openapi_futures_config import (
+    AuthorizedStoreFactoryCapability,
     OpenApiFuturesConfigSnapshot,
 )
 from ai_kiwoom_gateway.runtime.storage_ingestion import StorageIngestionRuntime
@@ -61,6 +62,7 @@ def compose_openapi_futures_storage_application(
     collector: Any,
     runner: Any,
     runner_binding: StorageRunnerBinding,
+    store_factory_capability: AuthorizedStoreFactoryCapability | None = None,
 ) -> OpenApiFuturesStorageApplication:
     """Validate and bind already-built dependencies; perform no lifecycle action."""
     if not isinstance(config, OpenApiFuturesConfigSnapshot):
@@ -69,6 +71,35 @@ def compose_openapi_futures_storage_application(
         raise TypeError("runtime must be an already-constructed StorageIngestionRuntime")
     if runtime.state != "NEW":
         raise OpenApiFuturesCompositionError("Runtime must remain NEW during composition")
+
+    if store_factory_capability is None:
+        raise OpenApiFuturesCompositionError(
+            "an explicit authorized Store Factory capability is required"
+        )
+    if not isinstance(store_factory_capability, AuthorizedStoreFactoryCapability):
+        raise TypeError("store_factory_capability must be an AuthorizedStoreFactoryCapability")
+    if store_factory_capability.target != config.storage_target:
+        raise OpenApiFuturesCompositionError(
+            "Store Factory capability target does not match validated StorageTargetPaths"
+        )
+    if runtime._store_factory is not store_factory_capability.factory:
+        raise OpenApiFuturesCompositionError(
+            "Runtime must own the exact Store Factory granted by the capability"
+        )
+    if runtime._storage_resources_factory is not None:
+        raise OpenApiFuturesCompositionError(
+            "a separate Storage Resources Factory cannot coexist with the Store Factory capability"
+        )
+    runtime_config_for_target = getattr(runtime, "_config", None)
+    if runtime_config_for_target is None:
+        raise OpenApiFuturesCompositionError("Runtime config is unavailable")
+    if not _same_windows_path(
+        runtime_config_for_target.database_path,
+        store_factory_capability.target.database_path,
+    ):
+        raise OpenApiFuturesCompositionError(
+            "Runtime Store Factory target does not match the capability database path"
+        )
     if adapter_client is None or not callable(getattr(adapter_client, "events_after", None)):
         raise OpenApiFuturesCompositionError("adapter_client must be preconstructed and expose events_after")
     if collector is None:

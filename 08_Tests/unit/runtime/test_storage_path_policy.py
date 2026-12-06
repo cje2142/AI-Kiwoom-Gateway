@@ -95,7 +95,11 @@ def test_rejects_missing_root_without_creating_it():
 
 
 def test_rejects_reparse_point_in_existing_root_ancestry():
-    fake = inspector(reparse=(r"D:\GatewayStorage",))
+    fake = FakeInspector(
+        directories=(ROOT, r"D:\GatewayStorage"),
+        reparse=(r"D:\GatewayStorage",),
+        volume="VOL-1",
+    )
     with pytest.raises(StoragePathError, match="reparse-point"):
         call(fake)
 
@@ -106,11 +110,13 @@ def test_rejects_volume_identity_mismatch():
 
 
 def test_rejects_legacy_database_alias():
-    legacy_root = r"D:\chatgpr\AI-Kiwoom-Gateway\runtime_data\storage_ingestion"
-    fake = inspector(legacy_root)
-    forbidden = ntpath.join(legacy_root, "storage_raw.sqlite3")
+    # Keep the test root outside the repository so this reaches the explicit
+    # forbidden-database alias guard rather than the earlier root-separation gate.
+    validation_root = r"E:\GatewayStorage\LegacyAliasCase"
+    fake = inspector(validation_root)
+    forbidden = ntpath.join(validation_root, "storage_raw.sqlite3")
     with pytest.raises(StoragePathError, match="forbidden"):
-        call(fake, approved_root=legacy_root, forbidden_database_paths=(forbidden,))
+        call(fake, approved_root=validation_root, forbidden_database_paths=(forbidden,))
 
 
 def test_existing_database_is_reported_but_not_opened():
@@ -119,7 +125,11 @@ def test_existing_database_is_reported_but_not_opened():
     result = call(fake)
     assert result.database_exists is True
     assert result.state is StorageTargetState.EXISTS_REQUIRES_GATE_A
-    assert not any("sqlite" in str(item).lower() for item in fake.calls)
+    # The fake inspector only records metadata probes; no API can open SQLite.
+    assert all(name in {"is_directory", "exists", "is_reparse_point", "volume_identity"}
+               for name, *_ in fake.calls)
+    assert not any(name in {"open", "sqlite_open", "connect", "create", "write"}
+                   for name, *_ in fake.calls)
 
 
 def test_path_policy_performs_no_filesystem_mutation_or_sqlite_open():

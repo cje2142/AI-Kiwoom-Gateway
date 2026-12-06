@@ -40,6 +40,7 @@ class OpenApiFuturesConfigSnapshot:
     collector_id: str
     host_instance_id: str
     release_evidence_id: str
+    storage_target_id: str
     config_hash: str
     queue_maxsize: int = 1024
     sequence_range_size: int = 10_000
@@ -64,6 +65,7 @@ class OpenApiFuturesConfigSnapshot:
             raise OpenApiFuturesConfigError("collector_id does not match the approved OpenAPI Futures collector")
         _required_text(self.host_instance_id, "host_instance_id")
         _required_text(self.release_evidence_id, "release_evidence_id")
+        _required_text(self.storage_target_id, "storage_target_id")
         _required_text(self.config_hash, "config_hash")
         if self.queue_maxsize <= 0:
             raise OpenApiFuturesConfigError("queue_maxsize must be > 0")
@@ -93,6 +95,109 @@ class OpenApiFuturesConfigSnapshot:
             raise OpenApiFuturesConfigError("realtime root must be derived from the authorized storage root")
 
 
+@dataclass(frozen=True)
+class StorageActivationEvidence:
+    """Owner-provided activation record identifiers; not an attestation verifier.
+
+    This pure value object deliberately does not read files, inspect ACLs,
+    authenticate signatures, or prove that the referenced evidence is genuine.
+    A production activation layer must verify those records independently.
+    """
+
+    approval_id: str
+    storage_target_id: str
+    volume_identity: str
+    db_creation_authorization_id: str
+    store_factory_capability_id: str
+
+    def __post_init__(self) -> None:
+        for field_name in (
+            "approval_id",
+            "storage_target_id",
+            "volume_identity",
+            "db_creation_authorization_id",
+            "store_factory_capability_id",
+        ):
+            _required_text(getattr(self, field_name), field_name)
+
+
+@dataclass(frozen=True)
+class AuthorizedStoreFactoryCapability:
+    """Explicit, immutable hand-off authorizing one Runtime-owned Store Factory.
+
+    The factory is opaque and is never invoked during creation or validation
+    of this capability. This value does not prove ACL, signature, volume, or
+    operator approval; those facts must be independently verified upstream.
+    """
+
+    capability_id: str
+    target: StorageTargetPaths
+    target_id: str
+    evidence: StorageActivationEvidence
+    factory: Any
+
+    def __post_init__(self) -> None:
+        _required_text(self.capability_id, "capability_id")
+        if not isinstance(self.target, StorageTargetPaths):
+            raise OpenApiFuturesConfigError("capability target must be StorageTargetPaths")
+        _required_text(self.target_id, "target_id")
+        if not isinstance(self.evidence, StorageActivationEvidence):
+            raise OpenApiFuturesConfigError("capability evidence is required")
+        if self.evidence.store_factory_capability_id != self.capability_id:
+            raise OpenApiFuturesConfigError("Store Factory capability ID does not match activation evidence")
+        if self.evidence.storage_target_id != self.target_id:
+            raise OpenApiFuturesConfigError("activation evidence target ID does not match capability target ID")
+        _required_text(self.evidence.approval_id, "approval_id")
+        _required_text(self.evidence.db_creation_authorization_id, "db_creation_authorization_id")
+        if self.evidence.volume_identity != self.target.volume_identity:
+            raise OpenApiFuturesConfigError("activation evidence volume identity does not match target")
+        if self.target.state is not StorageTargetState.ABSENT_REQUIRES_ACTIVATION:
+            raise OpenApiFuturesConfigError("Store Factory capability requires an uncreated target")
+        if self.target.database_exists or self.target.realtime_root_exists:
+            raise OpenApiFuturesConfigError("Store Factory capability refuses an existing target")
+        if not callable(self.factory):
+            raise OpenApiFuturesConfigError("Store Factory capability must contain a callable factory")
+
+
+def authorize_storage_activation(
+    *,
+    config: OpenApiFuturesConfigSnapshot,
+    evidence: StorageActivationEvidence,
+    store_factory: Any,
+) -> AuthorizedStoreFactoryCapability:
+    """Create an inert authorization hand-off for a future Runtime instance.
+
+    This function validates identifier/path-state consistency only. It never
+    executes the factory and must only be called after an external activation
+    verifier has authenticated the owner approval, volume, ACL and release data.
+    """
+    if not isinstance(config, OpenApiFuturesConfigSnapshot):
+        raise TypeError("config must be an OpenApiFuturesConfigSnapshot")
+    if not isinstance(evidence, StorageActivationEvidence):
+        raise TypeError("evidence must be a StorageActivationEvidence")
+    if evidence.storage_target_id != config.storage_target_id:
+        raise OpenApiFuturesConfigError("activation evidence target reference does not match config storage target")
+    if evidence.volume_identity != config.storage_target.volume_identity:
+        raise OpenApiFuturesConfigError("activation evidence volume identity does not match config target")
+    if evidence.store_factory_capability_id.strip() == "":
+        raise OpenApiFuturesConfigError("Store Factory capability identifier is required")
+    if evidence.db_creation_authorization_id.strip() == "":
+        raise OpenApiFuturesConfigError("DB creation authorization identifier is required")
+    if config.storage_target.state is not StorageTargetState.ABSENT_REQUIRES_ACTIVATION:
+        raise OpenApiFuturesConfigError("activation refuses existing or unapproved Storage targets")
+    if config.storage_target.database_exists or config.storage_target.realtime_root_exists:
+        raise OpenApiFuturesConfigError("activation refuses an existing database or segment root")
+    if not callable(store_factory):
+        raise OpenApiFuturesConfigError("an explicit Store Factory callable is required")
+    return AuthorizedStoreFactoryCapability(
+        capability_id=evidence.store_factory_capability_id,
+        target=config.storage_target,
+        target_id=config.storage_target_id,
+        evidence=evidence,
+        factory=store_factory,
+    )
+
+
 def resolve_openapi_futures_config(
     raw_config: Mapping[str, Any],
     *,
@@ -101,6 +206,7 @@ def resolve_openapi_futures_config(
     schema_git_blob_sha: str,
     source_identity: str,
     release_evidence_id: str,
+    storage_target_id: str,
 ) -> OpenApiFuturesConfigSnapshot:
     """Resolve exactly one already-parsed config snapshot without performing I/O.
 
@@ -158,6 +264,7 @@ def resolve_openapi_futures_config(
         collector_id=_required_text(raw_config["collector_id"], "collector_id"),
         host_instance_id=_required_text(raw_config["host_instance_id"], "host_instance_id"),
         release_evidence_id=_required_text(release_evidence_id, "release_evidence_id"),
+        storage_target_id=_required_text(storage_target_id, "storage_target_id"),
         config_hash=_required_text(raw_config["config_hash"], "config_hash"),
         queue_maxsize=raw_config.get("queue_maxsize", 1024),
         sequence_range_size=raw_config.get("sequence_range_size", 10_000),
@@ -177,6 +284,7 @@ def parse_openapi_futures_config_json(
     schema_git_blob_sha: str,
     source_identity: str,
     release_evidence_id: str,
+    storage_target_id: str,
 ) -> OpenApiFuturesConfigSnapshot:
     """Parse JSON with duplicate-key detection, then delegate to pure resolver."""
     def pairs_hook(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -202,6 +310,7 @@ def parse_openapi_futures_config_json(
         schema_git_blob_sha=schema_git_blob_sha,
         source_identity=source_identity,
         release_evidence_id=release_evidence_id,
+        storage_target_id=storage_target_id,
     )
 
 

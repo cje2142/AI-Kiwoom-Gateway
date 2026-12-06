@@ -8,6 +8,8 @@ import pytest
 from ai_kiwoom_gateway.runtime.openapi_futures_config import (
     OpenApiFuturesConfigError,
     OpenApiFuturesConfigSnapshot,
+    StorageActivationEvidence,
+    authorize_storage_activation,
     StorageEnvironment,
     parse_openapi_futures_config_json,
     resolve_openapi_futures_config,
@@ -62,6 +64,7 @@ def resolve(mapping=None, **kwargs):
         schema_git_blob_sha=SCHEMA_SHA,
         source_identity=IDENTITY,
         release_evidence_id="release-evidence-test",
+        storage_target_id="storage-target-test",
         **kwargs,
     )
 
@@ -133,6 +136,7 @@ def test_duplicate_json_keys_are_rejected():
             schema_git_blob_sha=SCHEMA_SHA,
             source_identity=IDENTITY,
             release_evidence_id="release-evidence-test",
+            storage_target_id="storage-target-test",
         )
 
 
@@ -154,6 +158,7 @@ def test_missing_or_malformed_source_identity_rejected(identity):
             collector_id="kiwoom-openapi-windows-futures",
             host_instance_id="host-test-1",
             release_evidence_id="release-evidence-test",
+            storage_target_id="storage-target-test",
             config_hash="config-test",
         )
 
@@ -171,6 +176,7 @@ def test_wrong_schema_version_or_git_blob_sha_rejected():
             collector_id=mapping["collector_id"],
             host_instance_id=mapping["host_instance_id"],
             release_evidence_id="release-evidence-test",
+            storage_target_id="storage-target-test",
             config_hash=mapping["config_hash"],
         )
 
@@ -188,3 +194,77 @@ def test_derived_paths_cannot_be_overridden():
     )
     with pytest.raises(OpenApiFuturesConfigError, match="database path"):
         resolve(storage_target=bad_target)
+
+
+def activation_evidence(*, volume="SYNTHETIC-VOLUME"):
+    return StorageActivationEvidence(
+        approval_id="approval-test-only",
+        storage_target_id="storage-target-test",
+        volume_identity=volume,
+        db_creation_authorization_id="db-create-test-only",
+        store_factory_capability_id="store-factory-capability-test",
+    )
+
+
+def test_store_factory_capability_is_inert_and_bound_to_uncreated_target():
+    calls = []
+
+    def factory(path):
+        calls.append(path)
+        raise AssertionError("capability construction must not invoke Store Factory")
+
+    capability = authorize_storage_activation(
+        config=resolve(),
+        evidence=activation_evidence(),
+        store_factory=factory,
+    )
+    assert capability.target.database_path == DB
+    assert capability.factory is factory
+    assert capability.capability_id == "store-factory-capability-test"
+    assert calls == []
+
+
+def test_store_factory_capability_rejects_wrong_volume_evidence():
+    def factory(_path):
+        raise AssertionError("factory must not be called")
+
+    with pytest.raises(OpenApiFuturesConfigError, match="volume identity"):
+        authorize_storage_activation(
+            config=resolve(),
+            evidence=activation_evidence(volume="OTHER-VOLUME"),
+            store_factory=factory,
+        )
+
+
+def test_store_factory_capability_rejects_wrong_target_reference():
+    evidence = StorageActivationEvidence(
+        approval_id="approval-test-only",
+        storage_target_id="another-target",
+        volume_identity="SYNTHETIC-VOLUME",
+        db_creation_authorization_id="db-create-test-only",
+        store_factory_capability_id="store-factory-capability-test",
+    )
+    with pytest.raises(OpenApiFuturesConfigError, match="target reference"):
+        authorize_storage_activation(
+            config=resolve(),
+            evidence=evidence,
+            store_factory=lambda _path: None,
+        )
+
+
+def test_store_factory_capability_rejects_existing_database_state():
+    with pytest.raises(OpenApiFuturesConfigError, match="Gate A"):
+        authorize_storage_activation(
+            config=resolve(storage_target=target(state=StorageTargetState.EXISTS_REQUIRES_GATE_A)),
+            evidence=activation_evidence(),
+            store_factory=lambda _path: None,
+        )
+
+
+def test_store_factory_capability_rejects_missing_factory():
+    with pytest.raises(OpenApiFuturesConfigError, match="callable"):
+        authorize_storage_activation(
+            config=resolve(),
+            evidence=activation_evidence(),
+            store_factory=None,
+        )
