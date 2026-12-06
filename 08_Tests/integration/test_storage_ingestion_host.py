@@ -929,6 +929,40 @@ async def test_openapi_futures_poll_runner_is_host_owned_and_client_closes_befor
         await runner.close()
         events.append(("client.close", runtime.state))
 
+    # Synthetic-only activation handle for this disposable test database.
+    from ai_kiwoom_gateway.runtime.openapi_futures_config import (
+        AuthorizedStoreFactoryCapability, StorageActivationEvidence,
+    )
+    from ai_kiwoom_gateway.runtime.storage_path_policy import (
+        StorageTargetPaths, StorageTargetState,
+    )
+    capability_target = StorageTargetPaths(
+        environment="VALIDATION",
+        canonical_root=str(tmp_path),
+        database_path=str(db_path),
+        realtime_root=str(tmp_path / "raw"),
+        volume_identity="SYNTHETIC-TEST-VOLUME",
+        database_exists=False,
+        realtime_root_exists=False,
+        state=StorageTargetState.ABSENT_REQUIRES_ACTIVATION,
+        validation_marker="storage-path-policy-v1",
+    )
+    activation = StorageActivationEvidence(
+        approval_id="synthetic-test-approval",
+        storage_target_id="synthetic-test-target",
+        volume_identity="SYNTHETIC-TEST-VOLUME",
+        db_creation_authorization_id="synthetic-test-db-create",
+        store_factory_capability_id="synthetic-test-store-capability",
+    )
+    capability = AuthorizedStoreFactoryCapability(
+        capability_id=activation.store_factory_capability_id,
+        target=capability_target,
+        target_id=activation.storage_target_id,
+        evidence=activation,
+        factory=runtime._store_factory,
+    )
+    runtime.bind_store_factory_capability(capability)
+
     host = StorageIngestionHost(
         runtime,
         runners=(StorageRunnerBinding("openapi-futures", run_runner, close_runner_and_client),),
@@ -1039,6 +1073,40 @@ async def test_host_runner_persists_synthetic_openapi_event_and_resumes_checkpoi
     async def close_runner_and_client():
         await runner.close()
         await client.aclose()
+
+    # Synthetic-only activation handle for this disposable test database.
+    from ai_kiwoom_gateway.runtime.openapi_futures_config import (
+        AuthorizedStoreFactoryCapability, StorageActivationEvidence,
+    )
+    from ai_kiwoom_gateway.runtime.storage_path_policy import (
+        StorageTargetPaths, StorageTargetState,
+    )
+    capability_target = StorageTargetPaths(
+        environment="VALIDATION",
+        canonical_root=str(tmp_path),
+        database_path=str(db_path),
+        realtime_root=str(tmp_path / "raw"),
+        volume_identity="SYNTHETIC-TEST-VOLUME",
+        database_exists=False,
+        realtime_root_exists=False,
+        state=StorageTargetState.ABSENT_REQUIRES_ACTIVATION,
+        validation_marker="storage-path-policy-v1",
+    )
+    activation = StorageActivationEvidence(
+        approval_id="synthetic-test-approval",
+        storage_target_id="synthetic-test-target",
+        volume_identity="SYNTHETIC-TEST-VOLUME",
+        db_creation_authorization_id="synthetic-test-db-create",
+        store_factory_capability_id="synthetic-test-store-capability",
+    )
+    capability = AuthorizedStoreFactoryCapability(
+        capability_id=activation.store_factory_capability_id,
+        target=capability_target,
+        target_id=activation.storage_target_id,
+        evidence=activation,
+        factory=runtime._store_factory,
+    )
+    runtime.bind_store_factory_capability(capability)
 
     host = StorageIngestionHost(
         runtime,
