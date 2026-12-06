@@ -81,7 +81,7 @@ def make_config():
     )
 
 
-def make_runtime(tmp_path, *, collector=None, database_path=None, realtime_root=None, schema_path=None):
+def make_runtime(tmp_path, *, collector=None, database_path=None, realtime_root=None, schema_path=None, schema_version="0.2"):
     config = StorageIngestionConfig(
         database_path=database_path or PureWindowsPath(DB),
         schema_path=schema_path or PureWindowsPath(SCHEMA),
@@ -90,7 +90,7 @@ def make_runtime(tmp_path, *, collector=None, database_path=None, realtime_root=
         gateway_version="test",
         config_hash="config-test",
         host_instance_id="host-test-1",
-        schema_version="0.2",
+        schema_version=schema_version,
         openapi_source_identity=IDENTITY,
     )
 
