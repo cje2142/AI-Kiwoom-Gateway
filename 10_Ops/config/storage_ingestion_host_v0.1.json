@@ -18,5 +18,10 @@
   "live_subscription_allowed": false,
   "execution_enabled": false,
   "orders_authorized": false,
-  "notes": "Design/preflight only. This config is not consumed by start_gateway.ps1. Production activation requires a separate explicit approval."
+  "notes": "Disabled design/preflight only. Not consumed by start_gateway.ps1. No DB creation, migration, bootstrap, Adapter/Consumer activity, or production activation is authorized.",
+  "schema_relative_path": "04_Core/storage/schema_v0.2.sql",
+  "schema_version": "0.2",
+  "openapi_source_identity": null,
+  "collector_id": "kiwoom-openapi-windows-futures",
+  "schema_git_blob_sha": "b3875222347ad71d43ffc62a5744a1719940655b"
 }
