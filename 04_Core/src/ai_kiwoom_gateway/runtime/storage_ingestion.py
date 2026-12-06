@@ -225,11 +225,11 @@ class StorageIngestionRuntime:
                     # existing non-OpenAPI Host paths. The OpenAPI Futures
                     # composition binds a capability and the concrete collector
                     # selects this additional fail-closed activation check.
-                    openapi_collectors_present = any(
-                        type(item).__name__ == "OpenApiFuturesCollector"
-                        for item in self._components.realtime_collectors
+                    openapi_activation_required = (
+                        cfg.schema_version == "0.2"
+                        and cfg.openapi_source_identity is not None
                     )
-                    if openapi_collectors_present or self._store_factory_capability is not None:
+                    if openapi_activation_required:
                         self._require_store_factory_capability()
                     self._store = self._store_factory(cfg.database_path)
                 else:
