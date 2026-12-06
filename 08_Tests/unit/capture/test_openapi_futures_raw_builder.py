@@ -30,3 +30,13 @@ def test_openapi_trade_event_builds_raw_capture_without_normalization() -> None:
     assert capture.source_time is None
     assert capture.execution_enabled if hasattr(capture, "execution_enabled") else True
     assert b'"15":"+3"' in capture.payload_raw
+
+    missing_identity = dict(event)
+    missing_identity.pop("SourceIdentity")
+    import pytest
+    with pytest.raises(ValueError, match="source identity"):
+        OpenApiFuturesRawBuilder().build(
+            missing_identity,
+            session_id="s",
+            collector_id="c",
+        )
