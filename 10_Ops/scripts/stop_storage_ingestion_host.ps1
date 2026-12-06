@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $repo = [IO.Path]::GetFullPath($RepositoryRoot)
-$configPath = Join-Path $repo '10_Ops\\config\\storage_ingestion_host_v0.1.json'
+$configPath = Join-Path $repo '10_Ops\config\storage_ingestion_host_v0.1.json'
 if (-not (Test-Path -LiteralPath $configPath -PathType Leaf)) {
     throw "Storage Host config not found: $configPath"
 }
