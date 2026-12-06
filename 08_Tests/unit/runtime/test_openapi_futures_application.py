@@ -30,10 +30,10 @@ from ai_kiwoom_gateway.runtime.storage_path_policy import (
 )
 
 
-ROOT = r"D:\\ApprovedStorage"
-DB = ROOT + r"\\storage_raw.sqlite3"
-SEGMENTS = ROOT + r"\\raw_segments"
-SCHEMA = r"D:\\repo\\04_Core\\storage\\schema_v0.2.sql"
+ROOT = r"D:\ApprovedStorage"
+DB = ROOT + r"\storage_raw.sqlite3"
+SEGMENTS = ROOT + r"\raw_segments"
+SCHEMA = r"D:\repo\04_Core\storage\schema_v0.2.sql"
 SCHEMA_SHA = "b3875222347ad71d43ffc62a5744a1719940655b"
 IDENTITY = "00000000-0000-4000-8000-0000000000aa/00000000-0000-4000-8000-0000000000a1"
 
@@ -55,6 +55,9 @@ class FakeCollector:
         self._client = client
         self._collector_id = "kiwoom-openapi-windows-futures"
         self._source_identity = None
+
+    def bind_storage_submitter(self, submitter):
+        self._storage_submitter = submitter
 
 
 class FakeRunner:
