@@ -32,7 +32,7 @@ def test_factory_returns_store_and_allocator_on_same_verified_connection(tmp_pat
         assert resources.store.connection is resources.connection
         assert resources.allocator._connection is resources.connection
         assert resources.store.connection is resources.allocator._connection
-        assert resources.connection._raw.get_busy_timeout() == 2500
+        assert resources.connection.busy_timeout_ms == 2500
 
         schema = Path("04_Core/storage/schema_v0.2.sql")
         resources.store.initialize_schema(schema, expected_version="0.2")
