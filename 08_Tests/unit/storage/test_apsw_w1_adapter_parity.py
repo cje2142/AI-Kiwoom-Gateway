@@ -25,7 +25,8 @@ class _ApswCursorFacade:
     def execute(self, sql: str, bindings: tuple[Any, ...] = ()) -> "_ApswCursorFacade":
         self._cursor = self._connection.raw.cursor()
         self._cursor.execute(sql, bindings)
-        self._columns = tuple(self._cursor.getdescription() or ())
+        description = self._cursor.getdescription()
+        self._columns = tuple(column[0] for column in description) if description else ()
         self.rowcount = int(self._connection.raw.changes())
         return self
 
@@ -86,11 +87,11 @@ class _ApswConnectionFacade:
             self.raw.execute("ROLLBACK")
 
     def executescript(self, script: str) -> None:
-        """Run script statements within one explicit transaction.
+        """Run complete SQLite statements within one explicit transaction.
 
-        APSW executescript has no assumed stdlib compatibility. This test
-        facade splits only this controlled fixture script; production needs a
-        reviewed complete SQL statement parser/runner.
+        The splitter uses sqlite3.complete_statement only as a parser utility;
+        execution is performed solely by this APSW connection. Production still
+        requires parity and schema fixture coverage before adopting this path.
         """
         self._ensure_open()
         statements = _split_sql_statements(script)
@@ -195,8 +196,8 @@ def test_transaction_failure_rolls_back_script_objects(tmp_path: Path) -> None:
     try:
         with pytest.raises(apsw.SQLError):
             connection.executescript(
-                "CREATE TABLE first_table(id INTEGER);"
-                "INSERT INTO missing_table(id) VALUES (1);"
+                "CREATE TABLE first_table(id INTEGER);\\n"
+                "INSERT INTO missing_table(id) VALUES (1);\\n"
             )
         objects = connection.execute(
             "SELECT name FROM sqlite_master WHERE type='table' AND name='first_table'"
