@@ -7,9 +7,13 @@ internal sealed class AdapterStateStore
     private AdapterStatus _status;
     private long _sequence;
 
-    public AdapterStateStore(AdapterOptions options)
+    public AdapterStateStore(AdapterOptions options, string streamEpochId)
     {
-        _status = AdapterStatus.Initial(options);
+        if (!Guid.TryParse(streamEpochId, out var parsedEpochId)
+            || parsedEpochId == Guid.Empty)
+            throw new ArgumentException("streamEpochId must be a non-empty UUID", nameof(streamEpochId));
+
+        _status = AdapterStatus.Initial(options, parsedEpochId.ToString("D"));
     }
 
     public AdapterStatus Snapshot() => Volatile.Read(ref _status);
