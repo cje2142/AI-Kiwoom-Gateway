@@ -221,12 +221,10 @@ class StorageIngestionRuntime:
                 self._validate_component_injection_points()
                 cfg = self._config
                 if self._storage_resources_factory is None:
-                    openapi_collectors_present = any(
-                        type(item).__name__ == "OpenApiFuturesCollector"
-                        for item in self._components.realtime_collectors
-                    )
-                    if openapi_collectors_present:
-                        self._require_store_factory_capability()
+                    # This Runtime is the OpenAPI Futures G1 activation boundary.
+                    # Store creation is never inferred from a collector's class name;
+                    # an explicit capability is required for every Store Factory call.
+                    self._require_store_factory_capability()
                     self._store = self._store_factory(cfg.database_path)
                 else:
                     # The resource owner creates/opens the approved database and
