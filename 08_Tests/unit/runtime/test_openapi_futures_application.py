@@ -10,7 +10,6 @@ from ai_kiwoom_gateway.runtime.openapi_futures_application import (
     compose_openapi_futures_storage_application,
 )
 from ai_kiwoom_gateway.runtime.openapi_futures_config import (
-    AuthorizedStoreFactoryCapability,
     OpenApiFuturesConfigSnapshot,
     StorageActivationEvidence,
     authorize_storage_activation,
@@ -129,7 +128,7 @@ def make_capability(config=None, factory=None, *, volume_identity="SYNTHETIC-VOL
     )
 
 
-def compose(runtime=None, adapter=None, collector=None, runner=None, binding=None, tmp_path=None):
+def compose(runtime=None, adapter=None, collector=None, runner=None, binding=None, tmp_path=None, capability=None):
     adapter = adapter or FakeAdapter()
     collector = collector or FakeCollector(adapter)
     runner = runner or FakeRunner()
@@ -138,15 +137,16 @@ def compose(runtime=None, adapter=None, collector=None, runner=None, binding=Non
         run=runner.run,
         close=adapter.aclose,
     )
+    config = make_config()
     runtime = runtime or make_runtime(tmp_path or Path("."), collector=collector)
     return compose_openapi_futures_storage_application(
-        config=make_config(),
+        config=config,
         runtime=runtime,
         adapter_client=adapter,
         collector=collector,
         runner=runner,
         runner_binding=binding,
-        store_factory_capability=make_capability(),
+        store_factory_capability=capability or make_capability(config),
     )
 
 
@@ -313,25 +313,45 @@ def test_ops_composition_rejects_missing_store_factory_capability(tmp_path):
     assert adapter.calls == []
 
 
-def test_ops_composition_rejects_runtime_with_different_store_factory(tmp_path):
+def test_ops_composition_accepts_runtime_with_exact_capability_factory(tmp_path):
     adapter = FakeAdapter()
     collector = FakeCollector(adapter)
-    runtime = make_runtime(tmp_path, collector=collector)
     runner = FakeRunner()
+    config = make_config()
+    capability_calls = []
+
+    def authorized_factory(path):
+        capability_calls.append(path)
+        raise AssertionError("composition must never execute the factory")
+
+    runtime = StorageIngestionRuntime(
+        StorageIngestionConfig(
+            database_path=PureWindowsPath(DB),
+            schema_path=PureWindowsPath(SCHEMA),
+            realtime_root=PureWindowsPath(SEGMENTS),
+            session_id="composition-test",
+            gateway_version="test",
+            config_hash="config-test",
+            host_instance_id="host-test-1",
+            schema_version="0.2",
+            openapi_source_identity=IDENTITY,
+        ),
+        components=StorageIngestionComponents(realtime_collectors=(collector,)),
+        store_factory=authorized_factory,
+    )
     binding = StorageRunnerBinding("openapi-futures", runner.run, adapter.aclose)
-    capability = make_capability()
-    with pytest.raises(OpenApiFuturesCompositionError, match="exact Store Factory"):
-        compose_openapi_futures_storage_application(
-            config=make_config(),
-            runtime=runtime,
-            adapter_client=adapter,
-            collector=collector,
-            runner=runner,
-            runner_binding=binding,
-            store_factory_capability=capability,
-        )
+    app = compose(
+        runtime=runtime,
+        adapter=adapter,
+        collector=collector,
+        runner=runner,
+        binding=binding,
+        capability=make_capability(config, authorized_factory),
+    )
+    assert app.runtime is runtime
     assert runtime.state == "NEW"
     assert runtime._store is None
+    assert capability_calls == []
     assert adapter.calls == []
 
 
