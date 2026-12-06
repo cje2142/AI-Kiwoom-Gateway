@@ -13,11 +13,27 @@ from ai_kiwoom_gateway.runtime.synthetic_openapi_application import (
 from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
 
 
+INSTALLATION_ID = "00000000-0000-4000-8000-0000000000aa"
+EPOCH_A = "00000000-0000-4000-8000-0000000000a1"
+EPOCH_B = "00000000-0000-4000-8000-0000000000b2"
+IDENTITY_A = f"{INSTALLATION_ID}/{EPOCH_A}"
+IDENTITY_B = f"{INSTALLATION_ID}/{EPOCH_B}"
+COLLECTOR_ID = "kiwoom-openapi-windows-futures"
+
+
 class FakeAdapterClient:
     """In-memory Adapter endpoint; never opens a socket."""
 
-    def __init__(self, events: list[str]) -> None:
+    def __init__(
+        self,
+        events: list[str],
+        *,
+        source_identity: str,
+        start_sequence: int = 1,
+    ) -> None:
         self.events = events
+        self.source_identity = source_identity
+        self.start_sequence = start_sequence
         self.closed = False
         self.calls: list[tuple[int, int]] = []
         self.sent = False
@@ -30,26 +46,30 @@ class FakeAdapterClient:
         self.calls.append((after_sequence, limit))
         if not self.sent:
             self.sent = True
+            sequence = max(after_sequence + 1, self.start_sequence)
             event = {
                 "SchemaVersion": "0.1",
+                "SourceIdentity": self.source_identity,
                 "EventType": "FUTURES_TRADE_RAW",
                 "Symbol": "A016C000",
                 "RealType": "선물시세",
-                "AdapterSequence": 1,
+                "AdapterSequence": sequence,
                 "ReceivedAt": datetime.now(timezone.utc).isoformat(),
                 "Fields": {"20": "010000", "15": "+1"},
                 "SourceVerification": "SYNTHETIC_TEST_ONLY",
                 "ExecutionEnabled": False,
             }
             return AdapterEventBatch(
+                source_identity=self.source_identity,
                 after_sequence=after_sequence,
-                oldest_sequence=1,
-                latest_sequence=1,
+                oldest_sequence=sequence,
+                latest_sequence=sequence,
                 overflow_detected=False,
                 events=(event,),
                 event_count=1,
             )
         return AdapterEventBatch(
+            source_identity=self.source_identity,
             after_sequence=after_sequence,
             oldest_sequence=None,
             latest_sequence=after_sequence,
@@ -64,24 +84,53 @@ class FakeAdapterClient:
         self.closed = True
 
 
-def _seed_synthetic_checkpoint(app) -> None:
-    config = app.runtime._config
-    store = SQLiteStore.open(config.database_path)
+def _seed_checkpoint(
+    database_path: Path,
+    schema_path: Path,
+    *,
+    source_identity: str,
+    initial_sequence: int,
+) -> None:
+    store = SQLiteStore.open(database_path)
     try:
-        store.initialize_schema(config.schema_path, expected_version="0.2")
+        store.initialize_schema(schema_path, expected_version="0.2")
         store.initialize_source_cursor_checkpoint(
-            source_identity="synthetic-adapter-source",
-            collector_id="kiwoom-openapi-windows-futures",
-            initial_sequence=0,
+            source_identity=source_identity,
+            collector_id=COLLECTOR_ID,
+            initial_sequence=initial_sequence,
         )
     finally:
         store.close()
 
 
+def _application(
+    tmp_path: Path,
+    *,
+    session_id: str,
+    identity: str,
+    start_sequence: int = 1,
+):
+    events: list[str] = []
+    client = FakeAdapterClient(
+        events,
+        source_identity=identity,
+        start_sequence=start_sequence,
+    )
+    app = compose_synthetic_openapi_storage_application(
+        disposable_root=tmp_path,
+        session_id=session_id,
+        fake_adapter_client=client,
+        interval_sec=0.01,
+        batch_limit=10,
+    )
+    client.runtime = app.runtime
+    return app, client, events
+
+
 @pytest.mark.asyncio
 async def test_fake_adapter_factory_runs_real_runner_through_writer_and_closes_in_order(tmp_path):
     events: list[str] = []
-    client = FakeAdapterClient(events)
+    client = FakeAdapterClient(events, source_identity=IDENTITY_A)
 
     app = compose_synthetic_openapi_storage_application(
         disposable_root=tmp_path,
@@ -93,7 +142,6 @@ async def test_fake_adapter_factory_runs_real_runner_through_writer_and_closes_i
 
     client.runtime = app.runtime
 
-    # Composition is inert: no DB file, Adapter poll, process, or Consumer task.
     assert app.runtime.state == "NEW"
     assert app.host.state == "NEW"
     assert app.collector.source_identity is None
@@ -104,7 +152,6 @@ async def test_fake_adapter_factory_runs_real_runner_through_writer_and_closes_i
         "synthetic-openapi-futures",
     )
 
-    # C3: the composition has no Consumer bridge/runtime import or ownership.
     import ast
     factory_path = (
         Path(__file__).resolve().parents[2]
@@ -120,14 +167,18 @@ async def test_fake_adapter_factory_runs_real_runner_through_writer_and_closes_i
             imported_modules.update(alias.name for alias in node.names)
     assert not any(name.startswith("ai_kiwoom_gateway.consumer") for name in imported_modules)
 
-    # Explicit bootstrap only against this disposable synthetic database.
-    _seed_synthetic_checkpoint(app)
+    _seed_checkpoint(
+        app.runtime._config.database_path,
+        app.runtime._config.schema_path,
+        source_identity=IDENTITY_A,
+        initial_sequence=0,
+    )
 
     await app.start()
     try:
         assert app.runtime.state == "RUNNING"
         assert app.host.state == "RUNNING"
-        assert app.collector.source_identity == "synthetic-adapter-source"
+        assert app.collector.source_identity == IDENTITY_A
         assert app.collector._submit == app.runtime.writer.submit
 
         for _ in range(200):
@@ -140,8 +191,8 @@ async def test_fake_adapter_factory_runs_real_runner_through_writer_and_closes_i
         assert client.calls[0] == (0, 10)
         assert "adapter.poll" in events
         assert app.runtime.store.load_source_cursor_checkpoint(
-            source_identity="synthetic-adapter-source",
-            collector_id="kiwoom-openapi-windows-futures",
+            source_identity=IDENTITY_A,
+            collector_id=COLLECTOR_ID,
         ) == 1
 
         raw = app.runtime.store.connection.execute(
@@ -149,7 +200,7 @@ async def test_fake_adapter_factory_runs_real_runner_through_writer_and_closes_i
             "FROM raw_capture"
         ).fetchone()
         assert tuple(raw) == (
-            "kiwoom-openapi-windows-futures",
+            COLLECTOR_ID,
             1,
             "KIWOOM_OPENAPI_PLUS",
             "RAW_REALTIME_EVENT",
@@ -162,10 +213,8 @@ async def test_fake_adapter_factory_runs_real_runner_through_writer_and_closes_i
     assert app.runtime.state == "CLOSED"
     assert app.runner.state == "CANCELLED"
     assert client.closed is True
-    # Host closes the RunnerBinding client while Runtime/Writer are still RUNNING.
     assert events[-1] == "adapter.close:RUNNING"
 
-    # Verify close finalized the synthetic capture session and persisted one Raw row.
     check = sqlite3.connect(tmp_path / "storage_raw.sqlite3")
     try:
         session = check.execute(
@@ -178,11 +227,124 @@ async def test_fake_adapter_factory_runs_real_runner_through_writer_and_closes_i
         checkpoint = check.execute(
             "SELECT last_adapter_sequence FROM source_cursor_checkpoint "
             "WHERE source_identity=? AND collector_id=?",
-            ("synthetic-adapter-source", "kiwoom-openapi-windows-futures"),
+            (IDENTITY_A, COLLECTOR_ID),
         ).fetchone()
         assert checkpoint == (1,)
     finally:
         check.close()
+
+
+@pytest.mark.asyncio
+async def test_new_epoch_never_reuses_previous_epoch_checkpoint(tmp_path):
+    schema_path = (
+        Path(__file__).resolve().parents[2]
+        / "04_Core" / "storage" / "schema_v0.2.sql"
+    )
+    database_path = tmp_path / "epoch-switch.sqlite3"
+
+    # The old stream has a checkpoint. The new process epoch has none.
+    _seed_checkpoint(
+        database_path,
+        schema_path,
+        source_identity=IDENTITY_A,
+        initial_sequence=7,
+    )
+    app, client, events = _application(
+        tmp_path,
+        session_id="epoch-b-missing-checkpoint",
+        identity=IDENTITY_B,
+        start_sequence=8,
+    )
+    try:
+        with pytest.raises(Exception, match="checkpoint is missing"):
+            await app.start()
+
+        assert app.runtime.state == "FAILED"
+        assert app.host.state == "FAILED"
+        assert app.collector.source_identity is None
+        assert client.calls == []
+        assert "adapter.poll" not in events
+        assert app.runtime._session_created is False
+    finally:
+        await app.stop()
+
+    assert client.closed is True
+
+    check = sqlite3.connect(database_path)
+    try:
+        rows = check.execute(
+            "SELECT source_identity, last_adapter_sequence "
+            "FROM source_cursor_checkpoint WHERE collector_id=?",
+            (COLLECTOR_ID,),
+        ).fetchall()
+        assert rows == [(IDENTITY_A, 7)]
+        sessions = check.execute(
+            "SELECT COUNT(*) FROM capture_session "
+            "WHERE session_id='epoch-b-missing-checkpoint'"
+        ).fetchone()[0]
+        assert sessions == 0
+    finally:
+        check.close()
+
+
+@pytest.mark.asyncio
+async def test_new_epoch_resumes_only_from_its_own_checkpoint(tmp_path):
+    schema_path = (
+        Path(__file__).resolve().parents[2]
+        / "04_Core" / "storage" / "schema_v0.2.sql"
+    )
+    database_path = tmp_path / "epoch-specific-resume.sqlite3"
+
+    _seed_checkpoint(
+        database_path,
+        schema_path,
+        source_identity=IDENTITY_A,
+        initial_sequence=7,
+    )
+    _seed_checkpoint(
+        database_path,
+        schema_path,
+        source_identity=IDENTITY_B,
+        initial_sequence=20,
+    )
+
+    # A separate disposable copy of the same two-key state is used by Runtime.
+    app, client, events = _application(
+        tmp_path,
+        session_id="epoch-b-own-checkpoint",
+        identity=IDENTITY_B,
+        start_sequence=21,
+    )
+    try:
+        await app.start()
+        assert app.runtime.state == "RUNNING"
+        assert app.host.state == "RUNNING"
+        assert app.collector.source_identity == IDENTITY_B
+        assert app.collector.after_sequence == 20
+        assert app.collector.last_persisted_sequence == 20
+
+        for _ in range(200):
+            if app.collector.last_persisted_sequence == 21:
+                break
+            await asyncio.sleep(0.005)
+
+        assert client.calls[0] == (20, 10)
+        assert app.collector.last_persisted_sequence == 21
+        assert app.runtime.store.load_source_cursor_checkpoint(
+            source_identity=IDENTITY_A,
+            collector_id=COLLECTOR_ID,
+        ) == 7
+        assert app.runtime.store.load_source_cursor_checkpoint(
+            source_identity=IDENTITY_B,
+            collector_id=COLLECTOR_ID,
+        ) == 21
+        assert "adapter.poll" in events
+    finally:
+        await app.stop()
+
+    assert app.host.state == "CLOSED"
+    assert app.runtime.state == "CLOSED"
+    assert client.closed is True
 
 
 def test_synthetic_factory_rejects_repository_path_and_real_adapter_client(tmp_path):
@@ -209,7 +371,6 @@ def test_synthetic_factory_rejects_repository_path_and_real_adapter_client(tmp_p
                 fake_adapter_client=real_client,
             )
     finally:
-        # No request was issued, so close is a no-op on the unopened client.
         asyncio.run(real_client.aclose())
 
 
