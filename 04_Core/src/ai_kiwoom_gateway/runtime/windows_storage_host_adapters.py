@@ -88,6 +88,24 @@ def _configure_api() -> None:
     _kernel32.GetProcessTimes.restype = wintypes.BOOL
     _kernel32.GetFileAttributesW.argtypes = [wintypes.LPCWSTR]
     _kernel32.GetFileAttributesW.restype = wintypes.DWORD
+
+    class _BY_HANDLE_FILE_INFORMATION(ctypes.Structure):
+        _fields_ = [
+            ("dwFileAttributes", wintypes.DWORD),
+            ("ftCreationTime", wintypes.FILETIME),
+            ("ftLastAccessTime", wintypes.FILETIME),
+            ("ftLastWriteTime", wintypes.FILETIME),
+            ("dwVolumeSerialNumber", wintypes.DWORD),
+            ("nFileSizeHigh", wintypes.DWORD),
+            ("nFileSizeLow", wintypes.DWORD),
+            ("nNumberOfLinks", wintypes.DWORD),
+            ("nFileIndexHigh", wintypes.DWORD),
+            ("nFileIndexLow", wintypes.DWORD),
+        ]
+    _kernel32.GetFileInformationByHandle.argtypes = [
+        wintypes.HANDLE, ctypes.POINTER(_BY_HANDLE_FILE_INFORMATION)
+    ]
+    _kernel32.GetFileInformationByHandle.restype = wintypes.BOOL
     _kernel32.QueryFullProcessImageNameW.argtypes = [
         wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)
     ]
@@ -210,19 +228,31 @@ class WindowsProcessBackend(ProcessBackend):
                 close_fds=True,
                 creationflags=creationflags,
             )
+            # Retain the just-created Popen handle before inspection so the
+            # identity inspector can attach the configured argv/cwd fingerprint
+            # only to this exact child. Clear it again on every failed launch.
+            self._child = child
             try:
                 identity = await asyncio.to_thread(self._inspect_exact, child.pid)
                 if identity is None:
                     raise StorageSupervisorError("launched Storage Host process identity could not be verified")
+                expected_fingerprint = _command_fingerprint(self._argv, self._cwd)
+                identity = ProcessIdentity(
+                    pid=identity.pid,
+                    creation_time_ns=identity.creation_time_ns,
+                    executable=identity.executable,
+                    command_fingerprint=expected_fingerprint,
+                )
                 self._validate_launched_identity(identity)
             except BaseException:
+                self._child = None
+                self._identity = None
                 child.terminate()
                 try:
                     await asyncio.wait_for(asyncio.to_thread(child.wait), timeout=5.0)
                 except BaseException:
                     pass
                 raise
-            self._child = child
             self._identity = identity
             return identity
 
@@ -282,20 +312,18 @@ class WindowsProcessBackend(ProcessBackend):
         identity = await asyncio.to_thread(self._inspect_exact, pid)
         if identity is None:
             return None
-        # Never synthesize command identity for a foreign process. For this
-        # backend's own child, compare stable process identity before attaching
-        # the configured argv/cwd fingerprint retained at launch.
-        if self._identity is not None and self._identity.pid == pid:
-            if (
-                identity.creation_time_ns != self._identity.creation_time_ns
-                or os.path.normcase(identity.executable) != os.path.normcase(self._identity.executable)
-            ):
+        # Never synthesize command identity for a foreign process. The exact
+        # Popen child is known to this instance; compare its PID/executable and
+        # attach the configured launch fingerprint only while it is retained.
+        child = self._child
+        if child is not None and child.pid == pid:
+            if os.path.normcase(identity.executable) != os.path.normcase(self._executable):
                 return identity
             return ProcessIdentity(
                 pid=identity.pid,
                 creation_time_ns=identity.creation_time_ns,
                 executable=identity.executable,
-                command_fingerprint=self._identity.command_fingerprint,
+                command_fingerprint=_command_fingerprint(self._argv, self._cwd),
             )
         return identity
 
@@ -484,10 +512,6 @@ class WindowsOwnerRecordStore(OwnerRecordStore):
                     ("nFileIndexHigh", wintypes.DWORD),
                     ("nFileIndexLow", wintypes.DWORD),
                 ]
-            _kernel32.GetFileInformationByHandle.argtypes = [
-                wintypes.HANDLE, ctypes.POINTER(BY_HANDLE_FILE_INFORMATION)
-            ]
-            _kernel32.GetFileInformationByHandle.restype = wintypes.BOOL
             info = BY_HANDLE_FILE_INFORMATION()
             if not _kernel32.GetFileInformationByHandle(handle, ctypes.byref(info)):
                 raise _win_error("GetFileInformationByHandle(owner record)")
