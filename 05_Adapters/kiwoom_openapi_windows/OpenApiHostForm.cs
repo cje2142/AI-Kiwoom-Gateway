@@ -203,7 +203,8 @@ internal sealed class OpenApiHostForm : Form
             e.sRealKey,
             e.sRealType,
             fid => api.GetCommRealData(e.sRealKey, fid),
-            sequence);
+            sequence,
+            _state.Snapshot().SourceIdentity);
         if (value is null)
             return;
 

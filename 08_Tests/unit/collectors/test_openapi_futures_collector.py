@@ -12,6 +12,7 @@ async def test_collector_persists_in_adapter_sequence_order() -> None:
         return httpx.Response(
             200,
             json={
+                "source_identity": "adapter-A",
                 "after_sequence": 0,
                 "oldest_sequence": 1,
                 "latest_sequence": 2,
@@ -20,6 +21,7 @@ async def test_collector_persists_in_adapter_sequence_order() -> None:
                 "events": [
                     {
                         "SchemaVersion": "0.1",
+                        "SourceIdentity": "adapter-A",
                         "EventType": "FUTURES_TRADE_RAW",
                         "Symbol": "A016C000",
                         "RealType": "선물시세",
@@ -31,6 +33,7 @@ async def test_collector_persists_in_adapter_sequence_order() -> None:
                     },
                     {
                         "SchemaVersion": "0.1",
+                        "SourceIdentity": "adapter-A",
                         "EventType": "FUTURES_ORDERBOOK_RAW",
                         "Symbol": "A016C000",
                         "RealType": "선물호가잔량",
@@ -76,6 +79,7 @@ async def test_collector_marks_reset_required_on_adapter_buffer_overflow() -> No
         return httpx.Response(
             200,
             json={
+                "source_identity": "adapter-A",
                 "after_sequence": 1,
                 "oldest_sequence": 100,
                 "latest_sequence": 100,
@@ -83,6 +87,7 @@ async def test_collector_marks_reset_required_on_adapter_buffer_overflow() -> No
                 "event_count": 1,
                 "events": [{
                     "SchemaVersion": "0.1",
+                    "SourceIdentity": "adapter-A",
                     "EventType": "FUTURES_TRADE_RAW",
                     "Symbol": "A016C000",
                     "RealType": "선물시세",
@@ -106,6 +111,7 @@ async def test_collector_marks_reset_required_on_adapter_buffer_overflow() -> No
             storage_submitter=submit,
             session_id="s",
             start_after_sequence=1,
+            source_identity="adapter-A",
         )
         result = await collector.poll_once()
         assert result.overflow_detected is True
@@ -116,6 +122,7 @@ async def test_collector_marks_reset_required_on_adapter_buffer_overflow() -> No
 @pytest.mark.asyncio
 async def test_collector_rejects_non_contiguous_sequence_and_event_count_mismatch() -> None:
     payload = {
+        "source_identity": "adapter-A",
         "after_sequence": 0,
         "oldest_sequence": 1,
         "latest_sequence": 3,
@@ -124,6 +131,7 @@ async def test_collector_rejects_non_contiguous_sequence_and_event_count_mismatc
         "events": [
             {
                 "SchemaVersion": "0.1",
+                "SourceIdentity": "adapter-A",
                 "EventType": "FUTURES_TRADE_RAW",
                 "Symbol": "A016C000",
                 "RealType": "선물시세",
@@ -135,6 +143,7 @@ async def test_collector_rejects_non_contiguous_sequence_and_event_count_mismatc
             },
             {
                 "SchemaVersion": "0.1",
+                "SourceIdentity": "adapter-A",
                 "EventType": "FUTURES_TRADE_RAW",
                 "Symbol": "A016C000",
                 "RealType": "선물시세",
@@ -156,6 +165,7 @@ async def test_collector_rejects_non_contiguous_sequence_and_event_count_mismatc
             client=OpenApiWindowsClient(client=http),
             storage_submitter=submit,
             session_id="s",
+            source_identity="adapter-A",
         )
         result = await collector.poll_once()
         assert result.continuity_status == "RESET_REQUIRED"
@@ -170,8 +180,55 @@ async def test_collector_rejects_non_contiguous_sequence_and_event_count_mismatc
             client=OpenApiWindowsClient(client=http),
             storage_submitter=submit,
             session_id="s",
+            source_identity="adapter-A",
         )
         result = await collector.poll_once()
         assert result.continuity_status == "RESET_REQUIRED"
         assert result.persisted_count == 0
         assert collector.last_persisted_sequence == 0
+
+
+
+@pytest.mark.asyncio
+async def test_collector_rejects_adapter_epoch_mismatch_before_persisting() -> None:
+    payload = {
+        "source_identity": "adapter-B",
+        "after_sequence": 0,
+        "oldest_sequence": 1,
+        "latest_sequence": 1,
+        "overflow_detected": False,
+        "event_count": 1,
+        "events": [{
+            "SchemaVersion": "0.1",
+            "SourceIdentity": "adapter-B",
+            "EventType": "FUTURES_TRADE_RAW",
+            "Symbol": "A016C000",
+            "RealType": "선물시세",
+            "AdapterSequence": 1,
+            "ReceivedAt": "2026-09-24T10:00:00+00:00",
+            "Fields": {"20": "190000", "15": "+1"},
+            "SourceVerification": "VERIFIED_DIRECT_FID_REGISTRY",
+            "ExecutionEnabled": False,
+        }],
+    }
+    submitted = []
+
+    async def submit(capture, *, source_cursor):
+        submitted.append(capture)
+        return StorageAck("PERSISTED", capture.capture_id, 1, "TEST")
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda request: httpx.Response(200, json=payload))
+    ) as http:
+        collector = OpenApiFuturesCollector(
+            client=OpenApiWindowsClient(client=http),
+            storage_submitter=submit,
+            session_id="s",
+            source_identity="adapter-A",
+        )
+        result = await collector.poll_once()
+
+    assert result.continuity_status == "RESET_REQUIRED"
+    assert result.persisted_count == 0
+    assert collector.last_persisted_sequence == 0
+    assert submitted == []

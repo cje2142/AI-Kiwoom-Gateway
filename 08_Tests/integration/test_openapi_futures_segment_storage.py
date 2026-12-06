@@ -34,6 +34,7 @@ class _RealtimeCaptureCollector:
 def _futures_raw_event() -> dict:
     return {
         "SchemaVersion": "0.1",
+        "SourceIdentity": "synthetic-install/epoch-1",
         "EventType": "FUTURES_TRADE_RAW",
         "Symbol": "A016C000",
         "RealType": "선물시세",

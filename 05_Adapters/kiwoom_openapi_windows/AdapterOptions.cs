@@ -8,6 +8,7 @@ internal sealed record AdapterOptions(
 {
     public bool ResearchHistoryProbe { get; init; } = false;
     public string[] StockSymbols { get; init; } = Array.Empty<string>();
+    public string? SourceInstallationId { get; init; } = null;
 
     public static AdapterOptions Parse(string[] args)
     {
@@ -17,6 +18,7 @@ internal sealed record AdapterOptions(
         bool selfTest = false;
         bool researchHistoryProbe = false;
         string[] stockSymbols = Array.Empty<string>();
+        string? sourceInstallationId = null;
 
         for (int i = 0; i < args.Length; i++)
         {
@@ -41,6 +43,15 @@ internal sealed record AdapterOptions(
                 case "--stock-symbols":
                     stockSymbols = ParseStockSymbols(RequireValue(args, ref i, "--stock-symbols"));
                     break;
+                case "--source-installation-id":
+                {
+                    var rawInstallationId = RequireValue(args, ref i, "--source-installation-id");
+                    if (!Guid.TryParse(rawInstallationId, out var parsedInstallationId)
+                        || parsedInstallationId == Guid.Empty)
+                        throw new ArgumentException("--source-installation-id must be a non-empty UUID");
+                    sourceInstallationId = parsedInstallationId.ToString("D");
+                    break;
+                }
                 default:
                     throw new ArgumentException($"unsupported argument: {args[i]}");
             }
@@ -54,7 +65,8 @@ internal sealed record AdapterOptions(
         return new AdapterOptions(host, port, login, selfTest)
         {
             ResearchHistoryProbe = researchHistoryProbe,
-            StockSymbols = stockSymbols
+            StockSymbols = stockSymbols,
+            SourceInstallationId = sourceInstallationId
         };
     }
 
