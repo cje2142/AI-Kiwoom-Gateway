@@ -214,6 +214,9 @@ class StorageIngestionHost:
                 raise StorageError(f"Runner {binding.name} exited during readiness") from error
             self._runner_ready[binding.name] = True
 
+        if not self._runners:
+            return
+
         waiters = [asyncio.create_task(wait_one(binding)) for binding in self._runners]
         done, pending = await asyncio.wait(
             waiters,
@@ -223,7 +226,7 @@ class StorageIngestionHost:
             for waiter in pending:
                 waiter.cancel()
             await asyncio.gather(*pending, return_exceptions=True)
-            raise StorageError("Storage Runner readiness handshake timed out")
+            raise StorageError("Storage Runner readiness timed out")
         results = await asyncio.gather(*done, return_exceptions=True)
         failures = [result for result in results if isinstance(result, BaseException)]
         if failures:
