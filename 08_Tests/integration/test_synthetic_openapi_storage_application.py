@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from ai_kiwoom_gateway.errors import StorageError
 from ai_kiwoom_gateway.runtime.synthetic_openapi_application import (
     compose_synthetic_openapi_storage_application,
 )
@@ -260,13 +261,14 @@ async def test_new_epoch_never_reuses_previous_epoch_checkpoint(tmp_path):
         initial_sequence=7,
     )
     try:
-        with pytest.raises(Exception, match="checkpoint is missing"):
+        with pytest.raises(StorageError, match="checkpoint is missing"):
             await app.start()
 
         # Host startup rolls the Runtime back and closes it after the missing
         # checkpoint is rejected; no capture session or Runner is started.
         assert app.runtime.state == "CLOSED"
         assert app.host.state == "FAILED"
+        assert app.runner.state == "NEW"
         assert app.collector.source_identity is None
         assert client.calls == []
         assert "adapter.poll" not in events
