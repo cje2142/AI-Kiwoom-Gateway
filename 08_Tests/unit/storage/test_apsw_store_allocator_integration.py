@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -10,8 +9,8 @@ import apsw
 import pytest
 
 from ai_kiwoom_gateway.capture.models import PendingRawCapture
-from ai_kiwoom_gateway.errors import DatabaseOperationError, StorageError
-from ai_kiwoom_gateway.storage.apsw_adapter import APSWConnectionAdapter, DatabaseError
+from ai_kiwoom_gateway.errors import StorageError
+from ai_kiwoom_gateway.storage.apsw_adapter import APSWConnectionAdapter
 from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
 from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
 
@@ -167,7 +166,7 @@ def test_actual_store_source_cursor_cas_success_conflict_and_post_insert_rollbac
         store.close()
 
 
-def test_allocator_catches_project_database_error_and_rolls_back(tmp_path):
+def test_allocator_catches_actual_apsw_database_error_and_rolls_back(tmp_path):
     adapter = APSWConnectionAdapter.open_synthetic(str(tmp_path / "allocator-failure.db"))
     try:
         adapter.execute(
@@ -177,24 +176,18 @@ def test_allocator_catches_project_database_error_and_rolls_back(tmp_path):
             "INSERT INTO sequence_allocator(name,next_value) VALUES (?,?)",
             ("store_sequence", 7),
         )
+        adapter.execute(
+            "CREATE TRIGGER reject_allocator_reservation "
+            "BEFORE UPDATE ON sequence_allocator "
+            "BEGIN SELECT RAISE(ABORT, 'synthetic allocator reservation rejected'); END"
+        )
 
-        class FailingAdapter:
-            def __init__(self, inner):
-                self.inner = inner
-
-            def cursor(self):
-                return self.inner.cursor()
-
-            def rollback(self):
-                return self.inner.rollback()
-
-            def commit(self):
-                return self.inner.commit()
-
-        allocator = StoreSequenceAllocator(FailingAdapter(adapter), range_size=2)  # type: ignore[arg-type]
+        allocator = StoreSequenceAllocator(adapter, range_size=2)
         with pytest.raises(StorageError, match="failed to reserve store_sequence range") as caught:
             asyncio.run(allocator.next_sequence())
-        assert isinstance(caught.value.__cause__, DatabaseError)
+
+        assert caught.value.__cause__ is not None
+        assert caught.value.__cause__.__class__.__name__ == "DatabaseError"
         assert not adapter.in_transaction
         assert adapter.execute(
             "SELECT next_value FROM sequence_allocator WHERE name=?",
