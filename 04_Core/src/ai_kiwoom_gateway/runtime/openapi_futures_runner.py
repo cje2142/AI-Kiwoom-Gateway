@@ -55,6 +55,15 @@ class OpenApiFuturesPollingRunner:
     def state(self) -> str:
         return self._state
 
+    async def wait_ready(self) -> None:
+        """Wait until the runner has completed its synchronous startup checks."""
+        while self._state in {"NEW", "STARTING"}:
+            await asyncio.sleep(0)
+        if self._state != "RUNNING":
+            raise StorageError(
+                f"OpenAPI Futures Polling Runner failed before readiness: {self._state}"
+            )
+
     @property
     def failure_reason(self) -> str | None:
         return self._failure_reason
