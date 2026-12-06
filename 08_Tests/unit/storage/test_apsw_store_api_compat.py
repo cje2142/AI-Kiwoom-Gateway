@@ -123,12 +123,18 @@ class _ApswConnection:
         # schema's connection PRAGMAs must therefore execute before BEGIN.
         transactional: list[str] = []
         for statement in statements:
-            normalized = " ".join(statement.upper().rstrip(";").split())
+            # The first schema statement may contain a leading SQL comment,
+            # so normalize the executable SQL rather than the raw statement.
+            executable = "\n".join(
+                line for line in statement.splitlines()
+                if line.strip() and not line.lstrip().startswith("--")
+            )
+            normalized = " ".join(executable.upper().rstrip(";").split())
             if normalized in {
                 "PRAGMA JOURNAL_MODE=WAL",
                 "PRAGMA FOREIGN_KEYS=ON",
             }:
-                self.raw.execute(statement)
+                self.raw.execute(executable)
             else:
                 transactional.append(statement)
 
