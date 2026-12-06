@@ -14,6 +14,7 @@ from typing import Any, Mapping
 from ai_kiwoom_gateway.runtime.storage_path_policy import (
     StorageTargetPaths,
     StorageTargetState,
+    is_validated_storage_target,
 )
 
 
@@ -53,8 +54,10 @@ class OpenApiFuturesConfigSnapshot:
     def __post_init__(self) -> None:
         if not isinstance(self.environment, StorageEnvironment):
             raise OpenApiFuturesConfigError("environment must be an explicit StorageEnvironment")
-        if not isinstance(self.storage_target, StorageTargetPaths):
-            raise OpenApiFuturesConfigError("storage_target must be an approved StorageTargetPaths")
+        if not is_validated_storage_target(self.storage_target):
+            raise OpenApiFuturesConfigError(
+                "storage_target must come from validate_storage_target()"
+            )
         _required_text(self.schema_path, "schema_path")
         if self.schema_version != "0.2":
             raise OpenApiFuturesConfigError("OpenAPI Futures requires reviewed schema version 0.2")
@@ -151,10 +154,16 @@ class AuthorizedStoreFactoryCapability:
         _required_text(self.evidence.db_creation_authorization_id, "db_creation_authorization_id")
         if self.evidence.volume_identity != self.target.volume_identity:
             raise OpenApiFuturesConfigError("activation evidence volume identity does not match target")
+        if not is_validated_storage_target(self.target):
+            raise OpenApiFuturesConfigError("Store Factory capability requires a policy-validated target")
         if self.target.state is not StorageTargetState.ABSENT_REQUIRES_ACTIVATION:
             raise OpenApiFuturesConfigError("Store Factory capability requires an uncreated target")
-        if self.target.database_exists or self.target.realtime_root_exists:
-            raise OpenApiFuturesConfigError("Store Factory capability refuses an existing target")
+        if self.target.database_exists:
+            raise OpenApiFuturesConfigError("Store Factory capability refuses an existing database")
+        if self.target.realtime_root_exists:
+            raise OpenApiFuturesConfigError(
+                "Store Factory capability refuses a pre-existing realtime root; provision separately"
+            )
         if not callable(self.factory):
             raise OpenApiFuturesConfigError("Store Factory capability must contain a callable factory")
 
@@ -185,8 +194,14 @@ def authorize_storage_activation(
         raise OpenApiFuturesConfigError("DB creation authorization identifier is required")
     if config.storage_target.state is not StorageTargetState.ABSENT_REQUIRES_ACTIVATION:
         raise OpenApiFuturesConfigError("activation refuses existing or unapproved Storage targets")
-    if config.storage_target.database_exists or config.storage_target.realtime_root_exists:
-        raise OpenApiFuturesConfigError("activation refuses an existing database or segment root")
+    if not is_validated_storage_target(config.storage_target):
+        raise OpenApiFuturesConfigError("activation requires a policy-validated Storage target")
+    if config.storage_target.database_exists:
+        raise OpenApiFuturesConfigError("activation refuses an existing database")
+    if config.storage_target.realtime_root_exists:
+        raise OpenApiFuturesConfigError(
+            "activation refuses a pre-existing realtime root; provision separately"
+        )
     if not callable(store_factory):
         raise OpenApiFuturesConfigError("an explicit Store Factory callable is required")
     return AuthorizedStoreFactoryCapability(
