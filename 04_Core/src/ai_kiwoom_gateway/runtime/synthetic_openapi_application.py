@@ -3,11 +3,10 @@
 This factory is deliberately synthetic-only. It accepts a caller-supplied fake
 Adapter client and a disposable root outside the repository. It never creates
 OpenApiWindowsClient, ConsumerRuntime, credentials, transports, Ops processes,
-or performs a request during composition.
+or performs database/network I/O during composition.
 """
 from __future__ import annotations
 
-import asyncio
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -94,8 +93,7 @@ def compose_synthetic_openapi_storage_application(
 
     # Keep temporary data outside the checkout so this composition cannot be
     # pointed accidentally at runtime_data or another repository DB.
-    repository_root = Path(__file__).resolve().parents[3]
-    repository_root = repository_root.parent.parent
+    repository_root = Path(__file__).resolve().parents[3].parent
     try:
         root.relative_to(repository_root)
     except ValueError:
