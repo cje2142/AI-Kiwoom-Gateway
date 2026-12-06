@@ -311,9 +311,11 @@ async def test_host_health_snapshot_is_sanitized_and_tracks_queue_and_runner(tmp
 async def test_host_reports_runner_failure_and_marks_storage_session_crashed(tmp_path):
     runtime = StorageIngestionRuntime(_config(tmp_path, "host-runner-fatal"))
     ready = asyncio.Event()
+    fail = asyncio.Event()
 
     async def runner():
         ready.set()
+        await fail.wait()
         raise RuntimeError("synthetic runner failure")
 
     async def close():
@@ -324,6 +326,8 @@ async def test_host_reports_runner_failure_and_marks_storage_session_crashed(tmp
         runners=(StorageRunnerBinding("failing-runner", runner, close),),
     )
     await host.start()
+    assert host.state == "RUNNING"
+    fail.set()
     await asyncio.wait_for(ready.wait(), timeout=1)
     for _ in range(100):
         states = host.runner_states
