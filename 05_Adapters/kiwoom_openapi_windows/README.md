@@ -85,3 +85,24 @@ New read-only localhost routes:
 The stock stream has its own bounded event queue and sequence cursor, separate from the futures queue. This is necessary so stock callbacks do not create false gaps in the existing futures stream. Raw FID strings are retained without sign or unit normalization, and event records mark `execution_enabled=false`.
 
 **Do not launch with `--login --stock-symbols` on Production until the operator has reviewed the branch and locally passed the x86 build and `--self-test`.** This feature has not yet been validated against a live OCX session. No stock symbols are subscribed by default.
+
+
+## Adapter source identity and restart boundary
+
+For Storage ingestion, start the Adapter with an operator-managed installation UUID:
+
+```powershell
+dotnet run -c Release -- --source-installation-id <installation-guid>
+```
+
+Add `--login` only when separately authorized to request the interactive Kiwoom login. The installation GUID is stable for that managed installation and must be stored by the operator outside the repository. A reinstallation that represents a new source installation requires a new UUID.
+
+Each Adapter process start generates a new `StreamEpochId`. The exact `SourceIdentity` is:
+
+```
+<SourceInstallationId>/<StreamEpochId>
+```
+
+Read it from `GET http://127.0.0.1:18765/status`. The same identity is returned as `source_identity` by the futures events endpoint and is copied onto every futures event. Core refuses missing or mismatched identities, and Raw records retain the identity.
+
+**Every Adapter process restart creates a new stream identity.** Do not reuse the previous `openapi_source_identity` or checkpoint. The new epoch remains blocked until the owner verifies the source and completes the controlled Gate B bootstrap for the new checkpoint key. The Adapter's 4096-event queue and sequence counter remain in-memory; this change does not make them durable and does not authenticate the OCX vendor binary.
