@@ -446,12 +446,32 @@ def test_ops_composition_rejects_separate_storage_resources_owner(tmp_path):
     assert adapter.calls == []
 
 def test_runtime_requires_capability_before_invoking_store_factory(tmp_path):
+    import asyncio
+
     calls = []
     adapter = FakeAdapter()
     collector = FakeCollector(adapter)
-    runtime = make_runtime(tmp_path, collector=collector)
+
+    def factory(path):
+        calls.append(path)
+        raise AssertionError("Store Factory must not run without capability")
+
+    runtime = StorageIngestionRuntime(
+        StorageIngestionConfig(
+            database_path=PureWindowsPath(DB),
+            schema_path=PureWindowsPath(SCHEMA),
+            realtime_root=PureWindowsPath(SEGMENTS),
+            session_id="composition-test",
+            gateway_version="test",
+            config_hash="config-test",
+            host_instance_id="host-test-1",
+            schema_version="0.2",
+            openapi_source_identity=IDENTITY,
+        ),
+        components=StorageIngestionComponents(realtime_collectors=(collector,)),
+        store_factory=factory,
+    )
     with pytest.raises(StorageError, match="capability is missing"):
-        import asyncio
         asyncio.run(runtime.start())
     assert calls == []
     assert runtime.state == "FAILED"
