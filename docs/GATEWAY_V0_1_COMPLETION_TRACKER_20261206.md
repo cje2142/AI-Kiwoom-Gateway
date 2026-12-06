@@ -32,7 +32,7 @@ Complete Gateway v0.1 by reusing exact-HEAD implementation and owner-run validat
 
 ## W1 — Exclusive new-DB APSW Factory
 Reusable: PR #214/#215 path policy and inspector; PR #217 failure-boundary evidence; PR #220 APSW provenance/evidence contract; PR #221 Adapter; PR #222 Store/Allocator integration; PR #223 Windows same-HANDLE proof (1 pass on exact HEAD ed6e28a0825727dde3cf94520c1a722be96f8f2c).
-Remaining: Validate PR #225 factory implementation on its exact current HEAD. Confirm CREATE_NEW reservation ↔ SQLite-owned HANDLE equality, one connection shared by Store/Allocator, schema+allocator operation, existing-file preservation, fail-closed mismatch/volume paths and cleanup. No existing DB Gate A.
+Accepted on PR #225 exact HEAD `5c43effac71165f64d1797b7a5bcd557ab062a6b`: owner Windows focused run 12 passed / 0 failed across the four declared test files (Windows 11, Python 3.12.10, APSW 3.54.1.0). The pasted output confirms pytest only; compileall, diff-check and final clean-status are not evidenced. Factory W1 implementation and focused Windows tests are accepted. No existing DB Gate A.
 Do not rerun PR #223 standalone proof unless PR #225 failure points to that bridge; do not repeat old factory/Store suites wholesale.
 
 ## W2 — Runtime / Host composition
@@ -71,11 +71,11 @@ Do not rerun full history suites or claim live operation from synthetic tests.
 - PR #219 f9813a2b2b930577d2c5321a17aea014cd477239: 17 passed on test-only facade scope; not a production adapter.
 - PR #222 9bf0d4d904b55f887d6352c2dd9c747d822a9683: targeted 16 passed; broader Storage 48 passed, 1 skipped; synthetic Store/Allocator injection.
 - PR #223 ed6e28a0825727dde3cf94520c1a722be96f8f2c: Windows same-connection SQLite HANDLE identity test 1 passed on disposable new DB.
-- PR #225 current attempt: factory + focused tests, owner Windows result pending; Draft/Open/Unmerged.
+- PR #225 `5c43effac71165f64d1797b7a5bcd557ab062a6b`: owner Windows focused validation 12 passed / 0 failed; compileall/diff-check/final clean status not shown; Draft/Open/Unmerged.
 
 ## Current status
 - Frozen v0.1 rules/contracts: PRESERVED.
-- W1: IMPLEMENTED IN PR #225; exact-HEAD Windows validation PENDING.
+- W1: ACCEPTED — PR #225 exact HEAD `5c43effac71165f64d1797b7a5bcd557ab062a6b`, four focused Windows test files 12 passed / 0 failed. Compileall/diff-check/final clean status remain unreported.
 - W2: COMPONENTS VALIDATED; production seam inspection/connection PENDING.
 - W3: contract/preflight components validated; independent entrypoint inventory PENDING.
 - W4: synthetic code validated; installed identity + operational cursor bootstrap BLOCKED/NOT PROVEN.
@@ -83,4 +83,4 @@ Do not rerun full history suites or claim live operation from synthetic tests.
 - Overall Gateway v0.1: PARTIAL — no production Storage activation or readiness claim.
 
 ## Next single task
-W1: run focused Windows validation on the exact current PR #225 HEAD only. If it passes, freeze W1 and advance directly to source-only W2 seam review; do not repeat accepted component suites.
+W2: source-only review of the current Runtime/Host/Writer composition seams. Reuse the exact-HEAD results listed above; only fix a demonstrable missing or incompatible injection seam and test only that seam. No duplicate historical full-suite runs.
