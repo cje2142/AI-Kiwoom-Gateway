@@ -417,16 +417,48 @@ class WindowsOwnerRecordStore(OwnerRecordStore):
             _close_handle(handle)
 
     def _read_record(self) -> ProcessOwnerRecord | None:
-        if not self._path.exists():
-            return None
-        raw = self._path.read_bytes()
-        if len(raw) > self._MAX_BYTES:
-            raise StorageSupervisorError("owner record exceeds maximum size")
+        # Use a handle opened with sharing compatible with our persistent lock.
+        # Do not follow a reparse-point owner file.
+        _require_windows()
+        assert _kernel32 is not None
+        handle = _kernel32.CreateFileW(
+            str(self._path), _GENERIC_READ,
+            _FILE_SHARE_READ | _FILE_SHARE_WRITE | _FILE_SHARE_DELETE,
+            None, _OPEN_EXISTING, _FILE_ATTRIBUTE_NORMAL, None
+        )
+        if handle == _INVALID_HANDLE_VALUE:
+            code = ctypes.get_last_error()
+            if code in (2, 3):
+                return None
+            raise ctypes.WinError(code, "open owner record")
+        try:
+            size = wintypes.DWORD()
+            # GetFileSizeEx is used to bound allocation before reading.
+            _kernel32.GetFileSizeEx.argtypes = [wintypes.HANDLE, ctypes.POINTER(ctypes.c_longlong)]
+            _kernel32.GetFileSizeEx.restype = wintypes.BOOL
+            file_size = ctypes.c_longlong()
+            if not _kernel32.GetFileSizeEx(handle, ctypes.byref(file_size)):
+                raise _win_error("GetFileSizeEx(owner record)")
+            if file_size.value < 0 or file_size.value > self._MAX_BYTES:
+                raise StorageSupervisorError("owner record exceeds maximum size")
+            if file_size.value == 0:
+                raise StorageSupervisorError("owner record is empty; manual reconciliation required")
+            buffer = ctypes.create_string_buffer(file_size.value)
+            read = wintypes.DWORD()
+            if not _kernel32.ReadFile(handle, buffer, file_size.value, ctypes.byref(read), None):
+                raise _win_error("ReadFile(owner record)")
+            if read.value != file_size.value:
+                raise StorageSupervisorError("owner record changed during read; manual reconciliation required")
+            raw = buffer.raw[:read.value]
+        finally:
+            _close_handle(handle)
         try:
             obj = json.loads(raw.decode("utf-8"))
-            if obj.get("schema_version") != "1":
+            if not isinstance(obj, dict) or obj.get("schema_version") != "1":
                 raise ValueError("schema_version")
             identity_data = obj["identity"]
+            if not isinstance(identity_data, dict):
+                raise ValueError("identity")
             identity = ProcessIdentity(
                 pid=int(identity_data["pid"]),
                 creation_time_ns=int(identity_data["creation_time_ns"]),
