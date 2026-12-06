@@ -74,7 +74,7 @@ Required non-activation values:
 The design-only Storage DB placeholder is `runtime_data/storage_ingestion/storage_raw.sqlite3`; it is not an existing database and this branch does not create it or use it. The schema path and version are explicitly `04_Core/storage/schema_v0.2.sql` and `0.2`.
 
 Scripts:
-- `10_Ops/scripts/preflight_storage_ingestion_host.ps1`: reads config, validates disabled flags and repository-relative path boundaries, reads the schema file to confirm its version marker and calculate its SHA-256, and checks target DB file existence using metadata only. It does not open a DB, touch WAL/SHM, create directories, migrate/bootstrap, or start a process.
+- `10_Ops/scripts/preflight_storage_ingestion_host.ps1`: reads config, validates disabled flags and repository-relative path boundaries/reparse points, verifies schema version plus pinned Git blob SHA and SHA-256, inspects storage-volume free space, reads ACL metadata from the nearest existing parent directory, and checks DB path existence using metadata only. ACL rule metadata does not prove effective write access; that remains NOT_PROVEN. It does not open a DB, touch WAL/SHM, create directories, migrate/bootstrap, or start a process.
 - `10_Ops/scripts/status_storage_ingestion_host.ps1`: reports configuration-only state (`DISABLED`, Host `NOT_WIRED`, readiness `NOT_ESTABLISHED`). It does not query PIDs, ports, DBs, Adapter or Consumer.
 - Neither script is called by `start_gateway.ps1`, `stop_gateway.ps1`, or `status_gateway.ps1`. Those existing launchers remain unchanged.
 
