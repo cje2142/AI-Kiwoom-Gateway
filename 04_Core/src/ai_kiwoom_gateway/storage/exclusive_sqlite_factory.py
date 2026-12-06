@@ -173,7 +173,7 @@ class WindowsExclusiveAPSWDatabaseFactory:
             )
             adapter = APSWConnectionAdapter(raw)
             # Apply the configured busy timeout on the exact SQLite connection.
-            adapter._raw.set_busy_timeout(int(timeout * 1000))
+            adapter.set_busy_timeout(int(timeout * 1000))
             sqlite_handle = sqlite_main_db_handle(raw)
             sqlite_identity = self._file_identity(sqlite_handle)
             if sqlite_identity != reserved_identity:
