@@ -11,8 +11,10 @@ from typing import Any, Iterable, Sequence
 
 import apsw
 
+from ai_kiwoom_gateway.errors import DatabaseOperationError
 
-class DatabaseError(RuntimeError):
+
+class DatabaseError(DatabaseOperationError):
     """Project-owned database error preserving the native APSW exception."""
 
 
@@ -85,8 +87,11 @@ class Cursor:
             raise RuntimeError("execute() must be called before fetchone()")
         if not self._columns:
             return None
-        values = self._raw.fetchone()
-        return None if values is None else Row(self._columns, tuple(values))
+        try:
+            values = self._raw.fetchone()
+            return None if values is None else Row(self._columns, tuple(values))
+        except apsw.Error as exc:
+            raise self._connection._translate(exc) from exc
 
     def fetchall(self) -> list[Row]:
         self._connection._ensure_open()
@@ -94,7 +99,10 @@ class Cursor:
             raise RuntimeError("execute() must be called before fetchall()")
         if not self._columns:
             return []
-        return [Row(self._columns, tuple(values)) for values in self._raw.fetchall()]
+        try:
+            return [Row(self._columns, tuple(values)) for values in self._raw.fetchall()]
+        except apsw.Error as exc:
+            raise self._connection._translate(exc) from exc
 
 
 class APSWConnectionAdapter:
