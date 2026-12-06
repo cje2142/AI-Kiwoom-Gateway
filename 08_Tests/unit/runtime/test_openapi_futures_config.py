@@ -22,9 +22,9 @@ from ai_kiwoom_gateway.runtime.storage_path_policy import (
 )
 
 
-ROOT = r"D:\\ApprovedStorage"
-DB = ROOT + r"\\storage_raw.sqlite3"
-SEGMENTS = ROOT + r"\\raw_segments"
+ROOT = r"D:\ApprovedStorage"
+DB = ROOT + r"\storage_raw.sqlite3"
+SEGMENTS = ROOT + r"\raw_segments"
 SCHEMA_SHA = "b3875222347ad71d43ffc62a5744a1719940655b"
 IDENTITY = "00000000-0000-4000-8000-0000000000aa/00000000-0000-4000-8000-0000000000a1"
 
@@ -230,9 +230,8 @@ def test_derived_paths_cannot_be_overridden():
     )
     # A modified target must lose its policy provenance before it can be
     # mistaken for an Inspector-produced immutable target.
-    bad_target = replace(bad_target, validation_marker="")
-    with pytest.raises(OpenApiFuturesConfigError, match="validate_storage_target"):
-        resolve(storage_target=bad_target)
+    with pytest.raises(StoragePathError, match="produced by validate_storage_target"):
+        replace(bad_target, validation_marker="")
 
 
 def activation_evidence(*, volume="SYNTHETIC-VOLUME"):
@@ -318,15 +317,14 @@ def test_store_factory_capability_rejects_preexisting_segment_root():
 
 
 def test_config_rejects_direct_unvalidated_storage_target():
-    unvalidated = StorageTargetPaths(
-        environment="VALIDATION",
-        canonical_root=ROOT,
-        database_path=DB,
-        realtime_root=SEGMENTS,
-        volume_identity="SYNTHETIC-VOLUME",
-        database_exists=False,
-        realtime_root_exists=False,
-        state=StorageTargetState.ABSENT_REQUIRES_ACTIVATION,
-    )
-    with pytest.raises(StoragePathError, match="validate_storage_target"):
-        resolve(storage_target=unvalidated)
+    with pytest.raises(StoragePathError, match="produced by validate_storage_target"):
+        StorageTargetPaths(
+            environment="VALIDATION",
+            canonical_root=ROOT,
+            database_path=DB,
+            realtime_root=SEGMENTS,
+            volume_identity="SYNTHETIC-VOLUME",
+            database_exists=False,
+            realtime_root_exists=False,
+            state=StorageTargetState.ABSENT_REQUIRES_ACTIVATION,
+        )
