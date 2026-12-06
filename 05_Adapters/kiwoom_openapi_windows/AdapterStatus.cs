@@ -2,6 +2,9 @@ namespace AI.Kiwoom.OpenApi.WindowsAdapter;
 
 internal sealed record AdapterStatus(
     string AdapterVersion,
+    string? SourceInstallationId,
+    string StreamEpochId,
+    string? SourceIdentity,
     string State,
     bool OcxCreated,
     bool Connected,
@@ -22,8 +25,13 @@ internal sealed record AdapterStatus(
     DateTimeOffset UpdatedAt,
     string? LastError)
 {
-    public static AdapterStatus Initial(AdapterOptions options) => new(
+    public static AdapterStatus Initial(AdapterOptions options, string streamEpochId) => new(
         AdapterVersion: "0.1.0",
+        SourceInstallationId: options.SourceInstallationId,
+        StreamEpochId: streamEpochId,
+        SourceIdentity: options.SourceInstallationId is null
+            ? null
+            : $"{options.SourceInstallationId}/{streamEpochId}",
         State: "STARTING",
         OcxCreated: false,
         Connected: false,
