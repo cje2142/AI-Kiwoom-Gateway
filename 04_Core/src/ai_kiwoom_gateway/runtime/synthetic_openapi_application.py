@@ -1,9 +1,9 @@
 """Isolated fake-Adapter composition for OpenAPI Futures Storage tests.
 
-This factory is deliberately synthetic-only. It accepts a caller-supplied fake
-Adapter client and a disposable root outside the repository. It never creates
-OpenApiWindowsClient, ConsumerRuntime, credentials, transports, Ops processes,
-or opens SQLite / network connections during composition. It only validates path and schema-file metadata.
+This factory remains synthetic-only. It accepts a caller-supplied fake Adapter
+client and a disposable root outside the repository. It never creates a real
+Adapter client, ConsumerRuntime, credentials, transports, Ops processes, or
+network connections.
 """
 from __future__ import annotations
 
@@ -57,7 +57,6 @@ class SyntheticOpenApiStorageApplication:
         try:
             await self.host.stop(notes="synthetic OpenAPI Storage application shutdown")
         finally:
-            # Host.stop() from NEW does not invoke binding callbacks.
             await self._close_client_callback()
 
 
@@ -66,16 +65,17 @@ def compose_synthetic_openapi_storage_application(
     disposable_root: str | Path,
     session_id: str,
     fake_adapter_client: Any,
+    source_identity: str = _SYNTHETIC_SOURCE_IDENTITY,
     interval_sec: float = 0.01,
     batch_limit: int = 10,
     queue_maxsize: int = 8,
     sequence_range_size: int = 8,
 ) -> SyntheticOpenApiStorageApplication:
-    """Create an inert synthetic application; open no database or network connection.
+    """Create an inert synthetic app with one explicit source stream identity.
 
-    The caller must explicitly seed the checkpoint in a disposable SQLite DB
-    before calling start(). Runtime startup deliberately refuses an absent
-    checkpoint. Production paths and a real OpenApiWindowsClient are rejected.
+    The caller must explicitly seed the checkpoint in this disposable SQLite
+    DB before start(). Runtime refuses an absent checkpoint. Production paths
+    and a real OpenApiWindowsClient are rejected.
     """
     root = Path(disposable_root).expanduser()
     if not root.is_absolute():
@@ -83,6 +83,8 @@ def compose_synthetic_openapi_storage_application(
     root = root.resolve(strict=False)
     if not session_id or not session_id.strip():
         raise ValueError("session_id must not be empty")
+    if not isinstance(source_identity, str) or not source_identity.strip():
+        raise ValueError("source_identity must not be empty")
     if fake_adapter_client is None or not callable(
         getattr(fake_adapter_client, "events_after", None)
     ):
@@ -90,8 +92,6 @@ def compose_synthetic_openapi_storage_application(
     if isinstance(fake_adapter_client, OpenApiWindowsClient):
         raise TypeError("real OpenApiWindowsClient is forbidden in synthetic composition")
 
-    # Keep temporary data outside the checkout so this composition cannot be
-    # pointed accidentally at runtime_data or another repository DB.
     repository_root = Path(__file__).resolve().parents[3].parent.resolve(strict=True)
     if root == repository_root or repository_root in root.parents:
         raise ValueError("disposable_root must be outside the repository")
@@ -99,7 +99,9 @@ def compose_synthetic_openapi_storage_application(
         raise ValueError("disposable_root must already exist; factory never creates directories")
     temp_root = Path(gettempdir()).resolve(strict=True)
     if root == temp_root or not root.is_relative_to(temp_root):
-        raise ValueError("disposable_root must be a dedicated child of the operating-system temporary directory")
+        raise ValueError(
+            "disposable_root must be a dedicated child of the operating-system temporary directory"
+        )
 
     schema_path = Path(__file__).resolve().parents[3] / "storage" / "schema_v0.2.sql"
     if not schema_path.is_file():
@@ -118,7 +120,7 @@ def compose_synthetic_openapi_storage_application(
         queue_maxsize=queue_maxsize,
         sequence_range_size=sequence_range_size,
         schema_version="0.2",
-        openapi_source_identity=_SYNTHETIC_SOURCE_IDENTITY,
+        openapi_source_identity=source_identity,
     )
 
     async def forbidden_submit(*_args: Any, **_kwargs: Any) -> None:
@@ -162,9 +164,7 @@ def compose_synthetic_openapi_storage_application(
     )
     runtime = StorageIngestionRuntime(
         config,
-        components=StorageIngestionComponents(
-            realtime_collectors=(collector,),
-        ),
+        components=StorageIngestionComponents(realtime_collectors=(collector,)),
     )
     host = StorageIngestionHost(runtime, runners=(binding,))
     return SyntheticOpenApiStorageApplication(
