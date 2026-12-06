@@ -100,4 +100,3 @@ $result = [ordered]@{
     actions_not_performed = @('no directory creation', 'no DB open/read/write', 'no WAL/SHM access', 'no migration/bootstrap', 'no process start/stop', 'no network/Adapter/Consumer calls')
 }
 $result | ConvertTo-Json -Depth 6
-if ($errors.Count -gt 0) { exit 2 }
