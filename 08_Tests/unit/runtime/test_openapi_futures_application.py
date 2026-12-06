@@ -171,10 +171,15 @@ def test_runner_is_not_started_and_host_lifecycle_is_not_invoked(tmp_path):
     adapter = FakeAdapter()
     collector = FakeCollector(adapter)
     runner = FakeRunner()
-    compose(runtime=make_runtime(tmp_path, collector=collector), adapter=adapter, collector=collector, runner=runner)
+    app = compose(
+        runtime=make_runtime(tmp_path, collector=collector),
+        adapter=adapter,
+        collector=collector,
+        runner=runner,
+    )
     assert runner.run_calls == 0
-    app = compose(runtime=make_runtime(tmp_path, collector=collector), adapter=adapter, collector=collector, runner=runner)
     assert app.host_application.host.state == "NEW"
+    assert app.host_application.runtime.state == "NEW"
 
 
 def test_runtime_path_mismatch_fails_before_return(tmp_path):
