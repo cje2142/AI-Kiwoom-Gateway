@@ -400,6 +400,17 @@ class StorageIngestionHost:
                 if isinstance(result,BaseException) and not isinstance(result,asyncio.CancelledError):
                     errors.append(result)
 
+        # Runner monitors only observe tasks; collect their completion before
+        # final Host state is published and prevent monitor tasks from leaking.
+        if self._runner_startup_monitors:
+            monitor_results = await asyncio.gather(
+                *self._runner_startup_monitors.values(),
+                return_exceptions=True,
+            )
+            for result in monitor_results:
+                if isinstance(result, BaseException) and not isinstance(result, asyncio.CancelledError):
+                    errors.append(result)
+
         for binding in reversed(self._runners):
             try:
                 await binding.close()
