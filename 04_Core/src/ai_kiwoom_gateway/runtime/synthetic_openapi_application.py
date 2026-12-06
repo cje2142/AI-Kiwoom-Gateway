@@ -13,6 +13,7 @@ from tempfile import gettempdir
 from typing import Any, Awaitable, Callable
 
 from ai_kiwoom_gateway.collectors.openapi_futures import OpenApiFuturesCollector
+from ai_kiwoom_gateway.openapi_windows.client import OpenApiWindowsClient
 from ai_kiwoom_gateway.runtime.openapi_futures_runner import (
     OpenApiFuturesPollingConfig,
     OpenApiFuturesPollingRunner,
@@ -86,7 +87,7 @@ def compose_synthetic_openapi_storage_application(
         getattr(fake_adapter_client, "events_after", None)
     ):
         raise TypeError("fake_adapter_client must expose events_after()")
-    if type(fake_adapter_client).__module__ == "ai_kiwoom_gateway.openapi_windows.client":
+    if isinstance(fake_adapter_client, OpenApiWindowsClient):
         raise TypeError("real OpenApiWindowsClient is forbidden in synthetic composition")
 
     # Keep temporary data outside the checkout so this composition cannot be
@@ -97,8 +98,8 @@ def compose_synthetic_openapi_storage_application(
     if not root.is_dir():
         raise ValueError("disposable_root must already exist; factory never creates directories")
     temp_root = Path(gettempdir()).resolve(strict=True)
-    if not root.is_relative_to(temp_root):
-        raise ValueError("disposable_root must be under the operating-system temporary directory")
+    if root == temp_root or not root.is_relative_to(temp_root):
+        raise ValueError("disposable_root must be a dedicated child of the operating-system temporary directory")
 
     schema_path = Path(__file__).resolve().parents[3] / "storage" / "schema_v0.2.sql"
     if not schema_path.is_file():
