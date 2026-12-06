@@ -11,8 +11,10 @@ from typing import Any, Iterable, Sequence
 
 import apsw
 
+from ai_kiwoom_gateway.errors import DatabaseOperationError
 
-class DatabaseError(RuntimeError):
+
+class DatabaseError(DatabaseOperationError):
     """Project-owned database error preserving the native APSW exception."""
 
 
