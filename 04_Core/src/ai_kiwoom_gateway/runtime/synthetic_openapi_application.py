@@ -3,7 +3,7 @@
 This factory is deliberately synthetic-only. It accepts a caller-supplied fake
 Adapter client and a disposable root outside the repository. It never creates
 OpenApiWindowsClient, ConsumerRuntime, credentials, transports, Ops processes,
-or performs database/network I/O during composition.
+or opens SQLite / network connections during composition. It only validates path and schema-file metadata.
 """
 from __future__ import annotations
 
@@ -70,7 +70,7 @@ def compose_synthetic_openapi_storage_application(
     queue_maxsize: int = 8,
     sequence_range_size: int = 8,
 ) -> SyntheticOpenApiStorageApplication:
-    """Create an inert synthetic application; perform no filesystem/network I/O.
+    """Create an inert synthetic application; open no database or network connection.
 
     The caller must explicitly seed the checkpoint in a disposable SQLite DB
     before calling start(). Runtime startup deliberately refuses an absent
@@ -80,11 +80,6 @@ def compose_synthetic_openapi_storage_application(
     if not root.is_absolute():
         raise ValueError("disposable_root must be absolute")
     root = root.resolve(strict=False)
-    if not root.is_dir():
-        raise ValueError("disposable_root must already exist; factory never creates directories")
-    temp_root = Path(gettempdir()).resolve(strict=True)
-    if not root.is_relative_to(temp_root):
-        raise ValueError("disposable_root must be under the operating-system temporary directory")
     if not session_id or not session_id.strip():
         raise ValueError("session_id must not be empty")
     if fake_adapter_client is None or not callable(
@@ -99,6 +94,11 @@ def compose_synthetic_openapi_storage_application(
     repository_root = Path(__file__).resolve().parents[3].parent.resolve(strict=True)
     if root == repository_root or repository_root in root.parents:
         raise ValueError("disposable_root must be outside the repository")
+    if not root.is_dir():
+        raise ValueError("disposable_root must already exist; factory never creates directories")
+    temp_root = Path(gettempdir()).resolve(strict=True)
+    if not root.is_relative_to(temp_root):
+        raise ValueError("disposable_root must be under the operating-system temporary directory")
 
     schema_path = Path(__file__).resolve().parents[3] / "storage" / "schema_v0.2.sql"
     if not schema_path.is_file():
