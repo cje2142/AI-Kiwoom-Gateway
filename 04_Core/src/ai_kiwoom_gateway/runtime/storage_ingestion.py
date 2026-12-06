@@ -186,11 +186,13 @@ class StorageIngestionRuntime:
                     required = ("store", "allocator", "close")
                     if any(not hasattr(resources, name) for name in required):
                         raise TypeError("storage resources must expose store, allocator and close()")
+                    # Take ownership immediately after creation so every
+                    # subsequent validation/startup failure closes the resource.
+                    self._storage_resources = resources
                     if not isinstance(resources.store, SQLiteStore):
                         raise TypeError("storage resources store must be SQLiteStore")
                     if resources.allocator._connection is not resources.store.connection:
                         raise StorageError("storage resource Store and Allocator must share one connection")
-                    self._storage_resources = resources
                     self._store = resources.store
                 openapi_collectors = tuple(
                     collector for collector in self._components.realtime_collectors
