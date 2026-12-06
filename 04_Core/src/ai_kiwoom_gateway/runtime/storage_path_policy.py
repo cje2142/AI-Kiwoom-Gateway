@@ -8,7 +8,7 @@ explicit read-only inspector so policy tests remain deterministic.
 from __future__ import annotations
 
 import ntpath
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import PureWindowsPath
 from typing import Iterable, Protocol
@@ -35,7 +35,7 @@ class StorageTargetPaths:
     realtime_root_exists: bool
     state: StorageTargetState
     # Structural provenance marker; not an OS or cryptographic attestation.
-    validation_marker: str = ""
+    validation_marker: str = field(default="", repr=False, compare=True)
 
     def __post_init__(self) -> None:
         if self.validation_marker != _VALIDATION_MARKER:
