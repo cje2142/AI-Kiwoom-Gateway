@@ -192,7 +192,7 @@ def test_derived_paths_cannot_be_overridden():
         resolve(storage_target=bad_target)
 
 
-def activation_evidence(*, volume= "SYNTHETIC-VOLUME"):
+def activation_evidence(*, volume="SYNTHETIC-VOLUME"):
     return StorageActivationEvidence(
         approval_id="approval-test-only",
         storage_target_id="release-evidence-test",
@@ -214,7 +214,7 @@ def test_store_factory_capability_is_inert_and_bound_to_uncreated_target():
         evidence=activation_evidence(),
         store_factory=factory,
     )
-    assert capability.target is target() or capability.target.database_path == DB
+    assert capability.target.database_path == DB
     assert capability.factory is factory
     assert capability.capability_id == "store-factory-capability-test"
     assert calls == []
