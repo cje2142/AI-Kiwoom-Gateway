@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path, PureWindowsPath
 
 import pytest
@@ -138,11 +139,16 @@ def test_valid_composition_is_inert_and_preserves_exact_injected_dependencies(tm
     assert app.collector is collector
     assert app.runner is runner
     assert app.runner_binding is binding
+    assert app.host_application.runtime is runtime
+    assert app.host_application.host._runtime is runtime
+    assert app.host_application.host._runners == (binding,)
+    assert app.host_application.host.state == "NEW"
     assert runtime.state == "NEW"
     assert adapter.calls == []
     assert runner.run_calls == 0
     assert app.health_snapshot["composition_state"] == "COMPOSED_INERT"
     assert app.health_snapshot["ready_to_start"] is False
+    assert app.health_snapshot["host"]["host_state"] == "NEW"
 
 
 def test_runtime_factory_is_not_invoked_during_composition(tmp_path):
@@ -165,8 +171,15 @@ def test_runner_is_not_started_and_host_lifecycle_is_not_invoked(tmp_path):
     adapter = FakeAdapter()
     collector = FakeCollector(adapter)
     runner = FakeRunner()
-    compose(runtime=make_runtime(tmp_path, collector=collector), adapter=adapter, collector=collector, runner=runner)
+    app = compose(
+        runtime=make_runtime(tmp_path, collector=collector),
+        adapter=adapter,
+        collector=collector,
+        runner=runner,
+    )
     assert runner.run_calls == 0
+    assert app.host_application.host.state == "NEW"
+    assert app.host_application.runtime.state == "NEW"
 
 
 def test_runtime_path_mismatch_fails_before_return(tmp_path):
@@ -224,5 +237,34 @@ def test_collector_not_in_runtime_components_fails_closed(tmp_path):
     adapter = FakeAdapter()
     collector = FakeCollector(adapter)
     runtime = make_runtime(tmp_path)
-    with pytest.raises(OpenApiFuturesCompositionError, match="already-injected Runtime"):
+    with pytest.raises(OpenApiFuturesCompositionError, match="exactly once"):
+        compose(runtime=runtime, adapter=adapter, collector=collector)
+
+
+def test_duplicate_collector_in_runtime_components_fails_closed(tmp_path):
+    adapter = FakeAdapter()
+    collector = FakeCollector(adapter)
+    runtime = make_runtime(tmp_path, collector=collector)
+    runtime._components = StorageIngestionComponents(realtime_collectors=(collector, collector))
+    with pytest.raises(OpenApiFuturesCompositionError, match="exactly once"):
+        compose(runtime=runtime, adapter=adapter, collector=collector)
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("queue_maxsize", 2048, "queue_maxsize"),
+        ("sequence_range_size", 20000, "sequence_range_size"),
+        ("realtime_max_events", 25, "realtime_max_events"),
+        ("config_hash", "different-config", "config_hash"),
+        ("host_instance_id", "different-host", "host_instance_id"),
+        ("openapi_source_identity", None, "SourceIdentity"),
+    ],
+)
+def test_runtime_operational_config_mismatch_fails_closed(tmp_path, field, value, message):
+    adapter = FakeAdapter()
+    collector = FakeCollector(adapter)
+    runtime = make_runtime(tmp_path, collector=collector)
+    runtime._config = replace(runtime._config, **{field: value})
+    with pytest.raises(OpenApiFuturesCompositionError, match=message):
         compose(runtime=runtime, adapter=adapter, collector=collector)
