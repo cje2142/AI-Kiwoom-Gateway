@@ -9,6 +9,7 @@ import pytest
 from ai_kiwoom_gateway.capture.models import PendingRawCapture
 from ai_kiwoom_gateway.errors import StorageError
 from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
+from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
 from ai_kiwoom_gateway.collectors.openapi_futures import OpenApiFuturesCollector
 from ai_kiwoom_gateway.runtime.storage_ingestion import (
     StorageIngestionComponents,
@@ -378,3 +379,83 @@ def test_schema_version_mismatch_fails_closed_without_mutating_v01(tmp_path):
     assert version == "0.1"
     assert checkpoint_table is None
     reopened.close()
+
+
+
+@pytest.mark.asyncio
+async def test_runtime_owns_injected_storage_resources_and_closes_owner_once(tmp_path):
+    class ResourceOwner:
+        def __init__(self, store, allocator):
+            self.store = store
+            self.allocator = allocator
+            self.close_calls = 0
+
+        def close(self):
+            self.close_calls += 1
+            self.store.close()
+
+    db_path = tmp_path / "runtime-owned-apsw.sqlite3"
+    store = SQLiteStore.open(db_path)
+    store.initialize_schema("04_Core/storage/schema_v0.1.sql", expected_version="0.1")
+    resources = ResourceOwner(
+        store,
+        StoreSequenceAllocator(store.connection, range_size=8),
+    )
+    factory_calls = 0
+
+    def resources_factory():
+        nonlocal factory_calls
+        factory_calls += 1
+        return resources
+
+    runtime = StorageIngestionRuntime(
+        _config(tmp_path, session_id="injected-resource-owner"),
+        storage_resources_factory=resources_factory,
+    )
+
+    await runtime.start()
+    try:
+        assert factory_calls == 1
+        assert runtime.store is resources.store
+        assert runtime.writer._store is resources.store
+        assert runtime.writer._allocator is resources.allocator
+        assert runtime.writer._allocator._connection is runtime.store.connection
+        ack = await runtime.submit(
+            _capture("injected-resource-owner", "injected-resource-capture")
+        )
+        assert ack.status == "PERSISTED"
+    finally:
+        await runtime.stop(notes="injected resource owner test")
+
+    assert resources.close_calls == 1
+    assert runtime.state == "CLOSED"
+
+
+@pytest.mark.asyncio
+async def test_runtime_rejects_injected_resources_with_mismatched_allocator_connection(tmp_path):
+    store = SQLiteStore.open(tmp_path / "runtime-resource-mismatch.sqlite3")
+    other_store = SQLiteStore.open(tmp_path / "runtime-resource-other.sqlite3")
+    store.initialize_schema("04_Core/storage/schema_v0.1.sql", expected_version="0.1")
+    other_store.initialize_schema("04_Core/storage/schema_v0.1.sql", expected_version="0.1")
+
+    class ResourceOwner:
+        def __init__(self):
+            self.store = store
+            self.allocator = StoreSequenceAllocator(other_store.connection)
+            self.close_calls = 0
+
+        def close(self):
+            self.close_calls += 1
+            store.close()
+            other_store.close()
+
+    resources = ResourceOwner()
+    runtime = StorageIngestionRuntime(
+        _config(tmp_path, session_id="resource-mismatch"),
+        storage_resources_factory=lambda: resources,
+    )
+    with pytest.raises(StorageError, match="must share one connection"):
+        await runtime.start()
+
+    assert resources.close_calls == 1
+    assert runtime.state == "FAILED"
