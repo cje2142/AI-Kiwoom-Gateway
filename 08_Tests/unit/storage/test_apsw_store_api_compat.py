@@ -409,9 +409,10 @@ def test_store_boundary_uses_one_apsw_connection_and_row_blob_contract(tmp_path:
         db.execute(
             "CREATE TABLE boundary_sample(id INTEGER PRIMARY KEY, name TEXT, payload BLOB NOT NULL)"
         )
+        payload = b"\x00\x01\xff"
         db.execute(
             "INSERT INTO boundary_sample(name,payload) VALUES (?,?)",
-            ("synthetic", db.binary(b"\x00\x01\xff")),
+            ("synthetic", db.binary(payload)),
         )
         db.commit()
 
@@ -422,7 +423,7 @@ def test_store_boundary_uses_one_apsw_connection_and_row_blob_contract(tmp_path:
         assert row is not None
         assert row[0] == 1
         assert row["name"] == "synthetic"
-        assert bytes(row["payload"]) == b"\\x00\\x01\\xff"
+        assert bytes(row["payload"]) == payload
         assert len(row) == 3
         assert row.keys() == ["id", "name", "payload"]
 
