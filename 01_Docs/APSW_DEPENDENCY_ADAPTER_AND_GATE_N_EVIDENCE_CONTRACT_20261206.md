@@ -155,6 +155,67 @@ The earlier adapter design requires schema execution as one defined transaction 
 3. Add paired stdlib/adapter tests for the chosen contract, including WAL PRAGMA outside the transaction and failure after an earlier DDL statement.
 4. Do not silently claim both behaviors are equivalent.
 
+
+## 3A. Concrete production Store coupling inventory — reviewed 2026-12-06
+
+Source files reviewed from `feat/apsw-store-api-compat-tests-20261206`:
+- `04_Core/src/ai_kiwoom_gateway/storage/sqlite_store.py`
+- `04_Core/src/ai_kiwoom_gateway/storage/sequence_allocator.py`
+- Existing synthetic parity test: `08_Tests/unit/storage/test_apsw_store_api_compat.py`
+
+Observed production coupling in `SQLiteStore`:
+- Constructor annotation is `sqlite3.Connection`; `open()` creates the connection with `sqlite3.connect()` and assigns `sqlite3.Row`.
+- Schema initialization invokes `connection.executescript()`, commits, catches `sqlite3.Error`, rolls back and wraps the error as `StorageError`.
+- Raw payload binding invokes `sqlite3.Binary(capture.payload_raw)`; row return annotations expose `sqlite3.Row`.
+- Store read/write methods depend on `execute()`, cursor `rowcount`, `fetchone()`, `fetchall()`, `commit()`, `rollback()`, and `close()`.
+- Source cursor persistence explicitly uses `BEGIN IMMEDIATE`, compares named row values, inserts Raw, applies a compare-and-set UPDATE, and requires `rowcount == 1` before commit. Failure must roll back both Raw and cursor.
+- Metrics success/failure are recorded around commit/rollback paths; adapter translation must preserve the Store-visible error hierarchy and original APSW exception as cause.
+
+Observed production coupling in `StoreSequenceAllocator`:
+- Constructor annotation is `sqlite3.Connection`; it stores the injected connection.
+- `_reserve_range()` uses `connection.cursor()`, cursor `execute()/fetchone()`, `BEGIN IMMEDIATE`, connection `commit()/rollback()`, and catches `sqlite3.Error`.
+- Store and allocator must receive the identical adapter connection object; a second connection or path-based reopen violates the single-connection design.
+
+### Required narrow adapter surface (contract, not implementation)
+
+1. Connection protocol: `execute(sql, bindings)`, `cursor()`, `commit()`, `rollback()`, `executescript(script)`, `close()`, and a reliable transaction-state query for validation/cleanup. Every call delegates to exactly one owned APSW connection.
+2. Cursor protocol: `execute()` returns a cursor-compatible object; `fetchone()`, `fetchall()`, and a reliable affected-row `rowcount` are required. Do not derive CAS success from total connection changes when triggers or prior statements could make it ambiguous.
+3. Row contract: integer and column-name indexing, stable column order, `keys()`, `len()`, iteration, NULL behavior and byte-preserving BLOB values.
+4. Exception contract: translate all APSW operational failures that the Store currently catches into one project-owned database exception type caught at Store/Allocator boundaries; retain the native APSW exception as `__cause__`. Preserve constraint versus busy/locked classification for policy decisions.
+5. Binary contract: accept the current `sqlite3.Binary()` memoryview input during compatibility transition, and preserve exact bytes/hash. The final adapter should expose a project-owned BLOB binder so production modules no longer import sqlite3.
+6. Transaction contract: explicit `BEGIN IMMEDIATE`, commit, rollback, failure while a transaction is active, and autocommit-state checks must be deterministic. A failed CAS must leave no Raw row and must not advance the source cursor.
+7. Lifetime contract: Store and allocator share the exact same connection object; one owner closes it exactly once; every operation after close fails deterministically.
+8. Composition contract: production `SQLiteStore.open()` must not bypass the approved new-database factory. Runtime/Writer activation is outside this work item.
+
+### Schema-script behavior decision
+
+For this compatibility stage, preserve and test the observed legacy `sqlite3.executescript()` contract: completed earlier statements remain when a later statement fails unless the script itself explicitly starts a transaction. Do not silently wrap the script in `BEGIN` or claim atomic schema initialization. The v0.1/v0.2 scripts currently place `PRAGMA journal_mode=WAL` before DDL; journal-mode changes must remain outside a transaction.
+
+Any future atomic-schema redesign is a separate, explicit contract change requiring a migration decision, paired tests, PRAGMA ordering, rollback semantics and metrics behavior. It is not part of the first production adapter compatibility slice.
+
+### What existing tests do not yet prove
+
+- PR #219's 17/17 is a test-only facade result, not a maintained production adapter implementation.
+- The facade currently emulates sqlite3-facing Row/Binary/error behavior. It does not prove the adapter itself has stable ownership, final close semantics, busy/locked timeout classification, or a supported SQLite-owned HANDLE bridge in the same integration HEAD.
+- APSW linked SQLite version and the stdlib linked SQLite version differ; schema parity tests must continue to run against the same disposable schema inputs and record both version tuples.
+- The previously observed duplicate script call in `SQLiteStore.initialize_schema()` requires a separate source-level review before any adapter integration. Do not alter it as part of this contract-only work without a focused regression test and explicit justification.
+
+### Minimal next implementation / owner validation slice
+
+Implement the adapter as a new isolated module without changing Store, Allocator, Writer, Runtime or Consumer. First test the adapter directly on `tmp_path` disposable databases:
+- adapter row/column/BLOB/NULL contract;
+- affected-row behavior for successful and zero-row CAS updates;
+- translated constraint and busy/locked exceptions with native causes;
+- BEGIN IMMEDIATE / commit / rollback / failed statement / autocommit state;
+- script partial-failure behavior and WAL pragma ordering;
+- same adapter object injected into actual Store and allocator, while both use one underlying APSW connection;
+- close exactly once and closed-object rejection;
+- no second connection, no path reopen and no operational paths.
+
+Only after these direct-adapter tests pass should the existing 17-test Store-facing compatibility slice be repeated against the maintained adapter rather than the test facade. Keep this as owner-run Windows validation at an exact recorded commit; no Actions.
+
+No production implementation, runtime switch, DB migration or Gate N pass is claimed by this review.
+
 ## 4. Actual Windows HANDLE identity
 
 Only the documented SQLite file-control operation on the actual APSW main database file object can establish this boundary:
