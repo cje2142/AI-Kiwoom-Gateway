@@ -19,6 +19,9 @@ internal sealed class FuturesRealtimeEventStore
 
     public void Publish(FuturesRealtimeEvent value)
     {
+        if (!string.Equals(value.SourceIdentity, _sourceIdentity, StringComparison.Ordinal))
+            throw new InvalidOperationException("Futures event source identity does not match this Adapter stream epoch");
+
         if (value.EventType == "FUTURES_TRADE_RAW")
             Volatile.Write(ref _trade, value);
         else if (value.EventType == "FUTURES_ORDERBOOK_RAW")
