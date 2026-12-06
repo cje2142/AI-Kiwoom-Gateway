@@ -56,6 +56,13 @@ if (-not (Test-Path -LiteralPath $configPath -PathType Leaf)) {
 $config = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
 
 $errors = New-Object 'System.Collections.Generic.List[string]'
+$schemaSha256 = $null
+$schemaGitBlobSha = $null
+$databaseExists = $null
+$availableFreeBytes = $null
+$aclProbePath = $null
+$aclOwner = $null
+$aclRuleCount = $null
 foreach ($field in @('enabled', 'activation_authorized', 'production_path_allowed', 'network_start_allowed', 'oauth_allowed', 'live_subscription_allowed', 'execution_enabled', 'orders_authorized')) {
     if ([bool]$config.$field) {
         $errors.Add("$field must remain false")
@@ -83,7 +90,7 @@ try {
             $errors.Add('Schema file does not declare storage_schema_version 0.2')
         }
         $schemaSha256 = (Get-FileHash -LiteralPath $schemaPath -Algorithm SHA256).Hash.ToLowerInvariant()
-        $schemaGitBlobSha = (& git -C $repo hash-object --no-filters -- $schemaPath).Trim()
+        $schemaGitBlobSha = (& git -C $repo hash-object --path=04_Core/storage/schema_v0.2.sql -- $schemaPath).Trim()
         if ($LASTEXITCODE -ne 0) {
             $errors.Add('Unable to compute schema Git blob SHA')
         } elseif ($schemaGitBlobSha -ne [string]$config.schema_git_blob_sha) {
@@ -150,6 +157,7 @@ $result = [ordered]@{
     schema_version = [string]$config.schema_version
     schema_sha256 = $schemaSha256
     schema_git_blob_sha = $schemaGitBlobSha
+    schema_git_blob_sha_expected = [string]$config.schema_git_blob_sha
     available_free_bytes = $availableFreeBytes
     required_free_bytes = [long]$config.disk_free_floor_bytes
     acl_snapshot_path = $aclProbePath
