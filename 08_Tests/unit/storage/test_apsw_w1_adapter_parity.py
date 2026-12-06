@@ -27,7 +27,7 @@ class _ApswCursorFacade:
         self._cursor.execute(sql, bindings)
         description = self._cursor.getdescription()
         self._columns = tuple(column[0] for column in description) if description else ()
-        self.rowcount = int(self._connection.raw.changes())
+        self.rowcount = int(self._cursor.getconnection().changes())
         return self
 
     def fetchone(self) -> "_RowCompat | None":
@@ -196,8 +196,8 @@ def test_transaction_failure_rolls_back_script_objects(tmp_path: Path) -> None:
     try:
         with pytest.raises(apsw.SQLError):
             connection.executescript(
-                "CREATE TABLE first_table(id INTEGER);\\n"
-                "INSERT INTO missing_table(id) VALUES (1);\\n"
+                "CREATE TABLE first_table(id INTEGER);\n"
+                "INSERT INTO missing_table(id) VALUES (1);\n"
             )
         objects = connection.execute(
             "SELECT name FROM sqlite_master WHERE type='table' AND name='first_table'"
