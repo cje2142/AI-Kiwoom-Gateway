@@ -157,8 +157,8 @@ class StorageIngestionHost:
         async def wait_one(binding: StorageRunnerBinding) -> None:
             task = self._tasks[binding.name]
             if binding.wait_ready is None:
-                # Backward-compatible runners without an explicit handshake
-                # become ready after their task has entered the run coroutine.
+                # Compatibility fallback: one event-loop turn only. New
+                # operational runners must provide an explicit readiness signal.
                 await asyncio.sleep(0)
                 if task.done():
                     error = task.exception() if not task.cancelled() else None
@@ -169,7 +169,7 @@ class StorageIngestionHost:
                 waiter = asyncio.create_task(
                     binding.wait_ready(), name=f"storage-runner-ready-{binding.name}"
                 )
-                done, pending = await asyncio.wait(
+                done, _pending = await asyncio.wait(
                     (task, waiter),
                     timeout=self._runner_startup_timeout_sec,
                     return_when=asyncio.FIRST_COMPLETED,
@@ -191,7 +191,20 @@ class StorageIngestionHost:
                 raise StorageError(f"Runner {binding.name} exited during readiness") from error
             self._runner_ready[binding.name] = True
 
-        await asyncio.gather(*(wait_one(binding) for binding in self._runners))
+        waiters = [asyncio.create_task(wait_one(binding)) for binding in self._runners]
+        done, pending = await asyncio.wait(
+            waiters,
+            timeout=self._runner_startup_timeout_sec,
+        )
+        if pending:
+            for waiter in pending:
+                waiter.cancel()
+            await asyncio.gather(*pending, return_exceptions=True)
+            raise StorageError("Storage Runner readiness handshake timed out")
+        results = await asyncio.gather(*done, return_exceptions=True)
+        failures = [result for result in results if isinstance(result, BaseException)]
+        if failures:
+            raise failures[0]
 
     async def _stop_started_runners(self) -> None:
         for task in self._tasks.values():
