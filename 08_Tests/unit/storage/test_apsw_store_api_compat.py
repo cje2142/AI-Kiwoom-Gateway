@@ -119,14 +119,15 @@ class _ApswConnection:
         if pending.strip():
             raise ValueError("incomplete SQL script")
 
-        # Schema scripts contain PRAGMA journal_mode=WAL, which SQLite rejects
-        # inside a transaction. Apply only that connection-level PRAGMA before
-        # the explicit atomic DDL/DML transaction; execute all remaining SQL
-        # statements in the transaction below.
+        # SQLite rejects journal_mode changes inside a transaction. The
+        # schema's connection PRAGMAs must therefore execute before BEGIN.
         transactional: list[str] = []
         for statement in statements:
-            normalized = " ".join(statement.upper().split())
-            if normalized.startswith("PRAGMA JOURNAL_MODE"):
+            normalized = " ".join(statement.upper().rstrip(";").split())
+            if normalized in {
+                "PRAGMA JOURNAL_MODE=WAL",
+                "PRAGMA FOREIGN_KEYS=ON",
+            }:
                 self.raw.execute(statement)
             else:
                 transactional.append(statement)
