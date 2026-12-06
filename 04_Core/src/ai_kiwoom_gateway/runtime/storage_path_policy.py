@@ -34,6 +34,25 @@ class StorageTargetPaths:
     database_exists: bool
     realtime_root_exists: bool
     state: StorageTargetState
+    # Set only by validate_storage_target(). This is a structural provenance
+    # marker for trusted composition, not a cryptographic/OS attestation.
+    validation_marker: str = ""
+
+
+_VALIDATION_MARKER = "storage-path-policy-v1"
+
+
+def is_validated_storage_target(target: StorageTargetPaths) -> bool:
+    """Return whether the value was produced with this policy marker.
+
+    This prevents accidental/direct dataclass construction from being treated
+    as an inspector-validated target. It does not authenticate the Inspector
+    or prove the real machine state; production evidence remains a separate gate.
+    """
+    return (
+        isinstance(target, StorageTargetPaths)
+        and target.validation_marker == _VALIDATION_MARKER
+    )
 
 
 class StoragePathInspector(Protocol):
@@ -161,4 +180,5 @@ def validate_storage_target(
         database_exists=database_exists,
         realtime_root_exists=inspector.exists(realtime_root),
         state=state,
+        validation_marker=_VALIDATION_MARKER,
     )
