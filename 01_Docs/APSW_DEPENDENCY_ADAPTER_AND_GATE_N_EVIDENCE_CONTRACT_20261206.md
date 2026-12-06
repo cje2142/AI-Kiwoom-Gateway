@@ -1,0 +1,108 @@
+# APSW Dependency, Store Adapter and Gate N Evidence Contract
+
+작성일: 2026-12-06 (KST)
+Status: EVIDENCE CONTRACT / NO PRODUCTION APPROVAL
+Baseline: PR #219 HEAD `f9813a2b2b930577d2c5321a17aea014cd477239`
+
+## 1. Current verified baseline
+
+- Owner Windows validation at PR #219 HEAD `f9813a2b2b930577d2c5321a17aea014cd477239`: 17 passed, 0 failed.
+- Reported environment: Windows, Python 3.12.10 x64, pytest 9.2.0, APSW 3.54.1.0, APSW-linked SQLite 3.54.1.
+- The tests are synthetic API/connection-boundary tests. A test-only facade wraps one APSW connection and exercises actual SQLiteStore and StoreSequenceAllocator methods.
+- Production SQLiteStore still imports stdlib sqlite3, opens with sqlite3.connect(), installs sqlite3.Row, binds sqlite3.Binary(), catches sqlite3.Error and uses sqlite3.Connection.executescript().
+- StoreSequenceAllocator also imports sqlite3 and catches sqlite3.Error.
+- No production APSW adapter exists and no production migration is approved.
+
+## 2. Dependency decision — not approved
+
+Observed runtime versions are feasibility evidence only. They do not establish the downloaded wheel origin, integrity, ABI suitability or reproducible deployment.
+
+Before adding APSW to a production dependency lock or install path, record:
+1. Exact distribution version and selected wheel filename.
+2. Download origin: configured package index identity/URL (redact credentials), or official release/source URL.
+3. SHA256 computed from the actual wheel file. Do not substitute installed module hashes or RECORD hashes.
+4. Wheel compatibility tags and target tuple: CPython 3.12, Windows x64 (`win_amd64`) for the currently tested deployment, plus Python implementation/version and architecture.
+5. Installed distribution metadata, module path, APSW version, linked SQLite version, VFS name and relevant compile options.
+6. Reproducible installation command using an approved index/source and hash-checking mode.
+7. License, security/update policy and supported deployment architecture.
+8. Explicit policy for the APSW-linked SQLite version, distinct from stdlib SQLite. Current reported versions differ: 3.54.1 vs 3.49.1.
+
+No install, upgrade, dependency-file edit or packaging approval is included here. Without the actual wheel and origin evidence, dependency status remains UNVERIFIED.
+
+## 3. Production adapter contract
+
+The production adapter must be a maintained component, not the PR #219 test facade.
+
+- One physical APSW connection only. No secondary stdlib connection, path reopen, hidden connection or alternate database fallback.
+- A small project-owned DB protocol for connection, cursor, row and error behavior. Store and Allocator consume that protocol rather than importing APSW.
+- Row preserves integer and column-name access, keys/length, stable column order and NULL behavior.
+- BLOB binding uses immutable bytes/bytes-like input with tested round-trip equality and digest preservation. Production APSW path must not depend on sqlite3.Binary.
+- APSW exceptions are translated at the adapter boundary into a project-owned database exception caught by Store. Preserve the original exception as `__cause__` and retain busy/locked/constraint distinctions.
+- Cursor rowcount must reliably report affected rows for CAS updates; unavailable or ambiguous metadata fails closed.
+- Busy timeout, foreign_keys, journal_mode, synchronous and transaction policy are applied and read back explicitly.
+- BEGIN IMMEDIATE, commit, rollback, active-transaction and use-after-close behavior are tested.
+- Exactly one owner closes the connection. The adapter must never CloseHandle() a HANDLE owned by SQLite/APSW.
+- An eventual production composition must prevent `SQLiteStore.open()` from bypassing the approved new-database factory.
+
+### executescript contract discrepancy
+
+PR #219 tests reproduce the observed stdlib sqlite3.executescript() behavior used by today's Store: completed statements may remain after a later statement fails when no explicit transaction wraps the script.
+
+The earlier adapter design requires schema execution as one defined transaction with no partial schema on failure. These are different contracts. Before production adapter implementation:
+1. Decide whether to preserve legacy executescript behavior or intentionally strengthen schema initialization to an explicit atomic transaction.
+2. If strengthening, specify transaction ownership, PRAGMA ordering (journal_mode cannot change inside a transaction), rollback behavior, metrics behavior and retry semantics.
+3. Add paired stdlib/adapter tests for the chosen contract, including WAL PRAGMA outside the transaction and failure after an earlier DDL statement.
+4. Do not silently claim both behaviors are equivalent.
+
+## 4. Actual Windows HANDLE identity
+
+Only the documented SQLite file-control operation on the actual APSW main database file object can establish this boundary:
+- Obtain `SQLITE_FCNTL_WIN32_GET_HANDLE` from the same live APSW connection that the Store will use.
+- Never use a second path-opened handle as a substitute for the SQLite-owned handle.
+- Compare the live SQLite HANDLE against the held CREATE_NEW reservation HANDLE by volume identity plus stable 128-bit FileId where supported.
+- Unsupported file-control, filesystem/API capability, invalid or stale handle, identity mismatch, or lifecycle ambiguity is BLOCKED; no weaker fallback.
+- Never close SQLite's returned HANDLE independently.
+- Re-run the exact bridge test at the candidate integration HEAD and record HEAD, Windows build, Python/architecture, APSW/SQLite version, VFS, filesystem class, sanitized identity result, full test outcome, cleanup outcome and clean worktree status.
+
+The prior one-test prototype PASS at `1dcec25456335f19bd959f0e892af2d47cc32b0a` proves the bridge for that isolated commit and environment only. It does not prove PR #219 HEAD includes or revalidates this boundary.
+
+## 5. Gate N evidence matrix
+
+Gate N remains PARTIAL until all evidence is established on the same candidate integration HEAD and supported Windows filesystem/runtime tuple.
+
+| Gate | Required evidence | Current state |
+|---|---|---|
+| N1 | Approved absent target, existing parent, canonical path and approved volume | Prior path-policy work exists; not re-proven at candidate APSW integration HEAD |
+| N2 | CREATE_NEW exclusive reservation; collision non-destructive | Earlier Windows reservation tests exist |
+| N3 | APSW opens the reserved file while reservation is held | Isolated prototype evidence exists |
+| N4 | Actual SQLite main-db HANDLE obtained via supported file-control | Isolated prototype PASS exists |
+| N5 | Reserved HANDLE and SQLite HANDLE identity equal by volume + 128-bit FileId | Isolated prototype PASS exists |
+| N6 | Same SQLite connection performs synthetic schema/data commit, readback and integrity check | Isolated prototype PASS exists |
+| N7 | Reservation released only after identity and database checks pass | Prototype sequence exists; factory cleanup/failure evidence must be tied to final candidate |
+| N8 | Stage-by-stage failure cleanup; delete only attempt-created files; ambiguous cleanup requires manual inspection | Partial failure tests; complete factory-level matrix not established |
+| N9 | Collision, path/reparse, volume mismatch, unsupported API, lock and cleanup ambiguity fail closed | Negative tests exist; exact integrated factory evidence not established |
+| N10 | Runtime composition injects one Store connection shared by Store, Allocator and Writer | Store/Allocator test-only identity proof exists; Writer/runtime composition not yet proved |
+
+A Gate N pass only permits considering a synthetic/validation new-database factory on the exact tested tuple. It does not authorize production, operational DB or live runtime use.
+
+## 6. Gate A — remains BLOCKED
+
+Do not open, inspect, hash, copy, back up, migrate or probe an existing operational/Legacy DB or its WAL/SHM. Gate A requires separate authorization, metadata-only preflight, verified backup/restore on disposable copies, v0.1/v0.2 compatibility and migration plan, same-handle identity, sidecar/journal behavior on disposable copies, exact single-connection composition and later explicit operational authorization.
+
+## 7. Minimum next actions
+
+1. Owner supplies read-only Windows evidence for actual APSW wheel filename, origin, SHA256, compatibility tags and installed runtime tuple.
+2. Keep dependency approval pending until those records are reviewed.
+3. Resolve the executescript contract discrepancy before implementing the production adapter.
+4. If dependency/ABI gates pass, implement only the narrow synthetic adapter contract in an isolated branch, with no Writer/Runtime/Consumer activation.
+5. Re-run actual SQLite-owned HANDLE identity and Gate N failure/cleanup matrix at the exact adapter integration HEAD.
+6. Reassess Gate N only after the same-HEAD evidence matrix is complete.
+
+## 8. Non-actions
+
+- No production code migration or dependency pin in this evidence-contract change.
+- No Main edit, PR merge, Ready transition or GitHub Actions.
+- No Writer/Runtime/Adapter/Consumer lifecycle or activation.
+- No existing/operational/Legacy DB or WAL/SHM access.
+- No credentials, provider/network calls, orders or execution.
+- All PRs remain Draft/Open/Unmerged.
