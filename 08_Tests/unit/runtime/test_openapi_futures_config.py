@@ -64,6 +64,7 @@ def resolve(mapping=None, **kwargs):
         schema_git_blob_sha=SCHEMA_SHA,
         source_identity=IDENTITY,
         release_evidence_id="release-evidence-test",
+        storage_target_id="storage-target-test",
         **kwargs,
     )
 
@@ -135,6 +136,7 @@ def test_duplicate_json_keys_are_rejected():
             schema_git_blob_sha=SCHEMA_SHA,
             source_identity=IDENTITY,
             release_evidence_id="release-evidence-test",
+            storage_target_id="storage-target-test",
         )
 
 
@@ -156,6 +158,7 @@ def test_missing_or_malformed_source_identity_rejected(identity):
             collector_id="kiwoom-openapi-windows-futures",
             host_instance_id="host-test-1",
             release_evidence_id="release-evidence-test",
+            storage_target_id="storage-target-test",
             config_hash="config-test",
         )
 
@@ -195,7 +198,7 @@ def test_derived_paths_cannot_be_overridden():
 def activation_evidence(*, volume="SYNTHETIC-VOLUME"):
     return StorageActivationEvidence(
         approval_id="approval-test-only",
-        storage_target_id="release-evidence-test",
+        storage_target_id="storage-target-test",
         volume_identity=volume,
         db_creation_authorization_id="db-create-test-only",
         store_factory_capability_id="store-factory-capability-test",
