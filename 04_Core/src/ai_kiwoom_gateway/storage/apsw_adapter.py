@@ -138,6 +138,13 @@ class APSWConnectionAdapter:
     def _translate(self, exc: apsw.Error) -> DatabaseError:
         return DatabaseError(str(exc))
 
+    def _execute_with_translation(self, sql: str) -> None:
+        self._ensure_open()
+        try:
+            self._raw.execute(sql)
+        except apsw.Error as exc:
+            raise self._translate(exc) from exc
+
     def _execute_raw(self, sql: str, bindings: Sequence[Any] = ()) -> apsw.Cursor:
         self._ensure_open()
         try:
@@ -178,19 +185,13 @@ class APSWConnectionAdapter:
         self._ensure_open()
         if self._raw.get_autocommit():
             return
-        try:
-            self._raw.execute("COMMIT")
-        except apsw.Error as exc:
-            raise self._translate(exc) from exc
+        self._execute_with_translation("COMMIT")
 
     def rollback(self) -> None:
         self._ensure_open()
         if self._raw.get_autocommit():
             return
-        try:
-            self._raw.execute("ROLLBACK")
-        except apsw.Error as exc:
-            raise self._translate(exc) from exc
+        self._execute_with_translation("ROLLBACK")
 
     @staticmethod
     def blob(value: bytes | bytearray | memoryview) -> bytes:
