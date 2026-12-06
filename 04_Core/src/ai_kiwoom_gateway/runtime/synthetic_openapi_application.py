@@ -9,7 +9,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from tempfile import gettempdir
+from typing import Any, Awaitable, Callable
 
 from ai_kiwoom_gateway.collectors.openapi_futures import OpenApiFuturesCollector
 from ai_kiwoom_gateway.runtime.openapi_futures_runner import (
@@ -40,27 +41,23 @@ class SyntheticOpenApiStorageApplication:
     collector: OpenApiFuturesCollector
     runner: OpenApiFuturesPollingRunner
     _client: Any
-    _client_closed: bool = False
+    _close_client_callback: Callable[[], Awaitable[None]]
 
     async def start(self) -> None:
         """Host starts Runtime/Writer and resolves checkpoint before Runner."""
         try:
             await self.host.start()
         except BaseException:
-            await self._close_client()
+            await self._close_client_callback()
             raise
 
     async def stop(self) -> None:
         """Stop Host-owned Runner before closing its fake client and Runtime."""
-        await self.host.stop(notes="synthetic OpenAPI Storage application shutdown")
-
-    async def _close_client(self) -> None:
-        if self._client_closed:
-            return
-        close = getattr(self._client, "aclose", None)
-        if callable(close):
-            await close()
-        self._client_closed = True
+        try:
+            await self.host.stop(notes="synthetic OpenAPI Storage application shutdown")
+        finally:
+            # Host.stop() from NEW does not invoke binding callbacks.
+            await self._close_client_callback()
 
 
 def compose_synthetic_openapi_storage_application(
@@ -79,9 +76,15 @@ def compose_synthetic_openapi_storage_application(
     before calling start(). Runtime startup deliberately refuses an absent
     checkpoint. Production paths and a real OpenApiWindowsClient are rejected.
     """
-    root = Path(disposable_root)
+    root = Path(disposable_root).expanduser()
     if not root.is_absolute():
         raise ValueError("disposable_root must be absolute")
+    root = root.resolve(strict=False)
+    if not root.is_dir():
+        raise ValueError("disposable_root must already exist; factory never creates directories")
+    temp_root = Path(gettempdir()).resolve(strict=True)
+    if not root.is_relative_to(temp_root):
+        raise ValueError("disposable_root must be under the operating-system temporary directory")
     if not session_id or not session_id.strip():
         raise ValueError("session_id must not be empty")
     if fake_adapter_client is None or not callable(
@@ -93,12 +96,8 @@ def compose_synthetic_openapi_storage_application(
 
     # Keep temporary data outside the checkout so this composition cannot be
     # pointed accidentally at runtime_data or another repository DB.
-    repository_root = Path(__file__).resolve().parents[3].parent
-    try:
-        root.relative_to(repository_root)
-    except ValueError:
-        pass
-    else:
+    repository_root = Path(__file__).resolve().parents[3].parent.resolve(strict=True)
+    if root == repository_root or repository_root in root.parents:
         raise ValueError("disposable_root must be outside the repository")
 
     schema_path = Path(__file__).resolve().parents[3] / "storage" / "schema_v0.2.sql"
@@ -140,11 +139,20 @@ def compose_synthetic_openapi_storage_application(
         ),
     )
 
-    async def close_binding() -> None:
-        await runner.close()
+    client_closed = False
+
+    async def close_client() -> None:
+        nonlocal client_closed
+        if client_closed:
+            return
         close = getattr(fake_adapter_client, "aclose", None)
         if callable(close):
             await close()
+        client_closed = True
+
+    async def close_binding() -> None:
+        await runner.close()
+        await close_client()
 
     binding = StorageRunnerBinding(
         name="synthetic-openapi-futures",
@@ -164,4 +172,5 @@ def compose_synthetic_openapi_storage_application(
         collector=collector,
         runner=runner,
         _client=fake_adapter_client,
+        _close_client_callback=close_client,
     )
