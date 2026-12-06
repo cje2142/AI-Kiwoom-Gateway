@@ -167,10 +167,15 @@ class WindowsExclusiveAPSWDatabaseFactory:
             created = True
             reserved_identity = self._file_identity(reservation)
 
-            raw = apsw.Connection(str(path), flags=apsw.SQLITE_OPEN_READWRITE)
-            adapter = APSWConnectionAdapter(raw, timeout=timeout)
+            raw = apsw.Connection(
+                str(path),
+                flags=apsw.SQLITE_OPEN_READWRITE | apsw.SQLITE_OPEN_CREATE,
+            )
+            adapter = APSWConnectionAdapter(raw)
+            # Apply the configured busy timeout on the exact SQLite connection.
+            adapter.execute("PRAGMA busy_timeout = ?", (int(timeout * 1000),))
             sqlite_handle = sqlite_main_db_handle(raw)
-            sqlite_identity = self._file_identity(wintypes.HANDLE(sqlite_handle))
+            sqlite_identity = self._file_identity(sqlite_handle)
             if sqlite_identity != reserved_identity:
                 raise StorageError("SQLite-owned main DB HANDLE does not match CREATE_NEW reservation")
 
