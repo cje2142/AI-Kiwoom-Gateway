@@ -32,6 +32,15 @@ internal static class AdapterSelfTest
                 || status.StreamEpochId != "00000000-0000-4000-8000-000000000002"
                 || status.SourceIdentity != "00000000-0000-4000-8000-000000000001/00000000-0000-4000-8000-000000000002")
                 return Fail("source_identity_epoch_contract");
+
+            try
+            {
+                AdapterOptions.Parse(new[] { "--source-installation-id", "not-a-uuid" });
+                return Fail("invalid_source_installation_id_accepted");
+            }
+            catch (ArgumentException)
+            {
+            }
             if (status.ExecutionEnabled)
                 return Fail("execution_must_be_disabled");
             if (status.BindHost != "127.0.0.1")
@@ -148,6 +157,14 @@ internal static class AdapterSelfTest
 
             var realtimeStore = new FuturesRealtimeEventStore(state.Snapshot().SourceIdentity);
             realtimeStore.Publish(rawTrade);
+            try
+            {
+                realtimeStore.Publish(rawTrade with { SourceIdentity = "different-install/different-epoch" });
+                return Fail("foreign_stream_event_accepted");
+            }
+            catch (InvalidOperationException)
+            {
+            }
             var rawTrade2 = rawTrade with { AdapterSequence = state.NextSequence() };
             realtimeStore.Publish(rawTrade2);
             var queryJson = JsonSerializer.Serialize(realtimeStore.QueryAfter(0, 10));
