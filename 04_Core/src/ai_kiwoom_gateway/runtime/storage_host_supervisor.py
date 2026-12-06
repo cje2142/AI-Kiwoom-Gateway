@@ -174,7 +174,10 @@ class StorageHostSupervisor:
             self._identity = launched_identity
             self._owner_record = record
 
-            await self._host.wait_ready(self._startup_timeout_sec)
+            await asyncio.wait_for(
+                self._host.wait_ready(self._startup_timeout_sec),
+                timeout=self._startup_timeout_sec,
+            )
             await self._verify_owned_process()
             self._state = SupervisorState.READY
             self._exit_monitor = asyncio.create_task(
@@ -233,6 +236,10 @@ class StorageHostSupervisor:
             if exited and self._state is SupervisorState.READY:
                 self._failure_reason = "child_process_exited"
                 self._state = SupervisorState.FAILED
+                try:
+                    await self._host.stop()
+                except BaseException as exc:
+                    self._failure_reason = f"child_process_exited;host_stop:{type(exc).__name__}"
         except asyncio.CancelledError:
             raise
         except BaseException as exc:
@@ -251,6 +258,7 @@ class StorageHostSupervisor:
             self._state = SupervisorState.STOPPING
 
         errors: list[BaseException] = []
+        prior_failure = self._failure_reason if self._state is SupervisorState.FAILED else None
         try:
             await self._host.stop()
         except BaseException as exc:
@@ -283,6 +291,8 @@ class StorageHostSupervisor:
             except BaseException as exc:
                 errors.append(exc)
 
+        if prior_failure is not None:
+            errors.insert(0, StorageSupervisorError(prior_failure))
         self._state = SupervisorState.FAILED if errors else SupervisorState.CLOSED
         self._failure_reason = type(errors[0]).__name__ if errors else None
         self._identity = None
