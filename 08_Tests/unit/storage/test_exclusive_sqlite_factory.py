@@ -59,7 +59,8 @@ def test_factory_creates_exclusive_apsw_store_and_allocator_on_one_connection():
 
         with pytest.raises(FileExistsError):
             factory.create_new_resources(approved)
-        assert resources.connection.execute("SELECT next_value FROM sequence_allocator WHERE name='store_sequence'").fetchone()[0] == 3
+        # range_size=3 reserves 1..3; the durable next range starts at 4.
+        assert resources.connection.execute("SELECT next_value FROM sequence_allocator WHERE name='store_sequence'").fetchone()[0] == 4
     finally:
         resources.close()
         target.unlink(missing_ok=True)
