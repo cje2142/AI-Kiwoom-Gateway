@@ -5,11 +5,17 @@ namespace AI.Kiwoom.OpenApi.WindowsAdapter;
 internal sealed class FuturesRealtimeEventStore
 {
     private const int Capacity = 4096;
+    private readonly string? _sourceIdentity;
     private readonly object _gate = new();
     private readonly Queue<FuturesRealtimeEvent> _events = new();
     private FuturesRealtimeEvent? _trade;
     private FuturesRealtimeEvent? _orderbook;
     private long _droppedThroughSequence;
+
+    public FuturesRealtimeEventStore(string? sourceIdentity = null)
+    {
+        _sourceIdentity = sourceIdentity;
+    }
 
     public void Publish(FuturesRealtimeEvent value)
     {
@@ -53,6 +59,7 @@ internal sealed class FuturesRealtimeEventStore
 
             return new
             {
+                source_identity = _sourceIdentity,
                 after_sequence = afterSequence,
                 oldest_sequence = oldest,
                 latest_sequence = latest,
