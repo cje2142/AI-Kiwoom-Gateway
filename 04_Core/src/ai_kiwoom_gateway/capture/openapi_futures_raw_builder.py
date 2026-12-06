@@ -100,6 +100,7 @@ class OpenApiFuturesRawBuilder:
             capture_fidelity="STRUCTURED_NATIVE",
             request_context={
                 "adapter_sequence": sequence,
+                "source_identity": source_identity,
                 "real_type": native["real_type"],
             },
             payload_encoding="JSON",
