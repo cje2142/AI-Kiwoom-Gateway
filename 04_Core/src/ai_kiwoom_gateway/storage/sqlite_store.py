@@ -217,7 +217,7 @@ class SQLiteStore:
         except Exception as exc:
             self.connection.rollback()
             self._metrics.record_sqlite_write_failure(type(exc).__name__)
-            if isinstance(exc, StorageError):
+            if isinstance(exc, StorageError) and not isinstance(exc, DatabaseOperationError):
                 raise
             raise StorageError("failed to atomically persist Raw and source cursor") from exc
 
