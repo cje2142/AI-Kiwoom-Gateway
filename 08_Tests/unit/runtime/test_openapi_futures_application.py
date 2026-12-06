@@ -257,7 +257,9 @@ def test_runtime_path_mismatch_fails_before_return(tmp_path):
     adapter = FakeAdapter()
     collector = FakeCollector(adapter)
     runtime = make_runtime(tmp_path, collector=collector, database_path=tmp_path / "different.sqlite")
-    with pytest.raises(OpenApiFuturesCompositionError, match="database path"):
+    with pytest.raises(
+        OpenApiFuturesCompositionError, match="Runtime database path does not match validated"
+    ):
         compose(runtime=runtime, adapter=adapter, collector=collector)
 
 
