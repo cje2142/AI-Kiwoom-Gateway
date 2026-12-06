@@ -132,6 +132,7 @@ class AuthorizedStoreFactoryCapability:
 
     capability_id: str
     target: StorageTargetPaths
+    target_id: str
     evidence: StorageActivationEvidence
     factory: Any
 
@@ -139,10 +140,13 @@ class AuthorizedStoreFactoryCapability:
         _required_text(self.capability_id, "capability_id")
         if not isinstance(self.target, StorageTargetPaths):
             raise OpenApiFuturesConfigError("capability target must be StorageTargetPaths")
+        _required_text(self.target_id, "target_id")
         if not isinstance(self.evidence, StorageActivationEvidence):
             raise OpenApiFuturesConfigError("capability evidence is required")
         if self.evidence.store_factory_capability_id != self.capability_id:
             raise OpenApiFuturesConfigError("Store Factory capability ID does not match activation evidence")
+        if self.evidence.storage_target_id != self.target_id:
+            raise OpenApiFuturesConfigError("activation evidence target ID does not match capability target ID")
         _required_text(self.evidence.approval_id, "approval_id")
         _required_text(self.evidence.db_creation_authorization_id, "db_creation_authorization_id")
         if self.evidence.volume_identity != self.target.volume_identity:
@@ -188,6 +192,7 @@ def authorize_storage_activation(
     return AuthorizedStoreFactoryCapability(
         capability_id=evidence.store_factory_capability_id,
         target=config.storage_target,
+        target_id=config.storage_target_id,
         evidence=evidence,
         factory=store_factory,
     )
