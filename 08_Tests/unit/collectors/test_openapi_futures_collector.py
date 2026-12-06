@@ -21,6 +21,7 @@ async def test_collector_persists_in_adapter_sequence_order() -> None:
                 "events": [
                     {
                         "SchemaVersion": "0.1",
+                        "SourceIdentity": "adapter-A",
                         "EventType": "FUTURES_TRADE_RAW",
                         "Symbol": "A016C000",
                         "RealType": "선물시세",
@@ -141,6 +142,7 @@ async def test_collector_rejects_non_contiguous_sequence_and_event_count_mismatc
             },
             {
                 "SchemaVersion": "0.1",
+                "SourceIdentity": "adapter-A",
                 "EventType": "FUTURES_TRADE_RAW",
                 "Symbol": "A016C000",
                 "RealType": "선물시세",
@@ -177,6 +179,7 @@ async def test_collector_rejects_non_contiguous_sequence_and_event_count_mismatc
             client=OpenApiWindowsClient(client=http),
             storage_submitter=submit,
             session_id="s",
+            source_identity="adapter-A",
         )
         result = await collector.poll_once()
         assert result.continuity_status == "RESET_REQUIRED"
