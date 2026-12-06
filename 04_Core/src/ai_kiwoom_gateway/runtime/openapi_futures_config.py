@@ -143,8 +143,8 @@ class AuthorizedStoreFactoryCapability:
             raise OpenApiFuturesConfigError("capability evidence is required")
         if self.evidence.store_factory_capability_id != self.capability_id:
             raise OpenApiFuturesConfigError("Store Factory capability ID does not match activation evidence")
-        if self.evidence.storage_target_id == "":
-            raise OpenApiFuturesConfigError("storage target evidence is missing")
+        _required_text(self.evidence.approval_id, "approval_id")
+        _required_text(self.evidence.db_creation_authorization_id, "db_creation_authorization_id")
         if self.evidence.volume_identity != self.target.volume_identity:
             raise OpenApiFuturesConfigError("activation evidence volume identity does not match target")
         if self.target.state is not StorageTargetState.ABSENT_REQUIRES_ACTIVATION:
@@ -175,6 +175,10 @@ def authorize_storage_activation(
         raise OpenApiFuturesConfigError("activation evidence target reference does not match config storage target")
     if evidence.volume_identity != config.storage_target.volume_identity:
         raise OpenApiFuturesConfigError("activation evidence volume identity does not match config target")
+    if evidence.store_factory_capability_id.strip() == "":
+        raise OpenApiFuturesConfigError("Store Factory capability identifier is required")
+    if evidence.db_creation_authorization_id.strip() == "":
+        raise OpenApiFuturesConfigError("DB creation authorization identifier is required")
     if config.storage_target.state is not StorageTargetState.ABSENT_REQUIRES_ACTIVATION:
         raise OpenApiFuturesConfigError("activation refuses existing or unapproved Storage targets")
     if config.storage_target.database_exists or config.storage_target.realtime_root_exists:
