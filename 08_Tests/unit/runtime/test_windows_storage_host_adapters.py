@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import os
 from pathlib import Path
 
@@ -40,20 +39,26 @@ def test_windows_adapter_import_is_safe_and_constructor_fails_closed_off_windows
         WindowsOwnerRecordStore("C:/storage/host-owner.json")
 
 
-def test_process_backend_rejects_relative_executable_and_working_directory_on_windows():
-    if os.name != "nt":
-        pytest.skip("Windows constructor validation")
-    with pytest.raises(ValueError, match="absolute paths"):
-        WindowsProcessBackend(executable="StorageHost.exe", argv=("serve",), cwd=r"C:\\work")
+def test_process_backend_rejects_relative_executable_and_working_directory():
+    # The non-Windows guard runs first everywhere; path shape is validated
+    # before any process API is called on Windows.
+    if os.name == "nt":
+        with pytest.raises(ValueError, match="absolute paths"):
+            WindowsProcessBackend(executable="StorageHost.exe", argv=("serve",), cwd=r"C:\\work")
+    else:
+        with pytest.raises(WindowsAdapterUnavailable):
+            WindowsProcessBackend(executable="StorageHost.exe", argv=("serve",), cwd=r"C:\\work")
 
 
-def test_process_backend_rejects_empty_or_nul_arguments_on_windows():
-    if os.name != "nt":
-        pytest.skip("Windows constructor validation")
-    with pytest.raises(ValueError, match="non-empty"):
-        WindowsProcessBackend(executable=r"C:\\Storage\\StorageHost.exe", argv=(), cwd=r"C:\\Storage")
-    with pytest.raises(ValueError, match="NUL"):
-        WindowsProcessBackend(executable=r"C:\\Storage\\StorageHost.exe", argv=("serve\x00",), cwd=r"C:\\Storage")
+def test_process_backend_rejects_empty_or_nul_arguments():
+    if os.name == "nt":
+        with pytest.raises(ValueError, match="non-empty"):
+            WindowsProcessBackend(executable=r"C:\\Storage\\StorageHost.exe", argv=(), cwd=r"C:\\Storage")
+        with pytest.raises(ValueError, match="NUL"):
+            WindowsProcessBackend(executable=r"C:\\Storage\\StorageHost.exe", argv=("serve\x00",), cwd=r"C:\\Storage")
+    else:
+        with pytest.raises(WindowsAdapterUnavailable):
+            WindowsProcessBackend(executable=r"C:\\Storage\\StorageHost.exe", argv=(), cwd=r"C:\\Storage")
 
 
 def test_owner_store_requires_existing_operator_provisioned_directory_on_windows(tmp_path):
