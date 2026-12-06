@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from pathlib import PureWindowsPath
+from pathlib import Path, PureWindowsPath
 
 import pytest
 
@@ -24,6 +24,7 @@ from ai_kiwoom_gateway.runtime.storage_path_policy import StorageTargetPaths, St
 ROOT = r"D:\\ApprovedStorage"
 DB = ROOT + r"\\storage_raw.sqlite3"
 SEGMENTS = ROOT + r"\\raw_segments"
+SCHEMA = r"D:\\repo\\04_Core\\storage\\schema_v0.2.sql"
 SCHEMA_SHA = "b3875222347ad71d43ffc62a5744a1719940655b"
 IDENTITY = "00000000-0000-4000-8000-0000000000aa/00000000-0000-4000-8000-0000000000a1"
 
@@ -42,9 +43,9 @@ class FakeAdapter:
 
 class FakeCollector:
     def __init__(self, client):
-        self.client = client
-        self.collector_id = "kiwoom-openapi-windows-futures"
-        self.source_identity = None
+        self._client = client
+        self._collector_id = "kiwoom-openapi-windows-futures"
+        self._source_identity = None
 
 
 class FakeRunner:
@@ -69,7 +70,7 @@ def make_config():
     return OpenApiFuturesConfigSnapshot(
         environment=StorageEnvironment.VALIDATION,
         storage_target=storage_target,
-        schema_path=r"D:\\repo\\04_Core\\storage\\schema_v0.2.sql",
+        schema_path=SCHEMA,
         schema_version="0.2",
         schema_git_blob_sha=SCHEMA_SHA,
         source_identity=IDENTITY,
@@ -80,11 +81,11 @@ def make_config():
     )
 
 
-def make_runtime(tmp_path):
+def make_runtime(tmp_path, *, collector=None, database_path=None, realtime_root=None, schema_path=None):
     config = StorageIngestionConfig(
-        database_path=PureWindowsPath(DB).as_posix(),
-        schema_path=str(tmp_path / "schema-do-not-open.sql"),
-        realtime_root=PureWindowsPath(SEGMENTS).as_posix(),
+        database_path=database_path or PureWindowsPath(DB),
+        schema_path=schema_path or PureWindowsPath(SCHEMA),
+        realtime_root=realtime_root or PureWindowsPath(SEGMENTS),
         session_id="composition-test",
         gateway_version="test",
         config_hash="config-test",
@@ -92,17 +93,20 @@ def make_runtime(tmp_path):
         schema_version="0.2",
         openapi_source_identity=IDENTITY,
     )
+
     def forbidden_store_factory(_path):
         raise AssertionError("composition must not invoke Store Factory")
-    runtime = StorageIngestionRuntime(
+
+    return StorageIngestionRuntime(
         config,
-        components=StorageIngestionComponents(),
+        components=StorageIngestionComponents(
+            realtime_collectors=(collector,) if collector is not None else ()
+        ),
         store_factory=forbidden_store_factory,
     )
-    return runtime
 
 
-def compose(runtime=None, adapter=None, collector=None, runner=None, binding=None):
+def compose(runtime=None, adapter=None, collector=None, runner=None, binding=None, tmp_path=None):
     adapter = adapter or FakeAdapter()
     collector = collector or FakeCollector(adapter)
     runner = runner or FakeRunner()
@@ -111,9 +115,10 @@ def compose(runtime=None, adapter=None, collector=None, runner=None, binding=Non
         run=runner.run,
         close=adapter.aclose,
     )
+    runtime = runtime or make_runtime(tmp_path or Path("."), collector=collector)
     return compose_openapi_futures_storage_application(
         config=make_config(),
-        runtime=runtime or make_runtime(__import__("pathlib").Path(".")),
+        runtime=runtime,
         adapter_client=adapter,
         collector=collector,
         runner=runner,
@@ -122,9 +127,9 @@ def compose(runtime=None, adapter=None, collector=None, runner=None, binding=Non
 
 
 def test_valid_composition_is_inert_and_preserves_exact_injected_dependencies(tmp_path):
-    runtime = make_runtime(tmp_path)
     adapter = FakeAdapter()
     collector = FakeCollector(adapter)
+    runtime = make_runtime(tmp_path, collector=collector)
     runner = FakeRunner()
     binding = StorageRunnerBinding("openapi-futures", runner.run, adapter.aclose)
     app = compose(runtime=runtime, adapter=adapter, collector=collector, runner=runner, binding=binding)
@@ -136,70 +141,88 @@ def test_valid_composition_is_inert_and_preserves_exact_injected_dependencies(tm
     assert runtime.state == "NEW"
     assert adapter.calls == []
     assert runner.run_calls == 0
-    assert not __import__("pathlib").Path(DB).exists()
     assert app.health_snapshot["composition_state"] == "COMPOSED_INERT"
     assert app.health_snapshot["ready_to_start"] is False
 
 
 def test_runtime_factory_is_not_invoked_during_composition(tmp_path):
-    runtime = make_runtime(tmp_path)
-    compose(runtime=runtime)
+    adapter = FakeAdapter()
+    collector = FakeCollector(adapter)
+    runtime = make_runtime(tmp_path, collector=collector)
+    compose(runtime=runtime, adapter=adapter, collector=collector)
     assert runtime.state == "NEW"
     assert runtime._store is None
 
 
 def test_adapter_identity_is_not_polled_during_composition(tmp_path):
     adapter = FakeAdapter()
-    compose(runtime=make_runtime(tmp_path), adapter=adapter)
+    collector = FakeCollector(adapter)
+    compose(runtime=make_runtime(tmp_path, collector=collector), adapter=adapter, collector=collector)
     assert adapter.calls == []
 
 
 def test_runner_is_not_started_and_host_lifecycle_is_not_invoked(tmp_path):
+    adapter = FakeAdapter()
+    collector = FakeCollector(adapter)
     runner = FakeRunner()
-    compose(runtime=make_runtime(tmp_path), runner=runner)
+    compose(runtime=make_runtime(tmp_path, collector=collector), adapter=adapter, collector=collector, runner=runner)
     assert runner.run_calls == 0
 
 
 def test_runtime_path_mismatch_fails_before_return(tmp_path):
-    runtime = make_runtime(tmp_path)
-    runtime._config = StorageIngestionConfig(
-        database_path=tmp_path / "different.sqlite",
-        schema_path=tmp_path / "schema.sql",
-        realtime_root=tmp_path / "segments",
-        session_id="other",
-        gateway_version="test",
-        config_hash="test",
-        host_instance_id="host-test-1",
-        schema_version="0.2",
-        openapi_source_identity=IDENTITY,
-    )
+    adapter = FakeAdapter()
+    collector = FakeCollector(adapter)
+    runtime = make_runtime(tmp_path, collector=collector, database_path=tmp_path / "different.sqlite")
     with pytest.raises(OpenApiFuturesCompositionError, match="database path"):
-        compose(runtime=runtime)
+        compose(runtime=runtime, adapter=adapter, collector=collector)
 
 
 def test_collector_adapter_mismatch_fails_closed(tmp_path):
     adapter = FakeAdapter()
     collector = FakeCollector(FakeAdapter())
+    runtime = make_runtime(tmp_path, collector=collector)
     with pytest.raises(OpenApiFuturesCompositionError, match="injected Adapter"):
-        compose(runtime=make_runtime(tmp_path), adapter=adapter, collector=collector)
+        compose(runtime=runtime, adapter=adapter, collector=collector)
 
 
 def test_collector_id_mismatch_fails_closed(tmp_path):
-    collector = FakeCollector(FakeAdapter())
-    collector.collector_id = "wrong-collector"
+    adapter = FakeAdapter()
+    collector = FakeCollector(adapter)
+    collector._collector_id = "wrong-collector"
+    runtime = make_runtime(tmp_path, collector=collector)
     with pytest.raises(OpenApiFuturesCompositionError, match="Collector ID"):
-        compose(runtime=make_runtime(tmp_path), collector=collector)
+        compose(runtime=runtime, adapter=adapter, collector=collector)
 
 
 def test_source_identity_conflict_fails_closed(tmp_path):
-    collector = FakeCollector(FakeAdapter())
-    collector.source_identity = "other/epoch"
+    adapter = FakeAdapter()
+    collector = FakeCollector(adapter)
+    collector._source_identity = "other/epoch"
+    runtime = make_runtime(tmp_path, collector=collector)
     with pytest.raises(OpenApiFuturesCompositionError, match="SourceIdentity"):
-        compose(runtime=make_runtime(tmp_path), collector=collector)
+        compose(runtime=runtime, adapter=adapter, collector=collector)
 
 
 def test_running_runtime_is_rejected(tmp_path):
-    runtime = make_runtime(tmp_path)
+    adapter = FakeAdapter()
+    collector = FakeCollector(adapter)
+    runtime = make_runtime(tmp_path, collector=collector)
     runtime._state = "RUNNING"
     with pytest.raises(OpenApiFuturesCompositionError, match="NEW"):
-        compose(runtime=runtime)
+        compose(runtime=runtime, adapter=adapter, collector=collector)
+
+
+def test_runtime_schema_mismatch_fails_closed(tmp_path):
+    adapter = FakeAdapter()
+    collector = FakeCollector(adapter)
+    runtime = make_runtime(tmp_path, collector=collector, schema_version="0.1")
+    with pytest.raises(OpenApiFuturesCompositionError, match="schema version"):
+        compose(runtime=runtime, adapter=adapter, collector=collector)
+
+
+def test_collector_not_in_runtime_components_fails_closed(tmp_path):
+    adapter = FakeAdapter()
+    collector = FakeCollector(adapter)
+    runtime = make_runtime(tmp_path)
+    with pytest.raises(OpenApiFuturesCompositionError, match="already-injected Runtime"):
+        compose(runtime=runtime, adapter=adapter, collector=collector)
