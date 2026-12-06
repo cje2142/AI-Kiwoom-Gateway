@@ -114,6 +114,7 @@ class APSWConnectionAdapter:
         self._raw = connection
         self._closed = False
         self._close_count = 0
+        self._busy_timeout_ms: int | None = None
 
     @classmethod
     def open_synthetic(cls, database: str) -> "APSWConnectionAdapter":
@@ -130,6 +131,13 @@ class APSWConnectionAdapter:
         if milliseconds < 0:
             raise ValueError("busy timeout must be non-negative")
         self._raw.set_busy_timeout(milliseconds)
+        self._busy_timeout_ms = milliseconds
+
+    @property
+    def busy_timeout_ms(self) -> int | None:
+        """Configured busy timeout, tracked by this adapter at the API boundary."""
+        self._ensure_open()
+        return self._busy_timeout_ms
 
     @property
     def close_count(self) -> int:
