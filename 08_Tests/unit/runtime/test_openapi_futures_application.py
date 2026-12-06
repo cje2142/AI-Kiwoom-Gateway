@@ -391,6 +391,8 @@ def test_ops_composition_accepts_runtime_with_exact_capability_factory(tmp_path)
     assert app.runtime is runtime
     assert runtime.state == "NEW"
     assert runtime._store is None
+    assert runtime._store_factory_capability is not None
+    assert runtime._store_factory_capability.factory is authorized_factory
     assert capability_calls == []
     assert adapter.calls == []
 
