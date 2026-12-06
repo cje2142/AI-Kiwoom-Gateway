@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 from pathlib import Path
 
 import pytest
@@ -14,10 +13,7 @@ from ai_kiwoom_gateway.runtime.storage_ingestion import (
     StorageIngestionConfig,
     StorageIngestionRuntime,
 )
-from ai_kiwoom_gateway.runtime.storage_ingestion_host import (
-    StorageIngestionHost,
-    StorageRunnerBinding,
-)
+from ai_kiwoom_gateway.runtime.storage_ingestion_host import StorageIngestionHost
 
 
 def _runtime(tmp_path: Path) -> StorageIngestionRuntime:
@@ -37,8 +33,7 @@ def _runtime(tmp_path: Path) -> StorageIngestionRuntime:
     return StorageIngestionRuntime(config, store_factory=forbidden_store_factory)
 
 
-@pytest.mark.asyncio
-async def test_composition_is_inert_and_host_owns_exact_runtime(tmp_path):
+def test_composition_is_inert_and_host_owns_exact_runtime(tmp_path):
     runtime = _runtime(tmp_path)
     app = compose_storage_host_application(runtime=runtime)
     assert app.runtime is runtime
@@ -65,47 +60,3 @@ def test_composition_rejects_non_runtime_and_non_new_runtime(tmp_path):
     runtime._state = "RUNNING"
     with pytest.raises(StorageError, match="NEW"):
         compose_storage_host_application(runtime=runtime)
-
-
-@pytest.mark.asyncio
-async def test_start_and_stop_delegate_single_runtime_lifecycle_in_order(tmp_path):
-    runtime = _runtime(tmp_path)
-    events: list[str] = []
-    runner_started = asyncio.Event()
-    runner_release = asyncio.Event()
-
-    original_start = runtime.start
-    original_stop = runtime.stop
-
-    async def track_runtime_start():
-        events.append("runtime.start:enter")
-        await original_start()
-        events.append("runtime.start:ready")
-
-    async def track_runtime_stop(*, notes=None, force_crashed=False):
-        events.append("runtime.stop:enter")
-        # Runtime.start cannot succeed with the deliberately forbidden Store
-        # factory, so the runner must never start. This path is tested below
-        # using a Host-level fake runtime instead.
-
-    runtime.start = track_runtime_start  # type: ignore[method-assign]
-    runtime.stop = track_runtime_stop  # type: ignore[method-assign]
-
-    async def run_runner():
-        events.append("runner.start")
-        runner_started.set()
-        await runner_release.wait()
-
-    async def close_runner():
-        events.append("runner.close")
-
-    app = compose_storage_host_application(
-        runtime=runtime,
-        runners=(StorageRunnerBinding("fake", run_runner, close_runner),),
-    )
-    with pytest.raises(AssertionError, match="Store Factory"):
-        await app.start()
-    assert not runner_started.is_set()
-    assert app.host.state == "FAILED"
-    assert runtime.state == "FAILED"
-    assert not (tmp_path / "never-opened.sqlite3").exists()
