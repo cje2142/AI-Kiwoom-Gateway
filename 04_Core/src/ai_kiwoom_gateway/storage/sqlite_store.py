@@ -11,6 +11,7 @@ from pathlib import Path
 from ai_kiwoom_gateway.capture.models import PendingRawCapture
 from ai_kiwoom_gateway.errors import DatabaseOperationError, StorageError
 from ai_kiwoom_gateway.storage.apsw_adapter import APSWConnectionAdapter
+from ai_kiwoom_gateway.storage.db_protocol import StorageConnectionProtocol
 from ai_kiwoom_gateway.observability.runtime_metrics import (
     RuntimeMetricsRecorder,
     get_process_runtime_metrics,
@@ -24,7 +25,7 @@ def _iso(value: datetime | None) -> str | None:
 class SQLiteStore:
     def __init__(
         self,
-        connection: sqlite3.Connection | APSWConnectionAdapter,
+        connection: sqlite3.Connection | StorageConnectionProtocol,
         *,
         metrics: RuntimeMetricsRecorder | None = None,
     ) -> None:
@@ -160,7 +161,10 @@ class SQLiteStore:
                 _iso(capture.received_at), _iso(capture.capture_completed_at),
                 capture.capture_fidelity,
                 json.dumps(dict(capture.request_context), ensure_ascii=False, sort_keys=True),
-                capture.payload_encoding, sqlite3.Binary(capture.payload_raw),
+                capture.payload_encoding, (
+                    self.connection.blob(capture.payload_raw)
+                    if self._is_apsw else sqlite3.Binary(capture.payload_raw)
+                ),
                 capture.payload_sha256, capture.payload_size_bytes, capture.transport_status,
                 json.dumps(dict(capture.validation), ensure_ascii=False, sort_keys=True),
                 json.dumps(dict(capture.metadata), ensure_ascii=False, sort_keys=True),
