@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from typing import Any
 from datetime import datetime, timezone
 from pathlib import Path
 
 from ai_kiwoom_gateway.capture.models import PendingRawCapture
-from ai_kiwoom_gateway.errors import StorageError
+from ai_kiwoom_gateway.errors import DatabaseOperationError, StorageError
+from ai_kiwoom_gateway.storage.apsw_adapter import APSWConnectionAdapter
+from ai_kiwoom_gateway.storage.db_protocol import StorageConnectionProtocol
 from ai_kiwoom_gateway.observability.runtime_metrics import (
     RuntimeMetricsRecorder,
     get_process_runtime_metrics,
@@ -22,11 +25,12 @@ def _iso(value: datetime | None) -> str | None:
 class SQLiteStore:
     def __init__(
         self,
-        connection: sqlite3.Connection,
+        connection: sqlite3.Connection | StorageConnectionProtocol,
         *,
         metrics: RuntimeMetricsRecorder | None = None,
     ) -> None:
         self.connection = connection
+        self._is_apsw = isinstance(connection, APSWConnectionAdapter)
         self._metrics = metrics or get_process_runtime_metrics()
 
     @classmethod
@@ -51,6 +55,11 @@ class SQLiteStore:
     def _rollback_write_failure(self, exc: Exception) -> None:
         self.connection.rollback()
         self._metrics.record_sqlite_write_failure(type(exc).__name__)
+
+    def _blob_binding(self, payload: bytes) -> bytes | memoryview:
+        if isinstance(self.connection, APSWConnectionAdapter):
+            return self.connection.blob(payload)
+        return sqlite3.Binary(payload)
 
     def initialize_schema(self, schema_path: str | Path, *, expected_version: str = "0.1") -> None:
         """Initialize a fresh DB or verify an exact existing schema version.
@@ -94,7 +103,7 @@ class SQLiteStore:
         try:
             self.connection.executescript(script)
             self._commit_write()
-        except sqlite3.Error as exc:
+        except (sqlite3.Error, DatabaseOperationError) as exc:
             self._rollback_write_failure(exc)
             raise StorageError("failed to initialize SQLite schema") from exc
 
@@ -103,18 +112,6 @@ class SQLiteStore:
         ).fetchone()
         if version_row is None or str(version_row[0]) != expected_version:
             raise StorageError("initialized storage schema version does not match expectation")
-
-        try:
-            script = Path(schema_path).read_text(encoding="utf-8")
-        except OSError as exc:
-            raise StorageError("failed to read SQLite schema") from exc
-
-        try:
-            self.connection.executescript(script)
-            self._commit_write()
-        except sqlite3.Error as exc:
-            self._rollback_write_failure(exc)
-            raise StorageError("failed to initialize SQLite schema") from exc
 
     def create_session(
         self,
@@ -143,7 +140,7 @@ class SQLiteStore:
                 ),
             )
             self._commit_write()
-        except sqlite3.Error as exc:
+        except (sqlite3.Error, DatabaseOperationError) as exc:
             self._rollback_write_failure(exc)
             raise StorageError("failed to create capture session") from exc
 
@@ -169,7 +166,7 @@ class SQLiteStore:
                 _iso(capture.received_at), _iso(capture.capture_completed_at),
                 capture.capture_fidelity,
                 json.dumps(dict(capture.request_context), ensure_ascii=False, sort_keys=True),
-                capture.payload_encoding, sqlite3.Binary(capture.payload_raw),
+                capture.payload_encoding, self._blob_binding(capture.payload_raw),
                 capture.payload_sha256, capture.payload_size_bytes, capture.transport_status,
                 json.dumps(dict(capture.validation), ensure_ascii=False, sort_keys=True),
                 json.dumps(dict(capture.metadata), ensure_ascii=False, sort_keys=True),
@@ -181,7 +178,7 @@ class SQLiteStore:
         try:
             self._insert_raw_capture_row(capture, store_sequence=store_sequence)
             self._commit_write()
-        except sqlite3.Error as exc:
+        except (sqlite3.Error, DatabaseOperationError) as exc:
             self._rollback_write_failure(exc)
             raise StorageError("failed to persist raw capture") from exc
 
@@ -222,7 +219,7 @@ class SQLiteStore:
         except Exception as exc:
             self.connection.rollback()
             self._metrics.record_sqlite_write_failure(type(exc).__name__)
-            if isinstance(exc, StorageError):
+            if isinstance(exc, StorageError) and not isinstance(exc, DatabaseOperationError):
                 raise
             raise StorageError("failed to atomically persist Raw and source cursor") from exc
 
@@ -260,13 +257,16 @@ class SQLiteStore:
                     "source cursor bootstrap conflict: existing checkpoint differs from requested initial sequence"
                 )
             self._commit_write()
+        except DatabaseOperationError as exc:
+            self._rollback_write_failure(exc)
+            raise StorageError("failed to initialize source cursor checkpoint") from exc
         except StorageError:
             raise
         except sqlite3.Error as exc:
             self._rollback_write_failure(exc)
             raise StorageError("failed to initialize source cursor checkpoint") from exc
 
-    def fetch_raw_capture(self, capture_id: str) -> sqlite3.Row | None:
+    def fetch_raw_capture(self, capture_id: str) -> Any | None:
         return self.connection.execute(
             "SELECT * FROM raw_capture WHERE capture_id = ?",
             (capture_id,),
@@ -312,7 +312,7 @@ class SQLiteStore:
                 ),
             )
             self._commit_write()
-        except sqlite3.Error as exc:
+        except (sqlite3.Error, DatabaseOperationError) as exc:
             self._rollback_write_failure(exc)
             raise StorageError("failed to create raw segment catalog row") from exc
 
@@ -366,7 +366,7 @@ class SQLiteStore:
                 occurred_at=occurred_at,
             )
             self._commit_write()
-        except sqlite3.Error as exc:
+        except (sqlite3.Error, DatabaseOperationError) as exc:
             self._rollback_write_failure(exc)
             raise StorageError("failed to record storage audit") from exc
 
@@ -415,7 +415,7 @@ class SQLiteStore:
                     details=audit_details,
                 )
             self._commit_write()
-        except sqlite3.Error as exc:
+        except (sqlite3.Error, DatabaseOperationError) as exc:
             self._rollback_write_failure(exc)
             raise StorageError("failed to update raw segment catalog") from exc
 
@@ -474,7 +474,7 @@ class SQLiteStore:
                     details=audit_details,
                 )
             self._commit_write()
-        except sqlite3.Error as exc:
+        except (sqlite3.Error, DatabaseOperationError) as exc:
             self._rollback_write_failure(exc)
             raise StorageError("failed to close raw segment catalog") from exc
 
@@ -484,7 +484,7 @@ class SQLiteStore:
             (segment_id,),
         ).fetchone()
 
-    def list_raw_segments(self, session_id: str) -> list[sqlite3.Row]:
+    def list_raw_segments(self, session_id: str) -> list[Any]:
         return list(
             self.connection.execute(
                 """SELECT * FROM raw_segment
@@ -515,7 +515,7 @@ class SQLiteStore:
             if cursor.rowcount != 1:
                 raise StorageError("capture session is missing or already finalized")
             self._commit_write()
-        except sqlite3.Error as exc:
+        except (sqlite3.Error, DatabaseOperationError) as exc:
             self._rollback_write_failure(exc)
             raise StorageError("failed to finalize capture session") from exc
 
