@@ -513,3 +513,103 @@ def test_store_boundary_accepts_sqlite3_binary_and_translates_script_errors(
         ).fetchone()[0] == 1
     finally:
         db.close()
+
+
+
+def test_actual_sqlite_store_and_allocator_methods_accept_apsw_boundary(
+    tmp_path: Path,
+) -> None:
+    from ai_kiwoom_gateway.capture.models import PendingRawCapture
+    from ai_kiwoom_gateway.errors import StorageError
+    from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
+    from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
+
+    raw = apsw.Connection(str(tmp_path / "actual-store-boundary.sqlite3"))
+    db = _StoreBoundaryApswConnection(raw)
+    store = SQLiteStore(db)
+    try:
+        store.initialize_schema(SCHEMA_V02, expected_version="0.2")
+        store.create_session(
+            session_id="adapter-session",
+            gateway_version="test",
+            gateway_commit="synthetic",
+            config_hash="synthetic",
+            host_instance_id="test-host",
+        )
+
+        # The real Store catches sqlite3.Error. The adapter boundary must
+        # translate APSW's native constraint error into that hierarchy.
+        with pytest.raises(StorageError) as duplicate:
+            store.create_session(
+                session_id="adapter-session",
+                gateway_version="test",
+                gateway_commit="synthetic",
+                config_hash="synthetic",
+                host_instance_id="test-host",
+            )
+        translated = duplicate.value.__cause__
+        assert isinstance(translated, _SqliteCompatibleApswError)
+        assert isinstance(translated.__cause__, apsw.ConstraintError)
+
+        payload = b"\x00\x01\xffactual-store-binary"
+        now = __import__("datetime").datetime.now(
+            __import__("datetime").timezone.utc
+        )
+        capture = PendingRawCapture(
+            capture_id="adapter-raw-1",
+            session_id="adapter-session",
+            collector_id="adapter-collector",
+            collector_sequence=1,
+            source="SYNTHETIC",
+            source_channel="KIWOOM_OPENAPI_PLUS",
+            source_endpoint="synthetic://store-boundary",
+            transport="SYNTHETIC",
+            capture_type="RAW_REALTIME_EVENT",
+            asset_class="EQUITY",
+            market="KOSPI",
+            symbol="005930",
+            request_id=None,
+            subscription_id="adapter-subscription",
+            source_time_raw=None,
+            source_time=None,
+            source_time_quality="UNAVAILABLE",
+            received_at=now,
+            capture_completed_at=now,
+            capture_fidelity="STRUCTURED_NATIVE",
+            request_context={"adapter_test": True},
+            payload_encoding="JSON",
+            payload_raw=payload,
+            payload_sha256=hashlib.sha256(payload).hexdigest(),
+            payload_size_bytes=len(payload),
+            transport_status="SYNTHETIC_OK",
+            validation={"synthetic": True},
+            metadata={"test_only": True},
+        )
+        # SQLiteStore itself calls sqlite3.Binary(payload_raw). The facade
+        # passes that memoryview straight to APSW; no custom bytes conversion.
+        store.insert_raw_capture(capture, store_sequence=1)
+        fetched = store.fetch_raw_capture("adapter-raw-1")
+        assert fetched is not None
+        assert fetched["capture_id"] == "adapter-raw-1"
+        assert bytes(fetched["payload_raw"]) == payload
+        assert fetched[0] == "adapter-raw-1"
+
+        allocator = StoreSequenceAllocator(db, range_size=2)
+        assert asyncio.run(allocator.next_sequence()) == 1
+        assert asyncio.run(allocator.next_sequence()) == 2
+        assert db.execute(
+            "SELECT next_value FROM sequence_allocator WHERE name=?",
+            ("store_sequence",),
+        ).fetchone()[0] == 3
+
+        assert db.connection_id == id(raw)
+        assert set(db.execute_connection_ids) == {id(raw)}
+        assert raw.get_autocommit()
+        print("ACTUAL_SQLITESTORE_APSW_BOUNDARY=PASS")
+        print("SQLITE_ERROR_TRANSLATION_USED_BY_STORE=PASS")
+        print("SQLITE3_BINARY_MEMORYVIEW_TO_APSW_BLOB=PASS")
+        print("STORE_ROW_ACCESS=PASS")
+        print("ALLOCATOR_SAME_CONNECTION=PASS")
+        print("SINGLE_APSW_CONNECTION_IDENTITY=PASS")
+    finally:
+        store.close()
