@@ -47,6 +47,7 @@ _FILE_SHARE_DELETE = 0x00000004
 _FILE_ATTRIBUTE_NORMAL = 0x00000080
 _FILE_FLAG_WRITE_THROUGH = 0x80000000
 _FILE_ATTRIBUTE_REPARSE_POINT = 0x00000400
+_FILE_FLAG_OPEN_REPARSE_POINT = 0x00200000
 _INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
 _MOVEFILE_REPLACE_EXISTING = 0x1
 _MOVEFILE_WRITE_THROUGH = 0x8
@@ -454,22 +455,15 @@ class WindowsOwnerRecordStore(OwnerRecordStore):
             _close_handle(handle)
 
     def _read_record(self) -> ProcessOwnerRecord | None:
-        # Reject a reparse-point owner file before opening contents.
+        # Open the directory entry itself (not its target), then inspect the
+        # opened handle. This avoids a path-check/open race and detects reparse
+        # points without following them.
         _require_windows()
         assert _kernel32 is not None
-        attributes = _kernel32.GetFileAttributesW(str(self._path))
-        if attributes == 0xFFFFFFFF:
-            code = ctypes.get_last_error()
-            if code in (2, 3):
-                return None
-            raise ctypes.WinError(code, "GetFileAttributesW(owner record)")
-        if attributes & _FILE_ATTRIBUTE_REPARSE_POINT:
-            raise StorageSupervisorError("owner record reparse point is forbidden")
-        # Open with sharing compatible with the persistent inter-process lock.
         handle = _kernel32.CreateFileW(
             str(self._path), _GENERIC_READ,
             _FILE_SHARE_READ | _FILE_SHARE_WRITE | _FILE_SHARE_DELETE,
-            None, _OPEN_EXISTING, _FILE_ATTRIBUTE_NORMAL, None
+            None, _OPEN_EXISTING, _FILE_ATTRIBUTE_NORMAL | _FILE_FLAG_OPEN_REPARSE_POINT, None
         )
         if handle == _INVALID_HANDLE_VALUE:
             code = ctypes.get_last_error()
@@ -477,7 +471,28 @@ class WindowsOwnerRecordStore(OwnerRecordStore):
                 return None
             raise ctypes.WinError(code, "open owner record")
         try:
-            size = wintypes.DWORD()
+            class BY_HANDLE_FILE_INFORMATION(ctypes.Structure):
+                _fields_ = [
+                    ("dwFileAttributes", wintypes.DWORD),
+                    ("ftCreationTime", wintypes.FILETIME),
+                    ("ftLastAccessTime", wintypes.FILETIME),
+                    ("ftLastWriteTime", wintypes.FILETIME),
+                    ("dwVolumeSerialNumber", wintypes.DWORD),
+                    ("nFileSizeHigh", wintypes.DWORD),
+                    ("nFileSizeLow", wintypes.DWORD),
+                    ("nNumberOfLinks", wintypes.DWORD),
+                    ("nFileIndexHigh", wintypes.DWORD),
+                    ("nFileIndexLow", wintypes.DWORD),
+                ]
+            _kernel32.GetFileInformationByHandle.argtypes = [
+                wintypes.HANDLE, ctypes.POINTER(BY_HANDLE_FILE_INFORMATION)
+            ]
+            _kernel32.GetFileInformationByHandle.restype = wintypes.BOOL
+            info = BY_HANDLE_FILE_INFORMATION()
+            if not _kernel32.GetFileInformationByHandle(handle, ctypes.byref(info)):
+                raise _win_error("GetFileInformationByHandle(owner record)")
+            if info.dwFileAttributes & _FILE_ATTRIBUTE_REPARSE_POINT:
+                raise StorageSupervisorError("owner record reparse point is forbidden")
             # GetFileSizeEx is used to bound allocation before reading.
             _kernel32.GetFileSizeEx.argtypes = [wintypes.HANDLE, ctypes.POINTER(ctypes.c_longlong)]
             _kernel32.GetFileSizeEx.restype = wintypes.BOOL
