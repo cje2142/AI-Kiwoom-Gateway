@@ -361,7 +361,12 @@ class WindowsProcessBackend(ProcessBackend):
                 executable=str(Path(path_buffer.value).resolve(strict=False)),
                 command_fingerprint=self._identity.command_fingerprint if self._identity else "",
             )
-            if observed != self._identity:
+            if (
+                self._identity is None
+                or observed.pid != self._identity.pid
+                or observed.creation_time_ns != self._identity.creation_time_ns
+                or os.path.normcase(observed.executable) != os.path.normcase(self._identity.executable)
+            ):
                 raise StorageSupervisorError("refusing termination after process identity changed")
             state = _kernel32.WaitForSingleObject(handle, 0)
             if state != _WAIT_TIMEOUT:
