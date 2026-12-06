@@ -227,6 +227,7 @@ def test_c4_policy_artifacts_are_disabled_and_do_not_wire_existing_launcher():
     assert config["oauth_allowed"] is False
     assert config["live_subscription_allowed"] is False
     assert config["schema_version"] == "0.2"
+    assert config["schema_git_blob_sha"] == "b3875222347ad71d43ffc62a5744a1719940655b"
     assert config["openapi_source_identity"] is None
 
     launcher = (root / "10_Ops" / "scripts" / "start_gateway.ps1").read_text(
@@ -239,5 +240,13 @@ def test_c4_policy_artifacts_are_disabled_and_do_not_wire_existing_launcher():
     status = root / "10_Ops" / "scripts" / "status_storage_ingestion_host.ps1"
     assert preflight.is_file()
     assert status.is_file()
-    assert "Start-Process" not in preflight.read_text(encoding="utf-8")
-    assert "Start-Process" not in status.read_text(encoding="utf-8")
+    preflight_text = preflight.read_text(encoding="utf-8")
+    status_text = status.read_text(encoding="utf-8")
+    assert "Start-Process" not in preflight_text
+    assert "Start-Process" not in status_text
+    assert "hash-object" in preflight_text
+    assert "Get-Acl" in preflight_text
+    assert "AvailableFreeSpace" in preflight_text
+    assert "sqlite3.connect" not in preflight_text
+    assert "mode=ro" not in preflight_text
+    assert "acl_effective_write_access = 'NOT_PROVEN'" in preflight_text
