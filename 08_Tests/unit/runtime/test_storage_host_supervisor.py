@@ -149,6 +149,7 @@ async def test_supervisor_start_requires_atomic_owner_record_and_host_readiness(
 @pytest.mark.asyncio
 async def test_supervisor_rejects_existing_live_owner_without_launching():
     backend = FakeProcessBackend()
+    backend.running = True
     record = ProcessOwnerRecord("1", "other-owner", backend.identity)
     owner = FakeOwnerStore(record)
     supervisor = _supervisor(backend, owner)
