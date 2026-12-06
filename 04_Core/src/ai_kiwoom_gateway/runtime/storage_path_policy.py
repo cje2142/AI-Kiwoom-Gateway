@@ -34,9 +34,14 @@ class StorageTargetPaths:
     database_exists: bool
     realtime_root_exists: bool
     state: StorageTargetState
-    # Set only by validate_storage_target(). This is a structural provenance
-    # marker for trusted composition, not a cryptographic/OS attestation.
+    # Structural provenance marker; not an OS or cryptographic attestation.
     validation_marker: str = ""
+
+    def __post_init__(self) -> None:
+        if self.validation_marker != _VALIDATION_MARKER:
+            raise StoragePathError(
+                "StorageTargetPaths must be produced by validate_storage_target()"
+            )
 
 
 _VALIDATION_MARKER = "storage-path-policy-v1"
