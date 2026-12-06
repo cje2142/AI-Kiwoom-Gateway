@@ -10,6 +10,7 @@ import httpx
 
 @dataclass(frozen=True)
 class AdapterEventBatch:
+    source_identity: str
     after_sequence: int
     oldest_sequence: int | None
     latest_sequence: int | None
@@ -64,6 +65,10 @@ class OpenApiWindowsClient:
                 "limit": str(limit),
             },
         )
+        source_identity = payload.get("source_identity")
+        if not isinstance(source_identity, str) or not source_identity.strip():
+            raise ValueError("adapter events response is missing source_identity")
+
         events = payload.get("events")
         if not isinstance(events, list):
             raise ValueError("adapter events response is missing events[]")
@@ -72,11 +77,14 @@ class OpenApiWindowsClient:
         for event in events:
             if not isinstance(event, dict):
                 raise ValueError("adapter event must be an object")
+            if event.get("SourceIdentity") != source_identity:
+                raise ValueError("adapter event source identity does not match batch identity")
             if event.get("ExecutionEnabled") is not False:
                 raise ValueError("adapter event execution boundary violation")
             normalized_events.append(event)
 
         return AdapterEventBatch(
+            source_identity=source_identity,
             after_sequence=int(payload.get("after_sequence", after_sequence)),
             oldest_sequence=_optional_int(payload.get("oldest_sequence")),
             latest_sequence=_optional_int(payload.get("latest_sequence")),
