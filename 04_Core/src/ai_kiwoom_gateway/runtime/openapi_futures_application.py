@@ -15,6 +15,10 @@ from ai_kiwoom_gateway.runtime.openapi_futures_config import (
 )
 from ai_kiwoom_gateway.runtime.storage_ingestion import StorageIngestionRuntime
 from ai_kiwoom_gateway.runtime.storage_ingestion_host import StorageRunnerBinding
+from ai_kiwoom_gateway.runtime.storage_host_application import (
+    StorageHostApplication,
+    compose_storage_host_application,
+)
 
 
 class OpenApiFuturesCompositionError(ValueError):
@@ -31,18 +35,20 @@ class OpenApiFuturesStorageApplication:
     collector: Any
     runner: Any
     runner_binding: StorageRunnerBinding
+    host_application: StorageHostApplication
 
     @property
     def host_instance_id(self) -> str:
         return self.config.host_instance_id
 
     @property
-    def health_snapshot(self) -> dict[str, str | bool]:
-        """Sanitized composition state; no paths or provider data are exposed."""
+    def health_snapshot(self) -> dict[str, Any]:
+        """Expose inert composition and the existing Host lifecycle snapshot."""
         return {
             "composition_state": "COMPOSED_INERT",
             "ready_to_start": False,
             "host_instance_id": self.config.host_instance_id,
+            "host": self.host_application.health_snapshot,
         }
 
 
@@ -102,13 +108,36 @@ def compose_openapi_futures_storage_application(
         raise OpenApiFuturesCompositionError("Runtime schema path does not match validated config")
     if runtime_config.schema_version != config.schema_version:
         raise OpenApiFuturesCompositionError("Runtime schema version does not match validated config")
-    if runtime_config.openapi_source_identity not in (None, config.source_identity):
-        raise OpenApiFuturesCompositionError("Runtime SourceIdentity conflicts with validated config")
+    if runtime_config.openapi_source_identity != config.source_identity:
+        raise OpenApiFuturesCompositionError("Runtime SourceIdentity does not match validated config")
+    if runtime_config.queue_maxsize != config.queue_maxsize:
+        raise OpenApiFuturesCompositionError("Runtime queue_maxsize does not match validated config")
+    if runtime_config.sequence_range_size != config.sequence_range_size:
+        raise OpenApiFuturesCompositionError("Runtime sequence_range_size does not match validated config")
+    if runtime_config.realtime_max_events != config.realtime_max_events:
+        raise OpenApiFuturesCompositionError("Runtime realtime_max_events does not match validated config")
+    if runtime_config.config_hash != config.config_hash:
+        raise OpenApiFuturesCompositionError("Runtime config_hash does not match validated config")
+    if runtime_config.host_instance_id != config.host_instance_id:
+        raise OpenApiFuturesCompositionError("Runtime host_instance_id does not match validated config")
 
     components = getattr(runtime, "_components", None)
     realtime_collectors = getattr(components, "realtime_collectors", ())
-    if not any(item is collector for item in realtime_collectors):
-        raise OpenApiFuturesCompositionError("Collector must be an already-injected Runtime realtime dependency")
+    if sum(item is collector for item in realtime_collectors) != 1:
+        raise OpenApiFuturesCompositionError(
+            "Collector must be injected exactly once into Runtime realtime dependencies"
+        )
+
+    # Reuse the existing Host/Application boundary as the sole lifecycle owner.
+    # Construction is inert: Host.start() is never called here.
+    host_application = compose_storage_host_application(
+        runtime=runtime,
+        runners=(runner_binding,),
+    )
+    if host_application.runtime is not runtime or host_application.host._runtime is not runtime:
+        raise OpenApiFuturesCompositionError("Storage Host must own the exact injected Runtime")
+    if host_application.host._runners != (runner_binding,):
+        raise OpenApiFuturesCompositionError("Storage Host must own exactly the injected RunnerBinding")
 
     return OpenApiFuturesStorageApplication(
         config=config,
@@ -117,6 +146,7 @@ def compose_openapi_futures_storage_application(
         collector=collector,
         runner=runner,
         runner_binding=runner_binding,
+        host_application=host_application,
     )
 
 
