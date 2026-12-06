@@ -6,7 +6,8 @@ internal static class FuturesRealtimeExtractor
         string symbol,
         string realType,
         Func<int, string> readFid,
-        long sequence)
+        long sequence,
+        string? sourceIdentity)
     {
         var eventType = FuturesRealtimeSpec.Classify(realType);
         if (eventType == "UNSUPPORTED")
@@ -24,6 +25,7 @@ internal static class FuturesRealtimeExtractor
 
         return new FuturesRealtimeEvent(
             SchemaVersion: "0.1",
+            SourceIdentity: sourceIdentity,
             EventType: eventType,
             Symbol: symbol.Trim(),
             RealType: realType,
