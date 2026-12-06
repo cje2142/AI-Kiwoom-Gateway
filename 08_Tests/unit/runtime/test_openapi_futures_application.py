@@ -483,6 +483,7 @@ def test_runtime_requires_capability_before_invoking_store_factory(tmp_path):
         components=StorageIngestionComponents(realtime_collectors=(collector,)),
         store_factory=factory,
     )
+    # Explicit OpenAPI v0.2 + SourceIdentity opts into G1 activation.
     with pytest.raises(StorageError, match="capability is missing"):
         asyncio.run(runtime.start())
     assert calls == []
