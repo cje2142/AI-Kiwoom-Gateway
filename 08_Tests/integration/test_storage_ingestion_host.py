@@ -1172,6 +1172,35 @@ async def test_host_runner_persists_synthetic_openapi_event_and_resumes_checkpoi
         ),
         components=StorageIngestionComponents(realtime_collectors=(collector2,)),
     )
+    # Synthetic-only activation handle for the second disposable Runtime.
+    # Its existing DB is a test fixture; this capability is only a structural
+    # test token and does not authorize any operational or production target.
+    activation2 = StorageActivationEvidence(
+        approval_id="synthetic-test-approval-next",
+        storage_target_id="synthetic-test-target-next",
+        volume_identity="SYNTHETIC-TEST-VOLUME",
+        db_creation_authorization_id="synthetic-test-db-create-next",
+        store_factory_capability_id="synthetic-test-store-capability-next",
+    )
+    capability_target2 = StorageTargetPaths(
+        environment="VALIDATION",
+        canonical_root=str(tmp_path),
+        database_path=str(db_path),
+        realtime_root=str(tmp_path / "raw-next"),
+        volume_identity="SYNTHETIC-TEST-VOLUME",
+        database_exists=False,
+        realtime_root_exists=False,
+        state=StorageTargetState.ABSENT_REQUIRES_ACTIVATION,
+        validation_marker="storage-path-policy-v1",
+    )
+    capability2 = AuthorizedStoreFactoryCapability(
+        capability_id=activation2.store_factory_capability_id,
+        target=capability_target2,
+        target_id=activation2.storage_target_id,
+        evidence=activation2,
+        factory=runtime2._store_factory,
+    )
+    runtime2.bind_store_factory_capability(capability2)
     await runtime2.start()
     try:
         assert collector2.session_id == "host-openapi-e2e-next-session"
