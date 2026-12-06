@@ -80,6 +80,7 @@ def make_config():
         collector_id="kiwoom-openapi-windows-futures",
         host_instance_id="host-test-1",
         release_evidence_id="release-evidence-test",
+        storage_target_id="storage-target-test",
         config_hash="config-test",
     )
 
@@ -116,7 +117,7 @@ def make_capability(config=None, factory=None, *, volume_identity="SYNTHETIC-VOL
             raise AssertionError("Store Factory must not execute during composition")
     evidence = StorageActivationEvidence(
         approval_id="approval-test-only",
-        storage_target_id=selected_config.release_evidence_id,
+        storage_target_id=selected_config.storage_target_id,
         volume_identity=volume_identity,
         db_creation_authorization_id="db-create-test-only",
         store_factory_capability_id="store-capability-test",
