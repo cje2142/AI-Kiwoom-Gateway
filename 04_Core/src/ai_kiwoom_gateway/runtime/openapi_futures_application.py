@@ -1,8 +1,9 @@
 """Inert operational OpenAPI Futures application composition.
 
 This deliberately does not create Runtime, Store, Provider, Adapter Client,
-Collector, Runner, Host, directories, database files, or processes. It binds
-already-constructed dependencies and one immutable validated config snapshot.
+Collector, Runner, directories, database files, or processes. It composes one
+inert existing Host around already-constructed dependencies and one immutable
+validated config snapshot.
 """
 from __future__ import annotations
 
