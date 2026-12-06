@@ -13,6 +13,7 @@ from ai_kiwoom_gateway.runtime.storage_ingestion import StorageIngestionRuntime
 
 
 RunnerFactory = Callable[[], Awaitable[Any]]
+RunnerReadyWaiter = Callable[[], Awaitable[None]]
 
 
 @dataclass(frozen=True)
@@ -20,6 +21,7 @@ class StorageRunnerBinding:
     name: str
     run: RunnerFactory
     close: Callable[[], Awaitable[None]]
+    wait_ready: RunnerReadyWaiter | None = None
 
     def __post_init__(self) -> None:
         if not self.name.strip():
@@ -62,6 +64,8 @@ class StorageIngestionHost:
         self._tasks:dict[str,asyncio.Task[Any]]={}
         self._stop_task:asyncio.Task[None]|None=None
         self._runner_errors:list[BaseException]=[]
+        self._runner_ready:dict[str,bool]={}
+        self._runner_startup_timeout_sec=5.0
 
     @property
     def state(self)->str:
@@ -76,14 +80,22 @@ class StorageIngestionHost:
         runtime_health=self._runtime.health_snapshot
         runners=self.runner_states
         runner_healthy=all(value=="RUNNING" for value in runners.values())
+        readiness = (
+            "READY" if self._state == "RUNNING" and all(self._runner_ready.values())
+            else "STARTING" if self._state in {"STARTING", "RUNNERS_STARTING"}
+            else "FAILED" if self._state == "FAILED"
+            else "NOT_READY"
+        )
         return {
             "host_state": self._state,
+            "readiness": readiness,
             "runtime": runtime_health,
             "active_operations": self._active_operations,
             "runners": runners,
+            "runner_readiness": dict(self._runner_ready),
             "runners_healthy": runner_healthy,
             "healthy": (
-                self._state=="RUNNING"
+                readiness == "READY"
                 and bool(runtime_health.get("healthy"))
                 and runner_healthy
             ),
@@ -112,20 +124,25 @@ class StorageIngestionHost:
             await self._runtime.start()
             if self._runtime.state!="RUNNING":
                 raise StorageError("storage runtime did not reach RUNNING")
+            async with self._lock:
+                self._state = "RUNNERS_STARTING"
+                for binding in self._runners:
+                    self._runner_ready[binding.name] = False
+                    self._tasks[binding.name] = asyncio.create_task(
+                        binding.run(), name=f"storage-runner-{binding.name}"
+                    )
+            await self._await_runner_readiness()
             async with self._operation_condition:
                 self._accept_operations=True
                 self._operation_condition.notify_all()
             async with self._lock:
-                for binding in self._runners:
-                    self._tasks[binding.name]=asyncio.create_task(
-                        binding.run(), name=f"storage-runner-{binding.name}"
-                    )
                 self._state="RUNNING"
         except BaseException as exc:
             self._state="FAILED"
             self._reject_operations()
             rollback_error=None
             try:
+                await self._stop_started_runners()
                 await self._runtime.stop(
                     force_crashed=True,
                     notes=f"host startup failed: {type(exc).__name__}",
@@ -135,6 +152,60 @@ class StorageIngestionHost:
             if rollback_error is not None:
                 raise StorageError("host startup and storage rollback failed") from rollback_error
             raise
+
+    async def _await_runner_readiness(self) -> None:
+        async def wait_one(binding: StorageRunnerBinding) -> None:
+            task = self._tasks[binding.name]
+            if binding.wait_ready is None:
+                # Backward-compatible runners without an explicit handshake
+                # become ready after their task has entered the run coroutine.
+                await asyncio.sleep(0)
+                if task.done():
+                    error = task.exception() if not task.cancelled() else None
+                    raise StorageError(
+                        f"Runner {binding.name} failed before readiness"
+                    ) from error
+            else:
+                waiter = asyncio.create_task(
+                    binding.wait_ready(), name=f"storage-runner-ready-{binding.name}"
+                )
+                done, pending = await asyncio.wait(
+                    (task, waiter),
+                    timeout=self._runner_startup_timeout_sec,
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                if not done:
+                    waiter.cancel()
+                    await asyncio.gather(waiter, return_exceptions=True)
+                    raise StorageError(f"Runner {binding.name} readiness timed out")
+                if task in done:
+                    waiter.cancel()
+                    await asyncio.gather(waiter, return_exceptions=True)
+                    error = task.exception() if not task.cancelled() else None
+                    raise StorageError(
+                        f"Runner {binding.name} exited before readiness"
+                    ) from error
+                await waiter
+            if task.done():
+                error = task.exception() if not task.cancelled() else None
+                raise StorageError(f"Runner {binding.name} exited during readiness") from error
+            self._runner_ready[binding.name] = True
+
+        await asyncio.gather(*(wait_one(binding) for binding in self._runners))
+
+    async def _stop_started_runners(self) -> None:
+        for task in self._tasks.values():
+            if not task.done():
+                task.cancel()
+        if self._tasks:
+            await asyncio.gather(*self._tasks.values(), return_exceptions=True)
+        for binding in reversed(self._runners):
+            try:
+                await binding.close()
+            except BaseException:
+                # Preserve the original startup failure while still attempting
+                # every reverse-order close before Runtime rollback.
+                continue
 
     def _reject_operations(self)->None:
         self._accept_operations=False
