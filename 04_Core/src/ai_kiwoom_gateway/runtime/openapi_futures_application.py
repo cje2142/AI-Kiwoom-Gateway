@@ -97,10 +97,10 @@ def compose_openapi_futures_storage_application(
         raise OpenApiFuturesCompositionError("Runtime config is unavailable")
     if not _same_windows_path(
         runtime_config_for_target.database_path,
-        store_factory_capability.target.database_path,
+        config.storage_target.database_path,
     ):
         raise OpenApiFuturesCompositionError(
-            "Runtime database path does not match the capability database path"
+            "Runtime database path does not match validated StorageTargetPaths"
         )
     if not _same_windows_path(
         runtime_config_for_target.realtime_root,
