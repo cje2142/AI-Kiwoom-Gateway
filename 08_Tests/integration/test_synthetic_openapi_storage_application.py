@@ -120,6 +120,7 @@ def _application(
         disposable_root=tmp_path,
         session_id=session_id,
         fake_adapter_client=client,
+        source_identity=identity,
         interval_sec=0.01,
         batch_limit=10,
     )
