@@ -51,6 +51,25 @@ try {
     & py -3.12 -m pytest -q $testFiles
     if ($LASTEXITCODE -ne 0) { throw 'Synthetic C2-C5 pytest set failed' }
 
+    $preflightJson = & .\\10_Ops\\scripts\\preflight_storage_ingestion_host.ps1 -RepositoryRoot $repo
+    $preflight = $preflightJson | ConvertFrom-Json
+    if ([bool]$preflight.config_enabled -or [bool]$preflight.activation_authorized) {
+        throw 'Storage Host config must remain disabled and unauthorized'
+    }
+    if ([string]$preflight.mode -ne 'SYNTHETIC_ONLY') {
+        throw 'Storage Host mode must remain SYNTHETIC_ONLY'
+    }
+    if ([string]$preflight.decision -ne 'DISABLED_PREFLIGHT_ONLY') {
+        throw "Storage Host preflight is blocked: $($preflight.errors -join '; ')"
+    }
+
+    $statusJson = & .\\10_Ops\\scripts\\status_storage_ingestion_host.ps1 -RepositoryRoot $repo
+    $hostStatus = $statusJson | ConvertFrom-Json
+    if ([string]$hostStatus.host_lifecycle_state -ne 'NOT_WIRED' -or
+        [string]$hostStatus.readiness -ne 'NOT_ESTABLISHED') {
+        throw 'Configuration-only Storage Host status must remain NOT_WIRED / NOT_ESTABLISHED'
+    }
+
     & git diff --check b80ea24c6340d07adff87ffcdf4cb891163f62d0 HEAD
     if ($LASTEXITCODE -ne 0) { throw 'git diff --check failed' }
 
