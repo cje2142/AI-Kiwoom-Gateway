@@ -90,7 +90,7 @@ The application factory must build exactly one `StorageIngestionConfig` using th
 | `database_path` | Explicit dedicated Storage DB path from the future Storage Host config, resolved against a fixed repository/data root | Absolute normalized path at the composition boundary; must be under the approved Storage data root; reject empty, traversal, unexpected existing file, or path collision |
 | `schema_path` | Explicit schema file bundled with the same pinned code release; for the durable OpenAPI Futures path, point to `04_Core/storage/schema_v0.2.sql` | Resolve from repository root; require exact file and SHA reviewed for the selected release; do not substitute the v0.1 file |
 | `schema_version` | Literal `"0.2"` for OpenAPI Futures durable-cursor composition | Must exactly match v0.2 schema metadata and Runtime expected version; any existing DB version mismatch fails closed |
-| `openapi_source_identity` | Explicit, operator-approved stable Adapter event-stream identity from a reviewed provider/Adapter identity specification | Must be nonempty, nonsecret, stable over approved restart lifecycle, unique per source installation/stream; never derive from session ID, process ID, hostname alone, transient port, or the current Adapter cursor |
+| `openapi_source_identity` | Exact current-process `SourceIdentity` returned by Adapter `GET /status`, composed from operator-provisioned `--source-installation-id` plus the Adapter-generated `StreamEpochId` | Must exactly match the Adapter event-batch and per-event identity. It remains stable only for that Adapter process; every process restart changes the identity and blocks capture until a separately reviewed Gate B checkpoint bootstrap for the new key. Never derive from session ID, PID, hostname, transient port, or Adapter cursor. |
 
 Additional fixed Runtime values:
 - `realtime_root`: a separately configured Storage segment root under the approved Storage data root; no collision with Consumer or existing validation outputs.
@@ -177,3 +177,17 @@ Exit criteria for this design task are source-grounded identification of the cur
 - Collector/Runner static inventory: `docs/collector-composition-inventory-20261203`, commit `ce1e3748ca7f9d75c834221b1b00dd61e917b10d`.
 - Storage Host disabled config and lifecycle scripts reviewed on `fix/storage-host-drain-accepted-work-20261203`, including config blob `63c25142ce95fae0eeea81f8fb02a4a273551f02`.
 - Durable Cursor operational gates: `docs/durable-cursor-operational-gates-20261205`, commit `f8b53c4f58e006be23ccc46d46a2144477e96ed8`.
+
+
+## 11. 2026-12-06 Adapter stream-epoch clarification
+
+The Adapter's process identity contract is now explicit:
+- The operator supplies a stable installation UUID with `--source-installation-id`.
+- The Adapter creates a fresh random `StreamEpochId` at every process start.
+- `SourceIdentity` is `<SourceInstallationId>/<StreamEpochId>`.
+- Adapter status, the realtime batch envelope, and every futures event expose this identity; Core and Collector require an exact match with the configured `openapi_source_identity`.
+- The Raw payload, request context and metadata retain this identity for evidence linkage.
+
+The epoch is intentionally process-scoped because the Adapter realtime queue and sequence counter are process-local. A process restart is therefore a new stream identity; the old checkpoint must not be reused. Before capture resumes, the operator must obtain the new Adapter identity, verify the source/installation association, identify eligible Raw coverage and perform the separately controlled Gate B bootstrap. There is no automatic zero cursor, checkpoint creation, reset or rebase.
+
+The operator-provisioned UUID and Adapter-reported path/version/hash do not, by themselves, authenticate the OCX vendor binary. The previously observed local OCX metadata still does not prove that attribution. Gate C remains operationally PARTIAL until installation/provider evidence is independently established.
