@@ -221,15 +221,16 @@ class StorageIngestionRuntime:
                 self._validate_component_injection_points()
                 cfg = self._config
                 if self._storage_resources_factory is None:
-                    # The generic StorageIngestionRuntime remains usable by
-                    # existing non-OpenAPI Host paths. The OpenAPI Futures
-                    # composition binds a capability and the concrete collector
-                    # selects this additional fail-closed activation check.
+                    # Generic StorageIngestionRuntime remains compatible
+                    # with existing non-OpenAPI Host use. OpenAPI v0.2 with an
+                    # explicit source identity opts into the G1 capability gate.
+                    # A bound capability is always rechecked immediately before
+                    # Factory invocation, including synthetic boundary tests.
                     openapi_activation_required = (
                         cfg.schema_version == "0.2"
                         and cfg.openapi_source_identity is not None
                     )
-                    if openapi_activation_required:
+                    if openapi_activation_required or self._store_factory_capability is not None:
                         self._require_store_factory_capability()
                     self._store = self._store_factory(cfg.database_path)
                 else:
