@@ -34,7 +34,7 @@ class StorageTargetPaths:
     database_exists: bool
     realtime_root_exists: bool
     state: StorageTargetState
-    # Structural provenance marker; not an OS or cryptographic attestation.
+    # This is process-local provenance, not OS or cryptographic attestation.
     validation_marker: str = field(default="", repr=False, compare=True)
 
     def __post_init__(self) -> None:
@@ -48,12 +48,6 @@ _VALIDATION_MARKER = "storage-path-policy-v1"
 
 
 def is_validated_storage_target(target: StorageTargetPaths) -> bool:
-    """Return whether the value was produced with this policy marker.
-
-    This prevents accidental/direct dataclass construction from being treated
-    as an inspector-validated target. It does not authenticate the Inspector
-    or prove the real machine state; production evidence remains a separate gate.
-    """
     return (
         isinstance(target, StorageTargetPaths)
         and target.validation_marker == _VALIDATION_MARKER
