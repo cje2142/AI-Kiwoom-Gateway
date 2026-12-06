@@ -93,6 +93,24 @@ This official PyPI record establishes the expected checksum and publisher proven
 
 To complete byte-for-byte verification, the owner must download the exact official file into an isolated evidence directory, calculate SHA256 locally, and compare it with the PyPI value above. Do not install it or replace the current environment during this check. Until that local comparison is recorded, classify official artifact provenance as VERIFIED, but owner-side downloaded artifact integrity as PENDING.
 
+
+## 2D. Failed owner download attempt — URL correction required — 2026-12-06
+
+Owner attempted to download the artifact using an earlier assistant-supplied URL containing the path prefix:
+`/packages/b2/78/524a435d6d5638f19b3222d2da3e8bc3fb9802e669376d3b92ecb6278927/`
+
+The request returned HTTP 404 / `NoSuchKey`; no wheel was created at the target path. The subsequent `Get-FileHash` failed with path-not-found. The displayed `ACTUAL=1dcec25456335f19bd959f0e892af2d47cc32b0a` is not a wheel digest and coincidentally matches a previously known Git commit SHA. The final `APSW_OFFICIAL_WHEEL_SHA256=PASS` line was printed after the thrown exception and is not a valid success signal.
+
+Correction from the official PyPI release page:
+- Actual PyPI link target for the selected wheel is:
+  `https://files.pythonhosted.org/packages/e3/78/cdddebd34b9cbe66466dad0f657f09d5d836f5ffc1cfb622b1dc6930cfa5/apsw-3.54.1.0-cp312-cp312-win_amd64.whl`
+- Expected SHA256 remains:
+  `c145762714b42b352a746c2677c2dc2efb627990ca1c30218bc049ed0cbb8775`
+- Expected BLAKE2b-256:
+  `e378cdddebd34b9cbe66466dad0f657f09d5d836f5ffc1cfb622b1dc6930cfa2`
+
+Status: Official PyPI artifact metadata/provenance is established; owner-side download and digest verification remains PENDING. No mismatch has been demonstrated because no file was downloaded. Do not record PASS.
+
 ## 3. Production adapter contract
 
 The production adapter must be a maintained component, not the PR #219 test facade.
