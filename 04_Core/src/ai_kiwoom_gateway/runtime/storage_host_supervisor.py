@@ -255,10 +255,11 @@ class StorageHostSupervisor:
                 return
             if self._state is SupervisorState.STOPPING:
                 raise StorageSupervisorError("stop already in progress")
+            prior_state = self._state
+            prior_failure = self._failure_reason if prior_state is SupervisorState.FAILED else None
             self._state = SupervisorState.STOPPING
 
         errors: list[BaseException] = []
-        prior_failure = self._failure_reason if self._state is SupervisorState.FAILED else None
         try:
             await self._host.stop()
         except BaseException as exc:
