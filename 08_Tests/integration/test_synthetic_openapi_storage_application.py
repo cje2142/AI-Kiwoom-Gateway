@@ -136,6 +136,7 @@ async def test_fake_adapter_factory_runs_real_runner_through_writer_and_closes_i
         disposable_root=tmp_path,
         session_id="c2-c3-synthetic",
         fake_adapter_client=client,
+        source_identity=IDENTITY_A,
         interval_sec=0.01,
         batch_limit=10,
     )
@@ -240,7 +241,15 @@ async def test_new_epoch_never_reuses_previous_epoch_checkpoint(tmp_path):
         Path(__file__).resolve().parents[2]
         / "04_Core" / "storage" / "schema_v0.2.sql"
     )
-    database_path = tmp_path / "epoch-switch.sqlite3"
+    app_root = tmp_path / "epoch-switch"
+    app_root.mkdir()
+    app, client, events = _application(
+        app_root,
+        session_id="epoch-b-missing-checkpoint",
+        identity=IDENTITY_B,
+        start_sequence=8,
+    )
+    database_path = app.runtime._config.database_path
 
     # The old stream has a checkpoint. The new process epoch has none.
     _seed_checkpoint(
@@ -249,17 +258,13 @@ async def test_new_epoch_never_reuses_previous_epoch_checkpoint(tmp_path):
         source_identity=IDENTITY_A,
         initial_sequence=7,
     )
-    app, client, events = _application(
-        tmp_path,
-        session_id="epoch-b-missing-checkpoint",
-        identity=IDENTITY_B,
-        start_sequence=8,
-    )
     try:
         with pytest.raises(Exception, match="checkpoint is missing"):
             await app.start()
 
-        assert app.runtime.state == "FAILED"
+        # Host startup rolls the Runtime back and closes it after the missing
+        # checkpoint is rejected; no capture session or Runner is started.
+        assert app.runtime.state == "CLOSED"
         assert app.host.state == "FAILED"
         assert app.collector.source_identity is None
         assert client.calls == []
@@ -293,7 +298,15 @@ async def test_new_epoch_resumes_only_from_its_own_checkpoint(tmp_path):
         Path(__file__).resolve().parents[2]
         / "04_Core" / "storage" / "schema_v0.2.sql"
     )
-    database_path = tmp_path / "epoch-specific-resume.sqlite3"
+    app_root = tmp_path / "epoch-specific-resume"
+    app_root.mkdir()
+    app, client, events = _application(
+        app_root,
+        session_id="epoch-b-own-checkpoint",
+        identity=IDENTITY_B,
+        start_sequence=21,
+    )
+    database_path = app.runtime._config.database_path
 
     _seed_checkpoint(
         database_path,
@@ -308,13 +321,6 @@ async def test_new_epoch_resumes_only_from_its_own_checkpoint(tmp_path):
         initial_sequence=20,
     )
 
-    # A separate disposable copy of the same two-key state is used by Runtime.
-    app, client, events = _application(
-        tmp_path,
-        session_id="epoch-b-own-checkpoint",
-        identity=IDENTITY_B,
-        start_sequence=21,
-    )
     try:
         await app.start()
         assert app.runtime.state == "RUNNING"
