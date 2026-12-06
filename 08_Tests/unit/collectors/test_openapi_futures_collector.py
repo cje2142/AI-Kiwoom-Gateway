@@ -33,6 +33,7 @@ async def test_collector_persists_in_adapter_sequence_order() -> None:
                     },
                     {
                         "SchemaVersion": "0.1",
+                        "SourceIdentity": "adapter-A",
                         "EventType": "FUTURES_ORDERBOOK_RAW",
                         "Symbol": "A016C000",
                         "RealType": "선물호가잔량",
