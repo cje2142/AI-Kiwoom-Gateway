@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from typing import Any
 from datetime import datetime, timezone
 from pathlib import Path
 
 from ai_kiwoom_gateway.capture.models import PendingRawCapture
-from ai_kiwoom_gateway.errors import StorageError
+from ai_kiwoom_gateway.errors import DatabaseOperationError, StorageError
+from ai_kiwoom_gateway.storage.apsw_adapter import APSWConnectionAdapter
 from ai_kiwoom_gateway.observability.runtime_metrics import (
     RuntimeMetricsRecorder,
     get_process_runtime_metrics,
@@ -22,11 +24,12 @@ def _iso(value: datetime | None) -> str | None:
 class SQLiteStore:
     def __init__(
         self,
-        connection: sqlite3.Connection,
+        connection: sqlite3.Connection | APSWConnectionAdapter,
         *,
         metrics: RuntimeMetricsRecorder | None = None,
     ) -> None:
         self.connection = connection
+        self._is_apsw = isinstance(connection, APSWConnectionAdapter)
         self._metrics = metrics or get_process_runtime_metrics()
 
     @classmethod
@@ -94,7 +97,7 @@ class SQLiteStore:
         try:
             self.connection.executescript(script)
             self._commit_write()
-        except sqlite3.Error as exc:
+        except (sqlite3.Error, DatabaseOperationError) as exc:
             self._rollback_write_failure(exc)
             raise StorageError("failed to initialize SQLite schema") from exc
 
@@ -131,7 +134,7 @@ class SQLiteStore:
                 ),
             )
             self._commit_write()
-        except sqlite3.Error as exc:
+        except (sqlite3.Error, DatabaseOperationError) as exc:
             self._rollback_write_failure(exc)
             raise StorageError("failed to create capture session") from exc
 
@@ -254,7 +257,7 @@ class SQLiteStore:
             self._rollback_write_failure(exc)
             raise StorageError("failed to initialize source cursor checkpoint") from exc
 
-    def fetch_raw_capture(self, capture_id: str) -> sqlite3.Row | None:
+    def fetch_raw_capture(self, capture_id: str) -> Any | None:
         return self.connection.execute(
             "SELECT * FROM raw_capture WHERE capture_id = ?",
             (capture_id,),
@@ -472,7 +475,7 @@ class SQLiteStore:
             (segment_id,),
         ).fetchone()
 
-    def list_raw_segments(self, session_id: str) -> list[sqlite3.Row]:
+    def list_raw_segments(self, session_id: str) -> list[Any]:
         return list(
             self.connection.execute(
                 """SELECT * FROM raw_segment
