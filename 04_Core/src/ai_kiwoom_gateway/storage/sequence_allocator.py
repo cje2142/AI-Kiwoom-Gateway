@@ -7,6 +7,8 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Any
 
+from ai_kiwoom_gateway.storage.db_protocol import StorageConnectionProtocol
+
 from ai_kiwoom_gateway.errors import DatabaseOperationError, StorageError
 from ai_kiwoom_gateway.observability.runtime_metrics import (
     RuntimeMetricsRecorder,
@@ -23,7 +25,7 @@ class SequenceRange:
 class StoreSequenceAllocator:
     def __init__(
         self,
-        connection: Any,
+        connection: sqlite3.Connection | StorageConnectionProtocol,
         *,
         range_size: int = 10_000,
         name: str = "store_sequence",
