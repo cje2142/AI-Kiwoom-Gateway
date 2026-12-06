@@ -206,17 +206,20 @@ def test_fresh_store_schema_parity(
         apsw_db.close()
 
 
-def test_apsw_script_failure_rolls_back_partial_schema(tmp_path: Path) -> None:
-    db = _apsw(tmp_path / "script-rollback.db")
+def test_apsw_script_failure_leaves_prior_schema_statement(tmp_path: Path) -> None:
+    db = _apsw(tmp_path / "script-partial.db")
     try:
         with pytest.raises(apsw.SQLError):
             db.executescript(
-                "CREATE TABLE should_rollback(id INTEGER);\n"
+                "CREATE TABLE script_partial(id INTEGER);\n"
                 "INSERT INTO deliberately_missing(id) VALUES(1);\n"
             )
+        # The current SQLiteStore uses sqlite3.executescript() without an
+        # outer transaction, so completed statements remain after a later
+        # statement fails. The APSW facade must not invent atomicity here.
         assert db.execute(
-            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='should_rollback'"
-        ).fetchone()[0] == 0
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='script_partial'"
+        ).fetchone()[0] == 1
     finally:
         db.close()
 
