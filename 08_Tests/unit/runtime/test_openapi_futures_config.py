@@ -176,6 +176,7 @@ def test_wrong_schema_version_or_git_blob_sha_rejected():
             collector_id=mapping["collector_id"],
             host_instance_id=mapping["host_instance_id"],
             release_evidence_id="release-evidence-test",
+            storage_target_id="storage-target-test",
             config_hash=mapping["config_hash"],
         )
 
