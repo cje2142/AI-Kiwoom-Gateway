@@ -38,6 +38,7 @@ _INFINITE = 0xFFFFFFFF
 _STILL_ACTIVE = 259
 _CREATE_NEW = 1
 _OPEN_EXISTING = 3
+_OPEN_ALWAYS = 4
 _GENERIC_READ = 0x80000000
 _GENERIC_WRITE = 0x40000000
 _FILE_SHARE_READ = 0x00000001
@@ -344,9 +345,12 @@ class WindowsOwnerRecordStore(OwnerRecordStore):
             raise ValueError("owner_file must be an absolute path")
         if path.suffix.lower() != ".json":
             raise ValueError("owner record file must use .json suffix")
+        if not path.parent.is_dir():
+            raise ValueError("owner record parent directory must already exist")
         self._path = path
         self._lock_path = path.with_suffix(path.suffix + ".lock")
-        self._thread_lock = __import__("threading").RLock()
+        import threading
+        self._thread_lock = threading.RLock()
 
     def _open_lock(self) -> int:
         _require_windows()
@@ -354,19 +358,10 @@ class WindowsOwnerRecordStore(OwnerRecordStore):
         handle = _kernel32.CreateFileW(
             str(self._lock_path), _GENERIC_READ | _GENERIC_WRITE,
             _FILE_SHARE_READ | _FILE_SHARE_WRITE | _FILE_SHARE_DELETE,
-            None, _OPEN_EXISTING, _FILE_ATTRIBUTE_NORMAL, None
+            None, _OPEN_ALWAYS, _FILE_ATTRIBUTE_NORMAL, None
         )
         if handle == _INVALID_HANDLE_VALUE:
-            code = ctypes.get_last_error()
-            if code in (2, 3):
-                # Create lock file race-safe; lock file itself is persistent.
-                handle = _kernel32.CreateFileW(
-                    str(self._lock_path), _GENERIC_READ | _GENERIC_WRITE,
-                    _FILE_SHARE_READ | _FILE_SHARE_WRITE | _FILE_SHARE_DELETE,
-                    None, _CREATE_NEW, _FILE_ATTRIBUTE_NORMAL, None
-                )
-            if handle == _INVALID_HANDLE_VALUE:
-                raise _win_error("open owner lock file")
+            raise _win_error("open owner lock file")
         return int(handle)
 
     def _lock_file(self, handle: int) -> ctypes.Structure:
@@ -459,11 +454,35 @@ class WindowsOwnerRecordStore(OwnerRecordStore):
                 "command_fingerprint": record.identity.command_fingerprint,
             },
         }, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
-        return await asyncio.to_thread(self._create_record_exclusive, payload)
+        return await asyncio.to_thread(self._create_record_exclusive_locked, payload)
+
+    def _create_record_exclusive_locked(self, payload: bytes) -> bool:
+        with self._thread_lock:
+            handle = self._open_lock()
+            try:
+                overlapped = self._lock_file(handle)
+                try:
+                    return self._create_record_exclusive(payload)
+                finally:
+                    self._unlock_file(handle, overlapped)
+            finally:
+                _close_handle(handle)
 
     async def read(self) -> ProcessOwnerRecord | None:
         _require_windows()
-        return await asyncio.to_thread(self._read_record)
+        return await asyncio.to_thread(self._read_record_locked)
+
+    def _read_record_locked(self) -> ProcessOwnerRecord | None:
+        with self._thread_lock:
+            handle = self._open_lock()
+            try:
+                overlapped = self._lock_file(handle)
+                try:
+                    return self._read_record()
+                finally:
+                    self._unlock_file(handle, overlapped)
+            finally:
+                _close_handle(handle)
 
     async def remove_if_matches(self, record: ProcessOwnerRecord) -> bool:
         _require_windows()
