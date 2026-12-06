@@ -21,6 +21,7 @@ class FakeAdapterClient:
         self.closed = False
         self.calls: list[tuple[int, int]] = []
         self.sent = False
+        self.runtime = None
 
     async def events_after(self, after_sequence: int, *, limit: int = 500):
         from ai_kiwoom_gateway.openapi_windows.client import AdapterEventBatch
@@ -58,7 +59,8 @@ class FakeAdapterClient:
         )
 
     async def aclose(self) -> None:
-        self.events.append("adapter.close")
+        state = self.runtime.state if self.runtime is not None else "UNBOUND"
+        self.events.append(f"adapter.close:{state}")
         self.closed = True
 
 
@@ -89,6 +91,8 @@ async def test_fake_adapter_factory_runs_real_runner_through_writer_and_closes_i
         batch_limit=10,
     )
 
+    client.runtime = app.runtime
+
     # Composition is inert: no DB file, Adapter poll, process, or Consumer task.
     assert app.runtime.state == "NEW"
     assert app.host.state == "NEW"
@@ -99,6 +103,22 @@ async def test_fake_adapter_factory_runs_real_runner_through_writer_and_closes_i
     assert tuple(binding.name for binding in app.host._runners) == (
         "synthetic-openapi-futures",
     )
+
+    # C3: the composition has no Consumer bridge/runtime import or ownership.
+    import ast
+    factory_path = (
+        Path(__file__).resolve().parents[2]
+        / "04_Core" / "src" / "ai_kiwoom_gateway"
+        / "runtime" / "synthetic_openapi_application.py"
+    )
+    factory_tree = ast.parse(factory_path.read_text(encoding="utf-8"))
+    imported_modules = set()
+    for node in ast.walk(factory_tree):
+        if isinstance(node, ast.ImportFrom) and node.module:
+            imported_modules.add(node.module)
+        elif isinstance(node, ast.Import):
+            imported_modules.update(alias.name for alias in node.names)
+    assert not any(name.startswith("ai_kiwoom_gateway.consumer") for name in imported_modules)
 
     # Explicit bootstrap only against this disposable synthetic database.
     _seed_synthetic_checkpoint(app)
@@ -142,7 +162,8 @@ async def test_fake_adapter_factory_runs_real_runner_through_writer_and_closes_i
     assert app.runtime.state == "CLOSED"
     assert app.runner.state == "CANCELLED"
     assert client.closed is True
-    assert events[-1] == "adapter.close"
+    # Host closes the RunnerBinding client while Runtime/Writer are still RUNNING.
+    assert events[-1] == "adapter.close:RUNNING"
 
     # Verify close finalized the synthetic capture session and persisted one Raw row.
     check = sqlite3.connect(tmp_path / "storage_raw.sqlite3")
