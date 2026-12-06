@@ -46,6 +46,7 @@ _FILE_SHARE_WRITE = 0x00000002
 _FILE_SHARE_DELETE = 0x00000004
 _FILE_ATTRIBUTE_NORMAL = 0x00000080
 _FILE_FLAG_WRITE_THROUGH = 0x80000000
+_FILE_ATTRIBUTE_REPARSE_POINT = 0x00000400
 _INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
 _MOVEFILE_REPLACE_EXISTING = 0x1
 _MOVEFILE_WRITE_THROUGH = 0x8
@@ -84,6 +85,8 @@ def _configure_api() -> None:
         ctypes.POINTER(wintypes.FILETIME),
     ]
     _kernel32.GetProcessTimes.restype = wintypes.BOOL
+    _kernel32.GetFileAttributesW.argtypes = [wintypes.LPCWSTR]
+    _kernel32.GetFileAttributesW.restype = wintypes.DWORD
     _kernel32.QueryFullProcessImageNameW.argtypes = [
         wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)
     ]
@@ -321,8 +324,50 @@ class WindowsProcessBackend(ProcessBackend):
         observed = await self.inspect(identity.pid)
         if observed != identity:
             raise StorageSupervisorError("refusing to terminate unverified or reused PID")
-        # Exact owned Popen handle; never taskkill or PID-only termination.
-        await asyncio.to_thread(child.terminate)
+        # Terminate through the exact Win32 process HANDLE validated above.
+        # Do not call Popen.terminate(), which may reopen by PID internally.
+        await asyncio.to_thread(self._terminate_exact_handle, identity.pid)
+
+    def _terminate_exact_handle(self, pid: int) -> None:
+        _configure_api()
+        assert _kernel32 is not None
+        handle = _kernel32.OpenProcess(
+            _PROCESS_TERMINATE | _PROCESS_QUERY_LIMITED_INFORMATION | _SYNCHRONIZE,
+            False,
+            pid,
+        )
+        if not handle:
+            raise _win_error("OpenProcess(terminate)")
+        try:
+            # Re-read identity under this handle immediately before termination.
+            created = wintypes.FILETIME()
+            exited = wintypes.FILETIME()
+            kernel = wintypes.FILETIME()
+            user = wintypes.FILETIME()
+            if not _kernel32.GetProcessTimes(
+                handle, ctypes.byref(created), ctypes.byref(exited),
+                ctypes.byref(kernel), ctypes.byref(user)
+            ):
+                raise _win_error("GetProcessTimes(terminate)")
+            path_buffer = ctypes.create_unicode_buffer(32768)
+            path_length = wintypes.DWORD(len(path_buffer))
+            if not _kernel32.QueryFullProcessImageNameW(
+                handle, 0, path_buffer, ctypes.byref(path_length)
+            ):
+                raise _win_error("QueryFullProcessImageNameW(terminate)")
+            observed = ProcessIdentity(
+                pid=pid,
+                creation_time_ns=_filetime_to_ns(created),
+                executable=str(Path(path_buffer.value).resolve(strict=False)),
+                command_fingerprint=self._identity.command_fingerprint if self._identity else "",
+            )
+            if observed != self._identity:
+                raise StorageSupervisorError("refusing termination after process identity changed")
+            state = _kernel32.WaitForSingleObject(handle, 0)
+            if state != _WAIT_TIMEOUT:
+                raise StorageSupervisorError("refusing termination of an exited or unverifiable process")
+            if not _kernel32.TerminateProcess(handle, self._terminate_exit_code):
+                raise _win_error("TerminateProcess(exact handle)")
 
     async def close(self) -> None:
         """Release Python's process wrapper only after the owned child has exited."""
@@ -417,10 +462,18 @@ class WindowsOwnerRecordStore(OwnerRecordStore):
             _close_handle(handle)
 
     def _read_record(self) -> ProcessOwnerRecord | None:
-        # Use a handle opened with sharing compatible with our persistent lock.
-        # Do not follow a reparse-point owner file.
+        # Reject a reparse-point owner file before opening contents.
         _require_windows()
         assert _kernel32 is not None
+        attributes = _kernel32.GetFileAttributesW(str(self._path))
+        if attributes == 0xFFFFFFFF:
+            code = ctypes.get_last_error()
+            if code in (2, 3):
+                return None
+            raise ctypes.WinError(code, "GetFileAttributesW(owner record)")
+        if attributes & _FILE_ATTRIBUTE_REPARSE_POINT:
+            raise StorageSupervisorError("owner record reparse point is forbidden")
+        # Open with sharing compatible with the persistent inter-process lock.
         handle = _kernel32.CreateFileW(
             str(self._path), _GENERIC_READ,
             _FILE_SHARE_READ | _FILE_SHARE_WRITE | _FILE_SHARE_DELETE,
