@@ -7,6 +7,7 @@ already-constructed dependencies and one immutable validated config snapshot.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import ntpath
 from typing import Any
 
 from ai_kiwoom_gateway.runtime.openapi_futures_config import (
@@ -93,11 +94,11 @@ def compose_openapi_futures_storage_application(
     runtime_config = getattr(runtime, "_config", None)
     if runtime_config is None:
         raise OpenApiFuturesCompositionError("Runtime config is unavailable for pure identity comparison")
-    if str(runtime_config.database_path).casefold() != config.storage_target.database_path.casefold():
+    if not _same_windows_path(runtime_config.database_path, config.storage_target.database_path):
         raise OpenApiFuturesCompositionError("Runtime database path does not match validated StorageTargetPaths")
-    if str(runtime_config.realtime_root).casefold() != config.storage_target.realtime_root.casefold():
+    if not _same_windows_path(runtime_config.realtime_root, config.storage_target.realtime_root):
         raise OpenApiFuturesCompositionError("Runtime segment path does not match validated StorageTargetPaths")
-    if str(runtime_config.schema_path).casefold() != config.schema_path.casefold():
+    if not _same_windows_path(runtime_config.schema_path, config.schema_path):
         raise OpenApiFuturesCompositionError("Runtime schema path does not match validated config")
     if runtime_config.schema_version != config.schema_version:
         raise OpenApiFuturesCompositionError("Runtime schema version does not match validated config")
@@ -117,3 +118,13 @@ def compose_openapi_futures_storage_application(
         runner=runner,
         runner_binding=runner_binding,
     )
+
+
+def _same_windows_path(left: Any, right: Any) -> bool:
+    """Compare absolute Windows paths by normalized path identity, not spelling."""
+    try:
+        return ntpath.normcase(ntpath.normpath(str(left))) == ntpath.normcase(
+            ntpath.normpath(str(right))
+        )
+    except (TypeError, ValueError):
+        return False
