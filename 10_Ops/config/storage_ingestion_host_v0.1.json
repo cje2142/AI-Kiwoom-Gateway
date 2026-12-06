@@ -22,5 +22,6 @@
   "schema_relative_path": "04_Core/storage/schema_v0.2.sql",
   "schema_version": "0.2",
   "openapi_source_identity": null,
-  "collector_id": "kiwoom-openapi-windows-futures"
+  "collector_id": "kiwoom-openapi-windows-futures",
+  "schema_git_blob_sha": "b3875222347ad71d43ffc62a5744a1719940655b"
 }
