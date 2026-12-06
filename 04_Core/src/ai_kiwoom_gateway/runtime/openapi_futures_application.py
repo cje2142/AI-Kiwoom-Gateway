@@ -69,19 +69,27 @@ def compose_openapi_futures_storage_application(
         raise OpenApiFuturesCompositionError("runner must be preconstructed and expose run")
     if not isinstance(runner_binding, StorageRunnerBinding):
         raise TypeError("runner_binding must be an existing StorageRunnerBinding")
-    if runner_binding.run is not runner.run:
-        # Bound-method access creates a new method object on each access, so
-        # equality (not identity) is the appropriate comparison.
-        if runner_binding.run != runner.run:
-            raise OpenApiFuturesCompositionError("runner binding must target the injected Runner")
-    if getattr(collector, "client", getattr(collector, "_client", adapter_client)) is not adapter_client:
+
+    runner_function = getattr(runner, "run")
+    if runner_binding.run != runner_function:
+        raise OpenApiFuturesCompositionError("runner binding must target the injected Runner")
+
+    collector_client = getattr(collector, "_client", None)
+    if collector_client is not adapter_client:
         raise OpenApiFuturesCompositionError("Collector must use the injected Adapter client")
     collector_id = getattr(collector, "collector_id", getattr(collector, "_collector_id", None))
+    if callable(collector_id):
+        collector_id = collector_id()
     if collector_id != config.collector_id:
         raise OpenApiFuturesCompositionError("Collector ID does not match the immutable config")
-    collector_identity = getattr(collector, "source_identity", getattr(collector, "_source_identity", None))
+    collector_identity = getattr(
+        collector, "source_identity", getattr(collector, "_source_identity", None)
+    )
+    if callable(collector_identity):
+        collector_identity = collector_identity()
     if collector_identity not in (None, config.source_identity):
         raise OpenApiFuturesCompositionError("Collector SourceIdentity does not match the immutable config")
+
     runtime_config = getattr(runtime, "_config", None)
     if runtime_config is None:
         raise OpenApiFuturesCompositionError("Runtime config is unavailable for pure identity comparison")
@@ -89,10 +97,18 @@ def compose_openapi_futures_storage_application(
         raise OpenApiFuturesCompositionError("Runtime database path does not match validated StorageTargetPaths")
     if str(runtime_config.realtime_root).casefold() != config.storage_target.realtime_root.casefold():
         raise OpenApiFuturesCompositionError("Runtime segment path does not match validated StorageTargetPaths")
+    if str(runtime_config.schema_path).casefold() != config.schema_path.casefold():
+        raise OpenApiFuturesCompositionError("Runtime schema path does not match validated config")
     if runtime_config.schema_version != config.schema_version:
         raise OpenApiFuturesCompositionError("Runtime schema version does not match validated config")
     if runtime_config.openapi_source_identity not in (None, config.source_identity):
         raise OpenApiFuturesCompositionError("Runtime SourceIdentity conflicts with validated config")
+
+    components = getattr(runtime, "_components", None)
+    realtime_collectors = getattr(components, "realtime_collectors", ())
+    if not any(item is collector for item in realtime_collectors):
+        raise OpenApiFuturesCompositionError("Collector must be an already-injected Runtime realtime dependency")
+
     return OpenApiFuturesStorageApplication(
         config=config,
         runtime=runtime,
