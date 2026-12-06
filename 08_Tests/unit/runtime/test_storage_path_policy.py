@@ -37,9 +37,9 @@ class FakeInspector:
         return self.volume
 
 
-ROOT = r"D:\\GatewayStorage\\Futures"
-REPO = r"D:\\chatgpr\\AI-Kiwoom-Gateway"
-LEGACY = r"D:\\chatgpr\\AI-Kiwoom-Gateway\\runtime_data\\market_capture\\market_raw.sqlite3"
+ROOT = r"D:\GatewayStorage\Futures"
+REPO = r"D:\chatgpr\AI-Kiwoom-Gateway"
+LEGACY = r"D:\chatgpr\AI-Kiwoom-Gateway\runtime_data\market_capture\market_raw.sqlite3"
 
 
 def inspector(root=ROOT, *, files=(), reparse=(), volume="VOL-1"):
@@ -67,7 +67,7 @@ def test_valid_existing_root_derives_only_expected_children():
     assert not result.database_exists
 
 
-@pytest.mark.parametrize("path", ["relative\\folder", r"D:relative", r"\\server\\share\\db", r"\\?\\D:\\device"] )
+@pytest.mark.parametrize("path", ["relative\\folder", r"D:relative", r"\\server\share\db", r"\\?\D:\device"])
 def test_rejects_non_local_or_non_absolute_paths(path):
     with pytest.raises(StoragePathError):
         call(inspector(), approved_root=path)
@@ -84,7 +84,7 @@ def test_rejects_root_inside_repository_or_repository_ancestor():
     with pytest.raises(StoragePathError, match="outside"):
         call(inspector(), approved_root=ntpath.join(REPO, "runtime_data"))
     with pytest.raises(StoragePathError, match="outside"):
-        call(inspector(), approved_root=r"D:\\chatgpr")
+        call(inspector(), approved_root=r"D:\chatgpr")
 
 
 def test_rejects_missing_root_without_creating_it():
@@ -95,7 +95,7 @@ def test_rejects_missing_root_without_creating_it():
 
 
 def test_rejects_reparse_point_in_existing_root_ancestry():
-    fake = inspector(reparse=(r"D:\\GatewayStorage",))
+    fake = inspector(reparse=(r"D:\GatewayStorage",))
     with pytest.raises(StoragePathError, match="reparse-point"):
         call(fake)
 
@@ -106,7 +106,7 @@ def test_rejects_volume_identity_mismatch():
 
 
 def test_rejects_legacy_database_alias():
-    legacy_root = r"D:\\chatgpr\\AI-Kiwoom-Gateway\\runtime_data\\storage_ingestion"
+    legacy_root = r"D:\chatgpr\AI-Kiwoom-Gateway\runtime_data\storage_ingestion"
     fake = inspector(legacy_root)
     forbidden = ntpath.join(legacy_root, "storage_raw.sqlite3")
     with pytest.raises(StoragePathError, match="forbidden"):
@@ -119,7 +119,7 @@ def test_existing_database_is_reported_but_not_opened():
     result = call(fake)
     assert result.database_exists is True
     assert result.state is StorageTargetState.EXISTS_REQUIRES_GATE_A
-    assert not any("sqlite" in str(call).lower() for call in fake.calls)
+    assert not any("sqlite" in str(item).lower() for item in fake.calls)
 
 
 def test_path_policy_performs_no_filesystem_mutation_or_sqlite_open():
