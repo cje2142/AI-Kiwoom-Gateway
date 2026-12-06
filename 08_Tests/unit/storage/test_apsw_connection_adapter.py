@@ -154,3 +154,93 @@ def test_context_manager_rolls_back_exception_and_closes(tmp_path):
             db.execute("INSERT INTO context_test VALUES (1)")
             raise RuntimeError("synthetic failure")
     assert db.is_closed
+
+
+def test_cas_update_rowcount_is_one_for_matching_single_row(tmp_path):
+    """The CAS UPDATE itself affects exactly one row when its predicate matches."""
+    db = _db(tmp_path)
+    try:
+        db.execute("CREATE TABLE cas_target(id TEXT PRIMARY KEY, seq INTEGER NOT NULL)")
+        db.execute("INSERT INTO cas_target VALUES (?, ?)", ("provider-A", 12))
+
+        result = db.execute(
+            "UPDATE cas_target SET seq=? WHERE id=? AND seq=?",
+            (13, "provider-A", 12),
+        )
+
+        assert result.rowcount == 1
+        assert db.execute(
+            "SELECT seq FROM cas_target WHERE id=?",
+            ("provider-A",),
+        ).fetchone()[0] == 13
+    finally:
+        db.close()
+
+
+def test_cas_update_rowcount_is_zero_when_compare_value_mismatches(tmp_path):
+    """A stale expected sequence must not update the target row."""
+    db = _db(tmp_path)
+    try:
+        db.execute("CREATE TABLE cas_target(id TEXT PRIMARY KEY, seq INTEGER NOT NULL)")
+        db.execute("INSERT INTO cas_target VALUES (?, ?)", ("provider-A", 13))
+
+        result = db.execute(
+            "UPDATE cas_target SET seq=? WHERE id=? AND seq=?",
+            (14, "provider-A", 12),
+        )
+
+        assert result.rowcount == 0
+        assert db.execute(
+            "SELECT seq FROM cas_target WHERE id=?",
+            ("provider-A",),
+        ).fetchone()[0] == 13
+    finally:
+        db.close()
+
+
+def test_cas_rowcount_is_not_inflated_by_trigger_writes_to_other_table(tmp_path):
+    """Trigger side effects on another table must not inflate CAS rowcount."""
+    db = _db(tmp_path)
+    try:
+        db.execute("CREATE TABLE cas_target(id TEXT PRIMARY KEY, seq INTEGER NOT NULL)")
+        db.execute(
+            "CREATE TABLE cas_audit(audit_id INTEGER PRIMARY KEY, target_id TEXT, old_seq INTEGER, new_seq INTEGER)"
+        )
+        db.execute(
+            "CREATE TRIGGER cas_target_audit AFTER UPDATE ON cas_target "
+            "BEGIN "
+            "INSERT INTO cas_audit(target_id,old_seq,new_seq) "
+            "VALUES (OLD.id,OLD.seq,NEW.seq); "
+            "INSERT INTO cas_audit(target_id,old_seq,new_seq) "
+            "VALUES (OLD.id,OLD.seq,NEW.seq); "
+            "INSERT INTO cas_audit(target_id,old_seq,new_seq) "
+            "VALUES (OLD.id,OLD.seq,NEW.seq); "
+            "END"
+        )
+        db.execute("INSERT INTO cas_target VALUES (?, ?)", ("provider-A", 20))
+
+        matched = db.execute(
+            "UPDATE cas_target SET seq=? WHERE id=? AND seq=?",
+            (21, "provider-A", 20),
+        )
+
+        assert matched.rowcount == 1
+        assert db.execute("SELECT COUNT(*) FROM cas_audit").fetchone()[0] == 3
+        assert db.execute(
+            "SELECT seq FROM cas_target WHERE id=?",
+            ("provider-A",),
+        ).fetchone()[0] == 21
+
+        missed = db.execute(
+            "UPDATE cas_target SET seq=? WHERE id=? AND seq=?",
+            (22, "provider-A", 20),
+        )
+
+        assert missed.rowcount == 0
+        assert db.execute("SELECT COUNT(*) FROM cas_audit").fetchone()[0] == 3
+        assert db.execute(
+            "SELECT seq FROM cas_target WHERE id=?",
+            ("provider-A",),
+        ).fetchone()[0] == 21
+    finally:
+        db.close()
