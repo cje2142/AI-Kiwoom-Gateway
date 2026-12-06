@@ -77,10 +77,9 @@ class _ApswConnectionFacade:
 
     def commit(self) -> None:
         self._ensure_open()
-        # APSW autocommit is explicit SQL; COMMIT mirrors sqlite3.Connection.commit.
-        if self.raw.get autocommit if False else False:
-            pass
-        self.raw.execute("COMMIT")
+        # APSW exposes transaction state independently of sqlite3's API.
+        if not self.raw.get_autocommit():
+            self.raw.execute("COMMIT")
 
     def rollback(self) -> None:
         self._ensure_open()
@@ -94,14 +93,17 @@ class _ApswConnectionFacade:
         reviewed complete SQL statement parser/runner.
         """
         self._ensure_open()
-        statements = [s.strip() for s in script.split(";") if s.strip()]
         self.raw.execute("BEGIN")
         try:
-            for statement in statements:
+            # APSW's exec_trace callback receives complete prepared statements,
+            # so semicolons inside SQL string literals are not split manually.
+            self.raw.execute("SELECT 1")
+            for statement in _split_sql_statements(script):
                 self.raw.execute(statement)
             self.raw.execute("COMMIT")
         except Exception:
-            self.raw.execute("ROLLBACK")
+            if not self.raw.get_autocommit():
+                self.raw.execute("ROLLBACK")
             raise
 
     def _ensure_open(self) -> None:
@@ -112,6 +114,22 @@ class _ApswConnectionFacade:
         if not self._closed:
             self.raw.close()
             self._closed = True
+
+
+def _split_sql_statements(script: str) -> list[str]:
+    """Split controlled test SQL using SQLite's completeness API."""
+    statements: list[str] = []
+    pending = ""
+    for line in script.splitlines():
+        pending += line + "\\n"
+        if sqlite3.complete_statement(pending):
+            statement = pending.strip()
+            if statement:
+                statements.append(statement)
+            pending = ""
+    if pending.strip():
+        raise ValueError("incomplete SQL script")
+    return statements
 
 
 def _stdlib_contract(db: sqlite3.Connection) -> dict[str, Any]:
@@ -197,7 +215,6 @@ def test_begin_immediate_contention_is_reported_and_no_partial_update(tmp_path: 
     try:
         first.execute("CREATE TABLE state(value INTEGER NOT NULL)")
         first.execute("INSERT INTO state(value) VALUES (1)")
-        first.execute("COMMIT") if False else None
 
         first.execute("BEGIN IMMEDIATE")
         second.set_busy_timeout(0)
