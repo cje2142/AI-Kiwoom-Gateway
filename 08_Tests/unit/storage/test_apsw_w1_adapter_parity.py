@@ -38,12 +38,16 @@ class _ApswCursorFacade:
     def fetchone(self) -> "_RowCompat | None":
         if self._cursor is None:
             raise RuntimeError("execute() must be called before fetchone()")
+        if not self._columns:
+            return None
         row = self._cursor.fetchone()
         return None if row is None else _RowCompat(self._columns, row)
 
     def fetchall(self) -> list["_RowCompat"]:
         if self._cursor is None:
             raise RuntimeError("execute() must be called before fetchall()")
+        if not self._columns:
+            return []
         return [_RowCompat(self._columns, row) for row in self._cursor.fetchall()]
 
 
