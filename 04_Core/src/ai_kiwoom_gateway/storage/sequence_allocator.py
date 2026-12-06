@@ -5,8 +5,9 @@ from __future__ import annotations
 import asyncio
 import sqlite3
 from dataclasses import dataclass
+from typing import Any
 
-from ai_kiwoom_gateway.errors import StorageError
+from ai_kiwoom_gateway.errors import DatabaseOperationError, StorageError
 from ai_kiwoom_gateway.observability.runtime_metrics import (
     RuntimeMetricsRecorder,
     get_process_runtime_metrics,
@@ -22,7 +23,7 @@ class SequenceRange:
 class StoreSequenceAllocator:
     def __init__(
         self,
-        connection: sqlite3.Connection,
+        connection: Any,
         *,
         range_size: int = 10_000,
         name: str = "store_sequence",
@@ -77,7 +78,7 @@ class StoreSequenceAllocator:
                 start=start,
                 end=start + self._range_size - 1,
             )
-        except sqlite3.Error as exc:
+        except (sqlite3.Error, DatabaseOperationError) as exc:
             self._connection.rollback()
             self._metrics.record_sqlite_write_failure(type(exc).__name__)
             raise StorageError("failed to reserve store_sequence range") from exc
