@@ -44,12 +44,14 @@ internal sealed record AdapterOptions(
                     stockSymbols = ParseStockSymbols(RequireValue(args, ref i, "--stock-symbols"));
                     break;
                 case "--source-installation-id":
+                {
                     var rawInstallationId = RequireValue(args, ref i, "--source-installation-id");
                     if (!Guid.TryParse(rawInstallationId, out var parsedInstallationId)
                         || parsedInstallationId == Guid.Empty)
                         throw new ArgumentException("--source-installation-id must be a non-empty UUID");
-                    sourceInstallationId = parsedInstallationId.ToString("D"); 
+                    sourceInstallationId = parsedInstallationId.ToString("D");
                     break;
+                }
                 default:
                     throw new ArgumentException($"unsupported argument: {args[i]}");
             }
