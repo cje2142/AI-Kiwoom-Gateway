@@ -124,6 +124,13 @@ class APSWConnectionAdapter:
     def is_closed(self) -> bool:
         return self._closed
 
+    def set_busy_timeout(self, milliseconds: int) -> None:
+        """Configure SQLite busy timeout on this owned connection."""
+        self._ensure_open()
+        if milliseconds < 0:
+            raise ValueError("busy timeout must be non-negative")
+        self._raw.set_busy_timeout(milliseconds)
+
     @property
     def close_count(self) -> int:
         return self._close_count
