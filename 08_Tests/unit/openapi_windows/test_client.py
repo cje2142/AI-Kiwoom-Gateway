@@ -83,3 +83,34 @@ async def test_events_after_rejects_missing_source_identity() -> None:
         client = OpenApiWindowsClient(client=http)
         with pytest.raises(ValueError, match="source_identity"):
             await client.events_after(0)
+
+
+
+@pytest.mark.asyncio
+async def test_events_after_rejects_event_identity_not_matching_batch() -> None:
+    payload = {
+        "source_identity": "install-a/epoch-a",
+        "after_sequence": 0,
+        "oldest_sequence": 1,
+        "latest_sequence": 1,
+        "overflow_detected": False,
+        "event_count": 1,
+        "events": [{
+            "SchemaVersion": "0.1",
+            "SourceIdentity": "install-a/epoch-b",
+            "EventType": "FUTURES_TRADE_RAW",
+            "Symbol": "A016C000",
+            "RealType": "선물시세",
+            "AdapterSequence": 1,
+            "ReceivedAt": "2026-09-24T10:00:00+00:00",
+            "Fields": {"20": "190000"},
+            "SourceVerification": "VERIFIED_DIRECT_FID_REGISTRY",
+            "ExecutionEnabled": False,
+        }],
+    }
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda request: httpx.Response(200, json=payload))
+    ) as http:
+        client = OpenApiWindowsClient(client=http)
+        with pytest.raises(ValueError, match="does not match"):
+            await client.events_after(0)
