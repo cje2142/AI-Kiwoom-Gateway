@@ -83,10 +83,46 @@ try {
             $errors.Add('Schema file does not declare storage_schema_version 0.2')
         }
         $schemaSha256 = (Get-FileHash -LiteralPath $schemaPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        $schemaGitBlobSha = (& git -C $repo hash-object --no-filters -- $schemaPath).Trim()
+        if ($LASTEXITCODE -ne 0) {
+            $errors.Add('Unable to compute schema Git blob SHA')
+        } elseif ($schemaGitBlobSha -ne [string]$config.schema_git_blob_sha) {
+            $errors.Add('Schema Git blob SHA does not match the reviewed config pin')
+        }
     }
-    $databaseExists = Test-Path -LiteralPath $dbPath -PathType Leaf
+
+    $databaseExists = Test-Path -LiteralPath $dbPath
     if ($databaseExists) {
-        $errors.Add('Target DB already exists; preflight will not open or inspect it')
+        $errors.Add('Target DB path already exists; preflight will not open or inspect it')
+    }
+
+    $driveRoot = [IO.Path]::GetPathRoot($dbPath)
+    $drive = [IO.DriveInfo]::new($driveRoot)
+    if (-not $drive.IsReady) {
+        $errors.Add("Storage volume is not ready: $driveRoot")
+        $availableFreeBytes = $null
+    } else {
+        $availableFreeBytes = [long]$drive.AvailableFreeSpace
+        if ($availableFreeBytes -lt [long]$config.disk_free_floor_bytes) {
+            $errors.Add("Available disk space is below disk_free_floor_bytes: $availableFreeBytes")
+        }
+    }
+
+    # Read the closest existing parent ACL only. This does not prove effective
+    # write access for the future process token and performs no write probe.
+    $aclProbePath = Split-Path -Parent $dbPath
+    while ($aclProbePath -and -not (Test-Path -LiteralPath $aclProbePath -PathType Container)) {
+        $nextAclProbePath = Split-Path -Parent $aclProbePath
+        if ($nextAclProbePath -eq $aclProbePath) { break }
+        $aclProbePath = $nextAclProbePath
+    }
+    if ($aclProbePath -and (Test-Path -LiteralPath $aclProbePath -PathType Container)) {
+        $acl = Get-Acl -LiteralPath $aclProbePath
+        $aclOwner = [string]$acl.Owner
+        $aclRuleCount = @($acl.Access).Count
+    } else {
+        $aclOwner = $null
+        $aclRuleCount = $null
     }
 } catch {
     $errors.Add($_.Exception.Message)
@@ -94,7 +130,12 @@ try {
     $segmentRoot = $null
     $schemaPath = $null
     $schemaSha256 = $null
+    $schemaGitBlobSha = $null
     $databaseExists = $null
+    $availableFreeBytes = $null
+    $aclProbePath = $null
+    $aclOwner = $null
+    $aclRuleCount = $null
 }
 
 $result = [ordered]@{
@@ -108,8 +149,15 @@ $result = [ordered]@{
     schema_path = $schemaPath
     schema_version = [string]$config.schema_version
     schema_sha256 = $schemaSha256
+    schema_git_blob_sha = $schemaGitBlobSha
+    available_free_bytes = $availableFreeBytes
+    required_free_bytes = [long]$config.disk_free_floor_bytes
+    acl_snapshot_path = $aclProbePath
+    acl_owner = $aclOwner
+    acl_rule_count = $aclRuleCount
+    acl_effective_write_access = 'NOT_PROVEN'
     errors = @($errors.ToArray())
-    actions_performed = @('read config', 'validate relative paths', 'read schema file and compute SHA-256')
+    actions_performed = @('read config', 'validate relative paths and reject reparse points', 'read schema file and compute SHA-256/Git blob SHA', 'inspect target volume available space', 'read ACL metadata of nearest existing parent directory')
     actions_not_performed = @('no directory creation', 'no DB open/read/write', 'no WAL/SHM access', 'no migration/bootstrap', 'no process start/stop', 'no network/Adapter/Consumer calls')
 }
 $result | ConvertTo-Json -Depth 6
