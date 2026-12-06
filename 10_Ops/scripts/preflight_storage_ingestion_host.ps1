@@ -32,6 +32,19 @@ function Resolve-RepositoryRelativePath {
     if (-not $resolved.StartsWith($requiredPrefixPath, [StringComparison]::OrdinalIgnoreCase)) {
         throw "Resolved path is outside the approved root '$required': $resolved"
     }
+
+    # Reject existing reparse points under the repository-relative path so a
+    # junction/symlink cannot redirect the approved lexical path elsewhere.
+    $cursor = $rootFull
+    foreach ($segment in $segments) {
+        $cursor = Join-Path $cursor $segment
+        if (Test-Path -LiteralPath $cursor) {
+            $item = Get-Item -LiteralPath $cursor -Force
+            if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                throw "Reparse points are forbidden in Storage Host paths: $cursor"
+            }
+        }
+    }
     return $resolved
 }
 
