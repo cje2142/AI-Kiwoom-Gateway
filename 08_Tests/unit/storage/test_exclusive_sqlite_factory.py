@@ -11,7 +11,7 @@ import pytest
 from ai_kiwoom_gateway.errors import StorageError
 from ai_kiwoom_gateway.storage.exclusive_sqlite_factory import (
     ApprovedNewDatabaseTarget,
-    WindowsExclusiveDatabaseCreator,
+    WindowsExclusiveAPSWDatabaseFactory,
     open_approved_existing_database,
 )
 
@@ -40,11 +40,12 @@ def test_existing_database_attachment_is_blocked_until_gate_a():
 @pytest.mark.skipif(os.name != "nt", reason="Windows CREATE_NEW and file identity only")
 def test_factory_creates_exclusive_store_and_returns_single_connection():
     target = Path(gettempdir()) / f"storage-factory-store-{uuid4().hex}.sqlite3"
-    creator = WindowsExclusiveDatabaseCreator()
+    creator = WindowsExclusiveAPSWDatabaseFactory()
     inspector = creator._inspector
     approved = capability(target, inspector.volume_identity(str(target.parent)))
 
-    store = creator.create_new_store(approved)
+    resources = creator.create_new_resources(approved)
+    store = resources.store
     try:
         store.connection.execute("CREATE TABLE factory_proof(value INTEGER NOT NULL)")
         store.connection.execute("INSERT INTO factory_proof(value) VALUES (19)")
@@ -55,10 +56,10 @@ def test_factory_creates_exclusive_store_and_returns_single_connection():
 
         # A second factory call must not attach to or truncate an existing DB.
         with pytest.raises(FileExistsError):
-            creator.create_new_store(approved)
+            creator.create_new_resources(approved)
         assert store.connection.execute("SELECT value FROM factory_proof").fetchone()[0] == 19
     finally:
-        store.close()
+        resources.close()
         target.unlink(missing_ok=True)
 
 
