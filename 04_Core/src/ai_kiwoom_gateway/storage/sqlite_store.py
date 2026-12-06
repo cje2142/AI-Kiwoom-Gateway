@@ -255,9 +255,12 @@ class SQLiteStore:
                     "source cursor bootstrap conflict: existing checkpoint differs from requested initial sequence"
                 )
             self._commit_write()
+        except DatabaseOperationError as exc:
+            self._rollback_write_failure(exc)
+            raise StorageError("failed to initialize source cursor checkpoint") from exc
         except StorageError:
             raise
-        except (sqlite3.Error, DatabaseOperationError) as exc:
+        except sqlite3.Error as exc:
             self._rollback_write_failure(exc)
             raise StorageError("failed to initialize source cursor checkpoint") from exc
 
