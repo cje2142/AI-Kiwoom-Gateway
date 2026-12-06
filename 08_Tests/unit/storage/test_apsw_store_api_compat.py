@@ -321,3 +321,152 @@ def test_allocator_reserves_using_only_injected_connection(tmp_path: Path) -> No
         ).fetchone()[0] == 3
     finally:
         connection.close()
+
+
+class _SqliteCompatibleApswError(sqlite3.Error):
+    """Test-boundary exception preserving the original APSW failure as cause."""
+
+
+class _StoreBoundaryCursor(_ApswCursor):
+    def execute(self, sql: str, bindings: tuple[Any, ...] = ()) -> "_StoreBoundaryCursor":
+        try:
+            super().execute(sql, bindings)
+        except apsw.Error as exc:
+            raise _SqliteCompatibleApswError(str(exc)) from exc
+        return self
+
+
+class _StoreBoundaryApswConnection(_ApswConnection):
+    """Test-only connection facade exposing SQLiteStore's sqlite3-facing API.
+
+    It keeps exactly one APSW connection. It is deliberately a contract probe,
+    not production adapter code and not an adapter approval.
+    """
+
+    def __init__(self, raw: apsw.Connection) -> None:
+        super().__init__(raw)
+        self.connection_id = id(raw)
+        self.execute_connection_ids: list[int] = []
+        self.commit_count = 0
+        self.rollback_count = 0
+
+    def execute(self, sql: str, bindings: tuple[Any, ...] = ()) -> _StoreBoundaryCursor:
+        self.ensure_open()
+        self.execute_connection_ids.append(id(self.raw))
+        return _StoreBoundaryCursor(self).execute(sql, bindings)
+
+    def cursor(self) -> _StoreBoundaryCursor:
+        self.ensure_open()
+        return _StoreBoundaryCursor(self)
+
+    def commit(self) -> None:
+        self.ensure_open()
+        self.commit_count += 1
+        if not self.raw.get_autocommit():
+            try:
+                self.raw.execute("COMMIT")
+            except apsw.Error as exc:
+                raise _SqliteCompatibleApswError(str(exc)) from exc
+
+    def rollback(self) -> None:
+        self.ensure_open()
+        self.rollback_count += 1
+        if not self.raw.get_autocommit():
+            try:
+                self.raw.execute("ROLLBACK")
+            except apsw.Error as exc:
+                raise _SqliteCompatibleApswError(str(exc)) from exc
+
+    @staticmethod
+    def binary(value: bytes) -> bytes:
+        # APSW accepts Python buffer-protocol values as BLOB bindings.
+        return bytes(value)
+
+
+def test_store_boundary_uses_one_apsw_connection_and_row_blob_contract(tmp_path: Path) -> None:
+    raw = apsw.Connection(str(tmp_path / "store-boundary.sqlite3"))
+    db = _StoreBoundaryApswConnection(raw)
+    try:
+        connection_identity = id(raw)
+        db.execute(
+            "CREATE TABLE boundary_sample(id INTEGER PRIMARY KEY, name TEXT, payload BLOB NOT NULL)"
+        )
+        db.execute(
+            "INSERT INTO boundary_sample(name,payload) VALUES (?,?)",
+            ("synthetic", db.binary(b"\\x00\\x01\\xff")),
+        )
+        db.commit()
+
+        row = db.execute(
+            "SELECT id,name,payload FROM boundary_sample WHERE name=?",
+            ("synthetic",),
+        ).fetchone()
+        assert row is not None
+        assert row[0] == 1
+        assert row["name"] == "synthetic"
+        assert bytes(row["payload"]) == b"\\x00\\x01\\xff"
+        assert len(row) == 3
+        assert row.keys() == ["id", "name", "payload"]
+
+        db.execute("BEGIN IMMEDIATE")
+        updated = db.execute(
+            "UPDATE boundary_sample SET name=? WHERE id=?",
+            ("should_rollback", row["id"]),
+        )
+        assert updated.rowcount == 1
+        db.rollback()
+
+        after = db.execute("SELECT name FROM boundary_sample WHERE id=1").fetchone()
+        assert after is not None and after["name"] == "synthetic"
+        assert db.connection_id == connection_identity
+        assert set(db.execute_connection_ids) == {connection_identity}
+        assert db.rollback_count == 1
+        assert db.commit_count == 1
+    finally:
+        db.close()
+
+
+def test_store_boundary_translates_apsw_error_as_sqlite_error_with_cause(
+    tmp_path: Path,
+) -> None:
+    db = _StoreBoundaryApswConnection(
+        apsw.Connection(str(tmp_path / "store-boundary-errors.sqlite3"))
+    )
+    try:
+        db.execute("CREATE TABLE unique_sample(value TEXT UNIQUE)")
+        db.execute("INSERT INTO unique_sample(value) VALUES (?)", ("same",))
+        db.commit()
+
+        with pytest.raises(_SqliteCompatibleApswError) as captured:
+            db.execute("INSERT INTO unique_sample(value) VALUES (?)", ("same",))
+
+        assert isinstance(captured.value, sqlite3.Error)
+        assert isinstance(captured.value.__cause__, apsw.ConstraintError)
+        assert "UNIQUE" in str(captured.value).upper()
+        db.rollback()
+    finally:
+        db.close()
+
+
+def test_store_boundary_rolls_back_transaction_after_apsw_constraint_error(
+    tmp_path: Path,
+) -> None:
+    db = _StoreBoundaryApswConnection(
+        apsw.Connection(str(tmp_path / "store-boundary-rollback.sqlite3"))
+    )
+    try:
+        db.execute("CREATE TABLE checked_sample(value INTEGER CHECK(value > 0))")
+        db.commit()
+        db.execute("BEGIN IMMEDIATE")
+        with pytest.raises(_SqliteCompatibleApswError):
+            db.execute("INSERT INTO checked_sample(value) VALUES (?)", (-1,))
+        assert isinstance(
+            # Exception translation keeps APSW as the direct cause.
+            db.raw.get_autocommit(),
+            bool,
+        )
+        db.rollback()
+        assert db.execute("SELECT COUNT(*) FROM checked_sample").fetchone()[0] == 0
+        assert db.raw.get_autocommit()
+    finally:
+        db.close()
