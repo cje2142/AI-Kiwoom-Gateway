@@ -90,11 +90,19 @@ class OpenApiFuturesConfigSnapshot:
             raise OpenApiFuturesConfigError("existing database requires separate Gate A approval")
         if self.storage_target.state is not StorageTargetState.ABSENT_REQUIRES_ACTIVATION:
             raise OpenApiFuturesConfigError("storage target is not in the uncreated, non-activated state")
-        expected_db = self.storage_target.canonical_root.rstrip("\\\\") + "\\\\storage_raw.sqlite3"
-        expected_segments = self.storage_target.canonical_root.rstrip("\\\\") + "\\\\raw_segments"
-        if self.storage_target.database_path.casefold() != expected_db.casefold():
+        import ntpath
+
+        expected_db = ntpath.normcase(ntpath.normpath(
+            ntpath.join(self.storage_target.canonical_root, "storage_raw.sqlite3")
+        ))
+        expected_segments = ntpath.normcase(ntpath.normpath(
+            ntpath.join(self.storage_target.canonical_root, "raw_segments")
+        ))
+        actual_db = ntpath.normcase(ntpath.normpath(self.storage_target.database_path))
+        actual_segments = ntpath.normcase(ntpath.normpath(self.storage_target.realtime_root))
+        if actual_db != expected_db:
             raise OpenApiFuturesConfigError("database path must be derived from the authorized storage root")
-        if self.storage_target.realtime_root.casefold() != expected_segments.casefold():
+        if actual_segments != expected_segments:
             raise OpenApiFuturesConfigError("realtime root must be derived from the authorized storage root")
 
 
