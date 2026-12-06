@@ -19,12 +19,12 @@ def _db(tmp_path, name="synthetic.sqlite3"):
 def test_row_contract_positional_named_null_and_order(tmp_path):
     db = _db(tmp_path)
     try:
-        row = db.execute("SELECT 7 AS number, NULL AS nothing, 'x' AS label").fetchone()
+        row = db.execute("SELECT 7 AS number, NULL AS null_value, 'x' AS label").fetchone()
         assert row is not None
         assert row[0] == row["number"] == 7
-        assert row[1] is None and row["nothing"] is None
+        assert row[1] is None and row["null_value"] is None
         assert row[2] == row["label"] == "x"
-        assert row.keys() == ["number", "nothing", "label"]
+        assert row.keys() == ["number", "null_value", "label"]
         assert tuple(row) == (7, None, "x")
         assert len(row) == 3
     finally:
