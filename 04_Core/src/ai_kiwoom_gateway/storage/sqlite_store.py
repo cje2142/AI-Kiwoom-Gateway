@@ -56,6 +56,11 @@ class SQLiteStore:
         self.connection.rollback()
         self._metrics.record_sqlite_write_failure(type(exc).__name__)
 
+    def _blob_binding(self, payload: bytes) -> bytes | memoryview:
+        if isinstance(self.connection, APSWConnectionAdapter):
+            return self.connection.blob(payload)
+        return sqlite3.Binary(payload)
+
     def initialize_schema(self, schema_path: str | Path, *, expected_version: str = "0.1") -> None:
         """Initialize a fresh DB or verify an exact existing schema version.
 
@@ -161,10 +166,7 @@ class SQLiteStore:
                 _iso(capture.received_at), _iso(capture.capture_completed_at),
                 capture.capture_fidelity,
                 json.dumps(dict(capture.request_context), ensure_ascii=False, sort_keys=True),
-                capture.payload_encoding, (
-                    self.connection.blob(capture.payload_raw)
-                    if self._is_apsw else sqlite3.Binary(capture.payload_raw)
-                ),
+                capture.payload_encoding, self._blob_binding(capture.payload_raw),
                 capture.payload_sha256, capture.payload_size_bytes, capture.transport_status,
                 json.dumps(dict(capture.validation), ensure_ascii=False, sort_keys=True),
                 json.dumps(dict(capture.metadata), ensure_ascii=False, sort_keys=True),
