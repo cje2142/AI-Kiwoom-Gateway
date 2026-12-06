@@ -176,7 +176,7 @@ class SQLiteStore:
         try:
             self._insert_raw_capture_row(capture, store_sequence=store_sequence)
             self._commit_write()
-        except sqlite3.Error as exc:
+        except (sqlite3.Error, DatabaseOperationError) as exc:
             self._rollback_write_failure(exc)
             raise StorageError("failed to persist raw capture") from exc
 
@@ -257,7 +257,7 @@ class SQLiteStore:
             self._commit_write()
         except StorageError:
             raise
-        except sqlite3.Error as exc:
+        except (sqlite3.Error, DatabaseOperationError) as exc:
             self._rollback_write_failure(exc)
             raise StorageError("failed to initialize source cursor checkpoint") from exc
 
@@ -307,7 +307,7 @@ class SQLiteStore:
                 ),
             )
             self._commit_write()
-        except sqlite3.Error as exc:
+        except (sqlite3.Error, DatabaseOperationError) as exc:
             self._rollback_write_failure(exc)
             raise StorageError("failed to create raw segment catalog row") from exc
 
@@ -361,7 +361,7 @@ class SQLiteStore:
                 occurred_at=occurred_at,
             )
             self._commit_write()
-        except sqlite3.Error as exc:
+        except (sqlite3.Error, DatabaseOperationError) as exc:
             self._rollback_write_failure(exc)
             raise StorageError("failed to record storage audit") from exc
 
@@ -410,7 +410,7 @@ class SQLiteStore:
                     details=audit_details,
                 )
             self._commit_write()
-        except sqlite3.Error as exc:
+        except (sqlite3.Error, DatabaseOperationError) as exc:
             self._rollback_write_failure(exc)
             raise StorageError("failed to update raw segment catalog") from exc
 
@@ -469,7 +469,7 @@ class SQLiteStore:
                     details=audit_details,
                 )
             self._commit_write()
-        except sqlite3.Error as exc:
+        except (sqlite3.Error, DatabaseOperationError) as exc:
             self._rollback_write_failure(exc)
             raise StorageError("failed to close raw segment catalog") from exc
 
@@ -510,7 +510,7 @@ class SQLiteStore:
             if cursor.rowcount != 1:
                 raise StorageError("capture session is missing or already finalized")
             self._commit_write()
-        except sqlite3.Error as exc:
+        except (sqlite3.Error, DatabaseOperationError) as exc:
             self._rollback_write_failure(exc)
             raise StorageError("failed to finalize capture session") from exc
 
