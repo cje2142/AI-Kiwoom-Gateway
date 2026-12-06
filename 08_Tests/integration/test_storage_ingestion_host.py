@@ -1220,3 +1220,148 @@ async def test_host_runner_persists_synthetic_openapi_event_and_resumes_checkpoi
         assert count == 1
     finally:
         check.close()
+
+
+
+@pytest.mark.asyncio
+async def test_host_waits_for_explicit_runner_readiness_before_reporting_ready(tmp_path):
+    runtime = StorageIngestionRuntime(_config(tmp_path, "host-ready-handshake"))
+    ready = asyncio.Event()
+    release = asyncio.Event()
+
+    async def runner():
+        await ready.wait()
+        await release.wait()
+
+    async def wait_ready():
+        await ready.wait()
+
+    async def close():
+        release.set()
+
+    host = StorageIngestionHost(
+        runtime,
+        runners=(StorageRunnerBinding("handshake", runner, close, wait_ready),),
+    )
+    start_task = asyncio.create_task(host.start())
+    for _ in range(100):
+        if host.state == "RUNNERS_STARTING":
+            break
+        await asyncio.sleep(0)
+
+    assert host.state == "RUNNERS_STARTING"
+    assert host.health_snapshot["readiness"] == "STARTING"
+    assert not host.health_snapshot["healthy"]
+    with pytest.raises(StorageError, match="not accepting operations"):
+        await host.run_operation(lambda: asyncio.sleep(0))
+
+    ready.set()
+    await start_task
+    assert host.state == "RUNNING"
+    assert host.health_snapshot["readiness"] == "READY"
+    assert host.health_snapshot["runner_readiness"] == {"handshake": True}
+    assert host.health_snapshot["healthy"]
+
+    await host.stop()
+    assert host.state == "CLOSED"
+    assert runtime.state == "CLOSED"
+
+
+@pytest.mark.asyncio
+async def test_host_immediate_runner_failure_rolls_back_before_ready(tmp_path):
+    runtime = StorageIngestionRuntime(_config(tmp_path, "host-ready-fail"))
+    closed = []
+
+    async def runner():
+        raise RuntimeError("synthetic runner failed before ready")
+
+    async def wait_ready():
+        await asyncio.Event().wait()
+
+    async def close():
+        closed.append(True)
+
+    host = StorageIngestionHost(
+        runtime,
+        runners=(StorageRunnerBinding("fail-fast", runner, close, wait_ready),),
+    )
+    with pytest.raises(StorageError, match="exited before readiness"):
+        await host.start()
+
+    assert host.state == "FAILED"
+    assert runtime.state == "CLOSED"
+    assert closed == [True]
+    assert host.health_snapshot["readiness"] == "FAILED"
+    assert not host.health_snapshot["healthy"]
+
+
+@pytest.mark.asyncio
+async def test_host_runner_readiness_timeout_rolls_back(tmp_path):
+    runtime = StorageIngestionRuntime(_config(tmp_path, "host-ready-timeout"))
+    closed = []
+    stop = asyncio.Event()
+
+    async def runner():
+        await stop.wait()
+
+    async def wait_ready():
+        await asyncio.Event().wait()
+
+    async def close():
+        stop.set()
+        closed.append(True)
+
+    host = StorageIngestionHost(
+        runtime,
+        runners=(StorageRunnerBinding("never-ready", runner, close, wait_ready),),
+    )
+    host._runner_startup_timeout_sec = 0.02
+
+    with pytest.raises(StorageError, match="readiness timed out"):
+        await host.start()
+
+    assert host.state == "FAILED"
+    assert runtime.state == "CLOSED"
+    assert closed == [True]
+
+
+@pytest.mark.asyncio
+async def test_host_runner_crash_after_ready_closes_operation_gate(tmp_path):
+    runtime = StorageIngestionRuntime(_config(tmp_path, "host-runner-post-ready-crash"))
+    ready = asyncio.Event()
+    fail = asyncio.Event()
+    closed = []
+
+    async def runner():
+        ready.set()
+        await fail.wait()
+        raise RuntimeError("synthetic runner crashed after ready")
+
+    async def wait_ready():
+        await ready.wait()
+
+    async def close():
+        closed.append(True)
+
+    host = StorageIngestionHost(
+        runtime,
+        runners=(StorageRunnerBinding("crash-after-ready", runner, close, wait_ready),),
+    )
+    await host.start()
+    assert host.health_snapshot["readiness"] == "READY"
+
+    fail.set()
+    for _ in range(100):
+        if host.state == "FAILED":
+            break
+        await asyncio.sleep(0)
+
+    assert host.state == "FAILED"
+    assert not host.health_snapshot["healthy"]
+    with pytest.raises(StorageError, match="not accepting operations"):
+        await host.run_operation(lambda: asyncio.sleep(0))
+
+    with pytest.raises(StorageError, match="shutdown failed"):
+        await host.stop()
+    assert runtime.state == "CLOSED"
+    assert closed == [True]
