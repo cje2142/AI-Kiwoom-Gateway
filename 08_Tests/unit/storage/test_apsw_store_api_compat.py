@@ -349,11 +349,20 @@ class _StoreBoundaryApswConnection(_ApswConnection):
         self.execute_connection_ids: list[int] = []
         self.commit_count = 0
         self.rollback_count = 0
+        self.force_cas_rowcount_zero = False
 
     def execute(self, sql: str, bindings: tuple[Any, ...] = ()) -> _StoreBoundaryCursor:
         self.ensure_open()
         self.execute_connection_ids.append(id(self.raw))
-        return _StoreBoundaryCursor(self).execute(sql, bindings)
+        cursor = _StoreBoundaryCursor(self).execute(sql, bindings)
+        normalized = " ".join(sql.upper().split())
+        if (
+            self.force_cas_rowcount_zero
+            and normalized.startswith("UPDATE SOURCE_CURSOR_CHECKPOINT")
+        ):
+            self.force_cas_rowcount_zero = False
+            cursor.rowcount = 0
+        return cursor
 
     def cursor(self) -> _StoreBoundaryCursor:
         self.ensure_open()
@@ -361,6 +370,7 @@ class _StoreBoundaryApswConnection(_ApswConnection):
         return _StoreBoundaryCursor(self)
 
     def executescript(self, script: str) -> None:
+        self.execute_connection_ids.append(id(self.raw))
         try:
             super().executescript(script)
         except apsw.Error as exc:
@@ -484,7 +494,7 @@ def test_store_boundary_accepts_sqlite3_binary_and_translates_script_errors(
     )
     try:
         # Match the actual SQLiteStore argument construction exactly.
-        payload = b"\\x00\\x01\\xffStoreBinary"
+        payload = b"\x00\x01\xffStoreBinary"
         sqlite_binary = sqlite3.Binary(payload)
         assert isinstance(sqlite_binary, memoryview)
 
@@ -501,8 +511,8 @@ def test_store_boundary_accepts_sqlite3_binary_and_translates_script_errors(
 
         with pytest.raises(_SqliteCompatibleApswError) as captured:
             db.executescript(
-                "CREATE TABLE script_partial_boundary(id INTEGER);\\n"
-                "INSERT INTO missing_script_table(id) VALUES (1);\\n"
+                "CREATE TABLE script_partial_boundary(id INTEGER);\n"
+                "INSERT INTO missing_script_table(id) VALUES (1);\n"
             )
         assert isinstance(captured.value, sqlite3.Error)
         assert isinstance(captured.value.__cause__, apsw.Error)
@@ -594,6 +604,63 @@ def test_actual_sqlite_store_and_allocator_methods_accept_apsw_boundary(
         assert bytes(fetched["payload_raw"]) == payload
         assert fetched[0] == "adapter-raw-1"
 
+        # Exercise the production source-cursor transaction through this same
+        # APSW-backed connection facade, including both CAS failure paths.
+        store.initialize_source_cursor_checkpoint(
+            source_identity="adapter-provider",
+            collector_id="adapter-collector",
+            initial_sequence=0,
+        )
+        from dataclasses import replace
+
+        store.persist_raw_capture_with_source_cursor(
+            replace(capture, capture_id="adapter-cursor-success"),
+            store_sequence=2,
+            source_identity="adapter-provider",
+            expected_previous_sequence=0,
+            adapter_sequence=1,
+        )
+        assert store.load_source_cursor_checkpoint(
+            source_identity="adapter-provider",
+            collector_id="adapter-collector",
+        ) == 1
+        assert store.fetch_raw_capture("adapter-cursor-success") is not None
+
+        with pytest.raises(StorageError):
+            store.persist_raw_capture_with_source_cursor(
+                replace(capture, capture_id="adapter-cursor-stale"),
+                store_sequence=3,
+                source_identity="adapter-provider",
+                expected_previous_sequence=0,
+                adapter_sequence=1,
+            )
+        assert store.fetch_raw_capture("adapter-cursor-stale") is None
+        assert store.load_source_cursor_checkpoint(
+            source_identity="adapter-provider",
+            collector_id="adapter-collector",
+        ) == 1
+
+        db.force_cas_rowcount_zero = True
+        with pytest.raises(StorageError):
+            store.persist_raw_capture_with_source_cursor(
+                replace(
+                    capture,
+                    capture_id="adapter-cursor-rollback",
+                    collector_sequence=2,
+                ),
+                store_sequence=4,
+                source_identity="adapter-provider",
+                expected_previous_sequence=1,
+                adapter_sequence=2,
+            )
+        assert db.force_cas_rowcount_zero is False
+        assert store.fetch_raw_capture("adapter-cursor-rollback") is None
+        assert store.load_source_cursor_checkpoint(
+            source_identity="adapter-provider",
+            collector_id="adapter-collector",
+        ) == 1
+        assert raw.get_autocommit()
+
         allocator = StoreSequenceAllocator(db, range_size=2)
         assert asyncio.run(allocator.next_sequence()) == 1
         assert asyncio.run(allocator.next_sequence()) == 2
@@ -611,5 +678,8 @@ def test_actual_sqlite_store_and_allocator_methods_accept_apsw_boundary(
         print("STORE_ROW_ACCESS=PASS")
         print("ALLOCATOR_SAME_CONNECTION=PASS")
         print("SINGLE_APSW_CONNECTION_IDENTITY=PASS")
+        print("APSW_SOURCE_CURSOR_SUCCESS=PASS")
+        print("APSW_SOURCE_CURSOR_CAS_CONFLICT=PASS")
+        print("APSW_SOURCE_CURSOR_POST_INSERT_ROLLBACK=PASS")
     finally:
         store.close()
