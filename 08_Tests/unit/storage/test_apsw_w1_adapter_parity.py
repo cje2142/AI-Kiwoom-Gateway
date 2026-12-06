@@ -240,6 +240,9 @@ def _translate_database_error(operation: str, exc: Exception) -> _StoreDatabaseE
 def test_adapter_error_translation_contract_preserves_cause() -> None:
     """APSW exceptions are wrapped at one adapter boundary with cause intact."""
     source = apsw.ConstraintError("synthetic constraint failure")
-    translated = _translate_database_error("write", source)
+    try:
+        raise source
+    except apsw.Error as exc:
+        translated = _translate_database_error("write", exc)
     assert str(translated) == "write failed"
     assert translated.__cause__ is source
