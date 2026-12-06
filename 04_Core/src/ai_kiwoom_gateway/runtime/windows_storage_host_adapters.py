@@ -261,15 +261,15 @@ class WindowsProcessBackend(ProcessBackend):
             if state != _WAIT_TIMEOUT:
                 raise _win_error("WaitForSingleObject")
             exe = str(Path(path_buffer.value).resolve(strict=False))
+            # This Win32 inspection proves PID + creation time + image path.
+            # Windows command-line retrieval is deliberately not approximated:
+            # foreign processes receive an unavailable fingerprint and cannot
+            # be adopted or terminated by this backend.
             return ProcessIdentity(
                 pid=int(pid),
                 creation_time_ns=_filetime_to_ns(created),
                 executable=exe,
-                command_fingerprint=(
-                    _command_fingerprint(self._argv, self._cwd)
-                    if self._child is not None and self._child.pid == pid
-                    else "sha256:unavailable"
-                ),
+                command_fingerprint="sha256:unavailable",
             )
         finally:
             _close_handle(handle)
@@ -278,8 +278,15 @@ class WindowsProcessBackend(ProcessBackend):
         identity = await asyncio.to_thread(self._inspect_exact, pid)
         if identity is None:
             return None
-        # Command identity is known only for the exact Popen child owned here.
+        # Never synthesize command identity for a foreign process. For this
+        # backend's own child, compare stable process identity before attaching
+        # the configured argv/cwd fingerprint retained at launch.
         if self._identity is not None and self._identity.pid == pid:
+            if (
+                identity.creation_time_ns != self._identity.creation_time_ns
+                or os.path.normcase(identity.executable) != os.path.normcase(self._identity.executable)
+            ):
+                return identity
             return ProcessIdentity(
                 pid=identity.pid,
                 creation_time_ns=identity.creation_time_ns,
