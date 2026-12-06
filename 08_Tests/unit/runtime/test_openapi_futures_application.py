@@ -67,22 +67,27 @@ class FakeRunner:
 
 class FakePathInspector:
     def __init__(self, *, root=ROOT, database_exists=False, realtime_root_exists=False):
-        self.root = root
-        self.database_path = PureWindowsPath(root) / "storage_raw.sqlite3"
-        self.realtime_root = PureWindowsPath(root) / "raw_segments"
+        import ntpath
+
+        self._norm = lambda value: ntpath.normcase(ntpath.normpath(str(value)))
+        self.root = self._norm(root)
+        self.database_path = self._norm(ntpath.join(root, "storage_raw.sqlite3"))
+        self.realtime_root = self._norm(ntpath.join(root, "raw_segments"))
         self.database_exists = database_exists
         self.realtime_root_exists = realtime_root_exists
 
     def is_directory(self, path):
-        value = str(path)
-        return value == self.root or (value == str(self.realtime_root) and self.realtime_root_exists)
+        value = self._norm(path)
+        return value == self.root or (
+            value == self.realtime_root and self.realtime_root_exists
+        )
 
     def exists(self, path):
-        value = str(path)
+        value = self._norm(path)
         return value == self.root or (
-            value == str(self.database_path) and self.database_exists
+            value == self.database_path and self.database_exists
         ) or (
-            value == str(self.realtime_root) and self.realtime_root_exists
+            value == self.realtime_root and self.realtime_root_exists
         )
 
     def is_reparse_point(self, path):
