@@ -11,7 +11,7 @@ import ntpath
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import PureWindowsPath
-from typing import Callable, Iterable, Protocol
+from typing import Iterable, Protocol
 
 
 class StoragePathError(ValueError):
