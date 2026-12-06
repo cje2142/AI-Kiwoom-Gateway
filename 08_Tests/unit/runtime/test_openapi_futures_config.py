@@ -31,22 +31,27 @@ IDENTITY = "00000000-0000-4000-8000-0000000000aa/00000000-0000-4000-8000-0000000
 
 class FakeInspector:
     def __init__(self, *, root=ROOT, database_exists=False, realtime_root_exists=False):
-        self.root = root
-        self.database_path = root + r"\\storage_raw.sqlite3"
-        self.realtime_root = root + r"\\raw_segments"
+        import ntpath
+
+        self._norm = lambda value: ntpath.normcase(ntpath.normpath(str(value)))
+        self.root = self._norm(root)
+        self.database_path = self._norm(ntpath.join(root, "storage_raw.sqlite3"))
+        self.realtime_root = self._norm(ntpath.join(root, "raw_segments"))
         self.database_exists = database_exists
         self.realtime_root_exists = realtime_root_exists
 
     def is_directory(self, path):
-        return path in {self.root, self.realtime_root} and (
-            path == self.root or self.realtime_root_exists
+        value = self._norm(path)
+        return value == self.root or (
+            value == self.realtime_root and self.realtime_root_exists
         )
 
     def exists(self, path):
+        value = self._norm(path)
         return (
-            path == self.root
-            or (path == self.database_path and self.database_exists)
-            or (path == self.realtime_root and self.realtime_root_exists)
+            value == self.root
+            or (value == self.database_path and self.database_exists)
+            or (value == self.realtime_root and self.realtime_root_exists)
         )
 
     def is_reparse_point(self, path):
