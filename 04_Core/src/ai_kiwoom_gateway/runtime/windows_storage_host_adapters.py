@@ -329,58 +329,45 @@ class WindowsProcessBackend(ProcessBackend):
         await asyncio.to_thread(self._terminate_exact_handle, identity.pid)
 
     def _terminate_exact_handle(self, pid: int) -> None:
+        # Use the HANDLE retained by Popen (not a second PID lookup) so PID
+        # reuse cannot redirect termination to an unrelated process.
         _configure_api()
         assert _kernel32 is not None
-        handle = _kernel32.OpenProcess(
-            _PROCESS_TERMINATE | _PROCESS_QUERY_LIMITED_INFORMATION | _SYNCHRONIZE,
-            False,
-            pid,
-        )
-        if not handle:
-            raise _win_error("OpenProcess(terminate)")
-        try:
-            # Re-read identity under this handle immediately before termination.
-            created = wintypes.FILETIME()
-            exited = wintypes.FILETIME()
-            kernel = wintypes.FILETIME()
-            user = wintypes.FILETIME()
-            if not _kernel32.GetProcessTimes(
-                handle, ctypes.byref(created), ctypes.byref(exited),
-                ctypes.byref(kernel), ctypes.byref(user)
-            ):
-                raise _win_error("GetProcessTimes(terminate)")
-            path_buffer = ctypes.create_unicode_buffer(32768)
-            path_length = wintypes.DWORD(len(path_buffer))
-            if not _kernel32.QueryFullProcessImageNameW(
-                handle, 0, path_buffer, ctypes.byref(path_length)
-            ):
-                raise _win_error("QueryFullProcessImageNameW(terminate)")
-            observed = ProcessIdentity(
-                pid=pid,
-                creation_time_ns=_filetime_to_ns(created),
-                executable=str(Path(path_buffer.value).resolve(strict=False)),
-                command_fingerprint=self._identity.command_fingerprint if self._identity else "",
-            )
-            if (
-                self._identity is None
-                or observed.pid != self._identity.pid
-                or observed.creation_time_ns != self._identity.creation_time_ns
-                or os.path.normcase(observed.executable) != os.path.normcase(self._identity.executable)
-            ):
-                raise StorageSupervisorError("refusing termination after process identity changed")
-            state = _kernel32.WaitForSingleObject(handle, 0)
-            if state != _WAIT_TIMEOUT:
-                raise StorageSupervisorError("refusing termination of an exited or unverifiable process")
-            if not _kernel32.TerminateProcess(handle, self._terminate_exit_code):
-                raise _win_error("TerminateProcess(exact handle)")
-
-    async def close(self) -> None:
-        """Release Python's process wrapper only after the owned child has exited."""
         child = self._child
-        if child is not None and child.poll() is None:
-            raise StorageSupervisorError("cannot release process handle while child is running")
-        self._child = None
-        self._identity = None
+        identity = self._identity
+        if child is None or identity is None or child.pid != pid:
+            raise StorageSupervisorError("no exact Popen process handle is retained")
+        handle = getattr(child, "_handle", None)
+        if handle is None or handle == _INVALID_HANDLE_VALUE:
+            raise StorageSupervisorError("retained process handle is unavailable")
+        process_handle = wintypes.HANDLE(handle)
+        created = wintypes.FILETIME()
+        exited = wintypes.FILETIME()
+        kernel = wintypes.FILETIME()
+        user = wintypes.FILETIME()
+        if not _kernel32.GetProcessTimes(
+            process_handle, ctypes.byref(created), ctypes.byref(exited),
+            ctypes.byref(kernel), ctypes.byref(user)
+        ):
+            raise _win_error("GetProcessTimes(retained child handle)")
+        path_buffer = ctypes.create_unicode_buffer(32768)
+        path_length = wintypes.DWORD(len(path_buffer))
+        if not _kernel32.QueryFullProcessImageNameW(
+            process_handle, 0, path_buffer, ctypes.byref(path_length)
+        ):
+            raise _win_error("QueryFullProcessImageNameW(retained child handle)")
+        observed_creation = _filetime_to_ns(created)
+        observed_executable = str(Path(path_buffer.value).resolve(strict=False))
+        if (
+            observed_creation != identity.creation_time_ns
+            or os.path.normcase(observed_executable) != os.path.normcase(identity.executable)
+        ):
+            raise StorageSupervisorError("retained process handle identity changed")
+        state = _kernel32.WaitForSingleObject(process_handle, 0)
+        if state != _WAIT_TIMEOUT:
+            raise StorageSupervisorError("refusing termination of an exited or unverifiable process")
+        if not _kernel32.TerminateProcess(process_handle, self._terminate_exit_code):
+            raise _win_error("TerminateProcess(retained exact handle)")
 
 
 class WindowsOwnerRecordStore(OwnerRecordStore):
