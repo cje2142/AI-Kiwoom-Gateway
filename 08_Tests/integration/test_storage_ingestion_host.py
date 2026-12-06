@@ -877,6 +877,7 @@ async def test_openapi_futures_poll_runner_is_host_owned_and_client_closes_befor
         async def events_after(self, after_sequence, *, limit):
             from ai_kiwoom_gateway.openapi_windows.client import AdapterEventBatch
             return AdapterEventBatch(
+                source_identity="adapter-host-test",
                 after_sequence=after_sequence,
                 oldest_sequence=None,
                 latest_sequence=after_sequence,
@@ -991,10 +992,12 @@ async def test_host_runner_persists_synthetic_openapi_event_and_resumes_checkpoi
                     "ExecutionEnabled": False,
                 }
                 return AdapterEventBatch(
+                    source_identity=source_identity,
                     after_sequence=0, oldest_sequence=1, latest_sequence=1,
                     overflow_detected=False, events=(event,), event_count=1,
                 )
             return AdapterEventBatch(
+                source_identity=source_identity,
                 after_sequence=after_sequence, oldest_sequence=None,
                 latest_sequence=after_sequence, overflow_detected=False,
                 events=(), event_count=0,
