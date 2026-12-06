@@ -176,8 +176,22 @@ class APSWConnectionAdapter:
         remains committed if a later statement fails while autocommit is on.
         """
         self._ensure_open()
+        # APSW exposes Connection.execute() rather than sqlite3's
+        # executescript(). Execute complete statements sequentially without
+        # introducing an implicit transaction, preserving autocommit behavior.
+        import sqlite3
+
+        pending = ""
         try:
-            self._raw.executescript(script)
+            for line in script.splitlines(keepends=True):
+                pending += line
+                if sqlite3.complete_statement(pending):
+                    statement = pending.strip()
+                    pending = ""
+                    if statement:
+                        self._raw.execute(statement)
+            if pending.strip():
+                raise ValueError("incomplete SQL script")
         except apsw.Error as exc:
             raise self._translate(exc) from exc
 
