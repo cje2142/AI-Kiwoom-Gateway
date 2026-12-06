@@ -84,6 +84,7 @@ class StorageIngestionRuntime:
         components: StorageIngestionComponents = StorageIngestionComponents(),
         store_factory: Callable[..., SQLiteStore] = SQLiteStore.open,
         allocator_factory: Callable[..., StoreSequenceAllocator] = StoreSequenceAllocator,
+        storage_resources_factory: Callable[..., Any] | None = None,
         realtime_backend_factory: Callable[..., RealtimeSegmentStorageWriter] = RealtimeSegmentStorageWriter,
         writer_factory: Callable[..., StorageWriter] = StorageWriter,
     ) -> None:
@@ -91,6 +92,8 @@ class StorageIngestionRuntime:
         self._components = components
         self._store_factory = store_factory
         self._allocator_factory = allocator_factory
+        self._storage_resources_factory = storage_resources_factory
+        self._storage_resources: Any | None = None
         self._realtime_backend_factory = realtime_backend_factory
         self._writer_factory = writer_factory
         self._store: SQLiteStore | None = None
@@ -173,7 +176,24 @@ class StorageIngestionRuntime:
             try:
                 self._validate_component_injection_points()
                 cfg = self._config
-                self._store = self._store_factory(cfg.database_path)
+                if self._storage_resources_factory is None:
+                    self._store = self._store_factory(cfg.database_path)
+                else:
+                    # The resource owner creates/opens the approved database and
+                    # owns its one SQLite connection. Runtime borrows Store and
+                    # Allocator facades but closes the resource owner exactly once.
+                    resources = self._storage_resources_factory()
+                    required = ("store", "allocator", "close")
+                    if any(not hasattr(resources, name) for name in required):
+                        raise TypeError("storage resources must expose store, allocator and close()")
+                    # Take ownership immediately after creation so every
+                    # subsequent validation/startup failure closes the resource.
+                    self._storage_resources = resources
+                    if not isinstance(resources.store, SQLiteStore):
+                        raise TypeError("storage resources store must be SQLiteStore")
+                    if resources.allocator._connection is not resources.store.connection:
+                        raise StorageError("storage resource Store and Allocator must share one connection")
+                    self._store = resources.store
                 openapi_collectors = tuple(
                     collector for collector in self._components.realtime_collectors
                     if type(collector).__name__ == "OpenApiFuturesCollector"
@@ -206,10 +226,13 @@ class StorageIngestionRuntime:
 
                 # The allocator and SQLite raw backend MUST share the exact
                 # same connection, owned and closed by this composition root.
-                self._allocator = self._allocator_factory(
-                    self._store.connection,
-                    range_size=cfg.sequence_range_size,
-                )
+                if self._storage_resources is not None:
+                    self._allocator = self._storage_resources.allocator
+                else:
+                    self._allocator = self._allocator_factory(
+                        self._store.connection,
+                        range_size=cfg.sequence_range_size,
+                    )
                 self._realtime_backend = self._realtime_backend_factory(
                     store=self._store,
                     root=cfg.realtime_root,
@@ -341,11 +364,14 @@ class StorageIngestionRuntime:
             except BaseException as exc:
                 errors.append(exc)
 
-        if self._store is not None:
-            try:
+        try:
+            if self._storage_resources is not None:
+                self._storage_resources.close()
+                self._storage_resources = None
+            elif self._store is not None:
                 self._store.close()
-            except BaseException as exc:
-                errors.append(exc)
+        except BaseException as exc:
+            errors.append(exc)
 
         self._stop_error = errors[0] if errors else None
         self._state = "FAILED" if errors else "CLOSED"
@@ -376,11 +402,14 @@ class StorageIngestionRuntime:
                 )
             except BaseException as exc:
                 errors.append(exc)
-        if self._store is not None:
-            try:
+        try:
+            if self._storage_resources is not None:
+                self._storage_resources.close()
+                self._storage_resources = None
+            elif self._store is not None:
                 self._store.close()
-            except BaseException as exc:
-                errors.append(exc)
+        except BaseException as exc:
+            errors.append(exc)
         self._stop_error = errors[0] if errors else original
 
 

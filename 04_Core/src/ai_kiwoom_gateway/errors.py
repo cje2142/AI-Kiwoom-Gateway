@@ -40,6 +40,10 @@ class StorageError(GatewayError):
     """Local persistence failed."""
 
 
+class DatabaseOperationError(StorageError):
+    """Database operation failed, preserving an optional native exception cause."""
+
+
 class ReplayError(GatewayError):
     """Replay execution or input validation failed."""
 

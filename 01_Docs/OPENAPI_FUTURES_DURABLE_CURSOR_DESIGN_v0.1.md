@@ -18,12 +18,12 @@ Draft design attached to the OpenAPI Futures polling implementation stack. This 
 The persisted source cursor is an Adapter sequence, not the gateway-global `store_sequence`. These sequence domains must never be substituted for one another.
 
 Checkpoint identity is stable across Storage capture sessions and is keyed by:
-- `source_identity`: stable identity of the Adapter event stream / source installation (must be explicitly configured and verified by provider composition; never inferred from session id);
+- `source_identity`: exact identity of one Adapter process stream, composed as `<source_installation_id>/<stream_epoch_id>`. The installation UUID is explicitly operator-provisioned; the Adapter generates a fresh stream epoch UUID on every process start. The resulting identity is stable across Storage capture sessions only while that Adapter process remains alive.
 - `collector_id`: stable logical OpenAPI Futures collector identity.
 
 The Storage `session_id` is capture provenance only. It must not scope the durable checkpoint because a process restart may create a new capture session while resuming the same Adapter stream.
 
-A change of source identity, Adapter buffer reset, sequence regression, overflow or missing checkpoint is a hard continuity break. No automatic reset, skip, or rebase is allowed. Rebase requires a separately specified operator action and audit evidence.
+A change of source identity (including every Adapter process restart), Adapter buffer reset, sequence regression, overflow or missing checkpoint is a hard continuity break. The event batch identity and each event identity must match the Runtime-configured identity before any Raw write. No automatic reset, skip, or rebase is allowed. Rebase/bootstrap for the new epoch requires a separately specified operator action and audit evidence.
 
 ## Persistence invariant
 
@@ -72,7 +72,7 @@ Schema compatibility must be explicit. Because schema v0.1 is already recorded, 
 
 ## Restart behavior
 
-At composition/startup, Runtime reads the checkpoint for the configured stable source identity and collector id. The Collector's starting Adapter cursor must be initialized from that durable value before the Host starts the Runner. A missing checkpoint is not equivalent to zero except for a separately approved first-bootstrap mode; no bootstrap mode is enabled in v0.1.
+At composition/startup, Runtime reads the checkpoint for the exact configured current-process source identity and collector id. A new Adapter process produces a new identity and therefore a different checkpoint key. The Collector's starting Adapter cursor must be initialized from that durable value before the Host starts the Runner. A missing checkpoint is not equivalent to zero except for a separately approved first-bootstrap mode; no bootstrap mode is enabled in v0.1.
 
 The Runner receives an already-resolved Collector from Runtime before Host starts it. It verifies that a source identity exists and that the Collector's cursor is internally consistent before the first poll. It performs no checkpoint read or post-ACK save. Each cursor advance is committed atomically with its corresponding Raw record by StorageWriter. If a source stream identity or checkpoint is inconsistent, startup fails before any Adapter polling.
 
@@ -104,3 +104,17 @@ The Runner receives an already-resolved Collector from Runtime before Host start
 The implementation path is present on the isolated feature branch: Storage v0.2 schema, exact version/source-identity checks, same-Store checkpoint resolution before capture-session creation, Collector injection, and Raw+cursor transaction through StorageWriter. The Runner performs no checkpoint CRUD. Operational readiness remains blocked on owner Windows exact-HEAD tests, migration review, explicit bootstrap evidence and provider source identity verification.
 
 The durable store is not operationally usable until transaction/restart tests pass on an exact Windows HEAD and the separate Lifecycle Identity Gate / provider evidence requirements are satisfied.
+
+
+## 2026-12-06 amendment — Adapter process epoch identity
+
+The Adapter now exposes three separate fields in `GET /status`:
+- `SourceInstallationId`: operator-provisioned non-empty UUID supplied with `--source-installation-id`; it identifies one managed Adapter installation and must be retained by the operator outside the repository.
+- `StreamEpochId`: a new random UUID generated once by each Adapter process start.
+- `SourceIdentity`: `SourceInstallationId/StreamEpochId`, the exact value used as `openapi_source_identity` for that process epoch.
+
+`GET /futures/realtime/events` returns the same `source_identity` in its envelope, and every event carries the same `SourceIdentity`. Core validates the envelope and each event; Collector compares the batch identity with the Runtime-injected source identity before submitting any Raw capture. Raw payload, request context and metadata retain the identity.
+
+**Restart rule:** do not keep the previous process epoch's `openapi_source_identity` after restarting the Adapter. The new epoch must be reviewed and a new checkpoint key must be initialized only through the controlled Gate B procedure. This implementation never bootstraps, resets, or rebases a checkpoint automatically. The existing 4096-event Adapter buffer remains process-local; it has not become durable.
+
+This is a fail-closed identity/epoch contract, not proof that a particular OCX binary is authentic or that a local installation UUID is correctly attributed. Those installation/provider evidence items remain part of Gate C.

@@ -46,6 +46,10 @@ class OpenApiFuturesRawBuilder:
         if event.get("ExecutionEnabled") is not False:
             raise ValueError("OpenAPI adapter execution must remain disabled")
 
+        source_identity = str(event.get("SourceIdentity", "")).strip()
+        if not source_identity:
+            raise ValueError("OpenAPI adapter source identity is required")
+
         received_at = datetime.fromisoformat(str(event["ReceivedAt"]))
         if received_at.tzinfo is None:
             raise ValueError("OpenAPI adapter ReceivedAt must be timezone-aware")
@@ -53,6 +57,7 @@ class OpenApiFuturesRawBuilder:
         sequence = int(event["AdapterSequence"])
         native = {
             "schema_version": str(event.get("SchemaVersion", "0.1")),
+            "source_identity": source_identity,
             "event_type": event_type,
             "symbol": symbol,
             "real_type": str(event.get("RealType", "")),
@@ -95,6 +100,7 @@ class OpenApiFuturesRawBuilder:
             capture_fidelity="STRUCTURED_NATIVE",
             request_context={
                 "adapter_sequence": sequence,
+                "source_identity": source_identity,
                 "real_type": native["real_type"],
             },
             payload_encoding="JSON",
@@ -104,10 +110,12 @@ class OpenApiFuturesRawBuilder:
             transport_status="LOCALHOST_BRIDGE",
             validation={
                 "execution_disabled": True,
+                "source_identity_present": True,
                 "adapter_sequence_present": True,
                 "source_time_fid_present": source_time_raw is not None,
             },
             metadata={
+                "source_identity": source_identity,
                 "source_verification": native["source_verification"],
                 "bridge": "LOCALHOST_HTTP_EVENT_BUFFER",
             },
