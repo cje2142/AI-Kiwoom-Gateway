@@ -147,7 +147,7 @@ def compose(runtime=None, adapter=None, collector=None, runner=None, binding=Non
         collector=collector,
         runner=runner,
         runner_binding=binding,
-        store_factory_capability=capability or make_capability(config),
+        store_factory_capability=capability or make_capability(config, runtime._store_factory),
     )
 
 
