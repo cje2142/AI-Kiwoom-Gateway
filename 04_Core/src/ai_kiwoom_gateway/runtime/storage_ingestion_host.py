@@ -66,6 +66,7 @@ class StorageIngestionHost:
         self._runner_errors:list[BaseException]=[]
         self._runner_ready:dict[str,bool]={}
         self._runner_startup_timeout_sec=5.0
+        self._runner_startup_monitors: dict[str, asyncio.Task[None]] = {}
 
     @property
     def state(self)->str:
@@ -137,6 +138,7 @@ class StorageIngestionHost:
                 self._operation_condition.notify_all()
             async with self._lock:
                 self._state="RUNNING"
+            self._start_runner_monitors()
         except BaseException as exc:
             self._state="FAILED"
             self._reject_operations()
@@ -152,6 +154,27 @@ class StorageIngestionHost:
             if rollback_error is not None:
                 raise StorageError("host startup and storage rollback failed") from rollback_error
             raise
+
+    def _start_runner_monitors(self) -> None:
+        for name, task in self._tasks.items():
+            if name in self._runner_startup_monitors:
+                continue
+            self._runner_startup_monitors[name] = asyncio.create_task(
+                self._monitor_runner(name, task),
+                name=f"storage-runner-monitor-{name}",
+            )
+
+    async def _monitor_runner(self, name: str, task: asyncio.Task[Any]) -> None:
+        try:
+            await task
+        except asyncio.CancelledError:
+            return
+        except BaseException as exc:
+            self._runner_errors.append(exc)
+        finally:
+            if self._state == "RUNNING":
+                self._state = "FAILED"
+                self._reject_operations()
 
     async def _await_runner_readiness(self) -> None:
         async def wait_one(binding: StorageRunnerBinding) -> None:
