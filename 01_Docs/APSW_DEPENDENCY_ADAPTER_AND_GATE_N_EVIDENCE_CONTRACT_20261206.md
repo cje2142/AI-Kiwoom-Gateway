@@ -48,6 +48,28 @@ Before adding APSW to a production dependency lock or install path, record:
 
 No install, upgrade, dependency-file edit or packaging approval is included here. Without the actual wheel and origin evidence, dependency status remains UNVERIFIED.
 
+
+## 2B. Follow-up pip configuration and wheel-tag evidence — 2026-12-06
+
+Source: owner-provided PowerShell transcript from the same Windows validation environment.
+
+Observed:
+- `python -m pip config debug` filtered for index-url/extra-index-url produced no output. This establishes only that the filtered command emitted no matching configuration lines; it does not prove which index supplied the already-installed package. Environment variables, pip defaults, a previous install session, or other configuration sources are not ruled out by this output.
+- `pip show apsw` confirms installed metadata: Name `apsw`, Version `3.54.1.0`, Summary `Another Python SQLite Wrapper`, project homepage `https://github.com/rogerbinns/apsw`, License metadata `any-OSI`, and no listed Requires/Required-by dependencies.
+- Installed `WHEEL` metadata reports:
+  - Wheel-Version: `1.0`
+  - Generator: `setuptools (84.0.0)`
+  - Root-Is-Purelib: `false`
+  - Tag: `cp312-cp312-win_amd64`
+
+Interpretation:
+- The installed distribution metadata is consistent with a CPython 3.12 Windows AMD64 binary wheel.
+- The WHEEL metadata does not contain the original wheel filename, wheel digest, package index, download URL or a cryptographic link between the installed files and a trusted publisher artifact.
+- The earlier `direct_url.json=None` and empty local pip wheel cache remain unchanged.
+- Therefore, ABI/installed-tag evidence is now **CONFIRMED for this installed environment**, but wheel provenance and original wheel SHA256 remain **UNKNOWN**. APSW production dependency approval remains **NOT APPROVED**.
+
+No dependency pin, install, upgrade, runtime change or production DB access was performed.
+
 ## 3. Production adapter contract
 
 The production adapter must be a maintained component, not the PR #219 test facade.
