@@ -411,7 +411,7 @@ def test_store_boundary_uses_one_apsw_connection_and_row_blob_contract(tmp_path:
         )
         db.execute(
             "INSERT INTO boundary_sample(name,payload) VALUES (?,?)",
-            ("synthetic", db.binary(b"\\x00\\x01\\xff")),
+            ("synthetic", db.binary(b"\x00\x01\xff")),
         )
         db.commit()
 
@@ -662,6 +662,9 @@ def test_actual_sqlite_store_and_allocator_methods_accept_apsw_boundary(
         assert raw.get_autocommit()
 
         allocator = StoreSequenceAllocator(db, range_size=2)
+        assert store.connection is db
+        assert allocator._connection is db
+        assert store.connection is allocator._connection
         assert asyncio.run(allocator.next_sequence()) == 1
         assert asyncio.run(allocator.next_sequence()) == 2
         assert db.execute(
