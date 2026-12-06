@@ -32,6 +32,7 @@ async def test_events_after_accepts_read_only_adapter_events() -> None:
                     },
                     {
                         "SchemaVersion": "0.1",
+                        "SourceIdentity": "install-a/epoch-a",
                         "EventType": "FUTURES_ORDERBOOK_RAW",
                         "Symbol": "A016C000",
                         "RealType": "선물호가잔량",
