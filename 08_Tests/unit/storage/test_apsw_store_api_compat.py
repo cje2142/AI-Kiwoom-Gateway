@@ -119,12 +119,12 @@ class _ApswConnection:
         if pending.strip():
             raise ValueError("incomplete SQL script")
 
-        # SQLite rejects journal_mode changes inside a transaction. The
-        # schema's connection PRAGMAs must therefore execute before BEGIN.
-        transactional: list[str] = []
+        # Match the schema's actual SQLite semantics: connection PRAGMAs are
+        # applied in autocommit mode. Do not wrap the complete schema script
+        # in an extra BEGIN; SQLiteStore.initialize_schema() currently relies
+        # on sqlite3.executescript(), whose script behavior is not equivalent
+        # to a caller-managed single transaction.
         for statement in statements:
-            # The first schema statement may contain a leading SQL comment,
-            # so normalize the executable SQL rather than the raw statement.
             executable = "\n".join(
                 line for line in statement.splitlines()
                 if line.strip() and not line.lstrip().startswith("--")
@@ -136,17 +136,7 @@ class _ApswConnection:
             }:
                 self.raw.execute(executable)
             else:
-                transactional.append(statement)
-
-        self.raw.execute("BEGIN")
-        try:
-            for statement in transactional:
                 self.raw.execute(statement)
-            self.raw.execute("COMMIT")
-        except Exception:
-            if not self.raw.get_autocommit():
-                self.raw.execute("ROLLBACK")
-            raise
 
     def close(self) -> None:
         if not self._closed:
