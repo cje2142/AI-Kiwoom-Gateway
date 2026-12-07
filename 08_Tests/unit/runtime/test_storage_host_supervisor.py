@@ -297,3 +297,25 @@ async def test_supervisor_retains_owner_record_when_backend_cannot_confirm_job_e
     assert supervisor._owner_record == record
     assert supervisor._identity == backend.identity
 
+
+@pytest.mark.asyncio
+async def test_supervisor_startup_rollback_retains_owner_record_when_job_exit_is_unconfirmed():
+    backend = FakeProcessBackend()
+    owner = FakeOwnerStore()
+    host = FakeHost(ready=False)
+    supervisor = _supervisor(backend, owner, host)
+
+    async def unresolved_wait(identity, timeout_sec):
+        return False
+
+    backend.wait_exit = unresolved_wait  # type: ignore[method-assign]
+
+    with pytest.raises(StorageSupervisorError, match="startup and rollback both failed"):
+        await supervisor.start()
+
+    assert supervisor.state is SupervisorState.FAILED
+    assert owner.record is not None
+    assert owner.remove_calls == 0
+    assert supervisor._owner_record == owner.record
+    assert supervisor._identity == backend.identity
+

@@ -215,18 +215,31 @@ class StorageHostSupervisor:
         record: ProcessOwnerRecord | None,
         identity: ProcessIdentity | None,
     ) -> None:
+        process_exit_confirmed = identity is None
         if identity is not None:
             observed = await self._backend.inspect(identity.pid)
             if observed == identity:
                 await self._backend.terminate(identity)
-                exited = await self._backend.wait_exit(identity, self._shutdown_timeout_sec)
-                if not exited:
-                    raise StorageSupervisorError("startup rollback could not confirm child exit")
-        try:
-            await self._host.stop()
-        finally:
-            if record is not None:
-                await self._owner_store.remove_if_matches(record)
+                process_exit_confirmed = await self._backend.wait_exit(
+                    identity, self._shutdown_timeout_sec
+                )
+                if not process_exit_confirmed:
+                    raise StorageSupervisorError(
+                        "startup rollback could not confirm direct-child and Job descendant exit"
+                    )
+            else:
+                raise StorageSupervisorError(
+                    "startup rollback refused unverified child identity; owner record retained"
+                )
+        await self._host.stop()
+        owner_record_removed = record is None
+        if record is not None and process_exit_confirmed:
+            owner_record_removed = await self._owner_store.remove_if_matches(record)
+            if not owner_record_removed:
+                raise StorageSupervisorError(
+                    "startup rollback owner record changed; manual reconciliation required"
+                )
+        if process_exit_confirmed and owner_record_removed:
             self._identity = None
             self._owner_record = None
 

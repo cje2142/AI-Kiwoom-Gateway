@@ -758,8 +758,6 @@ class _Win32JobApi(_WindowsJobApi):
             wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD
         ]
         _kernel32.SetInformationJobObject.restype = wintypes.BOOL
-        _kernel32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
-        _kernel32.AssignProcessToJobObject.restype = wintypes.BOOL
         _kernel32.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
         _kernel32.TerminateJobObject.restype = wintypes.BOOL
 

@@ -291,7 +291,7 @@ async def test_windows_process_backend_job_is_assigned_before_launch_returns(tmp
     await backend.terminate(identity)
     assert ("terminate", 7001) in fake.calls
     # Fake Job API records calls but cannot terminate an OS process.
-    # Stop only this backend's retained exact child as explicit test cleanup.
+    # Terminate only this backend's retained exact child as explicit test cleanup.
     backend._terminate_and_confirm_child(5.0)
     assert await backend.wait_exit(identity, timeout_sec=5.0) is True
     assert fake.calls[-1] == ("close", 7001)
@@ -303,14 +303,14 @@ async def test_windows_process_backend_job_assignment_failure_rolls_back_child(t
     if os.name != "nt":
         pytest.skip("Windows Job Object integration")
     import sys
-    fake = _FakeJobApi(fail_assign=True)
+    fake = _FakeJobApi(membership=False)
     backend = WindowsProcessBackend(
         executable=str(Path(sys.executable).resolve()),
         argv=("-c", "import time; time.sleep(30)"),
         cwd=str(tmp_path.resolve()),
         job_api=fake,
     )
-    with pytest.raises(StorageSupervisorError, match="suspended process launch failed; cleanup was confirmed"):
+    with pytest.raises(StorageSupervisorError, match="suspended process launch failed; Job cleanup was confirmed"):
         await backend.launch()
     assert fake.calls[0] == "create"
     assert fake.calls[1][0] == "membership"
@@ -486,7 +486,7 @@ async def test_windows_process_backend_does_not_resume_when_job_assignment_fails
     )
     with pytest.raises(
         StorageSupervisorError,
-        match="suspended process launch failed; cleanup was confirmed",
+        match="suspended process launch failed; Job cleanup was confirmed",
     ):
         await backend.launch()
     assert resumed == []
