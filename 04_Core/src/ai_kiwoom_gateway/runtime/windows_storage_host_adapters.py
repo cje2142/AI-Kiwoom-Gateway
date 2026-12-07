@@ -59,6 +59,10 @@ _CREATE_SUSPENDED = 0x00000004
 _CREATE_NEW_PROCESS_GROUP = 0x00000200
 _CREATE_UNICODE_ENVIRONMENT = 0x00000400
 _STARTF_USESTDHANDLES = 0x00000100
+_GENERIC_READ = 0x80000000
+_GENERIC_WRITE = 0x40000000
+_OPEN_EXISTING = 3
+_FILE_ATTRIBUTE_NORMAL = 0x00000080
 
 
 class WindowsAdapterUnavailable(StorageSupervisorError):
@@ -128,6 +132,11 @@ def _configure_api() -> None:
     _kernel32.CreateProcessW.restype = wintypes.BOOL
     _kernel32.ResumeThread.argtypes = [wintypes.HANDLE]
     _kernel32.ResumeThread.restype = wintypes.DWORD
+    _kernel32.CreateFileW.argtypes = [
+        wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+        wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE,
+    ]
+    _kernel32.CreateFileW.restype = ctypes.c_void_p
     _kernel32.CreateFileW.argtypes = [
         wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
         wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE,
@@ -374,12 +383,24 @@ class WindowsProcessBackend(ProcessBackend):
     def _create_suspended_process(self) -> _PROCESS_INFORMATION:
         _configure_api()
         assert _kernel32 is not None
+        nul_handle = _kernel32.CreateFileW(
+            "NUL",
+            _GENERIC_READ | _GENERIC_WRITE,
+            0x00000001 | 0x00000002,
+            None,
+            _OPEN_EXISTING,
+            _FILE_ATTRIBUTE_NORMAL,
+            None,
+        )
+        normalized_nul = _normalize_handle_value(nul_handle)
+        if normalized_nul is None or normalized_nul == _INVALID_HANDLE_VALUE:
+            raise _win_error("CreateFileW(NUL standard handles)")
         startup = _STARTUPINFOW()
         startup.cb = ctypes.sizeof(startup)
         startup.dwFlags = _STARTF_USESTDHANDLES
-        startup.hStdInput = wintypes.HANDLE(0)
-        startup.hStdOutput = wintypes.HANDLE(0)
-        startup.hStdError = wintypes.HANDLE(0)
+        startup.hStdInput = wintypes.HANDLE(normalized_nul)
+        startup.hStdOutput = wintypes.HANDLE(normalized_nul)
+        startup.hStdError = wintypes.HANDLE(normalized_nul)
         info = _PROCESS_INFORMATION()
         command = ctypes.create_unicode_buffer(
             _build_windows_command_line(self._executable, self._argv)
@@ -389,19 +410,24 @@ class WindowsProcessBackend(ProcessBackend):
         if environment is not None:
             flags |= _CREATE_UNICODE_ENVIRONMENT
         env_ptr = ctypes.cast(environment, wintypes.LPVOID) if environment is not None else None
-        ok = _kernel32.CreateProcessW(
-            self._executable, command, None, None, False, flags, env_ptr,
-            self._cwd, ctypes.byref(startup), ctypes.byref(info)
-        )
-        if not ok:
-            raise _win_error("CreateProcessW(CREATE_SUSPENDED)")
-        if not info.hProcess or not info.hThread:
-            if info.hProcess:
-                _close_handle(info.hProcess)
-            if info.hThread:
-                _close_handle(info.hThread)
-            raise StorageSupervisorError("CreateProcessW returned incomplete process information")
-        return info
+        try:
+            ok = _kernel32.CreateProcessW(
+                self._executable, command, None, None, True, flags, env_ptr,
+                self._cwd, ctypes.byref(startup), ctypes.byref(info)
+            )
+            if not ok:
+                raise _win_error("CreateProcessW(CREATE_SUSPENDED)")
+            if not info.hProcess or not info.hThread:
+                if info.hProcess:
+                    _close_handle(info.hProcess)
+                if info.hThread:
+                    _close_handle(info.hThread)
+                raise StorageSupervisorError(
+                    "CreateProcessW returned incomplete process information"
+                )
+            return info
+        finally:
+            _close_handle(normalized_nul)
 
     @staticmethod
     def _resume_thread(thread_handle: int) -> int:
@@ -639,7 +665,7 @@ class _Win32JobApi(_WindowsJobApi):
     def assign_process(self, job_handle: int, process_handle: object) -> None:
         assert _kernel32 is not None
         if process_handle is None:
-            raise StorageSupervisorError("Popen process handle is unavailable for Job assignment")
+            raise StorageSupervisorError("suspended process handle is unavailable for Job assignment")
         if not _kernel32.AssignProcessToJobObject(
             wintypes.HANDLE(job_handle), wintypes.HANDLE(process_handle)
         ):
