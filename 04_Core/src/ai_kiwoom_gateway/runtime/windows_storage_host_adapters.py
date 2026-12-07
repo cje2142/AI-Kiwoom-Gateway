@@ -209,7 +209,7 @@ class _PROCESS_INFORMATION(ctypes.Structure):
 
 def _windows_quote_argument(value: str) -> str:
     """Quote one argument using Microsoft command-line backslash rules."""
-    if value and not any(ch in value for ch in (" ", "\t", "\n", "\v", "\f", "\r", chr(34))):
+    if value and " " not in value and "\t" not in value and "\n" not in value and "\v" not in value and "\f" not in value and "\r" not in value and chr(34) not in value:
         return value
     output = ['"']
     slashes = 0
