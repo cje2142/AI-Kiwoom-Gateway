@@ -22,9 +22,6 @@ async def test_native_job_list_call_boundary_emits_diagnostic_report(tmp_path):
     kernel32 = adapter._kernel32
     observations: dict[str, object] = {}
 
-    # Do not monkeypatch the ctypes WinDLL object. Instrument the backend's
-    # synchronous native-call method, where all ctypes calls occur on the
-    # asyncio.to_thread worker and GetLastError remains thread-local.
     original_create_suspended = adapter.WindowsProcessBackend._create_suspended_process
     original_membership = adapter._Win32JobApi.is_process_in_job
 
@@ -34,7 +31,7 @@ async def test_native_job_list_call_boundary_emits_diagnostic_report(tmp_path):
         original_create = kernel32.CreateProcessW
 
         def initialize(*args):
-            size_ptr = args[3]
+            size_ptr = ctypes.cast(args[3], ctypes.POINTER(ctypes.c_size_t))
             before = int(size_ptr.contents.value)
             result = bool(original_initialize(*args))
             error = int(ctypes.get_last_error())
@@ -64,8 +61,10 @@ async def test_native_job_list_call_boundary_emits_diagnostic_report(tmp_path):
             return result
 
         def create(*args):
-            startup = ctypes.cast(args[8], ctypes.POINTER(adapter._STARTUPINFOEXW)).contents
-            info = ctypes.cast(args[9], ctypes.POINTER(adapter._PROCESS_INFORMATION)).contents
+            startup_ptr = ctypes.cast(args[8], ctypes.POINTER(ctypes.POINTER(adapter._STARTUPINFOEXW)))
+            startup = startup_ptr.contents.contents
+            info_ptr = ctypes.cast(args[9], ctypes.POINTER(adapter._PROCESS_INFORMATION))
+            info = info_ptr.contents
             flags = int(args[5])
             observations["create_process_w"] = {
                 "application": str(args[0]),
@@ -87,10 +86,7 @@ async def test_native_job_list_call_boundary_emits_diagnostic_report(tmp_path):
             }
             result = bool(original_create(*args))
             error = int(ctypes.get_last_error())
-            observations["create_process_w"].update({
-                "return": result,
-                "last_error": error,
-            })
+            observations["create_process_w"].update({"return": result, "last_error": error})
             if result:
                 observations["create_process_w"].update({
                     "process_handle": int(ctypes.cast(info.hProcess, ctypes.c_void_p).value or 0),
@@ -99,8 +95,6 @@ async def test_native_job_list_call_boundary_emits_diagnostic_report(tmp_path):
                 })
             return result
 
-        # Assign these Python callables to the per-call function locals used by
-        # the original implementation via a private, temporary API proxy.
         class LocalApi:
             def __getattr__(self, name):
                 if name == "InitializeProcThreadAttributeList":
@@ -120,10 +114,11 @@ async def test_native_job_list_call_boundary_emits_diagnostic_report(tmp_path):
 
     def capture_membership(self, process_handle, job_handle):
         in_job = adapter.wintypes.BOOL()
+        in_job_ptr = ctypes.cast(ctypes.byref(in_job), ctypes.POINTER(adapter.wintypes.BOOL))
         result = bool(kernel32.IsProcessInJob(
             adapter.wintypes.HANDLE(process_handle),
             adapter.wintypes.HANDLE(job_handle),
-            ctypes.byref(in_job),
+            in_job_ptr,
         ))
         error = int(ctypes.get_last_error())
         observations["is_process_in_job"] = {
@@ -166,7 +161,6 @@ async def test_native_job_list_call_boundary_emits_diagnostic_report(tmp_path):
                     {"type":type(item).__name__,"message":str(item)}
                     for item in cause.exceptions
                 ]
-            # launch() rollback is fail-closed; no unverified child is resumed.
     finally:
         adapter.WindowsProcessBackend._create_suspended_process = original_create_suspended
         adapter._Win32JobApi.is_process_in_job = original_membership
