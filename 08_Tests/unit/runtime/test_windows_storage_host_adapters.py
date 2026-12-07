@@ -299,7 +299,7 @@ async def test_windows_process_backend_job_assignment_failure_rolls_back_child(t
         cwd=str(tmp_path.resolve()),
         job_api=fake,
     )
-    with pytest.raises(StorageSupervisorError, match="process launch failed; child/job cleanup was confirmed"):
+    with pytest.raises(StorageSupervisorError, match="suspended process launch failed; cleanup was confirmed"):
         await backend.launch()
     assert fake.calls[0] == "create"
     assert fake.calls[1][0] == "assign"
@@ -465,7 +465,7 @@ async def test_windows_process_backend_does_not_resume_when_job_assignment_fails
     )
     with pytest.raises(
         StorageSupervisorError,
-        match="process launch failed; child/job cleanup was confirmed",
+        match="suspended process launch failed; cleanup was confirmed",
     ):
         await backend.launch()
     assert resumed == []
