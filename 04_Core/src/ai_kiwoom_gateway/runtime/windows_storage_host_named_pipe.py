@@ -109,9 +109,10 @@ class NativePipeServer:
 class NativePipeServerConnection:
     """Native server-side connection using overlapped, cancellable Win32 I/O."""
 
-    def __init__(self, handle: int) -> None:
+    def __init__(self, handle: int, on_close=None) -> None:
         self._handle: int | None = handle
         self._closed = False
+        self._on_close = on_close
 
     async def _io(self, operation, *args, timeout_sec: float):
         handle = self._require_handle()
@@ -143,6 +144,8 @@ class NativePipeServerConnection:
         self._closed = True
         if handle is not None:
             await asyncio.to_thread(_disconnect_and_close_pipe, handle)
+            if self._on_close is not None:
+                self._on_close(handle)
 
     def _require_handle(self) -> int:
         if self._handle is None or self._closed:
@@ -151,45 +154,56 @@ class NativePipeServerConnection:
 
 
 class NativePipeServerListener:
-    """Single-instance Named Pipe listener with overlapped ConnectNamedPipe."""
+    """Recreating local listener; each accepted client gets a one-shot handle."""
 
     def __init__(self, server: NativePipeServer) -> None:
         if not isinstance(server, NativePipeServer):
             raise TypeError("server must be NativePipeServer")
         self._server = server
         self._closed = False
-        self._accepted = False
+        self._active: set[int] = set()
+        self._accept_lock = asyncio.Lock()
 
     async def accept(self, *, timeout_sec: float) -> NativePipeServerConnection:
         if timeout_sec <= 0:
             raise ValueError("timeout_sec must be positive")
-        if self._closed:
-            raise NamedPipeError("Named Pipe listener is closed")
-        if self._accepted:
-            raise NamedPipeError("single-instance Named Pipe listener already accepted")
-        if self._server._handle is None:
-            raise NamedPipeError("NativePipeServer.start() must be called before accept()")
-        handle = self._server._handle
-        task = asyncio.create_task(asyncio.to_thread(_connect_named_pipe_overlapped, handle))
-        try:
-            await asyncio.wait_for(asyncio.shield(task), timeout=timeout_sec)
-        except asyncio.TimeoutError:
-            await _cancel_io_and_drain(handle, task)
-            raise
-        except asyncio.CancelledError:
-            await _cancel_io_and_drain(handle, task)
-            raise
-        self._accepted = True
-        self._server._handle = None
-        return NativePipeServerConnection(handle)
+        async with self._accept_lock:
+            if self._closed:
+                raise NamedPipeError("Named Pipe listener is closed")
+            if self._server._handle is None:
+                raise NamedPipeError("NativePipeServer.start() must be called before accept()")
+            handle = self._server._handle
+            task = asyncio.create_task(asyncio.to_thread(_connect_named_pipe_overlapped, handle))
+            try:
+                await asyncio.wait_for(asyncio.shield(task), timeout=timeout_sec)
+            except asyncio.TimeoutError:
+                await _cancel_io_and_drain(handle, task)
+                raise
+            except asyncio.CancelledError:
+                await _cancel_io_and_drain(handle, task)
+                raise
+            self._active.add(handle)
+            self._server._handle = await asyncio.to_thread(
+                _create_pipe_server, self._server.pipe_name, self._server._sddl
+            )
+            return NativePipeServerConnection(handle, on_close=self._forget)
+
+    def _forget(self, handle: int) -> None:
+        self._active.discard(handle)
 
     async def close(self) -> None:
         if self._closed:
             return
         self._closed = True
-        handle, self._server._handle = self._server._handle, None
-        if handle is not None:
-            await asyncio.to_thread(_disconnect_and_close_pipe, handle)
+        pending, self._server._handle = self._server._handle, None
+        handles = list(self._active)
+        if pending is not None:
+            handles.append(pending)
+        await asyncio.gather(
+            *(asyncio.to_thread(_disconnect_and_close_pipe, h) for h in handles),
+            return_exceptions=False,
+        )
+        self._active.clear()
 
     async def serve(
         self,
