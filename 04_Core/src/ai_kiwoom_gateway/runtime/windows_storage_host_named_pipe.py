@@ -525,10 +525,10 @@ class NamedPipeHostReadiness(HostReadiness):
         response = await connection.request(
             stopped_request,
             timeout_sec=self._io_timeout_sec,
-            expected_types=frozenset({"STOPPED", "FAILED"}),
+            expected_types=frozenset({"STATUS", "FAILED"}),
         )
-        if response.type != "STOPPED" or response.payload.get("host_state") != "CLOSED":
-            raise NamedPipeError("Host did not confirm STOPPED/CLOSED after STOP")
+        if response.type != "STATUS" or response.payload.get("host_state") != "CLOSED":
+            raise NamedPipeError("Host did not confirm CLOSED after STOP")
         await connection.close()
         self._connection = None
 
