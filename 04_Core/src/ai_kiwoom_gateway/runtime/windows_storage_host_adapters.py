@@ -274,6 +274,16 @@ def _filetime_to_ns(value: wintypes.FILETIME) -> int:
     return ticks * 100
 
 
+def _command_fingerprint(argv: Sequence[str], cwd: str) -> str:
+    """Return a stable fingerprint for the exact configured argv and cwd."""
+    payload = json.dumps(
+        {"argv": list(argv), "cwd": cwd},
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return "sha256:" + hashlib.sha256(payload).hexdigest()
+
+
 class WindowsProcessBackend(ProcessBackend):
     """Windows child owner using suspended CreateProcessW and Job-first resume."""
 
