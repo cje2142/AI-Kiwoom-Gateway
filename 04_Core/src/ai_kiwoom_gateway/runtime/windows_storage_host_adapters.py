@@ -237,6 +237,20 @@ def _build_windows_command_line(executable: str, argv: Sequence[str]) -> str:
     return " ".join(_windows_quote_argument(item) for item in (executable, *argv))
 
 
+def _command_fingerprint(argv: Sequence[str], cwd: str) -> str:
+    """Fingerprint the exact configured child arguments and working directory.
+
+    Hash the same Windows-quoted argument representation used by CreateProcessW,
+    together with the normalized working directory. The separator is NUL-safe
+    because command-line arguments and cwd reject embedded NUL characters.
+    """
+    if not isinstance(cwd, str) or not cwd or "\\x00" in cwd:
+        raise ValueError("cwd must be a non-empty path without NUL")
+    command = _build_windows_command_line("", argv)
+    payload = (str(Path(cwd).resolve(strict=False)) + "\\x00" + command).encode("utf-8")
+    return "sha256:" + hashlib.sha256(payload).hexdigest()
+
+
 def _build_unicode_environment_block(env: dict[str, str] | None):
     if env is None:
         return None
