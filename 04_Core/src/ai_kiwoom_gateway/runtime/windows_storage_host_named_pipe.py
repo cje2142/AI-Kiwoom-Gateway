@@ -165,6 +165,24 @@ class PipeConnector(Protocol):
     ) -> PipeConnection: ...
 
 
+class PipeServerConnection(Protocol):
+    async def read_frame(self, *, timeout_sec: float) -> bytes: ...
+    async def write_frame(self, payload: bytes, *, timeout_sec: float) -> None: ...
+    async def client_pid(self) -> int: ...
+    async def close(self) -> None: ...
+
+
+class PipeServerListener(Protocol):
+    async def accept(self, *, timeout_sec: float) -> PipeServerConnection: ...
+    async def close(self) -> None: ...
+
+
+class HostApplicationControl(Protocol):
+    @property
+    def health_snapshot(self) -> Mapping[str, Any]: ...
+    async def stop(self) -> None: ...
+
+
 class NativePipeConnector:
     async def connect(
         self, *, instance_id: str, expected_server_pid: int, timeout_sec: float
@@ -182,6 +200,190 @@ class PipeStatus:
     readiness: str
     healthy: bool
     runners: Mapping[str, str]
+
+
+class NamedPipeHostControlServer:
+    """Serve one request/response channel for an existing Host application.
+
+    The listener is injected so protocol/control behavior is testable without
+    native process or Host activation. Parent peer PID must match the explicit
+    PID derived by the authorized process composition; no PID discovery occurs.
+    """
+
+    def __init__(
+        self,
+        *,
+        instance_id: str,
+        expected_parent_pid: int,
+        application: HostApplicationControl,
+        listener: PipeServerListener,
+        io_timeout_sec: float = 1.0,
+    ) -> None:
+        _validate_instance_id(instance_id)
+        if isinstance(expected_parent_pid, bool) or expected_parent_pid <= 0:
+            raise ValueError("expected_parent_pid must be positive")
+        if io_timeout_sec <= 0:
+            raise ValueError("io_timeout_sec must be positive")
+        self._instance_id = instance_id
+        self._expected_parent_pid = expected_parent_pid
+        self._application = application
+        self._listener = listener
+        self._io_timeout_sec = io_timeout_sec
+        self._stopping = asyncio.Event()
+        self._closed = asyncio.Event()
+        self._server_task: asyncio.Task[None] | None = None
+        self._failure_code: str | None = None
+
+    def start(self) -> None:
+        if self._server_task is not None:
+            raise NamedPipeError("Host control server already started")
+        self._server_task = asyncio.create_task(
+            self._serve(), name="storage-host-named-pipe-server"
+        )
+
+    @property
+    def closed(self) -> bool:
+        return self._closed.is_set()
+
+    @property
+    def failure_code(self) -> str | None:
+        return self._failure_code
+
+    async def wait_closed(self, timeout_sec: float) -> None:
+        await asyncio.wait_for(self._closed.wait(), timeout=timeout_sec)
+
+    async def aclose(self) -> None:
+        self._stopping.set()
+        await self._listener.close()
+        if self._server_task is not None:
+            try:
+                await asyncio.wait_for(self._server_task, timeout=self._io_timeout_sec)
+            except asyncio.TimeoutError:
+                self._server_task.cancel()
+                await asyncio.gather(self._server_task, return_exceptions=True)
+            self._server_task = None
+        self._closed.set()
+
+    async def _serve(self) -> None:
+        try:
+            while not self._stopping.is_set():
+                connection = await self._listener.accept(
+                    timeout_sec=self._io_timeout_sec
+                )
+                try:
+                    await self._serve_connection(connection)
+                except asyncio.CancelledError:
+                    raise
+                except BaseException:
+                    # A malformed/unauthorized client is disconnected. It does
+                    # not affect Host lifecycle or authorize another process.
+                    continue
+                finally:
+                    await connection.close()
+        except asyncio.CancelledError:
+            raise
+        except BaseException:
+            self._failure_code = "PIPE_SERVER_FAILED"
+            raise
+        finally:
+            self._closed.set()
+
+    async def _serve_connection(self, connection: PipeServerConnection) -> None:
+        peer_pid = await connection.client_pid()
+        if peer_pid != self._expected_parent_pid:
+            raise NamedPipeError("Named Pipe client PID does not match expected parent")
+
+        while not self._stopping.is_set():
+            raw = await connection.read_frame(timeout_sec=self._io_timeout_sec)
+            request = decode_message(
+                raw,
+                expected_instance_id=self._instance_id,
+                allowed_types=REQUEST_TYPES,
+            )
+            response = await self._dispatch(request)
+            await connection.write_frame(
+                encode_message(response) + b"\\n",
+                timeout_sec=self._io_timeout_sec,
+            )
+            if request.type == "STOP":
+                # STOPPED has been flushed by the connection before the listener
+                # is torn down. The process entrypoint must then return/exit.
+                self._stopping.set()
+                await self._listener.close()
+                return
+
+    async def _dispatch(self, request: ReadinessMessage) -> ReadinessMessage:
+        if request.type == "PING":
+            snapshot = dict(self._application.health_snapshot)
+            state = _map_host_state(snapshot)
+            return self._response(
+                request, "PONG",
+                {"host_state": state, "readiness": str(snapshot.get("readiness", "NOT_READY"))},
+            )
+        if request.type == "GET_STATUS":
+            snapshot = dict(self._application.health_snapshot)
+            return self._response(request, "STATUS", _sanitize_status(snapshot))
+        if request.type == "STOP":
+            accepted = self._response(
+                request, "STOP_ACCEPTED", {"host_state": "STOPPING"}
+            )
+            # Caller writes STOP_ACCEPTED before lifecycle stop begins.
+            # Deferred by the serving state machine below.
+            await self._application.stop()
+            return self._response(
+                request, "STOPPED", {"host_state": "CLOSED"}
+            )
+        return self._response(
+            request, "ERROR", {"code": "UNKNOWN_REQUEST", "retryable": False}
+        )
+
+    def _response(self, request, message_type, payload):
+        return ReadinessMessage(
+            protocol_version=1,
+            instance_id=self._instance_id,
+            message_id=request.message_id,
+            type=message_type,
+            payload=payload,
+        )
+
+
+def _map_host_state(snapshot: Mapping[str, Any]) -> str:
+    state = str(snapshot.get("host_state", "NOT_READY"))
+    if state in {"NEW", "NOT_READY"}:
+        return "NOT_READY"
+    if state in {"STARTING", "RUNNERS_STARTING"}:
+        return "STARTING"
+    if state in {"RUNNING", "READY"}:
+        return "READY" if snapshot.get("healthy") is True else "STARTING"
+    if state == "FAILED":
+        return "FAILED"
+    if state in {"STOPPING", "CLOSING"}:
+        return "STOPPING"
+    if state == "CLOSED":
+        return "CLOSED"
+    return "NOT_READY"
+
+
+def _sanitize_status(snapshot: Mapping[str, Any]) -> dict[str, Any]:
+    state = _map_host_state(snapshot)
+    readiness = str(snapshot.get("readiness", state))
+    if readiness not in {"NOT_READY", "STARTING", "READY", "FAILED", "STOPPING", "CLOSED"}:
+        readiness = "NOT_READY"
+    raw_runners = snapshot.get("runners", {})
+    runners = {}
+    if isinstance(raw_runners, Mapping):
+        for name, runner_state in list(raw_runners.items())[:32]:
+            if not isinstance(name, str) or not name or len(name) > 64:
+                continue
+            if runner_state not in {"STARTING", "RUNNING", "FAILED", "DONE", "CANCELLED"}:
+                runner_state = "FAILED"
+            runners[name] = runner_state
+    return {
+        "host_state": state,
+        "readiness": readiness,
+        "healthy": snapshot.get("healthy") is True and state == "READY" and readiness == "READY",
+        "runners": runners,
+    }
 
 
 class NamedPipeHostReadiness(HostReadiness):
