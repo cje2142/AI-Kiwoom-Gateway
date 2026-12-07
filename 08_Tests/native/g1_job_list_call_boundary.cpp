@@ -15,9 +15,8 @@ static std::wstring Quote(const std::wstring& value) {
     std::wstring out = L"\"";
     unsigned int slashes = 0;
     for (wchar_t ch : value) {
-        if (ch == L'\\') {
-            ++slashes;
-        } else if (ch == L'"') {
+        if (ch == L'\\') ++slashes;
+        else if (ch == L'"') {
             out.append(slashes * 2 + 1, L'\\');
             out.push_back(L'"');
             slashes = 0;
@@ -40,15 +39,17 @@ int wmain() {
     HANDLE thread = nullptr;
     LPPROC_THREAD_ATTRIBUTE_LIST attributeList = nullptr;
     std::vector<BYTE> attributeStorage;
+    bool childCreated = false;
+    bool childResumed = false;
 
-    JOBOBJECT_EXTENDED_LIMIT_INFORMATION jobInfo{};
     job = CreateJobObjectW(nullptr, nullptr);
     DWORD error = job ? ERROR_SUCCESS : GetLastError();
     PrintError("CreateJobObjectW", job != nullptr, error);
     if (!job) goto cleanup;
 
-    jobInfo.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
     {
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION jobInfo{};
+        jobInfo.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
         BOOL ok = SetInformationJobObject(
             job, JobObjectExtendedLimitInformation, &jobInfo, sizeof(jobInfo));
         error = ok ? ERROR_SUCCESS : GetLastError();
@@ -116,30 +117,18 @@ int wmain() {
         startup.StartupInfo.hStdError = nulHandle;
         startup.lpAttributeList = attributeList;
 
-        wchar_t exe[MAX_PATH]{};
-        DWORD len = GetModuleFileNameW(nullptr, exe, MAX_PATH);
-        if (len == 0 || len >= MAX_PATH) {
-            error = GetLastError();
-            PrintError("GetModuleFileNameW", FALSE, error);
-            goto cleanup;
-        }
-        std::wstring executable(exe);
-        // Launch a harmless child with the same executable. The child exits
-        // naturally after a short delay and never invokes application services.
-        std::wstring command = Quote(executable) + L" -c \"import time; time.sleep(2)\"";
-        // Get the actual Python executable for this diagnostic from PYTHON_EXE.
         wchar_t pythonExe[32768]{};
         DWORD envLen = GetEnvironmentVariableW(L"PYTHON_EXE", pythonExe, 32768);
         if (envLen == 0 || envLen >= 32768) {
             printf("PYTHON_EXE.required=1\n");
             goto cleanup;
         }
-        executable.assign(pythonExe);
-        command = Quote(executable) + L" -c \"import time; time.sleep(2)\"";
-
+        std::wstring executable(pythonExe);
+        std::wstring command = Quote(executable) + L" -c \"import time; time.sleep(2)\"";
         PROCESS_INFORMATION pi{};
         DWORD flags = CREATE_SUSPENDED | CREATE_NEW_PROCESS_GROUP |
                       EXTENDED_STARTUPINFO_PRESENT;
+
         printf("CreateProcessW.flags=0x%08lx\n", flags);
         printf("CreateProcessW.STARTUPINFOEXW.cb=%lu\n", startup.StartupInfo.cb);
         printf("CreateProcessW.STARTUPINFOEXW.size=%llu\n",
@@ -163,6 +152,7 @@ int wmain() {
         error = created ? ERROR_SUCCESS : GetLastError();
         PrintError("CreateProcessW", created, error);
         if (!created) goto cleanup;
+        childCreated = true;
         process = pi.hProcess;
         thread = pi.hThread;
         printf("CreateProcessW.pid=%lu\n", pi.dwProcessId);
@@ -186,6 +176,7 @@ int wmain() {
             error = (resume == static_cast<DWORD>(-1)) ? GetLastError() : ERROR_SUCCESS;
             PrintError("ResumeThread", resume != static_cast<DWORD>(-1), error);
             if (resume == static_cast<DWORD>(-1)) goto cleanup;
+            childResumed = true;
             CloseHandle(thread);
             thread = nullptr;
         }
@@ -198,10 +189,6 @@ int wmain() {
     }
 
 cleanup:
-    if (thread) {
-        CloseHandle(thread);
-        thread = nullptr;
-    }
     if (job) {
         SetLastError(ERROR_SUCCESS);
         BOOL terminated = TerminateJobObject(job, 70);
@@ -210,24 +197,16 @@ cleanup:
         if (process) {
             DWORD waited = WaitForSingleObject(process, 5000);
             printf("WaitForSingleObject.cleanup=%lu\n", waited);
+            if (waited != WAIT_OBJECT_0) result = 1;
         }
     }
-    if (process) {
-        CloseHandle(process);
-        process = nullptr;
-    }
-    if (nulHandle != INVALID_HANDLE_VALUE) {
-        CloseHandle(nulHandle);
-        nulHandle = INVALID_HANDLE_VALUE;
-    }
-    if (attributeList) {
-        DeleteProcThreadAttributeList(attributeList);
-        attributeList = nullptr;
-    }
-    if (job) {
-        CloseHandle(job);
-        job = nullptr;
-    }
+    if (thread) CloseHandle(thread);
+    if (process) CloseHandle(process);
+    if (nulHandle != INVALID_HANDLE_VALUE) CloseHandle(nulHandle);
+    if (attributeList) DeleteProcThreadAttributeList(attributeList);
+    if (job) CloseHandle(job);
+    printf("child_created=%d\n", childCreated ? 1 : 0);
+    printf("child_resumed=%d\n", childResumed ? 1 : 0);
     printf("DIAGNOSTIC_EXIT=%d\n", result);
     return result;
 }
