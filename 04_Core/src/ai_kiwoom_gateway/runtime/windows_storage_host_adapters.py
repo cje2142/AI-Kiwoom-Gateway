@@ -293,7 +293,9 @@ class WindowsProcessBackend(ProcessBackend):
                     raise StorageSupervisorError(
                         "process launch failed and child/job cleanup could not be confirmed"
                     ) from cleanup_error
-                raise launch_error
+                raise StorageSupervisorError(
+                    "process launch failed; child/job cleanup was confirmed"
+                ) from launch_error
             self._identity = identity
             return identity
 
