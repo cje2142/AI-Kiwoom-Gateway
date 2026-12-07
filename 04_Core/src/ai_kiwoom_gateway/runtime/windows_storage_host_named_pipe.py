@@ -98,7 +98,12 @@ class NativePipeServer:
     def close(self) -> None:
         handle, self._handle = self._handle, None
         if handle is not None:
-            _close_handle(handle)
+            _disconnect_and_close_pipe(handle)
+
+    def create_listener(self) -> "NativePipeServerListener":
+        if self._handle is None:
+            raise NamedPipeError("NativePipeServer.start() must be called before create_listener()")
+        return NativePipeServerListener(self)
 
 
 class NativePipeServerConnection:
@@ -185,6 +190,24 @@ class NativePipeServerListener:
         handle, self._server._handle = self._server._handle, None
         if handle is not None:
             await asyncio.to_thread(_disconnect_and_close_pipe, handle)
+
+    async def serve(
+        self,
+        *,
+        instance_id: str,
+        expected_parent_pid: int,
+        application: HostApplicationControl,
+        io_timeout_sec: float = 1.0,
+    ) -> "NamedPipeHostControlServer":
+        server = NamedPipeHostControlServer(
+            instance_id=instance_id,
+            expected_parent_pid=expected_parent_pid,
+            application=application,
+            listener=self,
+            io_timeout_sec=io_timeout_sec,
+        )
+        server.start()
+        return server
 
 
 class NativePipeConnection:
