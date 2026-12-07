@@ -214,19 +214,19 @@ def _windows_quote_argument(value: str) -> str:
     output = ['"']
     slashes = 0
     for char in value:
-        if char == "\\\\":
+        if char == "\\":
             slashes += 1
         elif char == '"':
-            output.append("\\\\" * (slashes * 2 + 1))
+            output.append("\\" * (slashes * 2 + 1))
             output.append('"')
             slashes = 0
         else:
             if slashes:
-                output.append("\\\\" * slashes)
+                output.append("\\" * slashes)
                 slashes = 0
             output.append(char)
     if slashes:
-        output.append("\\\\" * (slashes * 2))
+        output.append("\\" * (slashes * 2))
     output.append('"')
     return "".join(output)
 
@@ -249,7 +249,6 @@ def _build_unicode_environment_block(env: dict[str, str] | None):
         pairs.append(f"{key}={value}")
     pairs.sort(key=str.casefold)
     return ctypes.create_unicode_buffer("\x00".join(pairs) + "\x00\x00")
-
 
 class WindowsProcessBackend(ProcessBackend):
     """Windows child owner using suspended CreateProcessW and Job-first resume."""
