@@ -140,7 +140,9 @@ class NativePipeConnection:
         allowed = expected_types or RESPONSE_TYPES
         raw = encode_message(message)
         response = await asyncio.wait_for(
-            asyncio.to_thread(_write_then_read, self._handle, raw),
+            asyncio.to_thread(
+                _write_then_read, self._handle, raw + b"\\n"
+            ),
             timeout=timeout_sec,
         )
         decoded = decode_message(
@@ -317,10 +319,10 @@ class NamedPipeHostReadiness(HostReadiness):
         response = await connection.request(
             stopped_request,
             timeout_sec=self._io_timeout_sec,
-            expected_types=frozenset({"STATUS", "FAILED"}),
+            expected_types=frozenset({"STOPPED", "FAILED"}),
         )
-        if response.type != "STATUS" or response.payload.get("host_state") != "CLOSED":
-            raise NamedPipeError("Host did not confirm CLOSED after STOP")
+        if response.type != "STOPPED" or response.payload.get("host_state") != "CLOSED":
+            raise NamedPipeError("Host did not confirm STOPPED/CLOSED after STOP")
         await connection.close()
         self._connection = None
 
