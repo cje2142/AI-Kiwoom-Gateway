@@ -45,52 +45,6 @@ class StorageHostApplication:
         await self.host.stop(notes=notes)
 
 
-class InProcessHostReadiness:
-    """Bridge a local StorageHostApplication into the Supervisor readiness contract.
-
-    This adapter is valid only when the supervisor and Host share this process.
-    A child-process supervisor must use an explicit IPC bridge instead.
-    """
-
-    def __init__(self, application: StorageHostApplication) -> None:
-        if not isinstance(application, StorageHostApplication):
-            raise TypeError("application must be a StorageHostApplication")
-        self._application = application
-        self._started = False
-
-    @property
-    def health_snapshot(self) -> dict[str, object]:
-        return self._application.health_snapshot
-
-    async def start(self) -> None:
-        if self._started:
-            raise StorageError("Storage Host application already started")
-        await self._application.start()
-        self._started = True
-
-    async def wait_ready(self, timeout_sec: float) -> None:
-        if timeout_sec <= 0:
-            raise ValueError("timeout_sec must be positive")
-        snapshot = self.health_snapshot
-        if snapshot.get("readiness") == "READY":
-            return
-        if snapshot.get("readiness") == "FAILED":
-            raise StorageError("Storage Host failed before readiness")
-        raise StorageError(
-            "in-process Host readiness is not asynchronous; start() must complete before wait_ready()"
-        )
-
-    async def wait_failed(self, timeout_sec: float) -> bool:
-        if timeout_sec <= 0:
-            raise ValueError("timeout_sec must be positive")
-        return self.health_snapshot.get("readiness") == "FAILED"
-
-    async def stop(self) -> None:
-        if self._started:
-            await self._application.stop()
-            self._started = False
-
-
 def compose_storage_host_application(
     *,
     runtime: StorageIngestionRuntime,
