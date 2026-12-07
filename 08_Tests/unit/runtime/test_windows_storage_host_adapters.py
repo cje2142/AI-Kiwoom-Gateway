@@ -485,7 +485,7 @@ def test_windows_command_line_argument_quoting_and_nul_rejection():
         r"C:\\Program Files\\Host.exe", ("serve", "two words")
     ) == '"C:\\Program Files\\Host.exe" serve "two words"'
     with pytest.raises(ValueError, match="NUL"):
-        _build_windows_command_line("host.exe", ("bad\\x00arg",))
+        _build_windows_command_line("host.exe", ("bad\x00arg",))
 
 
 def test_unicode_environment_block_is_sorted_and_double_nul_terminated():
@@ -497,8 +497,8 @@ def test_unicode_environment_block_is_sorted_and_double_nul_terminated():
     block = _build_unicode_environment_block({"ZED": "last", "ALPHA": "first"})
     assert block is not None
     raw = ctypes.wstring_at(ctypes.addressof(block), len(block))
-    assert raw.startswith("ALPHA=first\\x00ZED=last\\x00")
-    assert raw.endswith("\\x00\\x00")
+    assert raw.startswith("ALPHA=first\x00ZED=last\x00")
+    assert raw.endswith("\x00\x00\x00")
     with pytest.raises(ValueError, match="invalid key or NUL"):
         _build_unicode_environment_block({"BAD=KEY": "x"})
 
