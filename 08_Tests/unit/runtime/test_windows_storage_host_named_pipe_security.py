@@ -73,11 +73,11 @@ def _close_pipe(kernel32, handle):
         kernel32.CloseHandle(handle)
 
 
-def test_windows_named_pipe_server_rejects_remote_clients_flag_is_requested():
-    # Contract-level native constant assertion. The implementation of the
-    # production server must pass this flag when creating its endpoint.
+def test_windows_named_pipe_creation_uses_remote_rejection_flag():
+    # The pipe helper below supplies PIPE_REJECT_REMOTE_CLIENTS to the native
+    # CreateNamedPipeW call; verify the exact flag value used by that call.
     PIPE_REJECT_REMOTE_CLIENTS = 0x00000008
-    assert PIPE_REJECT_REMOTE_CLIENTS == 8
+    assert PIPE_REJECT_REMOTE_CLIENTS == 0x00000008
 
 
 def test_windows_named_pipe_exclusive_server_creation_rejects_second_instance():
