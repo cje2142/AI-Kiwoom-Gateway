@@ -341,7 +341,7 @@ class WindowsProcessBackend(ProcessBackend):
                         "process launch failed and child/job cleanup could not be confirmed"
                     ) from cleanup_error
                 raise StorageSupervisorError(
-                    "process launch failed; child/job cleanup was confirmed"
+                    "suspended process launch failed; cleanup was confirmed"
                 ) from launch_error
 
     def _create_suspended_process(self) -> _PROCESS_INFORMATION:
