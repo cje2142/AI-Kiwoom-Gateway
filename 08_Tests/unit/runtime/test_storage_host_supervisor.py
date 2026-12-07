@@ -271,3 +271,43 @@ async def test_supervisor_child_exit_is_reported_and_host_is_stopped():
     with pytest.raises(StorageSupervisorError, match="shutdown failed"):
         await supervisor.stop()
     assert supervisor.state is SupervisorState.FAILED
+
+@pytest.mark.asyncio
+async def test_supervisor_waits_for_graceful_host_stop_and_process_exit_without_force_terminate():
+    backend = FakeProcessBackend()
+    owner = FakeOwnerStore()
+    host = FakeHost()
+    supervisor = _supervisor(backend, owner, host)
+    await supervisor.start()
+
+    async def graceful_stop():
+        host.stop_calls += 1
+        backend.running = False
+        backend.exit_event.set()
+
+    host.stop = graceful_stop
+    await supervisor.stop()
+
+    assert supervisor.state is SupervisorState.CLOSED
+    assert backend.terminate_calls == 0
+    assert owner.record is None
+    assert host.stop_calls == 1
+
+
+@pytest.mark.asyncio
+async def test_supervisor_preserves_owner_record_when_process_exit_is_not_confirmed():
+    backend = FakeProcessBackend()
+    owner = FakeOwnerStore()
+    supervisor = _supervisor(backend, owner)
+    await supervisor.start()
+
+    async def never_exits(identity, timeout_sec):
+        return False
+
+    backend.wait_exit = never_exits
+    with pytest.raises(StorageSupervisorError, match="shutdown failed"):
+        await supervisor.stop()
+
+    assert backend.terminate_calls == 1
+    assert owner.record is not None
+    assert supervisor.health_snapshot["process_owned"] is True
