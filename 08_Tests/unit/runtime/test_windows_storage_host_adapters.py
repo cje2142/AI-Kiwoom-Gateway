@@ -6,6 +6,9 @@ from pathlib import Path
 import pytest
 
 from ai_kiwoom_gateway.runtime.windows_storage_host_adapters import (
+    _JOB_IO_COUNTERS,
+    _JOB_BASIC_LIMIT_INFORMATION,
+    _JOB_EXTENDED_LIMIT_INFORMATION,
     WindowsAdapterUnavailable,
     WindowsOwnerRecordStore,
     WindowsProcessBackend,
@@ -327,3 +330,72 @@ def test_job_object_cleanup_failure_keeps_backend_handle_for_retry():
     with __import__("pytest").raises(StorageSupervisorError, match="synthetic Job close"):
         fake.close_job(7001)
     assert fake.calls == [("close", 7001)]
+
+
+def test_job_object_ctypes_structures_match_windows_abi_layout():
+    import ctypes
+    from ctypes import wintypes
+
+    pointer_size = ctypes.sizeof(ctypes.c_void_p)
+    assert pointer_size in (4, 8)
+
+    assert ctypes.sizeof(_JOB_IO_COUNTERS) == 48
+    io_fields = [
+        "ReadOperationCount",
+        "WriteOperationCount",
+        "OtherOperationCount",
+        "ReadTransferCount",
+        "WriteTransferCount",
+        "OtherTransferCount",
+    ]
+    assert [name for name, *_ in _JOB_IO_COUNTERS._fields_] == io_fields
+    assert [
+        getattr(_JOB_IO_COUNTERS, name).offset for name in io_fields
+    ] == [0, 8, 16, 24, 32, 40]
+
+    basic_fields = [
+        "PerProcessUserTimeLimit",
+        "PerJobUserTimeLimit",
+        "LimitFlags",
+        "MinimumWorkingSetSize",
+        "MaximumWorkingSetSize",
+        "ActiveProcessLimit",
+        "Affinity",
+        "PriorityClass",
+        "SchedulingClass",
+    ]
+    assert [name for name, *_ in _JOB_BASIC_LIMIT_INFORMATION._fields_] == basic_fields
+
+    if pointer_size == 8:
+        expected_basic_size = 64
+        expected_basic_offsets = [0, 8, 16, 24, 32, 40, 48, 56, 60]
+        expected_extended_size = 144
+        expected_extended_offsets = [0, 64, 112, 120, 128, 136]
+    else:
+        expected_basic_size = 48
+        expected_basic_offsets = [0, 8, 16, 20, 24, 28, 32, 36, 40]
+        expected_extended_size = 112
+        expected_extended_offsets = [0, 48, 96, 100, 104, 108]
+
+    assert ctypes.sizeof(_JOB_BASIC_LIMIT_INFORMATION) == expected_basic_size
+    assert [
+        getattr(_JOB_BASIC_LIMIT_INFORMATION, name).offset for name in basic_fields
+    ] == expected_basic_offsets
+
+    extended_fields = [
+        "BasicLimitInformation",
+        "IoInfo",
+        "ProcessMemoryLimit",
+        "JobMemoryLimit",
+        "PeakProcessMemoryUsed",
+        "PeakJobMemoryUsed",
+    ]
+    assert [name for name, *_ in _JOB_EXTENDED_LIMIT_INFORMATION._fields_] == extended_fields
+    assert ctypes.sizeof(_JOB_EXTENDED_LIMIT_INFORMATION) == expected_extended_size
+    assert [
+        getattr(_JOB_EXTENDED_LIMIT_INFORMATION, name).offset for name in extended_fields
+    ] == expected_extended_offsets
+    assert _JOB_EXTENDED_LIMIT_INFORMATION.BasicLimitInformation.offset == 0
+    assert _JOB_EXTENDED_LIMIT_INFORMATION.IoInfo.offset == expected_basic_size
+    assert ctypes.sizeof(wintypes.DWORD) == 4
+
