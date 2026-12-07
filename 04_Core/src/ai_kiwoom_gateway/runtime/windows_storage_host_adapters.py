@@ -132,7 +132,7 @@ def _configure_api() -> None:
     _kernel32.CreateProcessW.argtypes = [
         wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.LPVOID, wintypes.LPVOID,
         wintypes.BOOL, wintypes.DWORD, wintypes.LPVOID, wintypes.LPCWSTR,
-        ctypes.POINTER(_STARTUPINFOW), ctypes.POINTER(_PROCESS_INFORMATION),
+        ctypes.POINTER(_STARTUPINFOEXW), ctypes.POINTER(_PROCESS_INFORMATION),
     ]
     _kernel32.CreateProcessW.restype = wintypes.BOOL
     _kernel32.InitializeProcThreadAttributeList.argtypes = [
