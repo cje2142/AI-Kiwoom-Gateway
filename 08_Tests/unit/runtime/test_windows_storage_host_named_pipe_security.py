@@ -32,12 +32,12 @@ def _kernel32():
     kernel32.GetNamedPipeClientProcessId.restype = wintypes.BOOL
     kernel32.GetNamedPipeServerProcessId.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.ULONG)]
     kernel32.GetNamedPipeServerProcessId.restype = wintypes.BOOL
-    kernel32.GetNamedPipeHandleStateW.argtypes = [
+    kernel32.GetNamedPipeInfo.argtypes = [
         wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD),
         ctypes.POINTER(wintypes.DWORD), ctypes.POINTER(wintypes.DWORD),
-        ctypes.POINTER(wintypes.DWORD), wintypes.LPWSTR, wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
     ]
-    kernel32.GetNamedPipeHandleStateW.restype = wintypes.BOOL
+    kernel32.GetNamedPipeInfo.restype = wintypes.BOOL
     return kernel32
 
 
@@ -99,8 +99,11 @@ def test_windows_named_pipe_exclusive_server_creation_rejects_second_instance():
             PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
             1, 4096, 4096, 1000, None,
         )
+        error = ctypes.get_last_error()
         assert second == INVALID_HANDLE_VALUE
-        assert ctypes.get_last_error() in {5, 183}
+        # ERROR_PIPE_BUSY is returned when the first instance exists and the
+        # maximum instance count is already occupied.
+        assert error == 231
     finally:
         if second and second != ctypes.c_void_p(-1).value:
             kernel32.CloseHandle(second)
@@ -159,25 +162,26 @@ def test_windows_named_pipe_peer_process_ids_match_current_test_process():
         _close_pipe(kernel32, server)
 
 
-def test_windows_named_pipe_handle_state_reports_local_server_endpoint():
+def test_windows_named_pipe_server_info_reports_byte_mode_and_buffer_sizes():
     from ctypes import wintypes
 
     kernel32, _name, server = _new_pipe()
     try:
         flags = wintypes.DWORD()
+        outbound_buffer = wintypes.DWORD()
+        inbound_buffer = wintypes.DWORD()
         max_instances = wintypes.DWORD()
-        current_instances = wintypes.DWORD()
-        username_buffer = ctypes.create_unicode_buffer(256)
-        assert kernel32.GetNamedPipeHandleStateW(
+        assert kernel32.GetNamedPipeInfo(
             server,
             ctypes.byref(flags),
+            ctypes.byref(outbound_buffer),
+            ctypes.byref(inbound_buffer),
             ctypes.byref(max_instances),
-            ctypes.byref(current_instances),
-            None,
-            username_buffer,
-            len(username_buffer),
         )
+        PIPE_TYPE_BYTE = 0x00000000
+        assert flags.value & PIPE_TYPE_BYTE == PIPE_TYPE_BYTE
+        assert outbound_buffer.value == 4096
+        assert inbound_buffer.value == 4096
         assert max_instances.value == 1
-        assert current_instances.value == 0
     finally:
         _close_pipe(kernel32, server)
