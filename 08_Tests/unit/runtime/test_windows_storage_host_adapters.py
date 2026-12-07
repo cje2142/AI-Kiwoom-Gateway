@@ -111,3 +111,111 @@ def test_constructor_rejects_owner_file_without_json_suffix_on_windows(tmp_path)
         pytest.skip("Windows filesystem adapter")
     with pytest.raises(ValueError, match="json suffix"):
         WindowsOwnerRecordStore(str(tmp_path / "owner.txt"))
+
+# The following tests exercise only a short-lived, inert child process created
+# by this test module. They never invoke Gateway, Adapter, Consumer or OCX.
+@pytest.mark.asyncio
+async def test_windows_process_backend_launch_inspect_wait_and_terminate_exact_child(tmp_path):
+    if os.name != "nt":
+        pytest.skip("Windows process adapter")
+    import sys
+    import asyncio
+    import time
+
+    executable = str(Path(sys.executable).resolve())
+    backend = WindowsProcessBackend(
+        executable=executable,
+        argv=("-c", "import time; time.sleep(30)"),
+        cwd=str(tmp_path.resolve()),
+    )
+    identity = await backend.launch()
+    assert identity.pid > 0
+    assert identity.creation_time_ns > 0
+    assert os.path.normcase(identity.executable) == os.path.normcase(executable)
+    assert identity.command_fingerprint.startswith("sha256:")
+
+    observed = await backend.inspect(identity.pid)
+    assert observed == identity
+
+    await backend.terminate(identity)
+    assert await backend.wait_exit(identity, timeout_sec=5.0) is True
+    assert await backend.inspect(identity.pid) is None
+
+
+@pytest.mark.asyncio
+async def test_windows_process_backend_rejects_identity_mismatch_before_terminate(tmp_path):
+    if os.name != "nt":
+        pytest.skip("Windows process adapter")
+    import sys
+    from dataclasses import replace
+
+    executable = str(Path(sys.executable).resolve())
+    backend = WindowsProcessBackend(
+        executable=executable,
+        argv=("-c", "import time; time.sleep(30)"),
+        cwd=str(tmp_path.resolve()),
+    )
+    identity = await backend.launch()
+    mismatched = replace(identity, creation_time_ns=identity.creation_time_ns + 1)
+
+    with pytest.raises(StorageSupervisorError, match="not owned"):
+        await backend.terminate(mismatched)
+
+    # Clean up only the exact identity returned by this backend.
+    await backend.terminate(identity)
+    assert await backend.wait_exit(identity, timeout_sec=5.0) is True
+
+
+@pytest.mark.asyncio
+async def test_windows_process_backend_wait_exit_timeout_then_observes_exit(tmp_path):
+    if os.name != "nt":
+        pytest.skip("Windows process adapter")
+    import sys
+    import asyncio
+
+    executable = str(Path(sys.executable).resolve())
+    backend = WindowsProcessBackend(
+        executable=executable,
+        argv=("-c", "import time; time.sleep(0.25)"),
+        cwd=str(tmp_path.resolve()),
+    )
+    identity = await backend.launch()
+
+    assert await backend.wait_exit(identity, timeout_sec=0.01) is False
+    assert await backend.wait_exit(identity, timeout_sec=5.0) is True
+    assert await backend.inspect(identity.pid) is None
+
+
+@pytest.mark.asyncio
+async def test_windows_process_backend_does_not_claim_foreign_pid_identity(tmp_path):
+    if os.name != "nt":
+        pytest.skip("Windows process adapter")
+    import subprocess
+    import sys
+
+    executable = str(Path(sys.executable).resolve())
+    foreign = subprocess.Popen(
+        [executable, "-c", "import time; time.sleep(30)"],
+        cwd=str(tmp_path.resolve()),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        shell=False,
+        close_fds=True,
+        creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200),
+    )
+    backend = WindowsProcessBackend(
+        executable=executable,
+        argv=("-c", "pass"),
+        cwd=str(tmp_path.resolve()),
+    )
+    try:
+        observed = await backend.inspect(foreign.pid)
+        assert observed is not None
+        assert observed.pid == foreign.pid
+        assert observed.command_fingerprint == "sha256:unavailable"
+        with pytest.raises(StorageSupervisorError, match="not owned"):
+            await backend.terminate(observed)
+    finally:
+        foreign.terminate()
+        foreign.wait(timeout=5.0)
