@@ -60,6 +60,7 @@ _CREATE_NEW_PROCESS_GROUP = 0x00000200
 _CREATE_UNICODE_ENVIRONMENT = 0x00000400
 _EXTENDED_STARTUPINFO_PRESENT = 0x00080000
 _PROC_THREAD_ATTRIBUTE_JOB_LIST = 0x0002000D
+_PROC_THREAD_ATTRIBUTE_LIST_CAPACITY = 1
 _STARTF_USESTDHANDLES = 0x00000100
 _ERROR_INSUFFICIENT_BUFFER = 122
 _JOB_OBJECT_BASIC_ACCOUNTING_INFORMATION_CLASS = 1
@@ -67,6 +68,14 @@ _GENERIC_READ = 0x80000000
 _GENERIC_WRITE = 0x40000000
 _OPEN_EXISTING = 3
 _FILE_ATTRIBUTE_NORMAL = 0x00000080
+
+
+class _SECURITY_ATTRIBUTES(ctypes.Structure):
+    _fields_ = [
+        ("nLength", wintypes.DWORD),
+        ("lpSecurityDescriptor", wintypes.LPVOID),
+        ("bInheritHandle", wintypes.BOOL),
+    ]
 
 
 class WindowsAdapterUnavailable(StorageSupervisorError):
@@ -424,11 +433,16 @@ class WindowsProcessBackend(ProcessBackend):
         assert _kernel32 is not None
         if self._job_handle is None:
             raise StorageSupervisorError("Job Object must exist before process creation")
+        # STARTF_USESTDHANDLES requires inheritable standard handles.
+        # Reuse this one NUL handle for stdin/stdout/stderr.
+        nul_security = _SECURITY_ATTRIBUTES(
+            ctypes.sizeof(_SECURITY_ATTRIBUTES), None, True
+        )
         nul_handle = _kernel32.CreateFileW(
             "NUL",
             _GENERIC_READ | _GENERIC_WRITE,
             0x00000001 | 0x00000002,
-            None,
+            ctypes.byref(nul_security),
             _OPEN_EXISTING,
             _FILE_ATTRIBUTE_NORMAL,
             None,
