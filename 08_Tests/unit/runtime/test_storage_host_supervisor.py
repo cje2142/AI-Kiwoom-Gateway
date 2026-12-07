@@ -271,3 +271,29 @@ async def test_supervisor_child_exit_is_reported_and_host_is_stopped():
     with pytest.raises(StorageSupervisorError, match="shutdown failed"):
         await supervisor.stop()
     assert supervisor.state is SupervisorState.FAILED
+
+
+@pytest.mark.asyncio
+async def test_supervisor_retains_owner_record_when_backend_cannot_confirm_job_exit():
+    backend = FakeProcessBackend()
+    owner = FakeOwnerStore()
+    supervisor = _supervisor(backend, owner)
+    await supervisor.start()
+    record = owner.record
+
+    # The terminate request is accepted, but the backend never confirms that
+    # the direct child and all Job descendants have exited.
+    async def unresolved_wait(identity, timeout_sec):
+        return False
+
+    backend.wait_exit = unresolved_wait  # type: ignore[method-assign]
+
+    with pytest.raises(StorageSupervisorError, match="shutdown failed"):
+        await supervisor.stop()
+
+    assert supervisor.state is SupervisorState.FAILED
+    assert owner.record == record
+    assert owner.remove_calls == 0
+    assert supervisor._owner_record == record
+    assert supervisor._identity == backend.identity
+

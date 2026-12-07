@@ -58,7 +58,11 @@ _ERROR_ALREADY_EXISTS = 183
 _CREATE_SUSPENDED = 0x00000004
 _CREATE_NEW_PROCESS_GROUP = 0x00000200
 _CREATE_UNICODE_ENVIRONMENT = 0x00000400
+_EXTENDED_STARTUPINFO_PRESENT = 0x00080000
+_PROC_THREAD_ATTRIBUTE_JOB_LIST = 0x0002000D
 _STARTF_USESTDHANDLES = 0x00000100
+_ERROR_INSUFFICIENT_BUFFER = 122
+_JOB_OBJECT_BASIC_ACCOUNTING_INFORMATION_CLASS = 1
 _GENERIC_READ = 0x80000000
 _GENERIC_WRITE = 0x40000000
 _OPEN_EXISTING = 3
@@ -130,6 +134,27 @@ def _configure_api() -> None:
         ctypes.c_void_p, ctypes.c_void_p,
     ]
     _kernel32.CreateProcessW.restype = wintypes.BOOL
+    _kernel32.InitializeProcThreadAttributeList.argtypes = [
+        ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD,
+        ctypes.POINTER(ctypes.c_size_t),
+    ]
+    _kernel32.InitializeProcThreadAttributeList.restype = wintypes.BOOL
+    _kernel32.UpdateProcThreadAttribute.argtypes = [
+        ctypes.c_void_p, wintypes.DWORD, ctypes.c_size_t, ctypes.c_void_p,
+        ctypes.c_size_t, ctypes.c_void_p, ctypes.c_void_p,
+    ]
+    _kernel32.UpdateProcThreadAttribute.restype = wintypes.BOOL
+    _kernel32.DeleteProcThreadAttributeList.argtypes = [ctypes.c_void_p]
+    _kernel32.DeleteProcThreadAttributeList.restype = None
+    _kernel32.IsProcessInJob.argtypes = [
+        wintypes.HANDLE, wintypes.HANDLE, ctypes.POINTER(wintypes.BOOL),
+    ]
+    _kernel32.IsProcessInJob.restype = wintypes.BOOL
+    _kernel32.QueryInformationJobObject.argtypes = [
+        wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    _kernel32.QueryInformationJobObject.restype = wintypes.BOOL
     _kernel32.ResumeThread.argtypes = [wintypes.HANDLE]
     _kernel32.ResumeThread.restype = wintypes.DWORD
     _kernel32.CreateFileW.argtypes = [
@@ -195,6 +220,13 @@ class _STARTUPINFOW(ctypes.Structure):
         ("hStdInput", wintypes.HANDLE),
         ("hStdOutput", wintypes.HANDLE),
         ("hStdError", wintypes.HANDLE),
+    ]
+
+
+class _STARTUPINFOEXW(ctypes.Structure):
+    _fields_ = [
+        ("StartupInfo", _STARTUPINFOW),
+        ("lpAttributeList", ctypes.c_void_p),
     ]
 
 
@@ -322,16 +354,30 @@ class WindowsProcessBackend(ProcessBackend):
         async with self._lock:
             if self._process_handle is not None and self._process_state() == _WAIT_TIMEOUT:
                 raise StorageSupervisorError("Windows Storage Host child already launched")
+            # A previous failed cleanup retains handles and ownership for retry.
+            if self._job_handle is not None or self._process_handle is not None:
+                raise StorageSupervisorError(
+                    "previous process/job cleanup is unresolved; refusing a replacement launch"
+                )
             self._reset_exited_process_handles()
             try:
+                # Create the kill-on-close Job before CreateProcessW. The child is
+                # associated through PROC_THREAD_ATTRIBUTE_JOB_LIST as part of
+                # process creation, not assigned afterward.
+                self._job_handle = await asyncio.to_thread(
+                    self._job_api.create_kill_on_close_job
+                )
                 info = await asyncio.to_thread(self._create_suspended_process)
                 self._process_handle = int(info.hProcess)
                 self._thread_handle = int(info.hThread)
                 self._pid = int(info.dwProcessId)
-                self._job_handle = await asyncio.to_thread(self._job_api.create_kill_on_close_job)
-                await asyncio.to_thread(
-                    self._job_api.assign_process, self._job_handle, self._process_handle
-                )
+
+                if not await asyncio.to_thread(
+                    self._job_api.is_process_in_job, self._process_handle, self._job_handle
+                ):
+                    raise StorageSupervisorError(
+                        "CreateProcessW child is not confirmed in its kill-on-close Job"
+                    )
                 self._job_assigned = True
 
                 raw_identity = await asyncio.to_thread(self._inspect_exact, self._pid)
@@ -356,31 +402,28 @@ class WindowsProcessBackend(ProcessBackend):
                 self._identity = identity
                 return identity
             except BaseException as launch_error:
-                cleanup_error: BaseException | None = None
                 try:
-                    await asyncio.to_thread(self._close_job)
-                except BaseException as exc:
-                    cleanup_error = exc
-                try:
-                    await asyncio.to_thread(self._terminate_and_confirm_child, 5.0)
-                except BaseException as exc:
-                    cleanup_error = cleanup_error or exc
-                try:
-                    self._close_process_handles()
-                except BaseException as exc:
-                    cleanup_error = cleanup_error or exc
+                    await asyncio.to_thread(self._rollback_created_job, 5.0)
+                except BaseException as cleanup_error:
+                    # Do not discard retained process/thread/job handles when
+                    # exit or Job emptiness cannot be positively confirmed.
+                    failure = StorageSupervisorError(
+                        "process launch failed and Job cleanup remains unresolved"
+                    )
+                    raise failure from BaseExceptionGroup(
+                        "launch and cleanup failures", [launch_error, cleanup_error]
+                    )
+                self._close_process_handles()
                 self._identity = None
-                if cleanup_error is not None:
-                    raise StorageSupervisorError(
-                        "process launch failed and child/job cleanup could not be confirmed"
-                    ) from cleanup_error
                 raise StorageSupervisorError(
-                    "suspended process launch failed; cleanup was confirmed"
+                    "suspended process launch failed; Job cleanup was confirmed"
                 ) from launch_error
 
     def _create_suspended_process(self) -> _PROCESS_INFORMATION:
         _configure_api()
         assert _kernel32 is not None
+        if self._job_handle is None:
+            raise StorageSupervisorError("Job Object must exist before process creation")
         nul_handle = _kernel32.CreateFileW(
             "NUL",
             _GENERIC_READ | _GENERIC_WRITE,
@@ -393,28 +436,63 @@ class WindowsProcessBackend(ProcessBackend):
         normalized_nul = _normalize_handle_value(nul_handle)
         if normalized_nul is None or normalized_nul == _INVALID_HANDLE_VALUE:
             raise _win_error("CreateFileW(NUL standard handles)")
-        startup = _STARTUPINFOW()
-        startup.cb = ctypes.sizeof(startup)
-        startup.dwFlags = _STARTF_USESTDHANDLES
-        startup.hStdInput = wintypes.HANDLE(normalized_nul)
-        startup.hStdOutput = wintypes.HANDLE(normalized_nul)
-        startup.hStdError = wintypes.HANDLE(normalized_nul)
-        info = _PROCESS_INFORMATION()
-        command = ctypes.create_unicode_buffer(
-            _build_windows_command_line(self._executable, self._argv)
-        )
-        environment = _build_unicode_environment_block(self._env)
-        flags = _CREATE_SUSPENDED | _CREATE_NEW_PROCESS_GROUP
-        if environment is not None:
-            flags |= _CREATE_UNICODE_ENVIRONMENT
-        env_ptr = ctypes.cast(environment, wintypes.LPVOID) if environment is not None else None
+
+        attribute_size = ctypes.c_size_t()
+        if _kernel32.InitializeProcThreadAttributeList(
+            None, _PROC_THREAD_ATTRIBUTE_LIST_CAPACITY, 0, ctypes.byref(attribute_size)
+        ):
+            raise StorageSupervisorError(
+                "InitializeProcThreadAttributeList unexpectedly succeeded for size query"
+            )
+        error = ctypes.get_last_error()
+        if error != _ERROR_INSUFFICIENT_BUFFER or attribute_size.value <= 0:
+            _close_handle(normalized_nul)
+            raise ctypes.WinError(error, "InitializeProcThreadAttributeList(size query)")
+
+        attribute_buffer = ctypes.create_string_buffer(attribute_size.value)
+        attribute_list = ctypes.cast(attribute_buffer, ctypes.c_void_p)
+        initialized = False
+        job_handles = (wintypes.HANDLE * 1)(wintypes.HANDLE(self._job_handle))
+        startup_ex = _STARTUPINFOEXW()
         try:
+            if not _kernel32.InitializeProcThreadAttributeList(
+                attribute_list, _PROC_THREAD_ATTRIBUTE_LIST_CAPACITY, 0,
+                ctypes.byref(attribute_size)
+            ):
+                raise _win_error("InitializeProcThreadAttributeList")
+            initialized = True
+            if not _kernel32.UpdateProcThreadAttribute(
+                attribute_list, 0, _PROC_THREAD_ATTRIBUTE_JOB_LIST,
+                ctypes.cast(job_handles, ctypes.c_void_p), ctypes.sizeof(job_handles),
+                None, None
+            ):
+                raise _win_error("UpdateProcThreadAttribute(JOB_LIST)")
+
+            startup = startup_ex.StartupInfo
+            startup.cb = ctypes.sizeof(_STARTUPINFOEXW)
+            startup.dwFlags = _STARTF_USESTDHANDLES
+            startup.hStdInput = wintypes.HANDLE(normalized_nul)
+            startup.hStdOutput = wintypes.HANDLE(normalized_nul)
+            startup.hStdError = wintypes.HANDLE(normalized_nul)
+            startup_ex.lpAttributeList = attribute_list.value
+            info = _PROCESS_INFORMATION()
+            command = ctypes.create_unicode_buffer(
+                _build_windows_command_line(self._executable, self._argv)
+            )
+            environment = _build_unicode_environment_block(self._env)
+            flags = (
+                _CREATE_SUSPENDED | _CREATE_NEW_PROCESS_GROUP
+                | _EXTENDED_STARTUPINFO_PRESENT
+            )
+            if environment is not None:
+                flags |= _CREATE_UNICODE_ENVIRONMENT
+            env_ptr = ctypes.cast(environment, wintypes.LPVOID) if environment is not None else None
             ok = _kernel32.CreateProcessW(
                 self._executable, command, None, None, True, flags, env_ptr,
-                self._cwd, ctypes.byref(startup), ctypes.byref(info)
+                self._cwd, ctypes.byref(startup_ex), ctypes.byref(info)
             )
             if not ok:
-                raise _win_error("CreateProcessW(CREATE_SUSPENDED)")
+                raise _win_error("CreateProcessW(CREATE_SUSPENDED | JOB_LIST)")
             if not info.hProcess or not info.hThread:
                 if info.hProcess:
                     _close_handle(info.hProcess)
@@ -425,6 +503,10 @@ class WindowsProcessBackend(ProcessBackend):
                 )
             return info
         finally:
+            if initialized:
+                _kernel32.DeleteProcThreadAttributeList(attribute_list)
+            # The attribute list and JOB_LIST handle array remain alive until
+            # DeleteProcThreadAttributeList has completed.
             _close_handle(normalized_nul)
 
     @staticmethod
@@ -516,22 +598,48 @@ class WindowsProcessBackend(ProcessBackend):
         if timeout_sec <= 0:
             raise ValueError("timeout_sec must be positive")
         if self._pid == identity.pid and self._identity == identity:
-            deadline = time.monotonic() + timeout_sec
-            while time.monotonic() < deadline:
-                state = self._process_state()
-                if state == _WAIT_OBJECT_0:
-                    await asyncio.to_thread(self._close_job)
-                    return True
-                if state != _WAIT_TIMEOUT:
-                    raise _win_error("WaitForSingleObject(child process)")
-                await asyncio.sleep(min(0.05, max(0.0, deadline - time.monotonic())))
-            return False
+            return await asyncio.to_thread(
+                self._wait_for_child_and_job_empty, timeout_sec
+            )
         deadline = time.monotonic() + timeout_sec
         while time.monotonic() < deadline:
             if await self.inspect(identity.pid) != identity:
                 return True
             await asyncio.sleep(min(0.05, max(0.0, deadline - time.monotonic())))
         return False
+
+    def _wait_for_child_and_job_empty(self, timeout_sec: float) -> bool:
+        deadline = time.monotonic() + timeout_sec
+        while True:
+            process_state = self._process_state()
+            if process_state not in (_WAIT_OBJECT_0, _WAIT_TIMEOUT):
+                raise _win_error("WaitForSingleObject(child process)")
+            job_empty = self._job_handle is None or self._job_api.active_processes(
+                self._job_handle
+            ) == 0
+            if process_state == _WAIT_OBJECT_0 and job_empty:
+                # Only release the Job handle after both the direct child and
+                # every process counted in the Job have exited.
+                self._close_job()
+                return True
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return False
+            time.sleep(min(0.025, remaining))
+
+    def _rollback_created_job(self, timeout_sec: float) -> None:
+        job = self._job_handle
+        process = self._process_handle
+        if job is not None:
+            # Creation-time JOB_LIST means any successfully created child is
+            # already assigned. Terminate the full job, not just the root child.
+            self._job_api.terminate_job(job)
+        elif process is not None:
+            self._terminate_and_confirm_child(timeout_sec)
+        if not self._wait_for_child_and_job_empty(timeout_sec):
+            raise StorageSupervisorError(
+                "launch rollback deadline expired before child and Job became empty"
+            )
 
     async def terminate(self, identity: ProcessIdentity) -> None:
         _require_windows()
@@ -601,6 +709,19 @@ class _JOB_BASIC_LIMIT_INFORMATION(ctypes.Structure):
     ]
 
 
+class _JOB_BASIC_ACCOUNTING_INFORMATION(ctypes.Structure):
+    _fields_ = [
+        ("TotalUserTime", ctypes.c_longlong),
+        ("TotalKernelTime", ctypes.c_longlong),
+        ("ThisPeriodTotalUserTime", ctypes.c_longlong),
+        ("ThisPeriodTotalKernelTime", ctypes.c_longlong),
+        ("TotalPageFaultCount", wintypes.DWORD),
+        ("TotalProcesses", wintypes.DWORD),
+        ("ActiveProcesses", wintypes.DWORD),
+        ("TotalTerminatedProcesses", wintypes.DWORD),
+    ]
+
+
 class _JOB_EXTENDED_LIMIT_INFORMATION(ctypes.Structure):
     _fields_ = [
         ("BasicLimitInformation", _JOB_BASIC_LIMIT_INFORMATION),
@@ -616,8 +737,9 @@ class _WindowsJobApi:
     """Injectable Job Object API contract for the Windows process backend."""
 
     def create_kill_on_close_job(self) -> int: ...
-    def assign_process(self, job_handle: int, process_handle: object) -> None: ...
+    def is_process_in_job(self, process_handle: object, job_handle: int) -> bool: ...
     def terminate_job(self, job_handle: int | None) -> None: ...
+    def active_processes(self, job_handle: int) -> int: ...
     def close_job(self, job_handle: int) -> None: ...
 
 
@@ -660,14 +782,30 @@ class _Win32JobApi(_WindowsJobApi):
             raise error
         return int(value)
 
-    def assign_process(self, job_handle: int, process_handle: object) -> None:
+    def is_process_in_job(self, process_handle: object, job_handle: int) -> bool:
         assert _kernel32 is not None
         if process_handle is None:
-            raise StorageSupervisorError("suspended process handle is unavailable for Job assignment")
-        if not _kernel32.AssignProcessToJobObject(
-            wintypes.HANDLE(job_handle), wintypes.HANDLE(process_handle)
+            raise StorageSupervisorError("process handle is unavailable for Job membership verification")
+        in_job = wintypes.BOOL()
+        if not _kernel32.IsProcessInJob(
+            wintypes.HANDLE(process_handle), wintypes.HANDLE(job_handle), ctypes.byref(in_job)
         ):
-            raise _win_error("AssignProcessToJobObject")
+            raise _win_error("IsProcessInJob")
+        return bool(in_job.value)
+
+    def active_processes(self, job_handle: int) -> int:
+        assert _kernel32 is not None
+        info = _JOB_BASIC_ACCOUNTING_INFORMATION()
+        returned = wintypes.DWORD()
+        if not _kernel32.QueryInformationJobObject(
+            wintypes.HANDLE(job_handle),
+            _JOB_OBJECT_BASIC_ACCOUNTING_INFORMATION_CLASS,
+            ctypes.byref(info),
+            ctypes.sizeof(info),
+            ctypes.byref(returned),
+        ):
+            raise _win_error("QueryInformationJobObject(BasicAccountingInformation)")
+        return int(info.ActiveProcesses)
 
     def terminate_job(self, job_handle: int | None) -> None:
         assert _kernel32 is not None

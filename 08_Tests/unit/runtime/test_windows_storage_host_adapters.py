@@ -9,6 +9,7 @@ from ai_kiwoom_gateway.runtime.windows_storage_host_adapters import (
     _JOB_IO_COUNTERS,
     _JOB_BASIC_LIMIT_INFORMATION,
     _JOB_EXTENDED_LIMIT_INFORMATION,
+    _JOB_BASIC_ACCOUNTING_INFORMATION,
     WindowsAdapterUnavailable,
     WindowsOwnerRecordStore,
     WindowsProcessBackend,
@@ -224,8 +225,12 @@ async def test_windows_process_backend_does_not_claim_foreign_pid_identity(tmp_p
         foreign.wait(timeout=5.0)
 
 class _FakeJobApi:
-    def __init__(self, *, fail_assign=False, fail_terminate=False, fail_close=False):
-        self.fail_assign = fail_assign
+    def __init__(
+        self, *, membership=True, active_counts=None,
+        fail_terminate=False, fail_close=False,
+    ):
+        self.membership = membership
+        self.active_counts = list(active_counts or [0])
         self.fail_terminate = fail_terminate
         self.fail_close = fail_close
         self.calls = []
@@ -234,10 +239,15 @@ class _FakeJobApi:
         self.calls.append("create")
         return 7001
 
-    def assign_process(self, job_handle, process_handle):
-        self.calls.append(("assign", job_handle, process_handle))
-        if self.fail_assign:
-            raise StorageSupervisorError("synthetic Job assignment failure")
+    def is_process_in_job(self, process_handle, job_handle):
+        self.calls.append(("membership", process_handle, job_handle))
+        return self.membership
+
+    def active_processes(self, job_handle):
+        self.calls.append(("active_processes", job_handle))
+        if len(self.active_counts) > 1:
+            return self.active_counts.pop(0)
+        return self.active_counts[0]
 
     def terminate_job(self, job_handle):
         self.calls.append(("terminate", job_handle))
@@ -253,11 +263,12 @@ class _FakeJobApi:
 def test_windows_job_api_contract_is_injectable_without_creating_native_job():
     fake = _FakeJobApi()
     assert fake.create_kill_on_close_job() == 7001
-    fake.assign_process(7001, object())
+    assert fake.is_process_in_job(object(), 7001) is True
     fake.terminate_job(7001)
+    assert fake.active_processes(7001) == 0
     fake.close_job(7001)
     assert [x if isinstance(x, str) else x[0] for x in fake.calls] == [
-        "create", "assign", "terminate", "close"
+        "create", "membership", "terminate", "active_processes", "close"
     ]
 
 
@@ -275,7 +286,7 @@ async def test_windows_process_backend_job_is_assigned_before_launch_returns(tmp
     )
     identity = await backend.launch()
     assert fake.calls[0] == "create"
-    assert fake.calls[1][0] == "assign"
+    assert fake.calls[1][0] == "membership"
     assert backend._job_assigned is True
     await backend.terminate(identity)
     assert ("terminate", 7001) in fake.calls
@@ -302,7 +313,7 @@ async def test_windows_process_backend_job_assignment_failure_rolls_back_child(t
     with pytest.raises(StorageSupervisorError, match="suspended process launch failed; cleanup was confirmed"):
         await backend.launch()
     assert fake.calls[0] == "create"
-    assert fake.calls[1][0] == "assign"
+    assert fake.calls[1][0] == "membership"
     assert fake.calls[-1] == ("close", 7001)
 
 
@@ -402,9 +413,19 @@ def test_job_object_ctypes_structures_match_windows_abi_layout():
     assert _JOB_EXTENDED_LIMIT_INFORMATION.IoInfo.offset == expected_basic_size
     assert ctypes.sizeof(wintypes.DWORD) == 4
 
+    accounting_fields = [
+        "TotalUserTime", "TotalKernelTime",
+        "ThisPeriodTotalUserTime", "ThisPeriodTotalKernelTime",
+        "TotalPageFaultCount", "TotalProcesses",
+        "ActiveProcesses", "TotalTerminatedProcesses",
+    ]
+    assert [name for name, *_ in _JOB_BASIC_ACCOUNTING_INFORMATION._fields_] == accounting_fields
+    assert ctypes.sizeof(_JOB_BASIC_ACCOUNTING_INFORMATION) == 48
+    assert _JOB_BASIC_ACCOUNTING_INFORMATION.ActiveProcesses.offset == 40
+
 
 @pytest.mark.asyncio
-async def test_windows_process_backend_resumes_only_after_job_assignment(tmp_path):
+async def test_windows_process_backend_creates_job_before_process_and_resumes_only_after_membership(tmp_path):
     if os.name != "nt":
         pytest.skip("Windows suspended process integration")
     import sys
@@ -414,13 +435,13 @@ async def test_windows_process_backend_resumes_only_after_job_assignment(tmp_pat
         def create_kill_on_close_job(self):
             calls.append("create_job")
             return super().create_kill_on_close_job()
-        def assign_process(self, job_handle, process_handle):
-            calls.append("assign_process")
-            super().assign_process(job_handle, process_handle)
+        def is_process_in_job(self, process_handle, job_handle):
+            calls.append("verify_job_membership")
+            return super().is_process_in_job(process_handle, job_handle)
 
     class OrderedBackend(WindowsProcessBackend):
         def _create_suspended_process(self):
-            calls.append("create_process_suspended")
+            calls.append("create_process_suspended_with_job_list")
             result = super()._create_suspended_process()
             calls.append("process_created_suspended")
             return result
@@ -437,10 +458,10 @@ async def test_windows_process_backend_resumes_only_after_job_assignment(tmp_pat
     )
     identity = await backend.launch()
     assert calls == [
-        "create_process_suspended", "process_created_suspended",
-        "create_job", "assign_process", "resume_thread",
+        "create_job", "create_process_suspended_with_job_list",
+        "process_created_suspended", "verify_job_membership", "resume_thread",
     ]
-    backend._terminate_and_confirm_child(5.0)
+    await backend.terminate(identity)
     assert await backend.wait_exit(identity, timeout_sec=5.0) is True
 
 
@@ -486,6 +507,86 @@ def test_windows_command_line_argument_quoting_and_nul_rejection():
     ) == '"C:\\Program Files\\Host.exe" serve "two words"'
     with pytest.raises(ValueError, match="NUL"):
         _build_windows_command_line("host.exe", ("bad\x00arg",))
+
+
+
+
+
+@pytest.mark.asyncio
+async def test_windows_process_backend_waits_for_all_job_processes_before_reporting_exit(tmp_path):
+    if os.name != "nt":
+        pytest.skip("Windows Job Object integration")
+    import sys
+
+    fake = _FakeJobApi(active_counts=[2, 1, 0])
+    backend = WindowsProcessBackend(
+        executable=str(Path(sys.executable).resolve()),
+        argv=("-c", "import time; time.sleep(30)"),
+        cwd=str(tmp_path.resolve()),
+        job_api=fake,
+    )
+    identity = await backend.launch()
+    backend._terminate_and_confirm_child(5.0)
+    assert await backend.wait_exit(identity, timeout_sec=5.0) is True
+    active_samples = [
+        item for item in fake.calls
+        if isinstance(item, tuple) and item[0] == "active_processes"
+    ]
+    assert len(active_samples) >= 3
+    assert fake.calls[-1] == ("close", 7001)
+
+
+@pytest.mark.asyncio
+async def test_windows_process_backend_does_not_report_exit_when_job_never_empties(tmp_path):
+    if os.name != "nt":
+        pytest.skip("Windows Job Object integration")
+    import sys
+
+    fake = _FakeJobApi(active_counts=[1])
+    backend = WindowsProcessBackend(
+        executable=str(Path(sys.executable).resolve()),
+        argv=("-c", "import time; time.sleep(30)"),
+        cwd=str(tmp_path.resolve()),
+        job_api=fake,
+    )
+    identity = await backend.launch()
+    backend._terminate_and_confirm_child(5.0)
+    assert await backend.wait_exit(identity, timeout_sec=0.05) is False
+    assert backend._job_handle == 7001
+    assert ("close", 7001) not in fake.calls
+
+
+@pytest.mark.asyncio
+async def test_windows_native_job_termination_waits_for_root_and_descendant(tmp_path):
+    if os.name != "nt":
+        pytest.skip("native Windows Job Object descendant integration")
+    import sys
+    import time
+
+    child_code = (
+        "import subprocess,sys,time;"
+        "subprocess.Popen([sys.executable,'-c','import time; time.sleep(60)']);"
+        "time.sleep(60)"
+    )
+    backend = WindowsProcessBackend(
+        executable=str(Path(sys.executable).resolve()),
+        argv=("-c", child_code),
+        cwd=str(tmp_path.resolve()),
+    )
+    identity = await backend.launch()
+    deadline = time.monotonic() + 5.0
+    active = 0
+    while time.monotonic() < deadline:
+        active = await asyncio.to_thread(
+            backend._job_api.active_processes, backend._job_handle
+        )
+        if active >= 2:
+            break
+        await asyncio.sleep(0.025)
+    assert active >= 2, "root and harmless descendant were not both observed in Job"
+    await backend.terminate(identity)
+    assert await backend.wait_exit(identity, timeout_sec=10.0) is True
+    assert backend._job_handle is None
 
 
 def test_unicode_environment_block_is_sorted_and_double_nul_terminated():
