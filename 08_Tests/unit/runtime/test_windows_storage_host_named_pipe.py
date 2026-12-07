@@ -34,7 +34,9 @@ class FakeConnection:
     async def request(self, message, *, timeout_sec, expected_types=None):
         self.requests.append(message.type)
         if message.type == "GET_STATUS":
-            item = self.statuses.pop(0) if self.statuses else self.stop_sequence.pop(0)
+            if not self.statuses:
+                raise AssertionError("unexpected GET_STATUS after scripted readiness responses")
+            item = self.statuses.pop(0)
         elif message.type == "STOP":
             item = self.stop_sequence.pop(0)
         else:
