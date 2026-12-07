@@ -248,7 +248,7 @@ def _build_unicode_environment_block(env: dict[str, str] | None):
             raise ValueError("environment contains an invalid key or NUL")
         pairs.append(f"{key}={value}")
     pairs.sort(key=str.casefold)
-    return ctypes.create_unicode_buffer("\x00".join(pairs) + "\\x00\\x00")
+    return ctypes.create_unicode_buffer("\x00".join(pairs) + "\x00\x00")
 
 
 class WindowsProcessBackend(ProcessBackend):
