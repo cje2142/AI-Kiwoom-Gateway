@@ -5,7 +5,7 @@ Status: Draft / local verification required / not wired to operational entrypoin
 ## Scope
 This implementation adds two concrete adapters behind the previously reviewed inert contracts:
 
-- `WindowsProcessBackend`: starts an explicitly configured absolute `.exe` using `subprocess.Popen(shell=False)`, a dedicated process group, no shell, and an operator-supplied environment. It retains its own Popen object and refuses to terminate a process unless the process identity still matches the handle it launched.
+- `WindowsProcessBackend`: starts an explicitly configured absolute `.exe` with `CreateProcessW(CREATE_SUSPENDED)`, assigns the still-suspended process handle to a kill-on-close Job Object, verifies process identity, and only then calls `ResumeThread`. It retains the exact process and primary-thread handles until each is safely closed.
 - `WindowsOwnerRecordStore`: stores schema-versioned JSON using Win32 `CreateFileW(CREATE_NEW)` for atomic create-if-absent, a persistent inter-process `LockFileEx` coordination file for create/read/remove, bounded native handle reads, and conditional tombstone release only when the stored record equals the expected record.
 
 ## Identity contract
@@ -15,7 +15,8 @@ The backend obtains PID, Windows process creation time, and image path from a pr
 - Construction does not launch processes or create directories/files.
 - Non-Windows construction fails closed.
 - Executable and working directory must be absolute; the executable must be `.exe`.
-- Launch uses `shell=False`, disabled stdin/stdout/stderr inheritance, and `CREATE_NEW_PROCESS_GROUP`.
+- Launch uses `CreateProcessW` with `CREATE_SUSPENDED | CREATE_NEW_PROCESS_GROUP`; the primary thread is not resumed until Job assignment and identity verification succeed.
+- Arguments use Windows CRT-compatible quoting. A supplied environment is encoded as a sorted Unicode environment block. Standard handles are set to the null device and are not inherited.
 - Termination rechecks PID + creation time + executable through the retained Popen process HANDLE and calls `TerminateProcess` on that handle, not `taskkill`, `Popen.terminate()` or a newly opened PID handle. Command fingerprint is bound to the exact argv/cwd used by this backend instance; foreign processes cannot be adopted.
 - Owner directory must already exist; it is never created by the adapter.
 - Owner records use bounded reads and schema checks. Malformed/stale/mismatched files are preserved for manual reconciliation.
@@ -24,9 +25,9 @@ The backend obtains PID, Windows process creation time, and image path from a pr
 
 ## Limitations / remaining evidence
 - The parent directory ACL, owner identity and storage volume must be provisioned and separately verified by the operator. This module does not grant or change ACLs.
-- The retained Popen handle controls the direct child only. Windows Job Object process-tree assignment and kill-on-close containment remain unimplemented; child process descendants are not yet guaranteed to be contained.
+- Job Object assignment occurs before the primary thread is resumed. Descendants created after resume remain subject to the non-breakaway Job Object. Nested or restricted parent Job assignment fails closed.
 - Native process command-line verification for pre-existing/foreign processes is not implemented; those records remain unadoptable.
-- The adapters have not yet been run on the owner's Windows environment. The added tests are Windows-only filesystem/process-adapter tests and must be run locally at the exact PR head.
+- The suspended CreateProcessW / Job Object / ResumeThread path has not yet been run on the owner's Windows environment. Windows-only tests assert exact call order, no-resume on assignment failure, handle lifecycle, and ABI layout; run locally at the exact PR HEAD.
 - This is not approval to wire Start/Stop scripts, instantiate Runtime/Host, launch the Gateway, access production storage, or activate a live session.
 
 ## Required next owner validation
@@ -35,8 +36,8 @@ Run the adapter test file together with the existing focused G1 suite, compileal
 
 ## Job Object lifecycle contract — draft implementation checkpoint
 
-- Each WindowsProcessBackend launch creates an unnamed Job Object with JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE.
-- The direct child is assigned to that Job before launch() returns its ProcessIdentity and before the Supervisor can publish Host readiness.
+- Each WindowsProcessBackend launch uses `CreateProcessW(CREATE_SUSPENDED)`, creates an unnamed Job Object with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, assigns the still-suspended process, verifies identity, and calls `ResumeThread` only after those steps succeed.
+- No user-mode child code executes before Job assignment. Assignment failure leaves the primary thread suspended and triggers bounded exact-handle termination and cleanup.
 - Assignment failure is a launch failure. Rollback must positively confirm direct-child exit and close the Job only when cleanup has been confirmed; cleanup failure is surfaced rather than silently ignored.
 - Normal terminate calls TerminateJobObject. wait_exit() closes the Job handle only after Popen confirms the direct child exited; KILL_ON_JOB_CLOSE then also terminates any remaining assigned descendants.
 - The injectable Job API seam permits unit tests to exercise ordering and failure semantics without native process creation. Native Job Object calls still require owner-run Windows validation.
