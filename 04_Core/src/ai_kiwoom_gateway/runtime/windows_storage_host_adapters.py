@@ -451,44 +451,21 @@ class WindowsProcessBackend(ProcessBackend):
         if normalized_nul is None or normalized_nul == _INVALID_HANDLE_VALUE:
             raise _win_error("CreateFileW(NUL standard handles)")
 
-        attribute_size = ctypes.c_size_t()
-        if _kernel32.InitializeProcThreadAttributeList(
-            None, _PROC_THREAD_ATTRIBUTE_LIST_CAPACITY, 0, ctypes.byref(attribute_size)
-        ):
-            raise StorageSupervisorError(
-                "InitializeProcThreadAttributeList unexpectedly succeeded for size query"
-            )
-        error = ctypes.get_last_error()
-        if error != _ERROR_INSUFFICIENT_BUFFER or attribute_size.value <= 0:
-            _close_handle(normalized_nul)
-            raise ctypes.WinError(error, "InitializeProcThreadAttributeList(size query)")
-
-        attribute_buffer = ctypes.create_string_buffer(attribute_size.value)
-        attribute_list = ctypes.cast(attribute_buffer, ctypes.c_void_p)
+        # Isolate the Win32 failure source: first verify the exact same
+        # suspended-process + std-handle setup without a Job List attribute.
+        # This diagnostic branch intentionally does not claim Job containment.
+        attribute_buffer = None
+        attribute_list = None
         initialized = False
-        job_handles = (wintypes.HANDLE * 1)(wintypes.HANDLE(self._job_handle))
         startup_ex = _STARTUPINFOEXW()
         try:
-            if not _kernel32.InitializeProcThreadAttributeList(
-                attribute_list, _PROC_THREAD_ATTRIBUTE_LIST_CAPACITY, 0,
-                ctypes.byref(attribute_size)
-            ):
-                raise _win_error("InitializeProcThreadAttributeList")
-            initialized = True
-            if not _kernel32.UpdateProcThreadAttribute(
-                attribute_list, 0, _PROC_THREAD_ATTRIBUTE_JOB_LIST,
-                ctypes.cast(job_handles, ctypes.c_void_p), ctypes.sizeof(job_handles),
-                None, None
-            ):
-                raise _win_error("UpdateProcThreadAttribute(JOB_LIST)")
-
             startup = startup_ex.StartupInfo
-            startup.cb = ctypes.sizeof(_STARTUPINFOEXW)
+            startup.cb = ctypes.sizeof(_STARTUPINFOW)
             startup.dwFlags = _STARTF_USESTDHANDLES
             startup.hStdInput = wintypes.HANDLE(normalized_nul)
             startup.hStdOutput = wintypes.HANDLE(normalized_nul)
             startup.hStdError = wintypes.HANDLE(normalized_nul)
-            startup_ex.lpAttributeList = attribute_list.value
+            startup_ex.lpAttributeList = None
             info = _PROCESS_INFORMATION()
             command = ctypes.create_unicode_buffer(
                 _build_windows_command_line(self._executable, self._argv)
@@ -503,10 +480,10 @@ class WindowsProcessBackend(ProcessBackend):
             env_ptr = ctypes.cast(environment, wintypes.LPVOID) if environment is not None else None
             ok = _kernel32.CreateProcessW(
                 self._executable, command, None, None, True, flags, env_ptr,
-                self._cwd, ctypes.byref(startup_ex), ctypes.byref(info)
+                self._cwd, ctypes.byref(startup_ex.StartupInfo), ctypes.byref(info)
             )
             if not ok:
-                raise _win_error("CreateProcessW(CREATE_SUSPENDED | JOB_LIST)")
+                raise _win_error("CreateProcessW(CREATE_SUSPENDED; no JOB_LIST diagnostic)")
             if not info.hProcess or not info.hThread:
                 if info.hProcess:
                     _close_handle(info.hProcess)
@@ -517,10 +494,6 @@ class WindowsProcessBackend(ProcessBackend):
                 )
             return info
         finally:
-            if initialized:
-                _kernel32.DeleteProcThreadAttributeList(attribute_list)
-            # The attribute list and JOB_LIST handle array remain alive until
-            # DeleteProcThreadAttributeList has completed.
             _close_handle(normalized_nul)
 
     @staticmethod
