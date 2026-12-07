@@ -287,7 +287,7 @@ class FakeServerConnection:
     async def write_frame(self, payload, *, timeout_sec):
         from ai_kiwoom_gateway.runtime.storage_host_readiness_protocol import decode_message
         self.writes.append(decode_message(
-            payload.rstrip(b"\\\\n"),
+            payload.rstrip(b"\\n"),
             expected_instance_id="server-test",
         ))
 
