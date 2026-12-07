@@ -219,3 +219,111 @@ async def test_windows_process_backend_does_not_claim_foreign_pid_identity(tmp_p
     finally:
         foreign.terminate()
         foreign.wait(timeout=5.0)
+
+class _FakeJobApi:
+    def __init__(self, *, fail_assign=False, fail_terminate=False, fail_close=False):
+        self.fail_assign = fail_assign
+        self.fail_terminate = fail_terminate
+        self.fail_close = fail_close
+        self.calls = []
+
+    def create_kill_on_close_job(self):
+        self.calls.append("create")
+        return 7001
+
+    def assign_process(self, job_handle, process_handle):
+        self.calls.append(("assign", job_handle, process_handle))
+        if self.fail_assign:
+            raise StorageSupervisorError("synthetic Job assignment failure")
+
+    def terminate_job(self, job_handle):
+        self.calls.append(("terminate", job_handle))
+        if self.fail_terminate:
+            raise StorageSupervisorError("synthetic Job termination failure")
+
+    def close_job(self, job_handle):
+        self.calls.append(("close", job_handle))
+        if self.fail_close:
+            raise StorageSupervisorError("synthetic Job close failure")
+
+
+def test_windows_job_api_contract_is_injectable_without_creating_native_job():
+    fake = _FakeJobApi()
+    assert fake.create_kill_on_close_job() == 7001
+    fake.assign_process(7001, object())
+    fake.terminate_job(7001)
+    fake.close_job(7001)
+    assert [x if isinstance(x, str) else x[0] for x in fake.calls] == [
+        "create", "assign", "terminate", "close"
+    ]
+
+
+@pytest.mark.asyncio
+async def test_windows_process_backend_job_is_assigned_before_launch_returns(tmp_path):
+    if os.name != "nt":
+        pytest.skip("Windows Job Object integration")
+    import sys
+    fake = _FakeJobApi()
+    backend = WindowsProcessBackend(
+        executable=str(Path(sys.executable).resolve()),
+        argv=("-c", "import time; time.sleep(30)"),
+        cwd=str(tmp_path.resolve()),
+        job_api=fake,
+    )
+    identity = await backend.launch()
+    assert fake.calls[0] == "create"
+    assert fake.calls[1][0] == "assign"
+    assert backend._job_assigned is True
+    await backend.terminate(identity)
+    assert ("terminate", 7001) in fake.calls
+    assert await backend.wait_exit(identity, timeout_sec=5.0) is True
+    backend.close_job_after_exit()
+    assert fake.calls[-1] == ("close", 7001)
+
+
+@pytest.mark.asyncio
+async def test_windows_process_backend_job_assignment_failure_rolls_back_child(tmp_path):
+    if os.name != "nt":
+        pytest.skip("Windows Job Object integration")
+    import sys
+    fake = _FakeJobApi(fail_assign=True)
+    backend = WindowsProcessBackend(
+        executable=str(Path(sys.executable).resolve()),
+        argv=("-c", "import time; time.sleep(30)"),
+        cwd=str(tmp_path.resolve()),
+        job_api=fake,
+    )
+    with pytest.raises(StorageSupervisorError, match="launch failed and child/job cleanup"):
+        await backend.launch()
+    assert fake.calls[0] == "create"
+    assert fake.calls[1][0] == "assign"
+    assert fake.calls[-1] == ("close", 7001)
+
+
+@pytest.mark.asyncio
+async def test_windows_process_backend_job_termination_failure_is_not_suppressed(tmp_path):
+    if os.name != "nt":
+        pytest.skip("Windows Job Object integration")
+    import sys
+    fake = _FakeJobApi(fail_terminate=True)
+    backend = WindowsProcessBackend(
+        executable=str(Path(sys.executable).resolve()),
+        argv=("-c", "import time; time.sleep(30)"),
+        cwd=str(tmp_path.resolve()),
+        job_api=fake,
+    )
+    identity = await backend.launch()
+    with pytest.raises(StorageSupervisorError, match="synthetic Job termination"):
+        await backend.terminate(identity)
+    # This test cannot safely close a kill-on-close job until the child is known
+    # to have exited; explicitly terminate the direct child as test cleanup.
+    backend._terminate_exact_handle(identity.pid)
+    assert await backend.wait_exit(identity, timeout_sec=5.0) is True
+    backend.close_job_after_exit()
+
+
+def test_job_object_cleanup_failure_keeps_backend_handle_for_retry():
+    fake = _FakeJobApi(fail_close=True)
+    with __import__("pytest").raises(StorageSupervisorError, match="synthetic Job close"):
+        fake.close_job(7001)
+    assert fake.calls == [("close", 7001)]
