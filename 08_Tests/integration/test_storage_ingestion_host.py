@@ -311,9 +311,11 @@ async def test_host_health_snapshot_is_sanitized_and_tracks_queue_and_runner(tmp
 async def test_host_reports_runner_failure_and_marks_storage_session_crashed(tmp_path):
     runtime = StorageIngestionRuntime(_config(tmp_path, "host-runner-fatal"))
     ready = asyncio.Event()
+    fail = asyncio.Event()
 
     async def runner():
         ready.set()
+        await fail.wait()
         raise RuntimeError("synthetic runner failure")
 
     async def close():
@@ -324,6 +326,8 @@ async def test_host_reports_runner_failure_and_marks_storage_session_crashed(tmp
         runners=(StorageRunnerBinding("failing-runner", runner, close),),
     )
     await host.start()
+    assert host.state == "RUNNING"
+    fail.set()
     await asyncio.wait_for(ready.wait(), timeout=1)
     for _ in range(100):
         states = host.runner_states
@@ -929,6 +933,40 @@ async def test_openapi_futures_poll_runner_is_host_owned_and_client_closes_befor
         await runner.close()
         events.append(("client.close", runtime.state))
 
+    # Synthetic-only activation handle for this disposable test database.
+    from ai_kiwoom_gateway.runtime.openapi_futures_config import (
+        AuthorizedStoreFactoryCapability, StorageActivationEvidence,
+    )
+    from ai_kiwoom_gateway.runtime.storage_path_policy import (
+        StorageTargetPaths, StorageTargetState,
+    )
+    capability_target = StorageTargetPaths(
+        environment="VALIDATION",
+        canonical_root=str(tmp_path),
+        database_path=str(db_path),
+        realtime_root=str(tmp_path / "raw"),
+        volume_identity="SYNTHETIC-TEST-VOLUME",
+        database_exists=False,
+        realtime_root_exists=False,
+        state=StorageTargetState.ABSENT_REQUIRES_ACTIVATION,
+        validation_marker="storage-path-policy-v1",
+    )
+    activation = StorageActivationEvidence(
+        approval_id="synthetic-test-approval",
+        storage_target_id="synthetic-test-target",
+        volume_identity="SYNTHETIC-TEST-VOLUME",
+        db_creation_authorization_id="synthetic-test-db-create",
+        store_factory_capability_id="synthetic-test-store-capability",
+    )
+    capability = AuthorizedStoreFactoryCapability(
+        capability_id=activation.store_factory_capability_id,
+        target=capability_target,
+        target_id=activation.storage_target_id,
+        evidence=activation,
+        factory=runtime._store_factory,
+    )
+    runtime.bind_store_factory_capability(capability)
+
     host = StorageIngestionHost(
         runtime,
         runners=(StorageRunnerBinding("openapi-futures", run_runner, close_runner_and_client),),
@@ -1040,6 +1078,40 @@ async def test_host_runner_persists_synthetic_openapi_event_and_resumes_checkpoi
         await runner.close()
         await client.aclose()
 
+    # Synthetic-only activation handle for this disposable test database.
+    from ai_kiwoom_gateway.runtime.openapi_futures_config import (
+        AuthorizedStoreFactoryCapability, StorageActivationEvidence,
+    )
+    from ai_kiwoom_gateway.runtime.storage_path_policy import (
+        StorageTargetPaths, StorageTargetState,
+    )
+    capability_target = StorageTargetPaths(
+        environment="VALIDATION",
+        canonical_root=str(tmp_path),
+        database_path=str(db_path),
+        realtime_root=str(tmp_path / "raw"),
+        volume_identity="SYNTHETIC-TEST-VOLUME",
+        database_exists=False,
+        realtime_root_exists=False,
+        state=StorageTargetState.ABSENT_REQUIRES_ACTIVATION,
+        validation_marker="storage-path-policy-v1",
+    )
+    activation = StorageActivationEvidence(
+        approval_id="synthetic-test-approval",
+        storage_target_id="synthetic-test-target",
+        volume_identity="SYNTHETIC-TEST-VOLUME",
+        db_creation_authorization_id="synthetic-test-db-create",
+        store_factory_capability_id="synthetic-test-store-capability",
+    )
+    capability = AuthorizedStoreFactoryCapability(
+        capability_id=activation.store_factory_capability_id,
+        target=capability_target,
+        target_id=activation.storage_target_id,
+        evidence=activation,
+        factory=runtime._store_factory,
+    )
+    runtime.bind_store_factory_capability(capability)
+
     host = StorageIngestionHost(
         runtime,
         runners=(StorageRunnerBinding("openapi-futures-e2e", run_runner, close_runner_and_client),),
@@ -1104,6 +1176,35 @@ async def test_host_runner_persists_synthetic_openapi_event_and_resumes_checkpoi
         ),
         components=StorageIngestionComponents(realtime_collectors=(collector2,)),
     )
+    # Synthetic-only activation handle for the second disposable Runtime.
+    # Its existing DB is a test fixture; this capability is only a structural
+    # test token and does not authorize any operational or production target.
+    activation2 = StorageActivationEvidence(
+        approval_id="synthetic-test-approval-next",
+        storage_target_id="synthetic-test-target-next",
+        volume_identity="SYNTHETIC-TEST-VOLUME",
+        db_creation_authorization_id="synthetic-test-db-create-next",
+        store_factory_capability_id="synthetic-test-store-capability-next",
+    )
+    capability_target2 = StorageTargetPaths(
+        environment="VALIDATION",
+        canonical_root=str(tmp_path),
+        database_path=str(db_path),
+        realtime_root=str(tmp_path / "raw-next"),
+        volume_identity="SYNTHETIC-TEST-VOLUME",
+        database_exists=False,
+        realtime_root_exists=False,
+        state=StorageTargetState.ABSENT_REQUIRES_ACTIVATION,
+        validation_marker="storage-path-policy-v1",
+    )
+    capability2 = AuthorizedStoreFactoryCapability(
+        capability_id=activation2.store_factory_capability_id,
+        target=capability_target2,
+        target_id=activation2.storage_target_id,
+        evidence=activation2,
+        factory=runtime2._store_factory,
+    )
+    runtime2.bind_store_factory_capability(capability2)
     await runtime2.start()
     try:
         assert collector2.session_id == "host-openapi-e2e-next-session"
@@ -1123,3 +1224,148 @@ async def test_host_runner_persists_synthetic_openapi_event_and_resumes_checkpoi
         assert count == 1
     finally:
         check.close()
+
+
+
+@pytest.mark.asyncio
+async def test_host_waits_for_explicit_runner_readiness_before_reporting_ready(tmp_path):
+    runtime = StorageIngestionRuntime(_config(tmp_path, "host-ready-handshake"))
+    ready = asyncio.Event()
+    release = asyncio.Event()
+
+    async def runner():
+        await ready.wait()
+        await release.wait()
+
+    async def wait_ready():
+        await ready.wait()
+
+    async def close():
+        release.set()
+
+    host = StorageIngestionHost(
+        runtime,
+        runners=(StorageRunnerBinding("handshake", runner, close, wait_ready),),
+    )
+    start_task = asyncio.create_task(host.start())
+    for _ in range(100):
+        if host.state == "RUNNERS_STARTING":
+            break
+        await asyncio.sleep(0)
+
+    assert host.state == "RUNNERS_STARTING"
+    assert host.health_snapshot["readiness"] == "STARTING"
+    assert not host.health_snapshot["healthy"]
+    with pytest.raises(StorageError, match="not accepting operations"):
+        await host.run_operation(lambda: asyncio.sleep(0))
+
+    ready.set()
+    await start_task
+    assert host.state == "RUNNING"
+    assert host.health_snapshot["readiness"] == "READY"
+    assert host.health_snapshot["runner_readiness"] == {"handshake": True}
+    assert host.health_snapshot["healthy"]
+
+    await host.stop()
+    assert host.state == "CLOSED"
+    assert runtime.state == "CLOSED"
+
+
+@pytest.mark.asyncio
+async def test_host_immediate_runner_failure_rolls_back_before_ready(tmp_path):
+    runtime = StorageIngestionRuntime(_config(tmp_path, "host-ready-fail"))
+    closed = []
+
+    async def runner():
+        raise RuntimeError("synthetic runner failed before ready")
+
+    async def wait_ready():
+        await asyncio.Event().wait()
+
+    async def close():
+        closed.append(True)
+
+    host = StorageIngestionHost(
+        runtime,
+        runners=(StorageRunnerBinding("fail-fast", runner, close, wait_ready),),
+    )
+    with pytest.raises(StorageError, match="exited before readiness"):
+        await host.start()
+
+    assert host.state == "FAILED"
+    assert runtime.state == "CLOSED"
+    assert closed == [True]
+    assert host.health_snapshot["readiness"] == "FAILED"
+    assert not host.health_snapshot["healthy"]
+
+
+@pytest.mark.asyncio
+async def test_host_runner_readiness_timeout_rolls_back(tmp_path):
+    runtime = StorageIngestionRuntime(_config(tmp_path, "host-ready-timeout"))
+    closed = []
+    stop = asyncio.Event()
+
+    async def runner():
+        await stop.wait()
+
+    async def wait_ready():
+        await asyncio.Event().wait()
+
+    async def close():
+        stop.set()
+        closed.append(True)
+
+    host = StorageIngestionHost(
+        runtime,
+        runners=(StorageRunnerBinding("never-ready", runner, close, wait_ready),),
+    )
+    host._runner_startup_timeout_sec = 0.02
+
+    with pytest.raises(StorageError, match="readiness timed out"):
+        await host.start()
+
+    assert host.state == "FAILED"
+    assert runtime.state == "CLOSED"
+    assert closed == [True]
+
+
+@pytest.mark.asyncio
+async def test_host_runner_crash_after_ready_closes_operation_gate(tmp_path):
+    runtime = StorageIngestionRuntime(_config(tmp_path, "host-runner-post-ready-crash"))
+    ready = asyncio.Event()
+    fail = asyncio.Event()
+    closed = []
+
+    async def runner():
+        ready.set()
+        await fail.wait()
+        raise RuntimeError("synthetic runner crashed after ready")
+
+    async def wait_ready():
+        await ready.wait()
+
+    async def close():
+        closed.append(True)
+
+    host = StorageIngestionHost(
+        runtime,
+        runners=(StorageRunnerBinding("crash-after-ready", runner, close, wait_ready),),
+    )
+    await host.start()
+    assert host.health_snapshot["readiness"] == "READY"
+
+    fail.set()
+    for _ in range(100):
+        if host.state == "FAILED":
+            break
+        await asyncio.sleep(0)
+
+    assert host.state == "FAILED"
+    assert not host.health_snapshot["healthy"]
+    with pytest.raises(StorageError, match="not accepting operations"):
+        await host.run_operation(lambda: asyncio.sleep(0))
+
+    with pytest.raises(StorageError, match="shutdown failed"):
+        await host.stop()
+    assert runtime.state == "CLOSED"
+    assert closed == [True]

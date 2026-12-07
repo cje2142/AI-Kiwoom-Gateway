@@ -8,7 +8,7 @@ explicit read-only inspector so policy tests remain deterministic.
 from __future__ import annotations
 
 import ntpath
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import PureWindowsPath
 from typing import Iterable, Protocol
@@ -34,6 +34,24 @@ class StorageTargetPaths:
     database_exists: bool
     realtime_root_exists: bool
     state: StorageTargetState
+    # This is process-local provenance, not OS or cryptographic attestation.
+    validation_marker: str = field(default="", repr=False, compare=True)
+
+    def __post_init__(self) -> None:
+        if self.validation_marker != _VALIDATION_MARKER:
+            raise StoragePathError(
+                "StorageTargetPaths must be produced by validate_storage_target()"
+            )
+
+
+_VALIDATION_MARKER = "storage-path-policy-v1"
+
+
+def is_validated_storage_target(target: StorageTargetPaths) -> bool:
+    return (
+        isinstance(target, StorageTargetPaths)
+        and target.validation_marker == _VALIDATION_MARKER
+    )
 
 
 class StoragePathInspector(Protocol):
@@ -161,4 +179,5 @@ def validate_storage_target(
         database_exists=database_exists,
         realtime_root_exists=inspector.exists(realtime_root),
         state=state,
+        validation_marker=_VALIDATION_MARKER,
     )
