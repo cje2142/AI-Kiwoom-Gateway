@@ -113,8 +113,11 @@ class NativePipeServerConnection:
         task = asyncio.create_task(asyncio.to_thread(operation, handle, *args))
         try:
             return await asyncio.wait_for(asyncio.shield(task), timeout=timeout_sec)
-        except (asyncio.TimeoutError, asyncio.CancelledError):
-            await asyncio.to_thread(_cancel_io_and_drain, handle, task)
+        except asyncio.TimeoutError:
+            await _cancel_io_and_drain(handle, task)
+            raise
+        except asyncio.CancelledError:
+            await _cancel_io_and_drain(handle, task)
             raise
 
     async def read_frame(self, *, timeout_sec: float) -> bytes:
@@ -165,8 +168,11 @@ class NativePipeServerListener:
         task = asyncio.create_task(asyncio.to_thread(_connect_named_pipe_overlapped, handle))
         try:
             await asyncio.wait_for(asyncio.shield(task), timeout=timeout_sec)
-        except (asyncio.TimeoutError, asyncio.CancelledError):
-            await asyncio.to_thread(_cancel_io_and_drain, handle, task)
+        except asyncio.TimeoutError:
+            await _cancel_io_and_drain(handle, task)
+            raise
+        except asyncio.CancelledError:
+            await _cancel_io_and_drain(handle, task)
             raise
         self._accepted = True
         self._server._handle = None
@@ -832,22 +838,20 @@ def _read_frame_overlapped(handle: int) -> bytes:
     raise NamedPipeError("Named Pipe request was incomplete or oversized")
 
 
-def _cancel_io_and_drain(handle: int, task: asyncio.Task) -> None:
+async def _cancel_io_and_drain(handle: int, task: asyncio.Task) -> None:
     from ctypes import wintypes
     kernel32, _ = _windows_dll()
-    kernel32.CancelIoEx.argtypes = [wintypes.HANDLE, ctypes.c_void_p]
-    kernel32.CancelIoEx.restype = wintypes.BOOL
-    kernel32.CancelIoEx(wintypes.HANDLE(handle), None)
-    # The worker owns the OVERLAPPED event and must finish before the handle is
-    # released or another I/O is issued on it.
-    try:
-        task.get_loop().run_until_complete(task)
-    except RuntimeError:
-        # The worker is normally shielded; the coroutine task can be cancelled
-        # while its thread is still draining. The caller must close the pipe.
-        pass
-    except BaseException:
-        pass
+    def cancel():
+        kernel32.CancelIoEx.argtypes = [wintypes.HANDLE, ctypes.c_void_p]
+        kernel32.CancelIoEx.restype = wintypes.BOOL
+        if not kernel32.CancelIoEx(wintypes.HANDLE(handle), None):
+            code = ctypes.get_last_error()
+            # ERROR_NOT_FOUND means the I/O already completed.
+            if code != 1168:
+                raise ctypes.WinError(code)
+    await asyncio.to_thread(cancel)
+    # Do not release/reuse the handle until its owning worker has drained.
+    await asyncio.gather(task, return_exceptions=True)
 
 
 def _get_pipe_client_pid(handle: int) -> int:
