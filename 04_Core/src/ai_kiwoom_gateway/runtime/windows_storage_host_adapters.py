@@ -120,7 +120,9 @@ def _configure_api() -> None:
         wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
         wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE,
     ]
-    _kernel32.CreateFileW.restype = wintypes.HANDLE
+    # Explicit pointer-sized return types avoid ctypes default c_int
+    # truncation and make INVALID_HANDLE_VALUE comparisons deterministic.
+    _kernel32.CreateFileW.restype = ctypes.c_void_p
     _kernel32.LockFileEx.argtypes = [
         wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD,
         wintypes.DWORD, ctypes.c_void_p,
@@ -433,9 +435,10 @@ class WindowsOwnerRecordStore(OwnerRecordStore):
             _FILE_SHARE_READ | _FILE_SHARE_WRITE | _FILE_SHARE_DELETE,
             None, _OPEN_ALWAYS, _FILE_ATTRIBUTE_NORMAL, None
         )
-        if handle == _INVALID_HANDLE_VALUE:
+        handle_value = handle.value if isinstance(handle, ctypes.c_void_p) else handle
+        if handle_value is None or handle_value == _INVALID_HANDLE_VALUE:
             raise _win_error("open owner lock file")
-        return int(handle)
+        return int(handle_value)
 
     def _lock_file(self, handle: int) -> ctypes.Structure:
         class OVERLAPPED(ctypes.Structure):
@@ -461,11 +464,13 @@ class WindowsOwnerRecordStore(OwnerRecordStore):
             str(self._path), _GENERIC_READ | _GENERIC_WRITE,
             0, None, _CREATE_NEW, _FILE_ATTRIBUTE_NORMAL | _FILE_FLAG_WRITE_THROUGH, None
         )
-        if handle == _INVALID_HANDLE_VALUE:
+        handle_value = handle.value if isinstance(handle, ctypes.c_void_p) else handle
+        if handle_value is None or handle_value == _INVALID_HANDLE_VALUE:
             code = ctypes.get_last_error()
             if code in (_ERROR_FILE_EXISTS, _ERROR_ALREADY_EXISTS):
                 return False
             raise ctypes.WinError(code, "CreateFileW(CREATE_NEW)")
+        handle = wintypes.HANDLE(handle_value)
         try:
             written = wintypes.DWORD()
             if not _kernel32.WriteFile(handle, payload, len(payload), ctypes.byref(written), None):
@@ -493,11 +498,13 @@ class WindowsOwnerRecordStore(OwnerRecordStore):
             _FILE_SHARE_READ | _FILE_SHARE_WRITE | _FILE_SHARE_DELETE,
             None, _OPEN_EXISTING, _FILE_ATTRIBUTE_NORMAL | _FILE_FLAG_OPEN_REPARSE_POINT, None
         )
-        if handle == _INVALID_HANDLE_VALUE:
+        handle_value = handle.value if isinstance(handle, ctypes.c_void_p) else handle
+        if handle_value is None or handle_value == _INVALID_HANDLE_VALUE:
             code = ctypes.get_last_error()
             if code in (2, 3):
                 return None
             raise ctypes.WinError(code, "open owner record")
+        handle = wintypes.HANDLE(handle_value)
         try:
             class BY_HANDLE_FILE_INFORMATION(ctypes.Structure):
                 _fields_ = [
