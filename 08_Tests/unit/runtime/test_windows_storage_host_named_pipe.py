@@ -20,6 +20,8 @@ from ai_kiwoom_gateway.runtime.windows_storage_host_named_pipe import (
     NamedPipeHostControlServer,
     NamedPipeHostReadiness,
     NativePipeServer,
+    NativePipeServerListener,
+    NativePipeServerConnection,
 )
 
 
@@ -187,6 +189,26 @@ def test_native_named_pipe_server_rejects_unsafe_instance_identifier():
         with pytest.raises(ValueError, match="unsupported characters"):
             NativePipeServer(instance_id="../outside", sddl="D:(A;;GA;;;SY)")
 
+
+
+def test_native_pipe_server_listener_requires_started_server():
+    server = object.__new__(NativePipeServer)
+    server._handle = None
+    with pytest.raises(NamedPipeError, match="start"):
+        server.create_listener()
+
+
+def test_native_pipe_server_listener_is_bound_to_native_server_type():
+    with pytest.raises(TypeError, match="NativePipeServer"):
+        NativePipeServerListener(object())
+
+
+def test_native_server_connection_rejects_use_after_close():
+    connection = NativePipeServerConnection(123)
+    connection._handle = None
+    connection._closed = True
+    with pytest.raises(NamedPipeError, match="closed"):
+        connection._require_handle()
 
 class FakeOwnerStore:
     def __init__(self):
