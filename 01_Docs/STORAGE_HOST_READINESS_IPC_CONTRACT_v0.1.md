@@ -84,7 +84,7 @@ Allowed child-to-parent responses:
 | `STOPPED` | `{ "host_state": "CLOSED" }` | Host stop completed |
 | `ERROR` | `{ "code": "...", "retryable": false }` | Bounded allow-listed error |
 
-Child may also send an unsolicited terminal `FAILED` event containing only `host_state=FAILED` and a sanitized error code. Parent still confirms process exit independently through the retained process handle; IPC failure does not prove process exit.
+Child may also send an unsolicited terminal `FAILED` event containing only `host_state=FAILED` and a sanitized error code. Parent still confirms process exit independently through the retained process handle; IPC failure does not prove process exit. `STOPPED` is a final flushed response frame and does not imply that the OS process has already exited.
 
 ## 6. Readiness state mapping
 
@@ -101,24 +101,26 @@ Unknown, missing, malformed, contradictory, stale, or wrong-instance status is n
 
 ## 7. Startup handshake sequence
 
-1. Parent acquires the atomic Owner Record before launch, per the existing supervisor ownership contract.
+1. Parent checks the Owner Record store for an existing record. Existing live, stale, malformed, or mismatched records fail closed and are not removed automatically.
 2. Parent launches the child suspended through WindowsProcessBackend; Job assignment and exact process identity verification complete before resume.
-3. Child starts the pipe server, validates its instance/config identity, then composes and starts the already-authorized Host application. Pipe server availability alone is not readiness.
-4. Parent connects only to the expected pipe endpoint and verifies server PID against the retained exact child identity.
-5. Parent sends `GET_STATUS` (and may use `PING` for transport liveness).
-6. Parent transitions Supervisor to READY only when a fresh response from the same instance reports Host `READY`, `healthy=true`, and the configured Runner set is ready.
-7. Parent continuously monitors both the child process handle and the IPC channel. Either confirmed process exit or a valid child FAILED state transitions Supervisor to FAILED; IPC disconnect alone does not trigger PID-based termination or claim process exit.
+3. Parent constructs the exact `ProcessOwnerRecord` from the retained identity and acquires it with atomic create-if-absent. Failure to acquire triggers exact-child rollback; no second process is adopted.
+4. Child starts the pipe server, validates its instance/config identity, then composes and starts the already-authorized Host application. Pipe server availability alone is not readiness.
+5. Parent connects only to the expected pipe endpoint and verifies server PID against the retained exact child identity.
+6. Parent sends `GET_STATUS` (and may use `PING` for transport liveness).
+7. Parent transitions Supervisor to READY only when a fresh response from the same instance reports Host `READY`, `healthy=true`, and the configured Runner set is ready.
+8. Parent continuously monitors both the child process handle and the IPC channel. Either confirmed process exit or a valid child FAILED state transitions Supervisor to FAILED; IPC disconnect alone does not trigger PID-based termination or claim process exit.
 
 Readiness deadline is the existing Supervisor startup timeout. Each IPC operation has a smaller bounded I/O timeout; retry is limited to transient connect/read timeouts within the overall startup deadline. No unbounded wait.
 
 ## 8. Shutdown sequence
 
 1. Parent sends `STOP` with matching instance/message identifiers.
-2. Child stops accepting new work via the existing Host operation gate and invokes `StorageHostApplication.stop()`.
-3. Child replies `STOPPED` only after Host/Runtime shutdown completes and state is CLOSED.
-4. Parent waits for actual process exit using the retained process handle within the configured shutdown deadline.
-5. Parent releases the exact Owner Record only after process exit is positively confirmed.
-6. If IPC fails or graceful stop times out, parent may use the existing WindowsProcessBackend/Job Object fail-closed termination policy against the retained exact process handles. It must confirm process exit before releasing ownership. Any unconfirmed exit/cleanup failure preserves the Owner Record and surfaces FAILED for manual reconciliation.
+2. Child transitions the Host operation gate to STOPPING and begins `StorageHostApplication.stop()`.
+3. Child sends `STOP_ACCEPTED` while the control channel is still serviced. The response is flushed before the IPC server begins its final teardown phase.
+4. Child completes Runner/Host/Runtime shutdown, then sends `STOPPED` (`host_state=CLOSED`) as the final protocol frame. The IPC server remains alive only long enough to flush this response; the child process exits immediately after the flush and server disposal.
+5. Parent waits for actual process exit using the retained process handle within the configured shutdown deadline. `STOPPED` is an application acknowledgement, not proof of OS process exit.
+6. Parent releases the exact Owner Record only after process exit is positively confirmed.
+7. If IPC fails or graceful stop times out, parent may use the existing WindowsProcessBackend/Job Object fail-closed termination policy against the retained exact process handles. It must confirm process exit before releasing ownership. Any unconfirmed exit/cleanup failure preserves the Owner Record and surfaces FAILED for manual reconciliation.
 
 ## 9. Failure rules
 
@@ -168,3 +170,10 @@ Do not wire Ops scripts or create a production Composition Root until the protoc
 ## 13. Status
 
 **Design decision only.** Named Pipes are selected as the single v0.1 local Windows IPC transport. No source code, operational scripts, process launch behavior, production Composition Root, ACL provisioning, or activation state is changed by this document. G1 remains PARTIAL; G2–G5 remain blocked; production operational readiness remains NOT ESTABLISHED.
+
+
+## 14. Design review corrections
+
+The startup sequence intentionally matches the current supervisor lifecycle: read/reject an existing owner record, launch and verify the exact child, then acquire the atomic owner record for that identity. If owner acquisition fails, rollback targets only the just-launched retained child identity. No owner identity is invented before process creation.
+
+The shutdown wire sequence distinguishes `STOP_ACCEPTED` (request accepted), `STOPPED` (Host/Runtime reached CLOSED and the final response frame was flushed), and OS process exit (separately observed by the parent through the retained process handle). The child control server remains alive through the final flush, then disposes and exits. Neither acknowledgement is proof of OS process exit.
