@@ -281,7 +281,7 @@ async def test_windows_process_backend_job_is_assigned_before_launch_returns(tmp
     assert ("terminate", 7001) in fake.calls
     # Fake Job API records calls but cannot terminate an OS process.
     # Stop only this backend's retained exact child as explicit test cleanup.
-    backend._terminate_exact_handle(identity.pid)
+    backend._terminate_and_confirm_child(5.0)
     assert await backend.wait_exit(identity, timeout_sec=5.0) is True
     assert fake.calls[-1] == ("close", 7001)
     assert backend._job_handle is None
@@ -323,7 +323,7 @@ async def test_windows_process_backend_job_termination_failure_is_not_suppressed
         await backend.terminate(identity)
     # This test cannot safely close a kill-on-close job until the child is known
     # to have exited; explicitly terminate the direct child as test cleanup.
-    backend._terminate_exact_handle(identity.pid)
+    backend._terminate_and_confirm_child(5.0)
     assert await backend.wait_exit(identity, timeout_sec=5.0) is True
     assert backend._job_handle is None
 
@@ -401,4 +401,74 @@ def test_job_object_ctypes_structures_match_windows_abi_layout():
     assert _JOB_EXTENDED_LIMIT_INFORMATION.BasicLimitInformation.offset == 0
     assert _JOB_EXTENDED_LIMIT_INFORMATION.IoInfo.offset == expected_basic_size
     assert ctypes.sizeof(wintypes.DWORD) == 4
+
+
+@pytest.mark.asyncio
+async def test_windows_process_backend_resumes_only_after_job_assignment(tmp_path):
+    if os.name != "nt":
+        pytest.skip("Windows suspended process integration")
+    import sys
+    calls = []
+
+    class OrderedJobApi(_FakeJobApi):
+        def create_kill_on_close_job(self):
+            calls.append("create_job")
+            return super().create_kill_on_close_job()
+        def assign_process(self, job_handle, process_handle):
+            calls.append("assign_process")
+            super().assign_process(job_handle, process_handle)
+
+    class OrderedBackend(WindowsProcessBackend):
+        def _create_suspended_process(self):
+            calls.append("create_process_suspended")
+            result = super()._create_suspended_process()
+            calls.append("process_created_suspended")
+            return result
+        @staticmethod
+        def _resume_thread(thread_handle):
+            calls.append("resume_thread")
+            return WindowsProcessBackend._resume_thread(thread_handle)
+
+    backend = OrderedBackend(
+        executable=str(Path(sys.executable).resolve()),
+        argv=("-c", "import time; time.sleep(30)"),
+        cwd=str(tmp_path.resolve()),
+        job_api=OrderedJobApi(),
+    )
+    identity = await backend.launch()
+    assert calls == [
+        "create_process_suspended", "process_created_suspended",
+        "create_job", "assign_process", "resume_thread",
+    ]
+    backend._terminate_and_confirm_child(5.0)
+    assert await backend.wait_exit(identity, timeout_sec=5.0) is True
+
+
+@pytest.mark.asyncio
+async def test_windows_process_backend_does_not_resume_when_job_assignment_fails(tmp_path):
+    if os.name != "nt":
+        pytest.skip("Windows suspended process integration")
+    import sys
+    resumed = []
+
+    class NoResumeBackend(WindowsProcessBackend):
+        @staticmethod
+        def _resume_thread(thread_handle):
+            resumed.append(thread_handle)
+            return WindowsProcessBackend._resume_thread(thread_handle)
+
+    backend = NoResumeBackend(
+        executable=str(Path(sys.executable).resolve()),
+        argv=("-c", "import time; time.sleep(30)"),
+        cwd=str(tmp_path.resolve()),
+        job_api=_FakeJobApi(fail_assign=True),
+    )
+    with pytest.raises(
+        StorageSupervisorError,
+        match="suspended process launch failed; cleanup was confirmed",
+    ):
+        await backend.launch()
+    assert resumed == []
+    assert backend._process_handle is None
+    assert backend._thread_handle is None
 
