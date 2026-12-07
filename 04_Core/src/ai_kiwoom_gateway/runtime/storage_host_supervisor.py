@@ -190,7 +190,9 @@ class StorageHostSupervisor:
             try:
                 await self._rollback_start(record, launched_identity)
             except BaseException as rollback_exc:
-                raise StorageSupervisorError("supervisor startup and rollback both failed") from rollback_exc
+                # Preserve the original startup failure as the public cause; the
+                # rollback exception remains chained for diagnosis.
+                raise StorageSupervisorError(str(exc)) from rollback_exc
             raise
 
     def _validate_identity(self, identity: ProcessIdentity) -> None:
