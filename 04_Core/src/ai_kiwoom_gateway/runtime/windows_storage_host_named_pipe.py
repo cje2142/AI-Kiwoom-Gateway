@@ -101,6 +101,86 @@ class NativePipeServer:
             _close_handle(handle)
 
 
+class NativePipeServerConnection:
+    """Native server-side connection using overlapped, cancellable Win32 I/O."""
+
+    def __init__(self, handle: int) -> None:
+        self._handle: int | None = handle
+        self._closed = False
+
+    async def _io(self, operation, *args, timeout_sec: float):
+        handle = self._require_handle()
+        task = asyncio.create_task(asyncio.to_thread(operation, handle, *args))
+        try:
+            return await asyncio.wait_for(asyncio.shield(task), timeout=timeout_sec)
+        except (asyncio.TimeoutError, asyncio.CancelledError):
+            await asyncio.to_thread(_cancel_io_and_drain, handle, task)
+            raise
+
+    async def read_frame(self, *, timeout_sec: float) -> bytes:
+        if timeout_sec <= 0:
+            raise ValueError("timeout_sec must be positive")
+        return await self._io(_read_frame_overlapped, timeout_sec=timeout_sec)
+
+    async def write_frame(self, payload: bytes, *, timeout_sec: float) -> None:
+        if len(payload) > MAX_MESSAGE_BYTES + 1:
+            raise NamedPipeError("Named Pipe frame exceeds 4 KiB")
+        await self._io(_write_all_overlapped, payload, timeout_sec=timeout_sec)
+
+    async def client_pid(self) -> int:
+        return await asyncio.to_thread(_get_pipe_client_pid, self._require_handle())
+
+    async def close(self) -> None:
+        handle, self._handle = self._handle, None
+        self._closed = True
+        if handle is not None:
+            await asyncio.to_thread(_disconnect_and_close_pipe, handle)
+
+    def _require_handle(self) -> int:
+        if self._handle is None or self._closed:
+            raise NamedPipeError("Named Pipe server connection is closed")
+        return self._handle
+
+
+class NativePipeServerListener:
+    """Single-instance Named Pipe listener with overlapped ConnectNamedPipe."""
+
+    def __init__(self, server: NativePipeServer) -> None:
+        if not isinstance(server, NativePipeServer):
+            raise TypeError("server must be NativePipeServer")
+        self._server = server
+        self._closed = False
+        self._accepted = False
+
+    async def accept(self, *, timeout_sec: float) -> NativePipeServerConnection:
+        if timeout_sec <= 0:
+            raise ValueError("timeout_sec must be positive")
+        if self._closed:
+            raise NamedPipeError("Named Pipe listener is closed")
+        if self._accepted:
+            raise NamedPipeError("single-instance Named Pipe listener already accepted")
+        if self._server._handle is None:
+            raise NamedPipeError("NativePipeServer.start() must be called before accept()")
+        handle = self._server._handle
+        task = asyncio.create_task(asyncio.to_thread(_connect_named_pipe_overlapped, handle))
+        try:
+            await asyncio.wait_for(asyncio.shield(task), timeout=timeout_sec)
+        except (asyncio.TimeoutError, asyncio.CancelledError):
+            await asyncio.to_thread(_cancel_io_and_drain, handle, task)
+            raise
+        self._accepted = True
+        self._server._handle = None
+        return NativePipeServerConnection(handle)
+
+    async def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        handle, self._server._handle = self._server._handle, None
+        if handle is not None:
+            await asyncio.to_thread(_disconnect_and_close_pipe, handle)
+
+
 class NativePipeConnection:
     """Synchronous Win32 pipe handle exposed through bounded asyncio calls."""
 
@@ -618,6 +698,177 @@ def _create_pipe_server(name: str, sddl: str) -> int:
         kernel32.LocalFree.argtypes = [ctypes.c_void_p]
         kernel32.LocalFree.restype = ctypes.c_void_p
         kernel32.LocalFree(descriptor)
+
+
+def _new_overlapped():
+    from ctypes import wintypes
+
+    class OVERLAPPED(ctypes.Structure):
+        _fields_ = [
+            ("Internal", ctypes.c_size_t),
+            ("InternalHigh", ctypes.c_size_t),
+            ("Offset", wintypes.DWORD),
+            ("OffsetHigh", wintypes.DWORD),
+            ("hEvent", wintypes.HANDLE),
+        ]
+
+    kernel32, _ = _windows_dll()
+    kernel32.CreateEventW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.BOOL, wintypes.LPCWSTR]
+    kernel32.CreateEventW.restype = wintypes.HANDLE
+    event = kernel32.CreateEventW(None, True, False, None)
+    if not event:
+        raise ctypes.WinError(ctypes.get_last_error())
+    ov = OVERLAPPED()
+    ov.hEvent = event
+    return kernel32, ov, event
+
+
+def _wait_overlapped(handle: int, overlapped, event, timeout_ms: int = 0xFFFFFFFF) -> int:
+    from ctypes import wintypes
+    kernel32, _ = _windows_dll()
+    wait = kernel32.WaitForSingleObject
+    wait.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    wait.restype = wintypes.DWORD
+    result = wait(event, timeout_ms)
+    if result == 0x00000102:
+        raise TimeoutError("overlapped Named Pipe I/O timed out")
+    if result != 0:
+        raise ctypes.WinError(ctypes.get_last_error())
+    transferred = wintypes.DWORD()
+    kernel32.GetOverlappedResult.argtypes = [
+        wintypes.HANDLE, ctypes.c_void_p, ctypes.POINTER(wintypes.DWORD), wintypes.BOOL
+    ]
+    kernel32.GetOverlappedResult.restype = wintypes.BOOL
+    if not kernel32.GetOverlappedResult(handle, ctypes.byref(overlapped), ctypes.byref(transferred), False):
+        code = ctypes.get_last_error()
+        if code not in (_ERROR_MORE_DATA,):
+            raise ctypes.WinError(code)
+    return int(transferred.value)
+
+
+def _connect_named_pipe_overlapped(handle: int) -> None:
+    from ctypes import wintypes
+    kernel32, ov, event = _new_overlapped()
+    kernel32.ConnectNamedPipe.argtypes = [wintypes.HANDLE, ctypes.c_void_p]
+    kernel32.ConnectNamedPipe.restype = wintypes.BOOL
+    try:
+        ok = kernel32.ConnectNamedPipe(wintypes.HANDLE(handle), ctypes.byref(ov))
+        if ok:
+            return
+        code = ctypes.get_last_error()
+        if code == 535:  # ERROR_PIPE_CONNECTED: client connected before accept
+            return
+        if code != 997:  # ERROR_IO_PENDING
+            raise ctypes.WinError(code)
+        _wait_overlapped(handle, ov, event)
+    finally:
+        kernel32.CloseHandle(event)
+
+
+def _read_once_overlapped(handle: int, size: int) -> bytes:
+    from ctypes import wintypes
+    kernel32, ov, event = _new_overlapped()
+    buffer = ctypes.create_string_buffer(size)
+    kernel32.ReadFile.argtypes = [
+        wintypes.HANDLE, wintypes.LPVOID, wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p,
+    ]
+    kernel32.ReadFile.restype = wintypes.BOOL
+    transferred = wintypes.DWORD()
+    try:
+        ok = kernel32.ReadFile(
+            wintypes.HANDLE(handle), buffer, size, ctypes.byref(transferred), ctypes.byref(ov)
+        )
+        if not ok:
+            code = ctypes.get_last_error()
+            if code == _ERROR_MORE_DATA:
+                return buffer.raw[:transferred.value]
+            if code != 997:
+                raise ctypes.WinError(code)
+            transferred.value = _wait_overlapped(handle, ov, event)
+        return buffer.raw[:transferred.value]
+    finally:
+        kernel32.CloseHandle(event)
+
+
+def _write_all_overlapped(handle: int, payload: bytes) -> None:
+    from ctypes import wintypes
+    kernel32, ov, event = _new_overlapped()
+    buffer = ctypes.create_string_buffer(payload)
+    kernel32.WriteFile.argtypes = [
+        wintypes.HANDLE, wintypes.LPCVOID, wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p,
+    ]
+    kernel32.WriteFile.restype = wintypes.BOOL
+    transferred = wintypes.DWORD()
+    try:
+        ok = kernel32.WriteFile(
+            wintypes.HANDLE(handle), buffer, len(payload),
+            ctypes.byref(transferred), ctypes.byref(ov),
+        )
+        if not ok:
+            code = ctypes.get_last_error()
+            if code != 997:
+                raise ctypes.WinError(code)
+            transferred.value = _wait_overlapped(handle, ov, event)
+        if transferred.value != len(payload):
+            raise NamedPipeError("short overlapped Named Pipe write")
+    finally:
+        kernel32.CloseHandle(event)
+
+
+def _read_frame_overlapped(handle: int) -> bytes:
+    chunks = bytearray()
+    while len(chunks) <= MAX_MESSAGE_BYTES:
+        part = _read_once_overlapped(handle, min(1024, MAX_MESSAGE_BYTES + 1 - len(chunks)))
+        if not part:
+            break
+        chunks.extend(part)
+        if b"\n" in chunks:
+            frame, _, _ = chunks.partition(b"\n")
+            if len(frame) > MAX_MESSAGE_BYTES:
+                raise NamedPipeError("Named Pipe request exceeds 4 KiB")
+            return bytes(frame)
+    raise NamedPipeError("Named Pipe request was incomplete or oversized")
+
+
+def _cancel_io_and_drain(handle: int, task: asyncio.Task) -> None:
+    from ctypes import wintypes
+    kernel32, _ = _windows_dll()
+    kernel32.CancelIoEx.argtypes = [wintypes.HANDLE, ctypes.c_void_p]
+    kernel32.CancelIoEx.restype = wintypes.BOOL
+    kernel32.CancelIoEx(wintypes.HANDLE(handle), None)
+    # The worker owns the OVERLAPPED event and must finish before the handle is
+    # released or another I/O is issued on it.
+    try:
+        task.get_loop().run_until_complete(task)
+    except RuntimeError:
+        # The worker is normally shielded; the coroutine task can be cancelled
+        # while its thread is still draining. The caller must close the pipe.
+        pass
+    except BaseException:
+        pass
+
+
+def _get_pipe_client_pid(handle: int) -> int:
+    from ctypes import wintypes
+    kernel32, _ = _windows_dll()
+    fn = kernel32.GetNamedPipeClientProcessId
+    fn.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.ULONG)]
+    fn.restype = wintypes.BOOL
+    pid = wintypes.ULONG()
+    if not fn(wintypes.HANDLE(handle), ctypes.byref(pid)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return int(pid.value)
+
+
+def _disconnect_and_close_pipe(handle: int) -> None:
+    from ctypes import wintypes
+    kernel32, _ = _windows_dll()
+    kernel32.DisconnectNamedPipe.argtypes = [wintypes.HANDLE]
+    kernel32.DisconnectNamedPipe.restype = wintypes.BOOL
+    kernel32.DisconnectNamedPipe(wintypes.HANDLE(handle))
+    _close_handle(handle)
 
 
 def _connect_pipe(name: str, expected_server_pid: int) -> int:
