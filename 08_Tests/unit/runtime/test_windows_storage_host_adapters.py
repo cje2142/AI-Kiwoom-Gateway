@@ -314,7 +314,9 @@ async def test_windows_process_backend_job_assignment_failure_rolls_back_child(t
     with pytest.raises(StorageSupervisorError, match="suspended process launch failed; Job cleanup was confirmed"):
         await backend.launch()
     assert fake.calls[0] == "create"
-    assert fake.calls[1][0] == "membership"
+    # CreateProcessW did not return a child handle, so membership cannot be
+    # queried. Rollback must terminate/close the pre-created empty Job directly.
+    assert fake.calls[1] == ("terminate", 7001)
     assert fake.calls[-1] == ("close", 7001)
 
 
