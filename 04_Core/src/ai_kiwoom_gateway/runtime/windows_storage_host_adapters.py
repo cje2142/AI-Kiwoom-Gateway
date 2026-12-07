@@ -194,7 +194,6 @@ def _command_fingerprint(argv: Sequence[str], cwd: str) -> str:
 The adapters are inert at construction. Win32 calls and file access occur only
 from explicit methods. This module does not compose or launch Gateway services.
 """
-from __future__ import annotations
 
 import asyncio
 import ctypes
