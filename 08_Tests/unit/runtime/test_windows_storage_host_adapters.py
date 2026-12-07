@@ -472,3 +472,33 @@ async def test_windows_process_backend_does_not_resume_when_job_assignment_fails
     assert backend._process_handle is None
     assert backend._thread_handle is None
 
+def test_windows_command_line_argument_quoting_and_nul_rejection():
+    from ai_kiwoom_gateway.runtime.windows_storage_host_adapters import (
+        _build_windows_command_line,
+        _windows_quote_argument,
+    )
+
+    assert _windows_quote_argument("plain") == "plain"
+    assert _windows_quote_argument("two words") == '"two words"'
+    assert _windows_quote_argument('a"b') == '"a\\\"b"'
+    assert _build_windows_command_line(
+        r"C:\\Program Files\\Host.exe", ("serve", "two words")
+    ) == '"C:\\Program Files\\Host.exe" serve "two words"'
+    with pytest.raises(ValueError, match="NUL"):
+        _build_windows_command_line("host.exe", ("bad\\x00arg",))
+
+
+def test_unicode_environment_block_is_sorted_and_double_nul_terminated():
+    import ctypes
+    from ai_kiwoom_gateway.runtime.windows_storage_host_adapters import (
+        _build_unicode_environment_block,
+    )
+
+    block = _build_unicode_environment_block({"ZED": "last", "ALPHA": "first"})
+    assert block is not None
+    raw = ctypes.wstring_at(ctypes.addressof(block), len(block))
+    assert raw.startswith("ALPHA=first\\x00ZED=last\\x00")
+    assert raw.endswith("\\x00\\x00")
+    with pytest.raises(ValueError, match="invalid key or NUL"):
+        _build_unicode_environment_block({"BAD=KEY": "x"})
+
