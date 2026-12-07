@@ -1,52 +1,42 @@
-# G1 Win32 Job List Call-Boundary Diagnostic Plan
+# G1 Win32 Job List Call-Boundary Diagnostic
 
-**Status:** diagnostic-only; no production behavior changes  
+**Status:** diagnostic-only; the Python ctypes instrumentation is retired after a native access violation.  
 **Parent implementation:** PR #238 head `621e44e60beef8325adbc8efdd3f47e9e74ff273`  
 **Branch:** `research/g1-job-list-call-boundary-diagnostics-20261207`
 
-## Purpose
+## Why the diagnostic changed
 
-Capture the native Win32 call boundary for the existing `STARTUPINFOEXW` + `EXTENDED_STARTUPINFO_PRESENT` + `PROC_THREAD_ATTRIBUTE_JOB_LIST` path. The previous plain `STARTUPINFOW` baseline proved that a suspended process can be created without the extended startup structure, but it does not establish Job membership.
+The previous Python diagnostic attempted to wrap `ctypes.WinDLL` calls and forward pointer arguments through Python callables. On the owner's Windows machine, the latest run terminated with a process-level access violation (`0xC0000005`) in the Python `CreateProcessW` wrapper. That outcome is a diagnostic harness failure, not evidence about the production `PROC_THREAD_ATTRIBUTE_JOB_LIST` call.
 
-This diagnostic must identify the first failing API and retain the native error/result values. It must not be interpreted as lifecycle validation.
+Do not rerun the retired Python wrapper or infer a Win32 API failure from its crash.
 
-## Required observations
+## New method
 
-1. `InitializeProcThreadAttributeList`
-   - Size-query return value, `ctypes.get_last_error()`, requested attribute count, returned buffer size.
-   - Initialization return value and error.
-   - Attribute-list pointer address and allocated backing-buffer address/size; backing storage remains strongly referenced through `DeleteProcThreadAttributeList`.
+Use `08_Tests/native/g1_job_list_call_boundary.cpp`, a separate Win32 executable. Native Win32 signatures and structures remain in C++; no Python callable is inserted into the `ctypes` call chain.
 
-2. `UpdateProcThreadAttribute`
-   - Attribute key `PROC_THREAD_ATTRIBUTE_JOB_LIST` (0x0002000D), flags, pointer address, byte count, Job handle value.
-   - Return value and immediate `ctypes.get_last_error()`.
-   - The one-element Job handle array remains strongly referenced until the attribute list is deleted.
+The executable must report:
+- Attribute-list size-query return, immediate `GetLastError()`, requested count and returned byte size.
+- Attribute-list initialization return, immediate error, allocated buffer address and size.
+- `UpdateProcThreadAttribute` attribute key, flags, Job handle value, value-array address and size, return and immediate error.
+- `CreateProcessW` flags, `STARTUPINFOEXW.cb`, structure sizes, `lpAttributeList`, inherit-handles flag, standard handles, executable, command line and cwd; return and immediate error.
+- Returned PID/process/thread handles on successful process creation.
+- `IsProcessInJob` API return, immediate error and output BOOL separately.
+- Cleanup result for the suspended child and Job Object.
 
-3. `CreateProcessW`
-   - Actual flags, including `CREATE_SUSPENDED`, `CREATE_NEW_PROCESS_GROUP`, and `EXTENDED_STARTUPINFO_PRESENT`.
-   - `STARTUPINFOEXW.cb`, `sizeof(STARTUPINFOEXW)`, `sizeof(STARTUPINFOW)`, `lpAttributeList` pointer, `bInheritHandles`, standard-handle numeric values, executable, command line, cwd, and whether a Unicode environment block was supplied.
-   - Return value and immediate last-error value, plus returned process/thread handles and PID only on success.
+The harness uses a harmless short-lived child process and must fail closed: if Job membership is not positively confirmed, do not resume the primary thread. Terminate the Job, confirm cleanup, and close every acquired handle. Do not launch Gateway, Adapter, Consumer, OCX or production components.
 
-4. `IsProcessInJob`
-   - Return value, immediate last-error value, output BOOL, process handle, and Job handle.
-   - Distinguish API-call failure from API success with membership FALSE. The last-error value is meaningful only when the API return is FALSE.
+## Build and execution
 
-## Execution protocol
-
-- Run only on the user's Windows validation machine, on the exact diagnostic branch HEAD.
-- Use a harmless child process that sleeps briefly; no Gateway, Adapter, Consumer, OCX, market capture, production storage, cursor, or order path.
-- Do not resume a child unless the diagnostic has positively confirmed Job membership. On a failed check, terminate/confirm cleanup of the diagnostic Job and close handles.
-- Save observations to a temporary JSON artifact outside the repository; do not write user paths, secrets, or environment values into the report.
-- Do not execute GitHub Actions.
+Use MSVC Developer PowerShell or a Windows SDK C++ compiler. Compile the source as a standalone console executable, run it once, and retain stdout/stderr. The owner runs the local commands. Do not execute GitHub Actions.
 
 ## Interpretation
 
-- Failure at attribute-list initialization: focus on size query, capacity, pointer/size and API declaration.
-- Failure at `UpdateProcThreadAttribute`: focus on attribute identifier/value layout, Job handle validity, and attribute-list lifetime.
-- Failure at `CreateProcessW`: interpret its immediate error together with the recorded extended startup structure, attribute pointer, inherit flag and handle values.
-- `CreateProcessW` succeeds but `IsProcessInJob` returns FALSE: Job List attribute was not applied to that process; do not resume it and do not claim G1 lifecycle success.
-- `IsProcessInJob` itself returns FALSE: use the immediate last-error to distinguish API failure from a successful membership-negative answer.
+- Attribute-list initialization failure: investigate sizing, count, backing buffer and API declaration.
+- Attribute update failure: investigate attribute identifier, value-array representation, Job handle validity and list lifetime.
+- Process creation failure: correlate the immediate error with actual startup structure, attribute pointer, flags and handle values.
+- Process creation success followed by API-success/membership-FALSE: Job List was not applied; do not resume the process.
+- `IsProcessInJob` API failure: its immediate error is separate from membership FALSE.
 
-## Non-goals / safety
+## Governance
 
-This branch is not a production fix and must not be merged. It must not alter `main`, PR #238, Gateway service composition, startup/shutdown behavior, production storage, cursor, real-time capture, or order execution. Existing PRs #238–#240 remain open and unchanged.
+This is a diagnostic-only artifact, not a production fix and not merge-ready. PR #238 production code is unchanged. Do not alter `main`, merge PRs, run Actions, activate Gateway services, use production storage/cursor/capture, or submit orders.
