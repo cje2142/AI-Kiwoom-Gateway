@@ -16,7 +16,7 @@ The backend obtains PID, Windows process creation time, and image path from a pr
 - Non-Windows construction fails closed.
 - Executable and working directory must be absolute; the executable must be `.exe`.
 - Launch uses `CreateProcessW` with `CREATE_SUSPENDED | CREATE_NEW_PROCESS_GROUP`; the primary thread is not resumed until Job assignment and identity verification succeed.
-- Arguments use Windows CRT-compatible quoting. A supplied environment is encoded as a sorted Unicode environment block. Standard handles are set to the null device and are not inherited.
+- Arguments use Windows CRT-compatible quoting. A supplied environment is encoded as a sorted Unicode environment block with double-NUL termination. Standard handles are bound to `NUL` during process creation; the parent closes its copy after CreateProcessW returns.
 - Termination rechecks PID + creation time + executable through the retained Popen process HANDLE and calls `TerminateProcess` on that handle, not `taskkill`, `Popen.terminate()` or a newly opened PID handle. Command fingerprint is bound to the exact argv/cwd used by this backend instance; foreign processes cannot be adopted.
 - Owner directory must already exist; it is never created by the adapter.
 - Owner records use bounded reads and schema checks. Malformed/stale/mismatched files are preserved for manual reconciliation.
