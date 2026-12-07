@@ -250,6 +250,30 @@ def _build_unicode_environment_block(env: dict[str, str] | None):
     pairs.sort(key=str.casefold)
     return ctypes.create_unicode_buffer("\x00".join(pairs) + "\x00\x00")
 
+def _normalize_handle_value(handle: int | ctypes.c_void_p | None) -> int | None:
+    """Normalize ctypes handle returns to an unsigned pointer-sized integer.
+
+    ctypes may expose an all-bits-set HANDLE sentinel as signed -1 on some
+    Windows/Python combinations. Convert through c_void_p before comparing
+    with INVALID_HANDLE_VALUE so failure detection is architecture-safe.
+    """
+    value = handle.value if isinstance(handle, ctypes.c_void_p) else handle
+    if value is None:
+        return None
+    return ctypes.c_void_p(int(value)).value
+
+def _close_handle(handle: int | ctypes.c_void_p | None) -> None:
+    value = _normalize_handle_value(handle)
+    if value and value != _INVALID_HANDLE_VALUE:
+        assert _kernel32 is not None
+        _kernel32.CloseHandle(ctypes.c_void_p(int(value)))
+
+def _filetime_to_ns(value: wintypes.FILETIME) -> int:
+    ticks = (int(value.dwHighDateTime) << 32) | int(value.dwLowDateTime)
+    # FILETIME epochs differ from Unix, but only equality/ordering matter.
+    return ticks * 100
+
+
 class WindowsProcessBackend(ProcessBackend):
     """Windows child owner using suspended CreateProcessW and Job-first resume."""
 
