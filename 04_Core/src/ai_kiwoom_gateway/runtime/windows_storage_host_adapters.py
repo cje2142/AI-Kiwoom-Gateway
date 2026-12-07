@@ -103,7 +103,7 @@ def _configure_api() -> None:
             ("nFileIndexLow", wintypes.DWORD),
         ]
     _kernel32.GetFileInformationByHandle.argtypes = [
-        wintypes.HANDLE, ctypes.POINTER(_BY_HANDLE_FILE_INFORMATION)
+        ctypes.c_void_p, ctypes.POINTER(_BY_HANDLE_FILE_INFORMATION)
     ]
     _kernel32.GetFileInformationByHandle.restype = wintypes.BOOL
     _kernel32.QueryFullProcessImageNameW.argtypes = [
@@ -154,10 +154,11 @@ def _configure_api() -> None:
     _kernel32.MoveFileExW.restype = wintypes.BOOL
 
 
-def _close_handle(handle: int | None) -> None:
-    if handle and handle != _INVALID_HANDLE_VALUE:
+def _close_handle(handle: int | ctypes.c_void_p | None) -> None:
+    value = handle.value if isinstance(handle, ctypes.c_void_p) else handle
+    if value and value != _INVALID_HANDLE_VALUE:
         assert _kernel32 is not None
-        _kernel32.CloseHandle(handle)
+        _kernel32.CloseHandle(ctypes.c_void_p(int(value)))
 
 
 def _filetime_to_ns(value: wintypes.FILETIME) -> int:
@@ -504,7 +505,7 @@ class WindowsOwnerRecordStore(OwnerRecordStore):
             if code in (2, 3):
                 return None
             raise ctypes.WinError(code, "open owner record")
-        handle = wintypes.HANDLE(handle_value)
+        handle = ctypes.c_void_p(int(handle_value))
         try:
             class BY_HANDLE_FILE_INFORMATION(ctypes.Structure):
                 _fields_ = [
@@ -520,8 +521,17 @@ class WindowsOwnerRecordStore(OwnerRecordStore):
                     ("nFileIndexLow", wintypes.DWORD),
                 ]
             info = BY_HANDLE_FILE_INFORMATION()
-            if not _kernel32.GetFileInformationByHandle(handle, ctypes.byref(info)):
-                raise _win_error("GetFileInformationByHandle(owner record)")
+            native_handle = int(handle.value or 0)
+            if native_handle == 0 or native_handle == _INVALID_HANDLE_VALUE:
+                raise StorageSupervisorError("CreateFileW returned an invalid owner-record handle")
+            if not _kernel32.GetFileInformationByHandle(
+                ctypes.c_void_p(native_handle), ctypes.byref(info)
+            ):
+                code = ctypes.get_last_error()
+                raise ctypes.WinError(
+                    code,
+                    f"GetFileInformationByHandle(owner record; handle=0x{native_handle:X})",
+                )
             if info.dwFileAttributes & _FILE_ATTRIBUTE_REPARSE_POINT:
                 raise StorageSupervisorError("owner record reparse point is forbidden")
             # GetFileSizeEx is used to bound allocation before reading.
