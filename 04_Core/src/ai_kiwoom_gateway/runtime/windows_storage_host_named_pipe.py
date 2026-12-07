@@ -163,6 +163,7 @@ class NativePipeServerListener:
         self._closed = False
         self._active: set[int] = set()
         self._accept_lock = asyncio.Lock()
+        self._accept_task: asyncio.Task | None = None
 
     async def accept(self, *, timeout_sec: float) -> NativePipeServerConnection:
         if timeout_sec <= 0:
@@ -174,6 +175,7 @@ class NativePipeServerListener:
                 raise NamedPipeError("NativePipeServer.start() must be called before accept()")
             handle = self._server._handle
             task = asyncio.create_task(asyncio.to_thread(_connect_named_pipe_overlapped, handle))
+            self._accept_task = task
             try:
                 await asyncio.wait_for(asyncio.shield(task), timeout=timeout_sec)
             except asyncio.TimeoutError:
@@ -182,6 +184,8 @@ class NativePipeServerListener:
             except asyncio.CancelledError:
                 await _cancel_io_and_drain(handle, task)
                 raise
+            finally:
+                self._accept_task = None
             self._active.add(handle)
             self._server._handle = await asyncio.to_thread(
                 _create_pipe_server, self._server.pipe_name, self._server._sddl
@@ -196,6 +200,8 @@ class NativePipeServerListener:
             return
         self._closed = True
         pending, self._server._handle = self._server._handle, None
+        if pending is not None and self._accept_task is not None and not self._accept_task.done():
+            await _cancel_io_and_drain(pending, self._accept_task)
         handles = list(self._active)
         if pending is not None:
             handles.append(pending)
@@ -794,18 +800,26 @@ def _connect_named_pipe_overlapped(handle: int) -> None:
     kernel32, ov, event = _new_overlapped()
     kernel32.ConnectNamedPipe.argtypes = [wintypes.HANDLE, ctypes.c_void_p]
     kernel32.ConnectNamedPipe.restype = wintypes.BOOL
+    connected = False
     try:
         ok = kernel32.ConnectNamedPipe(wintypes.HANDLE(handle), ctypes.byref(ov))
         if ok:
+            connected = True
             return
         code = ctypes.get_last_error()
         if code == 535:  # ERROR_PIPE_CONNECTED: client connected before accept
+            connected = True
             return
         if code != 997:  # ERROR_IO_PENDING
             raise ctypes.WinError(code)
         _wait_overlapped(handle, ov, event)
+        connected = True
     finally:
         kernel32.CloseHandle(event)
+        if not connected:
+            kernel32.DisconnectNamedPipe.argtypes = [wintypes.HANDLE]
+            kernel32.DisconnectNamedPipe.restype = wintypes.BOOL
+            kernel32.DisconnectNamedPipe(wintypes.HANDLE(handle))
 
 
 def _read_once_overlapped(handle: int, size: int) -> bytes:
