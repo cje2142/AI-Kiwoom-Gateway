@@ -1,21 +1,13 @@
 from __future__ import annotations
 
-import json
 import os
-import subprocess
 from pathlib import Path
 
 import pytest
 
 
-def test_native_job_list_call_boundary_diagnostic_is_not_run_inside_ctypes_process():
-    """Ensure native Job List diagnostics use a standalone Win32 executable.
-
-    The previous Python-level ctypes wrappers caused a Windows access violation
-    inside the CreateProcessW call boundary. No native process-creation call is
-    made by this test. The standalone harness is intentionally a separate
-    diagnostic artifact and must be compiled/run explicitly by the owner.
-    """
+def test_native_job_list_call_boundary_harness_source_is_available():
+    """Static contract only; execution is performed as a standalone C++ process."""
     if os.name != "nt":
         pytest.skip("native Win32 call-boundary diagnostic")
 
