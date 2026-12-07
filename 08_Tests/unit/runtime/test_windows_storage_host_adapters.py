@@ -277,8 +277,8 @@ async def test_windows_process_backend_job_is_assigned_before_launch_returns(tmp
     await backend.terminate(identity)
     assert ("terminate", 7001) in fake.calls
     assert await backend.wait_exit(identity, timeout_sec=5.0) is True
-    backend.close_job_after_exit()
     assert fake.calls[-1] == ("close", 7001)
+    assert backend._job_handle is None
 
 
 @pytest.mark.asyncio
@@ -319,7 +319,7 @@ async def test_windows_process_backend_job_termination_failure_is_not_suppressed
     # to have exited; explicitly terminate the direct child as test cleanup.
     backend._terminate_exact_handle(identity.pid)
     assert await backend.wait_exit(identity, timeout_sec=5.0) is True
-    backend.close_job_after_exit()
+    assert backend._job_handle is None
 
 
 def test_job_object_cleanup_failure_keeps_backend_handle_for_retry():
