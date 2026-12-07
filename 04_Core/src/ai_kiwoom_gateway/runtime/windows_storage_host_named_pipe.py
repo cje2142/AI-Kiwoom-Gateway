@@ -495,7 +495,7 @@ class NamedPipeHostReadiness(HostReadiness):
                     self._read_status(), timeout=min(self._io_timeout_sec, remaining)
                 )
                 if (
-                    status.host_state == "READY"
+                    status.host_state in {"RUNNING", "READY"}
                     and status.readiness == "READY"
                     and status.healthy
                     and all(state == "RUNNING" for state in status.runners.values())
