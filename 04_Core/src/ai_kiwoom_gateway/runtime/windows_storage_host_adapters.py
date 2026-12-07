@@ -154,8 +154,21 @@ def _configure_api() -> None:
     _kernel32.MoveFileExW.restype = wintypes.BOOL
 
 
-def _close_handle(handle: int | ctypes.c_void_p | None) -> None:
+def _normalize_handle_value(handle: int | ctypes.c_void_p | None) -> int | None:
+    """Normalize ctypes handle returns to an unsigned pointer-sized integer.
+
+    ctypes may expose an all-bits-set HANDLE sentinel as signed -1 on some
+    Windows/Python combinations. Convert through c_void_p before comparing
+    with INVALID_HANDLE_VALUE so failure detection is architecture-safe.
+    """
     value = handle.value if isinstance(handle, ctypes.c_void_p) else handle
+    if value is None:
+        return None
+    return ctypes.c_void_p(int(value)).value
+
+
+def _close_handle(handle: int | ctypes.c_void_p | None) -> None:
+    value = _normalize_handle_value(handle)
     if value and value != _INVALID_HANDLE_VALUE:
         assert _kernel32 is not None
         _kernel32.CloseHandle(ctypes.c_void_p(int(value)))
@@ -436,7 +449,7 @@ class WindowsOwnerRecordStore(OwnerRecordStore):
             _FILE_SHARE_READ | _FILE_SHARE_WRITE | _FILE_SHARE_DELETE,
             None, _OPEN_ALWAYS, _FILE_ATTRIBUTE_NORMAL, None
         )
-        handle_value = handle.value if isinstance(handle, ctypes.c_void_p) else handle
+        handle_value = _normalize_handle_value(handle)
         if handle_value is None or handle_value == _INVALID_HANDLE_VALUE:
             raise _win_error("open owner lock file")
         return int(handle_value)
@@ -465,7 +478,7 @@ class WindowsOwnerRecordStore(OwnerRecordStore):
             str(self._path), _GENERIC_READ | _GENERIC_WRITE,
             0, None, _CREATE_NEW, _FILE_ATTRIBUTE_NORMAL | _FILE_FLAG_WRITE_THROUGH, None
         )
-        handle_value = handle.value if isinstance(handle, ctypes.c_void_p) else handle
+        handle_value = _normalize_handle_value(handle)
         if handle_value is None or handle_value == _INVALID_HANDLE_VALUE:
             code = ctypes.get_last_error()
             if code in (_ERROR_FILE_EXISTS, _ERROR_ALREADY_EXISTS):
@@ -499,7 +512,7 @@ class WindowsOwnerRecordStore(OwnerRecordStore):
             _FILE_SHARE_READ | _FILE_SHARE_WRITE | _FILE_SHARE_DELETE,
             None, _OPEN_EXISTING, _FILE_ATTRIBUTE_NORMAL | _FILE_FLAG_OPEN_REPARSE_POINT, None
         )
-        handle_value = handle.value if isinstance(handle, ctypes.c_void_p) else handle
+        handle_value = _normalize_handle_value(handle)
         if handle_value is None or handle_value == _INVALID_HANDLE_VALUE:
             code = ctypes.get_last_error()
             if code in (2, 3):
