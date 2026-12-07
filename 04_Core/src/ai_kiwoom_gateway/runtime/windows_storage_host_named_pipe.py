@@ -505,6 +505,10 @@ class NamedPipeHostReadiness(HostReadiness):
                     raise NamedPipeError("child Host readiness is FAILED")
             except asyncio.CancelledError:
                 raise
+            except NamedPipeError:
+                raise
+            except (TimeoutError, OSError) as exc:
+                last_error = exc
             except BaseException as exc:
                 last_error = exc
             await asyncio.sleep(min(0.05, max(0.0, deadline - asyncio.get_running_loop().time())))
