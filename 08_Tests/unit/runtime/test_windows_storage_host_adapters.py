@@ -482,7 +482,7 @@ async def test_windows_process_backend_does_not_resume_when_job_assignment_fails
         executable=str(Path(sys.executable).resolve()),
         argv=("-c", "import time; time.sleep(30)"),
         cwd=str(tmp_path.resolve()),
-        job_api=_FakeJobApi(fail_assign=True),
+        job_api=_FakeJobApi(membership=False),
     )
     with pytest.raises(
         StorageSupervisorError,
