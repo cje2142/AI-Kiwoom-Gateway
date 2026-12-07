@@ -265,8 +265,9 @@ class StorageHostSupervisor:
         graceful_stop_acknowledged = False
 
         # Ask the child Host to stop first. A Named Pipe implementation returns
-        # only after STOPPED (Host/Runtime CLOSED); legacy in-process fakes keep
-        # the same method contract. Process exit is still confirmed separately.
+        # only after STOPPED (Host/Runtime CLOSED); process exit is still
+        # confirmed separately. Forced cleanup is permitted only after the
+        # graceful deadline and exact process identity are re-verified.
         try:
             await asyncio.wait_for(
                 self._host.stop(),
@@ -281,7 +282,7 @@ class StorageHostSupervisor:
                 exited = await self._backend.wait_exit(
                     identity, self._shutdown_timeout_sec
                 )
-                if not exited and not graceful_stop_acknowledged:
+                if not exited:
                     observed = await self._backend.inspect(identity.pid)
                     if observed != identity:
                         raise StorageSupervisorError(
