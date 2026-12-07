@@ -42,6 +42,12 @@ class FakeConnection:
         assert expected_types is None or item.type in expected_types
         return item
 
+    async def read_terminal(self, *, instance_id, message_id, timeout_sec):
+        item = self.stop_sequence.pop(0)
+        assert item.instance_id == instance_id
+        assert item.message_id == message_id
+        return item
+
     async def close(self):
         self.closed = True
 
@@ -126,10 +132,7 @@ async def test_named_pipe_host_readiness_stop_requires_accepted_then_closed():
         instance, [],
         stop_sequence=[
             response(instance, "parent-1", "STOP_ACCEPTED", {"host_state": "STOPPING"}),
-            response(instance, "parent-2", "STATUS", {
-                "host_state": "CLOSED", "readiness": "CLOSED",
-                "healthy": False, "runners": {},
-            }),
+            response(instance, "parent-1", "STOPPED", {"host_state": "CLOSED"}),
         ],
     )
     readiness = NamedPipeHostReadiness(
@@ -138,7 +141,7 @@ async def test_named_pipe_host_readiness_stop_requires_accepted_then_closed():
     )
     readiness._connection = connection
     await readiness.stop()
-    assert connection.requests == ["STOP", "GET_STATUS"]
+    assert connection.requests == ["STOP"]
     assert connection.closed is True
 
 
@@ -149,9 +152,8 @@ async def test_named_pipe_host_readiness_rejects_failed_stop_confirmation():
         instance, [],
         stop_sequence=[
             response(instance, "parent-1", "STOP_ACCEPTED", {"host_state": "STOPPING"}),
-            response(instance, "parent-2", "STATUS", {
-                "host_state": "STOPPING", "readiness": "STOPPING",
-                "healthy": False, "runners": {},
+            response(instance, "parent-1", "FAILED", {
+                "host_state": "FAILED", "error_code": "STOP_FAILED",
             }),
         ],
     )
@@ -160,7 +162,7 @@ async def test_named_pipe_host_readiness_rejects_failed_stop_confirmation():
         connector=FakeConnector(connection), io_timeout_sec=0.1,
     )
     readiness._connection = connection
-    with pytest.raises(NamedPipeError, match="CLOSED"):
+    with pytest.raises(NamedPipeError, match="STOPPED"):
         await readiness.stop()
     assert connection.closed is False
 
