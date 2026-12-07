@@ -279,6 +279,9 @@ async def test_windows_process_backend_job_is_assigned_before_launch_returns(tmp
     assert backend._job_assigned is True
     await backend.terminate(identity)
     assert ("terminate", 7001) in fake.calls
+    # Fake Job API records calls but cannot terminate an OS process.
+    # Stop only this backend's retained exact child as explicit test cleanup.
+    backend._terminate_exact_handle(identity.pid)
     assert await backend.wait_exit(identity, timeout_sec=5.0) is True
     assert fake.calls[-1] == ("close", 7001)
     assert backend._job_handle is None
@@ -296,7 +299,7 @@ async def test_windows_process_backend_job_assignment_failure_rolls_back_child(t
         cwd=str(tmp_path.resolve()),
         job_api=fake,
     )
-    with pytest.raises(StorageSupervisorError, match="launch failed and child/job cleanup"):
+    with pytest.raises(StorageSupervisorError, match="process launch failed; child/job cleanup was confirmed"):
         await backend.launch()
     assert fake.calls[0] == "create"
     assert fake.calls[1][0] == "assign"
