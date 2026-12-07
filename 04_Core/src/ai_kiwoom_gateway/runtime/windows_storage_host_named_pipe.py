@@ -55,7 +55,11 @@ class NamedPipeError(StorageSupervisorError):
 
 class PipeConnection(Protocol):
     async def request(
-        self, message: ReadinessMessage, *, timeout_sec: float
+        self, message: ReadinessMessage, *, timeout_sec: float,
+        expected_types: frozenset[str] | None = None,
+    ) -> ReadinessMessage: ...
+    async def read_terminal(
+        self, *, instance_id: str, message_id: str, timeout_sec: float
     ) -> ReadinessMessage: ...
     async def close(self) -> None: ...
 
@@ -152,6 +156,22 @@ class NativePipeConnection:
             allowed_types=allowed,
         )
         return decoded
+
+    async def read_terminal(
+        self, *, instance_id: str, message_id: str, timeout_sec: float
+    ) -> ReadinessMessage:
+        if self._handle is None:
+            raise NamedPipeError("pipe connection is closed")
+        raw = await asyncio.wait_for(
+            asyncio.to_thread(_read_frame, self._handle),
+            timeout=timeout_sec,
+        )
+        return decode_message(
+            raw,
+            expected_instance_id=instance_id,
+            expected_message_id=message_id,
+            allowed_types=frozenset({"STOPPED", "FAILED", "ERROR"}),
+        )
 
     async def close(self) -> None:
         handle, self._handle = self._handle, None
@@ -513,22 +533,23 @@ class NamedPipeHostReadiness(HostReadiness):
             # No channel means no graceful child-stop proof. Force policy stays
             # with StorageHostSupervisor and the exact retained process handle.
             raise NamedPipeError("cannot request graceful stop without a pipe connection")
-        accepted = await self._exchange(
-            "STOP",
-            {"reason": "supervisor shutdown"},
+        request = self._next_message("STOP", {"reason": "supervisor shutdown"})
+        accepted = await connection.request(
+            request,
+            timeout_sec=self._io_timeout_sec,
             expected_types=frozenset({"STOP_ACCEPTED", "ERROR"}),
         )
         if accepted.type == "ERROR":
             raise NamedPipeError("child Host rejected STOP")
-        # STOP_ACCEPTED only means accepted; wait for a distinct STOPPED frame.
-        stopped_request = self._next_message("GET_STATUS")
-        response = await connection.request(
-            stopped_request,
+        # The same request may yield STOP_ACCEPTED followed by STOPPED. The
+        # server flushes each frame separately; STOPPED is not an OS exit proof.
+        stopped = await connection.read_terminal(
+            instance_id=self._instance_id,
+            message_id=request.message_id,
             timeout_sec=self._io_timeout_sec,
-            expected_types=frozenset({"STATUS", "FAILED"}),
         )
-        if response.type != "STATUS" or response.payload.get("host_state") != "CLOSED":
-            raise NamedPipeError("Host did not confirm CLOSED after STOP")
+        if stopped.type != "STOPPED" or stopped.payload.get("host_state") != "CLOSED":
+            raise NamedPipeError("Host did not confirm STOPPED/CLOSED after STOP")
         await connection.close()
         self._connection = None
 
@@ -673,6 +694,30 @@ def _write_then_read(handle: int, payload: bytes) -> bytes:
         return buffer.raw[:read.value]
 
     write_all(payload)
+    return _read_frame(handle)
+
+
+def _read_frame(handle: int) -> bytes:
+    kernel32, _ = _windows_dll()
+    from ctypes import wintypes
+
+    def read_once(size: int) -> bytes:
+        kernel32.ReadFile.argtypes = [
+            wintypes.HANDLE, wintypes.LPVOID, wintypes.DWORD,
+            ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p,
+        ]
+        kernel32.ReadFile.restype = wintypes.BOOL
+        buffer = ctypes.create_string_buffer(size)
+        read = wintypes.DWORD()
+        ok = kernel32.ReadFile(
+            wintypes.HANDLE(handle), buffer, size, ctypes.byref(read), None
+        )
+        if not ok:
+            code = ctypes.get_last_error()
+            if code not in (_ERROR_MORE_DATA,):
+                raise ctypes.WinError(code)
+        return buffer.raw[:read.value]
+
     chunks = bytearray()
     while len(chunks) <= MAX_MESSAGE_BYTES:
         part = read_once(min(1024, MAX_MESSAGE_BYTES + 1 - len(chunks)))
