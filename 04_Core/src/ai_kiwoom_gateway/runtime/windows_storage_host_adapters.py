@@ -193,191 +193,6 @@ def _command_fingerprint(argv: Sequence[str], cwd: str) -> str:
 
 The adapters are inert at construction. Win32 calls and file access occur only
 from explicit methods. This module does not compose or launch Gateway services.
-"""
-
-import asyncio
-import ctypes
-import hashlib
-import json
-import os
-import subprocess
-import time
-from ctypes import wintypes
-from pathlib import Path
-from typing import Sequence
-
-from ai_kiwoom_gateway.runtime.storage_host_supervisor import (
-    OwnerRecordStore,
-    ProcessIdentity,
-    ProcessOwnerRecord,
-    ProcessBackend,
-    StorageSupervisorError,
-)
-
-if os.name == "nt":
-    _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-else:
-    _kernel32 = None
-
-_PROCESS_TERMINATE = 0x0001
-_PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
-_SYNCHRONIZE = 0x00100000
-_WAIT_OBJECT_0 = 0x00000000
-_WAIT_TIMEOUT = 0x00000102
-_INFINITE = 0xFFFFFFFF
-_STILL_ACTIVE = 259
-_CREATE_NEW = 1
-_OPEN_EXISTING = 3
-_OPEN_ALWAYS = 4
-_GENERIC_READ = 0x80000000
-_GENERIC_WRITE = 0x40000000
-_FILE_SHARE_READ = 0x00000001
-_FILE_SHARE_WRITE = 0x00000002
-_FILE_SHARE_DELETE = 0x00000004
-_FILE_ATTRIBUTE_NORMAL = 0x00000080
-_FILE_FLAG_WRITE_THROUGH = 0x80000000
-_FILE_ATTRIBUTE_REPARSE_POINT = 0x00000400
-_FILE_FLAG_OPEN_REPARSE_POINT = 0x00200000
-_INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
-_MOVEFILE_REPLACE_EXISTING = 0x1
-_MOVEFILE_WRITE_THROUGH = 0x8
-_LOCKFILE_EXCLUSIVE_LOCK = 0x2
-_LOCKFILE_FAIL_IMMEDIATELY = 0x1
-_ERROR_FILE_EXISTS = 80
-_ERROR_ALREADY_EXISTS = 183
-
-
-class WindowsAdapterUnavailable(StorageSupervisorError):
-    pass
-
-
-def _require_windows() -> None:
-    if os.name != "nt" or _kernel32 is None:
-        raise WindowsAdapterUnavailable("concrete Storage Host adapters require Windows")
-
-
-def _win_error(operation: str) -> OSError:
-    code = ctypes.get_last_error()
-    return ctypes.WinError(code, operation)
-
-
-def _configure_api() -> None:
-    _require_windows()
-    assert _kernel32 is not None
-    _kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
-    _kernel32.OpenProcess.restype = wintypes.HANDLE
-    _kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
-    _kernel32.CloseHandle.restype = wintypes.BOOL
-    _kernel32.GetProcessTimes.argtypes = [
-        wintypes.HANDLE,
-        ctypes.POINTER(wintypes.FILETIME),
-        ctypes.POINTER(wintypes.FILETIME),
-        ctypes.POINTER(wintypes.FILETIME),
-        ctypes.POINTER(wintypes.FILETIME),
-    ]
-    _kernel32.GetProcessTimes.restype = wintypes.BOOL
-    _kernel32.GetFileAttributesW.argtypes = [wintypes.LPCWSTR]
-    _kernel32.GetFileAttributesW.restype = wintypes.DWORD
-
-    class _BY_HANDLE_FILE_INFORMATION(ctypes.Structure):
-        _fields_ = [
-            ("dwFileAttributes", wintypes.DWORD),
-            ("ftCreationTime", wintypes.FILETIME),
-            ("ftLastAccessTime", wintypes.FILETIME),
-            ("ftLastWriteTime", wintypes.FILETIME),
-            ("dwVolumeSerialNumber", wintypes.DWORD),
-            ("nFileSizeHigh", wintypes.DWORD),
-            ("nFileSizeLow", wintypes.DWORD),
-            ("nNumberOfLinks", wintypes.DWORD),
-            ("nFileIndexHigh", wintypes.DWORD),
-            ("nFileIndexLow", wintypes.DWORD),
-        ]
-    _kernel32.GetFileInformationByHandle.argtypes = [
-        ctypes.c_void_p, ctypes.POINTER(_BY_HANDLE_FILE_INFORMATION)
-    ]
-    _kernel32.GetFileInformationByHandle.restype = wintypes.BOOL
-    _kernel32.QueryFullProcessImageNameW.argtypes = [
-        wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)
-    ]
-    _kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
-    _kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
-    _kernel32.WaitForSingleObject.restype = wintypes.DWORD
-    _kernel32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
-    _kernel32.GetExitCodeProcess.restype = wintypes.BOOL
-    _kernel32.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
-    _kernel32.TerminateProcess.restype = wintypes.BOOL
-    _kernel32.CreateFileW.argtypes = [
-        wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
-        wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE,
-    ]
-    # Explicit pointer-sized return types avoid ctypes default c_int
-    # truncation and make INVALID_HANDLE_VALUE comparisons deterministic.
-    _kernel32.CreateFileW.restype = ctypes.c_void_p
-    _kernel32.LockFileEx.argtypes = [
-        wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD,
-        wintypes.DWORD, ctypes.c_void_p,
-    ]
-    _kernel32.LockFileEx.restype = wintypes.BOOL
-    _kernel32.UnlockFileEx.argtypes = [
-        wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
-    ]
-    _kernel32.UnlockFileEx.restype = wintypes.BOOL
-    _kernel32.WriteFile.argtypes = [
-        wintypes.HANDLE, wintypes.LPCVOID, wintypes.DWORD,
-        ctypes.POINTER(wintypes.DWORD), wintypes.LPVOID,
-    ]
-    _kernel32.WriteFile.restype = wintypes.BOOL
-    _kernel32.ReadFile.argtypes = [
-        wintypes.HANDLE, wintypes.LPVOID, wintypes.DWORD,
-        ctypes.POINTER(wintypes.DWORD), wintypes.LPVOID,
-    ]
-    _kernel32.ReadFile.restype = wintypes.BOOL
-    _kernel32.FlushFileBuffers.argtypes = [wintypes.HANDLE]
-    _kernel32.FlushFileBuffers.restype = wintypes.BOOL
-    _kernel32.SetFilePointerEx.argtypes = [
-        wintypes.HANDLE, ctypes.c_longlong, ctypes.POINTER(ctypes.c_longlong), wintypes.DWORD,
-    ]
-    _kernel32.SetFilePointerEx.restype = wintypes.BOOL
-    _kernel32.SetEndOfFile.argtypes = [wintypes.HANDLE]
-    _kernel32.SetEndOfFile.restype = wintypes.BOOL
-    _kernel32.MoveFileExW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD]
-    _kernel32.MoveFileExW.restype = wintypes.BOOL
-
-
-def _normalize_handle_value(handle: int | ctypes.c_void_p | None) -> int | None:
-    """Normalize ctypes handle returns to an unsigned pointer-sized integer.
-
-    ctypes may expose an all-bits-set HANDLE sentinel as signed -1 on some
-    Windows/Python combinations. Convert through c_void_p before comparing
-    with INVALID_HANDLE_VALUE so failure detection is architecture-safe.
-    """
-    value = handle.value if isinstance(handle, ctypes.c_void_p) else handle
-    if value is None:
-        return None
-    return ctypes.c_void_p(int(value)).value
-
-
-def _close_handle(handle: int | ctypes.c_void_p | None) -> None:
-    value = _normalize_handle_value(handle)
-    if value and value != _INVALID_HANDLE_VALUE:
-        assert _kernel32 is not None
-        _kernel32.CloseHandle(ctypes.c_void_p(int(value)))
-
-
-def _filetime_to_ns(value: wintypes.FILETIME) -> int:
-    ticks = (int(value.dwHighDateTime) << 32) | int(value.dwLowDateTime)
-    # FILETIME epochs differ from Unix, but only equality/ordering matter.
-    return ticks * 100
-
-
-def _command_fingerprint(argv: Sequence[str], cwd: str) -> str:
-    payload = json.dumps(
-        {"argv": list(argv), "cwd": cwd},
-        ensure_ascii=False,
-        separators=(",", ":"),
-    ).encode("utf-8")
-    return "sha256:" + hashlib.sha256(payload).hexdigest()
-
 
 class WindowsProcessBackend(ProcessBackend):
     """Windows child-process owner using exact process handles and identities.
@@ -655,6 +470,41 @@ class WindowsProcessBackend(ProcessBackend):
             raise _win_error("TerminateProcess(retained exact handle)")
 
 
+class _JOB_JOB_IO_COUNTERS(ctypes.Structure):
+    _fields_ = [
+        ("ReadOperationCount", ctypes.c_ulonglong),
+        ("WriteOperationCount", ctypes.c_ulonglong),
+        ("OtherOperationCount", ctypes.c_ulonglong),
+        ("ReadTransferCount", ctypes.c_ulonglong),
+        ("WriteTransferCount", ctypes.c_ulonglong),
+        ("OtherTransferCount", ctypes.c_ulonglong),
+    ]
+
+class _JOB_JOB_BASIC_LIMIT_INFORMATION(ctypes.Structure):
+    _fields_ = [
+        ("PerProcessUserTimeLimit", ctypes.c_longlong),
+        ("PerJobUserTimeLimit", ctypes.c_longlong),
+        ("LimitFlags", wintypes.DWORD),
+        ("MinimumWorkingSetSize", ctypes.c_size_t),
+        ("MaximumWorkingSetSize", ctypes.c_size_t),
+        ("ActiveProcessLimit", wintypes.DWORD),
+        ("Affinity", ctypes.c_size_t),
+        ("PriorityClass", wintypes.DWORD),
+        ("SchedulingClass", wintypes.DWORD),
+    ]
+
+class _JOB_JOB_EXTENDED_LIMIT_INFORMATION(ctypes.Structure):
+    _fields_ = [
+        ("BasicLimitInformation", _JOB_BASIC_LIMIT_INFORMATION),
+        ("IoInfo", _JOB_IO_COUNTERS),
+        ("ProcessMemoryLimit", ctypes.c_size_t),
+        ("JobMemoryLimit", ctypes.c_size_t),
+        ("PeakProcessMemoryUsed", ctypes.c_size_t),
+        ("PeakJobMemoryUsed", ctypes.c_size_t),
+    ]
+
+
+
 class _WindowsJobApi:
     """Injectable Job Object API contract for the Windows process backend."""
 
@@ -723,7 +573,7 @@ class _Win32JobApi(_WindowsJobApi):
         value = _normalize_handle_value(handle)
         if value is None or value == _INVALID_HANDLE_VALUE or value == 0:
             raise _win_error("CreateJobObjectW")
-        info = self._EXTENDED_LIMIT_INFORMATION()
+        info = _JOB_EXTENDED_LIMIT_INFORMATION()
         info.BasicLimitInformation.LimitFlags = self._JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
         if not _kernel32.SetInformationJobObject(
             wintypes.HANDLE(value),
