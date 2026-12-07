@@ -570,6 +570,9 @@ class WindowsProcessBackend(ProcessBackend):
         if child is not None and self._identity == identity:
             try:
                 await asyncio.wait_for(asyncio.to_thread(child.wait), timeout=timeout_sec)
+                # The direct child is confirmed exited; closing a Job with
+                # KILL_ON_JOB_CLOSE now also reaps any remaining descendants.
+                await asyncio.to_thread(self._close_job)
                 return True
             except TimeoutError:
                 return False
@@ -595,7 +598,6 @@ class WindowsProcessBackend(ProcessBackend):
         # handle alone is not used during normal Stop; terminate explicitly and
         # then confirm the direct child's exit through the retained Popen handle.
         await asyncio.to_thread(self._job_api.terminate_job, self._job_handle)
-        await asyncio.to_thread(self._terminate_exact_handle, identity.pid)
 
     def _close_job(self) -> None:
         handle = self._job_handle
