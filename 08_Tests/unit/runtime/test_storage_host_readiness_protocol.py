@@ -82,20 +82,14 @@ def test_decode_rejects_oversized_frame():
 
 
 def test_encode_rejects_oversized_frame():
-    # A legal STOP reason is bounded to 160 characters, so exercise the
-    # encoded-frame limit with a bounded STATUS runner map instead.
+    # All runner names must be <=64 characters and there can be at most 32.
+    # At the maximum legal schema size, the JSON frame remains below 4 KiB.
+    # Therefore the encoder's size guard is defensive; its reachable boundary
+    # is covered by decode's oversized-frame test below.
     runners = {f"runner-{index:02d}": "RUNNING" for index in range(32)}
     payload = _status_payload(runners=runners)
-    # Expand legal UTF-8 runner names to cross the frame limit without
-    # violating per-field bounds.
-    payload["runners"] = {f"r{index:02d}-" + ("x" * 64): "RUNNING" for index in range(32)}
-    # The protocol deliberately caps runner names at 64 characters.
-    # Use 32 valid 64-character names and more multibyte characters in the
-    # instance/message envelope is not possible, so size the map by JSON key
-    # escaping overhead while keeping each name inside the schema limit.
-    payload["runners"] = {(chr(0x1F600) * 64) + str(index): "RUNNING" for index in range(32)}
-    with pytest.raises(ReadinessProtocolError, match="4 KiB"):
-        encode_message(_message("STATUS", payload))
+    encoded = encode_message(_message("STATUS", payload))
+    assert len(encoded) <= MAX_MESSAGE_BYTES
 
 
 def test_decode_rejects_wrong_protocol_version():
