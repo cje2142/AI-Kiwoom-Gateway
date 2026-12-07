@@ -33,18 +33,33 @@ static std::wstring Quote(const std::wstring& value) {
 }
 
 int wmain() {
+    // Declare every function-scope object before the first possible goto.
+    // This avoids jumping across initialization and keeps cleanup state explicit.
     int result = 1;
     HANDLE job = nullptr;
     HANDLE nulHandle = INVALID_HANDLE_VALUE;
     HANDLE process = nullptr;
     HANDLE thread = nullptr;
+    HANDLE jobs[1] = { nullptr };
     LPPROC_THREAD_ATTRIBUTE_LIST attributeList = nullptr;
     std::vector<BYTE> attributeStorage;
     bool initialized = false;
     bool childCreated = false;
     bool childResumed = false;
+    bool childConfirmedExited = false;
+    bool jobTerminationAttempted = false;
+    bool processTerminationAttempted = false;
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION jobInfo{};
     SIZE_T attributeBytes = 0;
+    STARTUPINFOEXW startup{};
+    SECURITY_ATTRIBUTES sa{};
+    PROCESS_INFORMATION pi{};
+    wchar_t pythonExe[32768] = {};
+    DWORD envLen = 0;
+    DWORD flags = CREATE_SUSPENDED | CREATE_NEW_PROCESS_GROUP |
+                  EXTENDED_STARTUPINFO_PRESENT;
+    std::wstring executable;
+    std::wstring command;
 
     job = CreateJobObjectW(nullptr, nullptr);
     DWORD error = job ? ERROR_SUCCESS : GetLastError();
@@ -107,6 +122,7 @@ int wmain() {
     startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
     sa.nLength = sizeof(sa);
     sa.bInheritHandle = TRUE;
+    sa.lpSecurityDescriptor = nullptr;
     nulHandle = CreateFileW(
         L"NUL", GENERIC_READ | GENERIC_WRITE,
         FILE_SHARE_READ | FILE_SHARE_WRITE, &sa,
@@ -120,9 +136,11 @@ int wmain() {
     startup.StartupInfo.hStdError = nulHandle;
     startup.lpAttributeList = attributeList;
 
-    envLen = GetEnvironmentVariableW(L"PYTHON_EXE", pythonExe, 32768);
-    if (envLen == 0 || envLen >= 32768) {
+    envLen = GetEnvironmentVariableW(L"PYTHON_EXE", pythonExe, ARRAYSIZE(pythonExe));
+    if (envLen == 0 || envLen >= ARRAYSIZE(pythonExe)) {
+        error = (envLen == 0) ? GetLastError() : ERROR_INSUFFICIENT_BUFFER;
         printf("PYTHON_EXE.required=1\n");
+        printf("PYTHON_EXE.last_error=%lu\n", error);
         goto cleanup;
     }
     executable.assign(pythonExe);
@@ -184,35 +202,84 @@ int wmain() {
     {
         DWORD waited = WaitForSingleObject(process, 10000);
         printf("WaitForSingleObject.process=%lu\n", waited);
-        if (waited == WAIT_OBJECT_0) childConfirmedExited = true;
-        else goto cleanup;
+        if (waited == WAIT_OBJECT_0) {
+            childConfirmedExited = true;
+        } else {
+            error = (waited == WAIT_FAILED) ? GetLastError() : ERROR_TIMEOUT;
+            printf("WaitForSingleObject.process.last_error=%lu\n", error);
+            goto cleanup;
+        }
     }
     result = 0;
 
 cleanup:
-    // First terminate the owned Job, then verify that its direct child has exited.
-    if (job && childCreated && !childConfirmedExited) {
-        SetLastError(ERROR_SUCCESS);
-        BOOL terminated = TerminateJobObject(job, 70);
-        error = terminated ? ERROR_SUCCESS : GetLastError();
-        PrintError("TerminateJobObject.cleanup", terminated, error);
-        if (process) {
+    // Cleanup is idempotent and handles both Job membership and non-membership.
+    // Never leave an owned suspended child behind if the Job List was not applied.
+    if (childCreated && process && !childConfirmedExited) {
+        if (job) {
+            jobTerminationAttempted = true;
+            SetLastError(ERROR_SUCCESS);
+            BOOL terminated = TerminateJobObject(job, 70);
+            error = terminated ? ERROR_SUCCESS : GetLastError();
+            PrintError("TerminateJobObject.cleanup", terminated, error);
+
             DWORD waited = WaitForSingleObject(process, 5000);
-            printf("WaitForSingleObject.cleanup=%lu\n", waited);
+            printf("WaitForSingleObject.after_job_termination=%lu\n", waited);
             childConfirmedExited = (waited == WAIT_OBJECT_0);
-            if (!childConfirmedExited) result = 1;
+            if (waited == WAIT_FAILED) {
+                printf("WaitForSingleObject.after_job_termination.last_error=%lu\n",
+                       GetLastError());
+            }
         }
+
+        // If the child was not in this Job, Job termination cannot guarantee
+        // cleanup. Terminate only the exact process handle returned by CreateProcessW.
+        if (!childConfirmedExited) {
+            processTerminationAttempted = true;
+            SetLastError(ERROR_SUCCESS);
+            BOOL terminated = TerminateProcess(process, 70);
+            error = terminated ? ERROR_SUCCESS : GetLastError();
+            PrintError("TerminateProcess.cleanup", terminated, error);
+            DWORD waited = WaitForSingleObject(process, 5000);
+            printf("WaitForSingleObject.after_process_termination=%lu\n", waited);
+            childConfirmedExited = (waited == WAIT_OBJECT_0);
+            if (waited == WAIT_FAILED) {
+                printf("WaitForSingleObject.after_process_termination.last_error=%lu\n",
+                       GetLastError());
+            }
+        }
+
+        if (!childConfirmedExited) result = 1;
     } else if (job && !childCreated) {
         printf("TerminateJobObject.cleanup_skipped=1\n");
     }
-    if (thread) CloseHandle(thread);
-    if (process) CloseHandle(process);
-    if (nulHandle != INVALID_HANDLE_VALUE) CloseHandle(nulHandle);
-    if (initialized) DeleteProcThreadAttributeList(attributeList);
-    if (job) CloseHandle(job);
+
+    if (thread) {
+        CloseHandle(thread);
+        thread = nullptr;
+    }
+    if (process) {
+        CloseHandle(process);
+        process = nullptr;
+    }
+    if (nulHandle != INVALID_HANDLE_VALUE) {
+        CloseHandle(nulHandle);
+        nulHandle = INVALID_HANDLE_VALUE;
+    }
+    if (initialized) {
+        DeleteProcThreadAttributeList(attributeList);
+        initialized = false;
+    }
+    if (job) {
+        CloseHandle(job);
+        job = nullptr;
+    }
+
     printf("child_created=%d\n", childCreated ? 1 : 0);
     printf("child_resumed=%d\n", childResumed ? 1 : 0);
+    printf("job_termination_attempted=%d\n", jobTerminationAttempted ? 1 : 0);
+    printf("process_termination_attempted=%d\n", processTerminationAttempted ? 1 : 0);
     printf("child_confirmed_exited=%d\n", childConfirmedExited ? 1 : 0);
-    printf("DIAGNOSTIC_EXIT=%d\n", result);
-    return result;
+    printf("DIAGNOSTIC_EXIT=%d\n", (result == 0 && childCreated && childConfirmedExited) ? 0 : 1);
+    return (result == 0 && childCreated && childConfirmedExited) ? 0 : 1;
 }
