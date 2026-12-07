@@ -300,17 +300,31 @@ class NamedPipeHostControlServer:
                 expected_instance_id=self._instance_id,
                 allowed_types=REQUEST_TYPES,
             )
+            if request.type == "STOP":
+                accepted = self._response(
+                    request, "STOP_ACCEPTED", {"host_state": "STOPPING"}
+                )
+                await connection.write_frame(
+                    encode_message(accepted) + b"\\n",
+                    timeout_sec=self._io_timeout_sec,
+                )
+                await self._application.stop()
+                stopped = self._response(
+                    request, "STOPPED", {"host_state": "CLOSED"}
+                )
+                await connection.write_frame(
+                    encode_message(stopped) + b"\\n",
+                    timeout_sec=self._io_timeout_sec,
+                )
+                self._stopping.set()
+                await self._listener.close()
+                return
+
             response = await self._dispatch(request)
             await connection.write_frame(
                 encode_message(response) + b"\\n",
                 timeout_sec=self._io_timeout_sec,
             )
-            if request.type == "STOP":
-                # STOPPED has been flushed by the connection before the listener
-                # is torn down. The process entrypoint must then return/exit.
-                self._stopping.set()
-                await self._listener.close()
-                return
 
     async def _dispatch(self, request: ReadinessMessage) -> ReadinessMessage:
         if request.type == "PING":
@@ -323,16 +337,6 @@ class NamedPipeHostControlServer:
         if request.type == "GET_STATUS":
             snapshot = dict(self._application.health_snapshot)
             return self._response(request, "STATUS", _sanitize_status(snapshot))
-        if request.type == "STOP":
-            accepted = self._response(
-                request, "STOP_ACCEPTED", {"host_state": "STOPPING"}
-            )
-            # Caller writes STOP_ACCEPTED before lifecycle stop begins.
-            # Deferred by the serving state machine below.
-            await self._application.stop()
-            return self._response(
-                request, "STOPPED", {"host_state": "CLOSED"}
-            )
         return self._response(
             request, "ERROR", {"code": "UNKNOWN_REQUEST", "retryable": False}
         )
