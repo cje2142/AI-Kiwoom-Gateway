@@ -89,6 +89,11 @@ def test_encode_rejects_oversized_frame():
     # Expand legal UTF-8 runner names to cross the frame limit without
     # violating per-field bounds.
     payload["runners"] = {f"r{index:02d}-" + ("x" * 64): "RUNNING" for index in range(32)}
+    # The protocol deliberately caps runner names at 64 characters.
+    # Use 32 valid 64-character names and more multibyte characters in the
+    # instance/message envelope is not possible, so size the map by JSON key
+    # escaping overhead while keeping each name inside the schema limit.
+    payload["runners"] = {(chr(0x1F600) * 64) + str(index): "RUNNING" for index in range(32)}
     with pytest.raises(ReadinessProtocolError, match="4 KiB"):
         encode_message(_message("STATUS", payload))
 
