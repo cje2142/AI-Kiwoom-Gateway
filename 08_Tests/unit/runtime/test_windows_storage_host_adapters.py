@@ -465,7 +465,7 @@ async def test_windows_process_backend_does_not_resume_when_job_assignment_fails
     )
     with pytest.raises(
         StorageSupervisorError,
-        match="suspended process launch failed; cleanup was confirmed",
+        match="process launch failed; child/job cleanup was confirmed",
     ):
         await backend.launch()
     assert resumed == []
