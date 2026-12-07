@@ -209,7 +209,7 @@ class _PROCESS_INFORMATION(ctypes.Structure):
 
 def _windows_quote_argument(value: str) -> str:
     """Quote one argument using Microsoft command-line backslash rules."""
-    if value and not any(ch in value for ch in ' \\t\\n\\v"'):
+    if value and not any(ch in value for ch in ' \\t\\n\\v\\f\\r"'):
         return value
     output = ['"']
     slashes = 0
@@ -249,41 +249,6 @@ def _build_unicode_environment_block(env: dict[str, str] | None):
         pairs.append(f"{key}={value}")
     pairs.sort(key=str.casefold)
     return ctypes.create_unicode_buffer("\\x00".join(pairs) + "\\x00\\x00")
-
-
-def _normalize_handle_value(handle: int | ctypes.c_void_p | None) -> int | None:
-    """Normalize ctypes handle returns to an unsigned pointer-sized integer.
-
-    ctypes may expose an all-bits-set HANDLE sentinel as signed -1 on some
-    Windows/Python combinations. Convert through c_void_p before comparing
-    with INVALID_HANDLE_VALUE so failure detection is architecture-safe.
-    """
-    value = handle.value if isinstance(handle, ctypes.c_void_p) else handle
-    if value is None:
-        return None
-    return ctypes.c_void_p(int(value)).value
-
-
-def _close_handle(handle: int | ctypes.c_void_p | None) -> None:
-    value = _normalize_handle_value(handle)
-    if value and value != _INVALID_HANDLE_VALUE:
-        assert _kernel32 is not None
-        _kernel32.CloseHandle(ctypes.c_void_p(int(value)))
-
-
-def _filetime_to_ns(value: wintypes.FILETIME) -> int:
-    ticks = (int(value.dwHighDateTime) << 32) | int(value.dwLowDateTime)
-    # FILETIME epochs differ from Unix, but only equality/ordering matter.
-    return ticks * 100
-
-
-def _command_fingerprint(argv: Sequence[str], cwd: str) -> str:
-    payload = json.dumps(
-        {"argv": list(argv), "cwd": cwd},
-        ensure_ascii=False,
-        separators=(",", ":"),
-    ).encode("utf-8")
-    return "sha256:" + hashlib.sha256(payload).hexdigest()
 
 
 class WindowsProcessBackend(ProcessBackend):
@@ -374,10 +339,10 @@ class WindowsProcessBackend(ProcessBackend):
                 self._identity = None
                 if cleanup_error is not None:
                     raise StorageSupervisorError(
-                        "suspended process launch failed; cleanup could not be confirmed"
+                        "process launch failed and child/job cleanup could not be confirmed"
                     ) from cleanup_error
                 raise StorageSupervisorError(
-                    "suspended process launch failed; cleanup was confirmed"
+                    "process launch failed; child/job cleanup was confirmed"
                 ) from launch_error
 
     def _create_suspended_process(self) -> _PROCESS_INFORMATION:
