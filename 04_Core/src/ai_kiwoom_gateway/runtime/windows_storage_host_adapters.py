@@ -209,7 +209,7 @@ class _PROCESS_INFORMATION(ctypes.Structure):
 
 def _windows_quote_argument(value: str) -> str:
     """Quote one argument using Microsoft command-line backslash rules."""
-    if value and not any(ch in value for ch in ' \\t\\n\\v\\f\\r"'):
+    if value and not any(ch in value for ch in ' \t\n\v\f\r"'):
         return value
     output = ['"']
     slashes = 0
@@ -232,7 +232,7 @@ def _windows_quote_argument(value: str) -> str:
 
 
 def _build_windows_command_line(executable: str, argv: Sequence[str]) -> str:
-    if any("\\x00" in item for item in (executable, *argv)):
+    if any("\x00" in item for item in (executable, *argv)):
         raise ValueError("Windows command line cannot contain NUL")
     return " ".join(_windows_quote_argument(item) for item in (executable, *argv))
 
@@ -244,11 +244,11 @@ def _build_unicode_environment_block(env: dict[str, str] | None):
     for key, value in env.items():
         if not isinstance(key, str) or not isinstance(value, str):
             raise ValueError("environment keys and values must be strings")
-        if not key or "=" in key or "\\x00" in key or "\\x00" in value:
+        if not key or "=" in key or "\x00" in key or "\x00" in value:
             raise ValueError("environment contains an invalid key or NUL")
         pairs.append(f"{key}={value}")
     pairs.sort(key=str.casefold)
-    return ctypes.create_unicode_buffer("\\x00".join(pairs) + "\\x00\\x00")
+    return ctypes.create_unicode_buffer("\x00".join(pairs) + "\\x00\\x00")
 
 
 class WindowsProcessBackend(ProcessBackend):
@@ -268,7 +268,7 @@ class WindowsProcessBackend(ProcessBackend):
             raise ValueError("Storage Host executable must be a Windows .exe")
         if not argv or any(not isinstance(x, str) or not x for x in argv):
             raise ValueError("argv must contain non-empty strings")
-        if any("\\x00" in x for x in argv):
+        if any("\x00" in x for x in argv):
             raise ValueError("argv cannot contain NUL")
         self._executable = str(exe.resolve(strict=False))
         self._argv = tuple(argv)
