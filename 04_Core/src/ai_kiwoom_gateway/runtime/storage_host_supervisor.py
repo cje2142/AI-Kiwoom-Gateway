@@ -260,22 +260,41 @@ class StorageHostSupervisor:
             self._state = SupervisorState.STOPPING
 
         errors: list[BaseException] = []
+        identity = self._identity
+        record = self._owner_record
+        graceful_stop_acknowledged = False
+
+        # Ask the child Host to stop first. A Named Pipe implementation returns
+        # only after STOPPED (Host/Runtime CLOSED); legacy in-process fakes keep
+        # the same method contract. Process exit is still confirmed separately.
         try:
-            await self._host.stop()
+            await asyncio.wait_for(
+                self._host.stop(),
+                timeout=self._shutdown_timeout_sec,
+            )
+            graceful_stop_acknowledged = True
         except BaseException as exc:
             errors.append(exc)
 
-        identity = self._identity
-        record = self._owner_record
         if identity is not None:
             try:
-                observed = await self._backend.inspect(identity.pid)
-                if observed != identity:
-                    raise StorageSupervisorError("refusing to terminate unverified/reused PID")
-                await self._backend.terminate(identity)
-                exited = await self._backend.wait_exit(identity, self._shutdown_timeout_sec)
+                exited = await self._backend.wait_exit(
+                    identity, self._shutdown_timeout_sec
+                )
+                if not exited and not graceful_stop_acknowledged:
+                    observed = await self._backend.inspect(identity.pid)
+                    if observed != identity:
+                        raise StorageSupervisorError(
+                            "refusing forced cleanup of unverified/reused PID"
+                        )
+                    await self._backend.terminate(identity)
+                    exited = await self._backend.wait_exit(
+                        identity, self._shutdown_timeout_sec
+                    )
                 if not exited:
-                    raise StorageSupervisorError("child process did not exit before shutdown deadline")
+                    raise StorageSupervisorError(
+                        "child process did not exit before shutdown deadline"
+                    )
             except BaseException as exc:
                 errors.append(exc)
 
@@ -284,19 +303,40 @@ class StorageHostSupervisor:
             await asyncio.gather(self._exit_monitor, return_exceptions=True)
             self._exit_monitor = None
 
-        if record is not None:
+        # Never remove owner evidence unless OS process exit was positively
+        # confirmed. IPC STOPPED alone is not proof of process exit.
+        exit_confirmed = identity is None
+        if identity is not None:
+            try:
+                exit_confirmed = await self._backend.wait_exit(identity, 0.0)
+            except BaseException as exc:
+                errors.append(exc)
+                exit_confirmed = False
+
+        if record is not None and exit_confirmed:
             try:
                 removed = await self._owner_store.remove_if_matches(record)
                 if not removed:
-                    errors.append(StorageSupervisorError("owner record changed; refusing to remove it"))
+                    errors.append(
+                        StorageSupervisorError(
+                            "owner record changed; refusing to remove it"
+                        )
+                    )
             except BaseException as exc:
                 errors.append(exc)
+        elif record is not None:
+            errors.append(
+                StorageSupervisorError(
+                    "process exit unconfirmed; preserving owner record"
+                )
+            )
 
         if prior_failure is not None:
             errors.insert(0, StorageSupervisorError(prior_failure))
         self._state = SupervisorState.FAILED if errors else SupervisorState.CLOSED
         self._failure_reason = type(errors[0]).__name__ if errors else None
-        self._identity = None
-        self._owner_record = None
+        if exit_confirmed:
+            self._identity = None
+            self._owner_record = None
         if errors:
             raise StorageSupervisorError("Storage Host supervisor shutdown failed") from errors[0]
