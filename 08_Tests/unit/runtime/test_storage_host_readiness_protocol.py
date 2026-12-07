@@ -82,9 +82,15 @@ def test_decode_rejects_oversized_frame():
 
 
 def test_encode_rejects_oversized_frame():
-    message = _message("STOP", {"reason": "x" * MAX_MESSAGE_BYTES})
+    # A legal STOP reason is bounded to 160 characters, so exercise the
+    # encoded-frame limit with a bounded STATUS runner map instead.
+    runners = {f"runner-{index:02d}": "RUNNING" for index in range(32)}
+    payload = _status_payload(runners=runners)
+    # Expand legal UTF-8 runner names to cross the frame limit without
+    # violating per-field bounds.
+    payload["runners"] = {f"r{index:02d}-" + ("x" * 64): "RUNNING" for index in range(32)}
     with pytest.raises(ReadinessProtocolError, match="4 KiB"):
-        encode_message(message)
+        encode_message(_message("STATUS", payload))
 
 
 def test_decode_rejects_wrong_protocol_version():
