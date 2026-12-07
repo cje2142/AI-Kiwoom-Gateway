@@ -189,6 +189,197 @@ def _command_fingerprint(argv: Sequence[str], cwd: str) -> str:
     return "sha256:" + hashlib.sha256(payload).hexdigest()
 
 
+"""Concrete Windows process and owner-record adapters for the Storage Host supervisor.
+
+The adapters are inert at construction. Win32 calls and file access occur only
+from explicit methods. This module does not compose or launch Gateway services.
+"""
+from __future__ import annotations
+
+import asyncio
+import ctypes
+import hashlib
+import json
+import os
+import subprocess
+import time
+from ctypes import wintypes
+from pathlib import Path
+from typing import Sequence
+
+from ai_kiwoom_gateway.runtime.storage_host_supervisor import (
+    OwnerRecordStore,
+    ProcessIdentity,
+    ProcessOwnerRecord,
+    ProcessBackend,
+    StorageSupervisorError,
+)
+
+if os.name == "nt":
+    _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+else:
+    _kernel32 = None
+
+_PROCESS_TERMINATE = 0x0001
+_PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+_SYNCHRONIZE = 0x00100000
+_WAIT_OBJECT_0 = 0x00000000
+_WAIT_TIMEOUT = 0x00000102
+_INFINITE = 0xFFFFFFFF
+_STILL_ACTIVE = 259
+_CREATE_NEW = 1
+_OPEN_EXISTING = 3
+_OPEN_ALWAYS = 4
+_GENERIC_READ = 0x80000000
+_GENERIC_WRITE = 0x40000000
+_FILE_SHARE_READ = 0x00000001
+_FILE_SHARE_WRITE = 0x00000002
+_FILE_SHARE_DELETE = 0x00000004
+_FILE_ATTRIBUTE_NORMAL = 0x00000080
+_FILE_FLAG_WRITE_THROUGH = 0x80000000
+_FILE_ATTRIBUTE_REPARSE_POINT = 0x00000400
+_FILE_FLAG_OPEN_REPARSE_POINT = 0x00200000
+_INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
+_MOVEFILE_REPLACE_EXISTING = 0x1
+_MOVEFILE_WRITE_THROUGH = 0x8
+_LOCKFILE_EXCLUSIVE_LOCK = 0x2
+_LOCKFILE_FAIL_IMMEDIATELY = 0x1
+_ERROR_FILE_EXISTS = 80
+_ERROR_ALREADY_EXISTS = 183
+
+
+class WindowsAdapterUnavailable(StorageSupervisorError):
+    pass
+
+
+def _require_windows() -> None:
+    if os.name != "nt" or _kernel32 is None:
+        raise WindowsAdapterUnavailable("concrete Storage Host adapters require Windows")
+
+
+def _win_error(operation: str) -> OSError:
+    code = ctypes.get_last_error()
+    return ctypes.WinError(code, operation)
+
+
+def _configure_api() -> None:
+    _require_windows()
+    assert _kernel32 is not None
+    _kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    _kernel32.OpenProcess.restype = wintypes.HANDLE
+    _kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    _kernel32.CloseHandle.restype = wintypes.BOOL
+    _kernel32.GetProcessTimes.argtypes = [
+        wintypes.HANDLE,
+        ctypes.POINTER(wintypes.FILETIME),
+        ctypes.POINTER(wintypes.FILETIME),
+        ctypes.POINTER(wintypes.FILETIME),
+        ctypes.POINTER(wintypes.FILETIME),
+    ]
+    _kernel32.GetProcessTimes.restype = wintypes.BOOL
+    _kernel32.GetFileAttributesW.argtypes = [wintypes.LPCWSTR]
+    _kernel32.GetFileAttributesW.restype = wintypes.DWORD
+
+    class _BY_HANDLE_FILE_INFORMATION(ctypes.Structure):
+        _fields_ = [
+            ("dwFileAttributes", wintypes.DWORD),
+            ("ftCreationTime", wintypes.FILETIME),
+            ("ftLastAccessTime", wintypes.FILETIME),
+            ("ftLastWriteTime", wintypes.FILETIME),
+            ("dwVolumeSerialNumber", wintypes.DWORD),
+            ("nFileSizeHigh", wintypes.DWORD),
+            ("nFileSizeLow", wintypes.DWORD),
+            ("nNumberOfLinks", wintypes.DWORD),
+            ("nFileIndexHigh", wintypes.DWORD),
+            ("nFileIndexLow", wintypes.DWORD),
+        ]
+    _kernel32.GetFileInformationByHandle.argtypes = [
+        ctypes.c_void_p, ctypes.POINTER(_BY_HANDLE_FILE_INFORMATION)
+    ]
+    _kernel32.GetFileInformationByHandle.restype = wintypes.BOOL
+    _kernel32.QueryFullProcessImageNameW.argtypes = [
+        wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)
+    ]
+    _kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
+    _kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    _kernel32.WaitForSingleObject.restype = wintypes.DWORD
+    _kernel32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+    _kernel32.GetExitCodeProcess.restype = wintypes.BOOL
+    _kernel32.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
+    _kernel32.TerminateProcess.restype = wintypes.BOOL
+    _kernel32.CreateFileW.argtypes = [
+        wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+        wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE,
+    ]
+    # Explicit pointer-sized return types avoid ctypes default c_int
+    # truncation and make INVALID_HANDLE_VALUE comparisons deterministic.
+    _kernel32.CreateFileW.restype = ctypes.c_void_p
+    _kernel32.LockFileEx.argtypes = [
+        wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD,
+        wintypes.DWORD, ctypes.c_void_p,
+    ]
+    _kernel32.LockFileEx.restype = wintypes.BOOL
+    _kernel32.UnlockFileEx.argtypes = [
+        wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
+    ]
+    _kernel32.UnlockFileEx.restype = wintypes.BOOL
+    _kernel32.WriteFile.argtypes = [
+        wintypes.HANDLE, wintypes.LPCVOID, wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD), wintypes.LPVOID,
+    ]
+    _kernel32.WriteFile.restype = wintypes.BOOL
+    _kernel32.ReadFile.argtypes = [
+        wintypes.HANDLE, wintypes.LPVOID, wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD), wintypes.LPVOID,
+    ]
+    _kernel32.ReadFile.restype = wintypes.BOOL
+    _kernel32.FlushFileBuffers.argtypes = [wintypes.HANDLE]
+    _kernel32.FlushFileBuffers.restype = wintypes.BOOL
+    _kernel32.SetFilePointerEx.argtypes = [
+        wintypes.HANDLE, ctypes.c_longlong, ctypes.POINTER(ctypes.c_longlong), wintypes.DWORD,
+    ]
+    _kernel32.SetFilePointerEx.restype = wintypes.BOOL
+    _kernel32.SetEndOfFile.argtypes = [wintypes.HANDLE]
+    _kernel32.SetEndOfFile.restype = wintypes.BOOL
+    _kernel32.MoveFileExW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD]
+    _kernel32.MoveFileExW.restype = wintypes.BOOL
+
+
+def _normalize_handle_value(handle: int | ctypes.c_void_p | None) -> int | None:
+    """Normalize ctypes handle returns to an unsigned pointer-sized integer.
+
+    ctypes may expose an all-bits-set HANDLE sentinel as signed -1 on some
+    Windows/Python combinations. Convert through c_void_p before comparing
+    with INVALID_HANDLE_VALUE so failure detection is architecture-safe.
+    """
+    value = handle.value if isinstance(handle, ctypes.c_void_p) else handle
+    if value is None:
+        return None
+    return ctypes.c_void_p(int(value)).value
+
+
+def _close_handle(handle: int | ctypes.c_void_p | None) -> None:
+    value = _normalize_handle_value(handle)
+    if value and value != _INVALID_HANDLE_VALUE:
+        assert _kernel32 is not None
+        _kernel32.CloseHandle(ctypes.c_void_p(int(value)))
+
+
+def _filetime_to_ns(value: wintypes.FILETIME) -> int:
+    ticks = (int(value.dwHighDateTime) << 32) | int(value.dwLowDateTime)
+    # FILETIME epochs differ from Unix, but only equality/ordering matter.
+    return ticks * 100
+
+
+def _command_fingerprint(argv: Sequence[str], cwd: str) -> str:
+    payload = json.dumps(
+        {"argv": list(argv), "cwd": cwd},
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return "sha256:" + hashlib.sha256(payload).hexdigest()
+
+
 class WindowsProcessBackend(ProcessBackend):
     """Windows child-process owner using exact process handles and identities.
 
@@ -205,6 +396,7 @@ class WindowsProcessBackend(ProcessBackend):
         cwd: str,
         env: dict[str, str] | None = None,
         terminate_exit_code: int = 70,
+        job_api: "_WindowsJobApi | None" = None,
     ) -> None:
         if os.name != "nt":
             raise WindowsAdapterUnavailable("WindowsProcessBackend requires Windows")
@@ -223,6 +415,9 @@ class WindowsProcessBackend(ProcessBackend):
         self._cwd = str(workdir.resolve(strict=False))
         self._env = dict(env) if env is not None else None
         self._terminate_exit_code = int(terminate_exit_code)
+        self._job_api = job_api if job_api is not None else _Win32JobApi()
+        self._job_handle: int | None = None
+        self._job_assigned = False
         self._child: subprocess.Popen[bytes] | None = None
         self._identity: ProcessIdentity | None = None
         self._lock = asyncio.Lock()
@@ -249,6 +444,12 @@ class WindowsProcessBackend(ProcessBackend):
             # only to this exact child. Clear it again on every failed launch.
             self._child = child
             try:
+                # Create and assign the child to a kill-on-close Job Object
+                # before publishing identity/readiness to the supervisor.
+                job_handle = await asyncio.to_thread(self._job_api.create_kill_on_close_job)
+                self._job_handle = job_handle
+                await asyncio.to_thread(self._job_api.assign_process, job_handle, getattr(child, "_handle", None))
+                self._job_assigned = True
                 identity = await asyncio.to_thread(self._inspect_exact, child.pid)
                 if identity is None:
                     raise StorageSupervisorError("launched Storage Host process identity could not be verified")
@@ -260,15 +461,30 @@ class WindowsProcessBackend(ProcessBackend):
                     command_fingerprint=expected_fingerprint,
                 )
                 self._validate_launched_identity(identity)
-            except BaseException:
+            except BaseException as launch_error:
+                cleanup_error: BaseException | None = None
+                try:
+                    # Closing a kill-on-close job terminates assigned descendants.
+                    await asyncio.to_thread(self._close_job)
+                except BaseException as exc:
+                    cleanup_error = exc
+                try:
+                    if child.poll() is None:
+                        child.terminate()
+                    await asyncio.wait_for(asyncio.to_thread(child.wait), timeout=5.0)
+                except BaseException as exc:
+                    cleanup_error = cleanup_error or exc
+                if child.poll() is None:
+                    cleanup_error = cleanup_error or StorageSupervisorError(
+                        "launch rollback could not confirm child exit"
+                    )
                 self._child = None
                 self._identity = None
-                child.terminate()
-                try:
-                    await asyncio.wait_for(asyncio.to_thread(child.wait), timeout=5.0)
-                except BaseException:
-                    pass
-                raise
+                if cleanup_error is not None:
+                    raise StorageSupervisorError(
+                        "process launch failed and child/job cleanup could not be confirmed"
+                    ) from cleanup_error
+                raise launch_error
             self._identity = identity
             return identity
 
@@ -375,7 +591,26 @@ class WindowsProcessBackend(ProcessBackend):
             raise StorageSupervisorError("refusing to terminate unverified or reused PID")
         # Terminate through the exact Win32 process HANDLE validated above.
         # Do not call Popen.terminate(), which may reopen by PID internally.
+        # Job termination targets the owned process tree. Closing the Job
+        # handle alone is not used during normal Stop; terminate explicitly and
+        # then confirm the direct child's exit through the retained Popen handle.
+        await asyncio.to_thread(self._job_api.terminate_job, self._job_handle)
         await asyncio.to_thread(self._terminate_exact_handle, identity.pid)
+
+    def _close_job(self) -> None:
+        handle = self._job_handle
+        if handle is None:
+            return
+        self._job_api.close_job(handle)
+        self._job_handle = None
+        self._job_assigned = False
+
+    def close_job_after_exit(self) -> None:
+        """Close the Job handle only after the caller confirmed child exit."""
+        child = self._child
+        if child is not None and child.poll() is None:
+            raise StorageSupervisorError("refusing to close Job Object while child is running")
+        self._close_job()
 
     def _terminate_exact_handle(self, pid: int) -> None:
         # Use the HANDLE retained by Popen (not a second PID lookup) so PID
@@ -417,6 +652,107 @@ class WindowsProcessBackend(ProcessBackend):
             raise StorageSupervisorError("refusing termination of an exited or unverifiable process")
         if not _kernel32.TerminateProcess(process_handle, self._terminate_exit_code):
             raise _win_error("TerminateProcess(retained exact handle)")
+
+
+class _WindowsJobApi:
+    """Injectable Job Object API contract for the Windows process backend."""
+
+    def create_kill_on_close_job(self) -> int: ...
+    def assign_process(self, job_handle: int, process_handle: object) -> None: ...
+    def terminate_job(self, job_handle: int | None) -> None: ...
+    def close_job(self, job_handle: int) -> None: ...
+
+
+class _Win32JobApi(_WindowsJobApi):
+    """Win32 Job Object implementation; no process is launched by construction."""
+
+    _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000
+    _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS = 9
+
+    class _IO_COUNTERS(ctypes.Structure):
+        _fields_ = [
+            ("ReadOperationCount", ctypes.c_ulonglong),
+            ("WriteOperationCount", ctypes.c_ulonglong),
+            ("OtherOperationCount", ctypes.c_ulonglong),
+            ("ReadTransferCount", ctypes.c_ulonglong),
+            ("WriteTransferCount", ctypes.c_ulonglong),
+            ("OtherTransferCount", ctypes.c_ulonglong),
+        ]
+
+    class _BASIC_LIMIT_INFORMATION(ctypes.Structure):
+        _fields_ = [
+            ("PerProcessUserTimeLimit", ctypes.c_longlong),
+            ("PerJobUserTimeLimit", ctypes.c_longlong),
+            ("LimitFlags", wintypes.DWORD),
+            ("MinimumWorkingSetSize", ctypes.c_size_t),
+            ("MaximumWorkingSetSize", ctypes.c_size_t),
+            ("ActiveProcessLimit", wintypes.DWORD),
+            ("Affinity", ctypes.c_size_t),
+            ("PriorityClass", wintypes.DWORD),
+            ("SchedulingClass", wintypes.DWORD),
+        ]
+
+    class _EXTENDED_LIMIT_INFORMATION(ctypes.Structure):
+        _fields_ = [
+            ("BasicLimitInformation", _BASIC_LIMIT_INFORMATION),
+            ("IoInfo", _IO_COUNTERS),
+            ("ProcessMemoryLimit", ctypes.c_size_t),
+            ("JobMemoryLimit", ctypes.c_size_t),
+            ("PeakProcessMemoryUsed", ctypes.c_size_t),
+            ("PeakJobMemoryUsed", ctypes.c_size_t),
+        ]
+
+    def __init__(self) -> None:
+        _require_windows()
+        assert _kernel32 is not None
+        _kernel32.CreateJobObjectW.argtypes = [wintypes.LPVOID, wintypes.LPCWSTR]
+        _kernel32.CreateJobObjectW.restype = wintypes.HANDLE
+        _kernel32.SetInformationJobObject.argtypes = [
+            wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD
+        ]
+        _kernel32.SetInformationJobObject.restype = wintypes.BOOL
+        _kernel32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+        _kernel32.AssignProcessToJobObject.restype = wintypes.BOOL
+        _kernel32.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
+        _kernel32.TerminateJobObject.restype = wintypes.BOOL
+
+    def create_kill_on_close_job(self) -> int:
+        assert _kernel32 is not None
+        handle = _kernel32.CreateJobObjectW(None, None)
+        value = _normalize_handle_value(handle)
+        if value is None or value == _INVALID_HANDLE_VALUE or value == 0:
+            raise _win_error("CreateJobObjectW")
+        info = self._EXTENDED_LIMIT_INFORMATION()
+        info.BasicLimitInformation.LimitFlags = self._JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        if not _kernel32.SetInformationJobObject(
+            wintypes.HANDLE(value),
+            self._JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS,
+            ctypes.byref(info),
+            ctypes.sizeof(info),
+        ):
+            error = _win_error("SetInformationJobObject(KILL_ON_JOB_CLOSE)")
+            _close_handle(value)
+            raise error
+        return int(value)
+
+    def assign_process(self, job_handle: int, process_handle: object) -> None:
+        assert _kernel32 is not None
+        if process_handle is None:
+            raise StorageSupervisorError("Popen process handle is unavailable for Job assignment")
+        if not _kernel32.AssignProcessToJobObject(
+            wintypes.HANDLE(job_handle), wintypes.HANDLE(process_handle)
+        ):
+            raise _win_error("AssignProcessToJobObject")
+
+    def terminate_job(self, job_handle: int | None) -> None:
+        assert _kernel32 is not None
+        if job_handle is None:
+            raise StorageSupervisorError("Job Object handle is unavailable")
+        if not _kernel32.TerminateJobObject(wintypes.HANDLE(job_handle), 70):
+            raise _win_error("TerminateJobObject")
+
+    def close_job(self, job_handle: int) -> None:
+        _close_handle(job_handle)
 
 
 class WindowsOwnerRecordStore(OwnerRecordStore):
