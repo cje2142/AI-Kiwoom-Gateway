@@ -630,11 +630,14 @@ class WindowsProcessBackend(ProcessBackend):
     def _rollback_created_job(self, timeout_sec: float) -> None:
         job = self._job_handle
         process = self._process_handle
-        if job is not None:
-            # Creation-time JOB_LIST means any successfully created child is
-            # already assigned. Terminate the full job, not just the root child.
+        if job is not None and (self._job_assigned or process is None):
+            # A confirmed Job member (or a partially returned CreateProcess
+            # result without a retained process handle) is terminated as a tree.
             self._job_api.terminate_job(job)
         elif process is not None:
+            # Membership was not confirmed. The primary thread is still
+            # suspended, so terminate only the exact retained child handle;
+            # no child code has run and it cannot yet have created descendants.
             self._terminate_and_confirm_child(timeout_sec)
         if not self._wait_for_child_and_job_empty(timeout_sec):
             raise StorageSupervisorError(
