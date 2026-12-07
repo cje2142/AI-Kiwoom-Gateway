@@ -215,18 +215,31 @@ class StorageHostSupervisor:
         record: ProcessOwnerRecord | None,
         identity: ProcessIdentity | None,
     ) -> None:
+        process_exit_confirmed = identity is None
         if identity is not None:
             observed = await self._backend.inspect(identity.pid)
             if observed == identity:
                 await self._backend.terminate(identity)
-                exited = await self._backend.wait_exit(identity, self._shutdown_timeout_sec)
-                if not exited:
-                    raise StorageSupervisorError("startup rollback could not confirm child exit")
-        try:
-            await self._host.stop()
-        finally:
-            if record is not None:
-                await self._owner_store.remove_if_matches(record)
+                process_exit_confirmed = await self._backend.wait_exit(
+                    identity, self._shutdown_timeout_sec
+                )
+                if not process_exit_confirmed:
+                    raise StorageSupervisorError(
+                        "startup rollback could not confirm direct-child and Job descendant exit"
+                    )
+            else:
+                raise StorageSupervisorError(
+                    "startup rollback refused unverified child identity; owner record retained"
+                )
+        await self._host.stop()
+        owner_record_removed = record is None
+        if record is not None and process_exit_confirmed:
+            owner_record_removed = await self._owner_store.remove_if_matches(record)
+            if not owner_record_removed:
+                raise StorageSupervisorError(
+                    "startup rollback owner record changed; manual reconciliation required"
+                )
+        if process_exit_confirmed and owner_record_removed:
             self._identity = None
             self._owner_record = None
 
@@ -267,15 +280,20 @@ class StorageHostSupervisor:
 
         identity = self._identity
         record = self._owner_record
+        process_exit_confirmed = identity is None
         if identity is not None:
             try:
                 observed = await self._backend.inspect(identity.pid)
                 if observed != identity:
                     raise StorageSupervisorError("refusing to terminate unverified/reused PID")
                 await self._backend.terminate(identity)
-                exited = await self._backend.wait_exit(identity, self._shutdown_timeout_sec)
-                if not exited:
-                    raise StorageSupervisorError("child process did not exit before shutdown deadline")
+                process_exit_confirmed = await self._backend.wait_exit(
+                    identity, self._shutdown_timeout_sec
+                )
+                if not process_exit_confirmed:
+                    raise StorageSupervisorError(
+                        "child process or Job descendants did not exit before shutdown deadline"
+                    )
             except BaseException as exc:
                 errors.append(exc)
 
@@ -284,19 +302,27 @@ class StorageHostSupervisor:
             await asyncio.gather(self._exit_monitor, return_exceptions=True)
             self._exit_monitor = None
 
-        if record is not None:
+        owner_record_removed = record is None
+        if record is not None and process_exit_confirmed:
             try:
-                removed = await self._owner_store.remove_if_matches(record)
-                if not removed:
+                owner_record_removed = await self._owner_store.remove_if_matches(record)
+                if not owner_record_removed:
                     errors.append(StorageSupervisorError("owner record changed; refusing to remove it"))
             except BaseException as exc:
                 errors.append(exc)
+        elif record is not None:
+            # Retain the cross-process duplicate-start guard until the backend
+            # proves the direct child and every process in its Job have exited.
+            errors.append(StorageSupervisorError(
+                "owner record retained because process/Job exit was not confirmed"
+            ))
 
         if prior_failure is not None:
             errors.insert(0, StorageSupervisorError(prior_failure))
         self._state = SupervisorState.FAILED if errors else SupervisorState.CLOSED
         self._failure_reason = type(errors[0]).__name__ if errors else None
-        self._identity = None
-        self._owner_record = None
+        if process_exit_confirmed and owner_record_removed:
+            self._identity = None
+            self._owner_record = None
         if errors:
             raise StorageSupervisorError("Storage Host supervisor shutdown failed") from errors[0]
