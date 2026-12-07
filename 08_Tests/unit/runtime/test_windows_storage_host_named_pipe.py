@@ -17,6 +17,7 @@ from ai_kiwoom_gateway.runtime.storage_host_supervisor import (
 )
 from ai_kiwoom_gateway.runtime.windows_storage_host_named_pipe import (
     NamedPipeError,
+    NamedPipeHostControlServer,
     NamedPipeHostReadiness,
     NativePipeServer,
 )
@@ -269,3 +270,121 @@ async def test_supervisor_uses_pipe_hostreadiness_and_does_not_force_terminate_a
     await supervisor.stop()
     assert supervisor.state is SupervisorState.CLOSED
     assert backend.terminated == 0
+
+class FakeServerConnection:
+    def __init__(self, peer_pid, frames):
+        self.peer = peer_pid
+        self.frames = list(frames)
+        self.writes = []
+        self.closed = False
+
+    async def client_pid(self):
+        return self.peer
+
+    async def read_frame(self, *, timeout_sec):
+        return self.frames.pop(0)
+
+    async def write_frame(self, payload, *, timeout_sec):
+        from ai_kiwoom_gateway.runtime.storage_host_readiness_protocol import decode_message
+        self.writes.append(decode_message(
+            payload.rstrip(b"\\\\n"),
+            expected_instance_id="server-test",
+        ))
+
+    async def close(self):
+        self.closed = True
+
+
+class FakeListener:
+    def __init__(self, connection):
+        self.connection = connection
+        self.closed = False
+        self.accepted = False
+
+    async def accept(self, *, timeout_sec):
+        if self.accepted:
+            await asyncio.sleep(timeout_sec)
+            raise TimeoutError("listener drained")
+        self.accepted = True
+        return self.connection
+
+    async def close(self):
+        self.closed = True
+
+
+class FakeApplication:
+    def __init__(self):
+        self.health_snapshot = {
+            "host_state": "RUNNING",
+            "readiness": "READY",
+            "healthy": True,
+            "runners": {"feed": "RUNNING"},
+        }
+        self.stop_calls = 0
+
+    async def stop(self):
+        self.stop_calls += 1
+        self.health_snapshot = {
+            "host_state": "CLOSED",
+            "readiness": "CLOSED",
+            "healthy": False,
+            "runners": {"feed": "DONE"},
+        }
+
+
+@pytest.mark.asyncio
+async def test_host_control_server_maps_status_and_flushes_stop_acceptance_before_stop():
+    from ai_kiwoom_gateway.runtime.storage_host_readiness_protocol import (
+        ReadinessMessage, encode_message
+    )
+
+    instance = "server-test"
+    app = FakeApplication()
+    get_status = ReadinessMessage(1, instance, "req-1", "GET_STATUS", {})
+    stop = ReadinessMessage(1, instance, "req-2", "STOP", {"reason": "test"})
+    connection = FakeServerConnection(
+        900,
+        [encode_message(get_status), encode_message(stop)],
+    )
+    listener = FakeListener(connection)
+    server = NamedPipeHostControlServer(
+        instance_id=instance,
+        expected_parent_pid=900,
+        application=app,
+        listener=listener,
+        io_timeout_sec=0.1,
+    )
+    server.start()
+    await server.wait_closed(0.5)
+
+    assert [item.type for item in connection.writes] == [
+        "STATUS", "STOP_ACCEPTED", "STOPPED"
+    ]
+    assert connection.writes[0].payload["healthy"] is True
+    assert app.stop_calls == 1
+    assert connection.closed is True
+    assert listener.closed is True
+
+
+@pytest.mark.asyncio
+async def test_host_control_server_rejects_unexpected_parent_pid_before_request():
+    from ai_kiwoom_gateway.runtime.storage_host_readiness_protocol import (
+        ReadinessMessage, encode_message
+    )
+
+    instance = "server-test"
+    app = FakeApplication()
+    request = ReadinessMessage(1, instance, "req-1", "GET_STATUS", {})
+    connection = FakeServerConnection(901, [encode_message(request)])
+    listener = FakeListener(connection)
+    server = NamedPipeHostControlServer(
+        instance_id=instance,
+        expected_parent_pid=900,
+        application=app,
+        listener=listener,
+        io_timeout_sec=0.1,
+    )
+    server.start()
+    await server.wait_closed(0.5)
+    assert connection.writes == []
+    assert app.stop_calls == 0
