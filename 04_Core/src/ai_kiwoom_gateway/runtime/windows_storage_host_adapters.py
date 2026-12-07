@@ -299,17 +299,21 @@ class WindowsProcessBackend(ProcessBackend):
                 ctypes.byref(kernel), ctypes.byref(user)
             ):
                 raise _win_error("GetProcessTimes")
+            # Check the process handle's signaled state before querying its
+            # image path. Windows may reject QueryFullProcessImageNameW for an
+            # exited process even though OpenProcess returned a valid handle.
+            state = _kernel32.WaitForSingleObject(handle, 0)
+            if state == _WAIT_OBJECT_0:
+                return None
+            if state != _WAIT_TIMEOUT:
+                raise _win_error("WaitForSingleObject")
+
             path_buffer = ctypes.create_unicode_buffer(32768)
             path_length = wintypes.DWORD(len(path_buffer))
             if not _kernel32.QueryFullProcessImageNameW(
                 handle, 0, path_buffer, ctypes.byref(path_length)
             ):
                 raise _win_error("QueryFullProcessImageNameW")
-            state = _kernel32.WaitForSingleObject(handle, 0)
-            if state == _WAIT_OBJECT_0:
-                return None
-            if state != _WAIT_TIMEOUT:
-                raise _win_error("WaitForSingleObject")
             exe = str(Path(path_buffer.value).resolve(strict=False))
             # This Win32 inspection proves PID + creation time + image path.
             # Windows command-line retrieval is deliberately not approximated:
