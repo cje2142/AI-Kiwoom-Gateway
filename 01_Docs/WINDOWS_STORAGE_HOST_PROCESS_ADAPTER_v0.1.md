@@ -38,7 +38,7 @@ Run the adapter test file together with the existing focused G1 suite, compileal
 - Each WindowsProcessBackend launch creates an unnamed Job Object with JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE.
 - The direct child is assigned to that Job before launch() returns its ProcessIdentity and before the Supervisor can publish Host readiness.
 - Assignment failure is a launch failure. Rollback must positively confirm direct-child exit and close the Job only when cleanup has been confirmed; cleanup failure is surfaced rather than silently ignored.
-- Normal terminate calls TerminateJobObject, then the Supervisor/owner must confirm direct child exit before the Job handle is closed.
+- Normal terminate calls TerminateJobObject. wait_exit() closes the Job handle only after Popen confirms the direct child exited; KILL_ON_JOB_CLOSE then also terminates any remaining assigned descendants.
 - The injectable Job API seam permits unit tests to exercise ordering and failure semantics without native process creation. Native Job Object calls still require owner-run Windows validation.
 - Current scope does not configure breakaway flags; descendants must not opt out of the Job. Nested/parent Job restrictions and assignment failure are fail-closed.
 - No operational Start/Stop wiring or Gateway composition is introduced by this contract.
