@@ -509,7 +509,7 @@ class NamedPipeHostReadiness(HostReadiness):
                 raise
             except (TimeoutError, OSError) as exc:
                 last_error = exc
-            except BaseException as exc:
+            except Exception as exc:
                 last_error = exc
             await asyncio.sleep(min(0.05, max(0.0, deadline - asyncio.get_running_loop().time())))
 
@@ -525,7 +525,7 @@ class NamedPipeHostReadiness(HostReadiness):
                     return True
             except asyncio.CancelledError:
                 raise
-            except BaseException:
+            except Exception:
                 self._failure = "IPC_UNAVAILABLE"
                 return True
             await asyncio.sleep(min(0.1, max(0.0, deadline - asyncio.get_running_loop().time())))
