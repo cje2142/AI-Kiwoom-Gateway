@@ -209,7 +209,7 @@ class _PROCESS_INFORMATION(ctypes.Structure):
 
 def _windows_quote_argument(value: str) -> str:
     """Quote one argument using Microsoft command-line backslash rules."""
-    if value and not any(ch in value for ch in ' \t\n\v\f\r"'):
+    if value and not any(ch in value for ch in (" ", chr(9), chr(10), chr(11), chr(12), chr(13), chr(34))):
         return value
     output = ['"']
     slashes = 0
@@ -244,11 +244,11 @@ def _build_unicode_environment_block(env: dict[str, str] | None):
     for key, value in env.items():
         if not isinstance(key, str) or not isinstance(value, str):
             raise ValueError("environment keys and values must be strings")
-        if not key or "=" in key or "\x00" in key or "\x00" in value:
+        if not key or "=" in key or chr(0) in key or chr(0) in value:
             raise ValueError("environment contains an invalid key or NUL")
         pairs.append(f"{key}={value}")
     pairs.sort(key=str.casefold)
-    return ctypes.create_unicode_buffer("\x00".join(pairs) + "\x00\x00")
+    return ctypes.create_unicode_buffer(chr(0).join(pairs) + chr(0) + chr(0))
 
 class WindowsProcessBackend(ProcessBackend):
     """Windows child owner using suspended CreateProcessW and Job-first resume."""
