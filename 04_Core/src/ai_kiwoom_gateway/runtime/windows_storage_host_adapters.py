@@ -457,33 +457,28 @@ class WindowsProcessBackend(ProcessBackend):
         attribute_buffer = None
         attribute_list = None
         initialized = False
-        startup_ex = _STARTUPINFOEXW()
+        startup = _STARTUPINFOW()
         try:
-            startup = startup_ex.StartupInfo
             startup.cb = ctypes.sizeof(_STARTUPINFOW)
             startup.dwFlags = _STARTF_USESTDHANDLES
             startup.hStdInput = wintypes.HANDLE(normalized_nul)
             startup.hStdOutput = wintypes.HANDLE(normalized_nul)
             startup.hStdError = wintypes.HANDLE(normalized_nul)
-            startup_ex.lpAttributeList = None
             info = _PROCESS_INFORMATION()
             command = ctypes.create_unicode_buffer(
                 _build_windows_command_line(self._executable, self._argv)
             )
             environment = _build_unicode_environment_block(self._env)
-            flags = (
-                _CREATE_SUSPENDED | _CREATE_NEW_PROCESS_GROUP
-                | _EXTENDED_STARTUPINFO_PRESENT
-            )
+            flags = _CREATE_SUSPENDED | _CREATE_NEW_PROCESS_GROUP
             if environment is not None:
                 flags |= _CREATE_UNICODE_ENVIRONMENT
             env_ptr = ctypes.cast(environment, wintypes.LPVOID) if environment is not None else None
             ok = _kernel32.CreateProcessW(
                 self._executable, command, None, None, True, flags, env_ptr,
-                self._cwd, ctypes.byref(startup_ex.StartupInfo), ctypes.byref(info)
+                self._cwd, ctypes.byref(startup), ctypes.byref(info)
             )
             if not ok:
-                raise _win_error("CreateProcessW(CREATE_SUSPENDED; no JOB_LIST diagnostic)")
+                raise _win_error("CreateProcessW(CREATE_SUSPENDED; STARTUPINFOW baseline)")
             if not info.hProcess or not info.hThread:
                 if info.hProcess:
                     _close_handle(info.hProcess)
