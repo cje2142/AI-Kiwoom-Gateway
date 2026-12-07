@@ -482,7 +482,7 @@ def test_windows_command_line_argument_quoting_and_nul_rejection():
     assert _windows_quote_argument("two words") == '"two words"'
     assert _windows_quote_argument('a"b') == '"a\\\"b"'
     assert _build_windows_command_line(
-        r"C:\\Program Files\\Host.exe", ("serve", "two words")
+        r"C:\Program Files\Host.exe", ("serve", "two words")
     ) == '"C:\\Program Files\\Host.exe" serve "two words"'
     with pytest.raises(ValueError, match="NUL"):
         _build_windows_command_line("host.exe", ("bad\x00arg",))
