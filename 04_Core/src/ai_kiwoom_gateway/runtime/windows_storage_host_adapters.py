@@ -10,7 +10,6 @@ import ctypes
 import hashlib
 import json
 import os
-import subprocess
 import time
 from ctypes import wintypes
 from pathlib import Path
@@ -55,6 +54,11 @@ _LOCKFILE_EXCLUSIVE_LOCK = 0x2
 _LOCKFILE_FAIL_IMMEDIATELY = 0x1
 _ERROR_FILE_EXISTS = 80
 _ERROR_ALREADY_EXISTS = 183
+
+_CREATE_SUSPENDED = 0x00000004
+_CREATE_NEW_PROCESS_GROUP = 0x00000200
+_CREATE_UNICODE_ENVIRONMENT = 0x00000400
+_STARTF_USESTDHANDLES = 0x00000100
 
 
 class WindowsAdapterUnavailable(StorageSupervisorError):
@@ -116,6 +120,14 @@ def _configure_api() -> None:
     _kernel32.GetExitCodeProcess.restype = wintypes.BOOL
     _kernel32.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
     _kernel32.TerminateProcess.restype = wintypes.BOOL
+    _kernel32.CreateProcessW.argtypes = [
+        wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.LPVOID, wintypes.LPVOID,
+        wintypes.BOOL, wintypes.DWORD, wintypes.LPVOID, wintypes.LPCWSTR,
+        ctypes.c_void_p, ctypes.c_void_p,
+    ]
+    _kernel32.CreateProcessW.restype = wintypes.BOOL
+    _kernel32.ResumeThread.argtypes = [wintypes.HANDLE]
+    _kernel32.ResumeThread.restype = wintypes.DWORD
     _kernel32.CreateFileW.argtypes = [
         wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
         wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE,
@@ -154,6 +166,82 @@ def _configure_api() -> None:
     _kernel32.MoveFileExW.restype = wintypes.BOOL
 
 
+class _STARTUPINFOW(ctypes.Structure):
+    _fields_ = [
+        ("cb", wintypes.DWORD),
+        ("lpReserved", wintypes.LPWSTR),
+        ("lpDesktop", wintypes.LPWSTR),
+        ("lpTitle", wintypes.LPWSTR),
+        ("dwX", wintypes.DWORD),
+        ("dwY", wintypes.DWORD),
+        ("dwXSize", wintypes.DWORD),
+        ("dwYSize", wintypes.DWORD),
+        ("dwXCountChars", wintypes.DWORD),
+        ("dwYCountChars", wintypes.DWORD),
+        ("dwFillAttribute", wintypes.DWORD),
+        ("dwFlags", wintypes.DWORD),
+        ("wShowWindow", wintypes.WORD),
+        ("cbReserved2", wintypes.WORD),
+        ("lpReserved2", ctypes.POINTER(ctypes.c_ubyte)),
+        ("hStdInput", wintypes.HANDLE),
+        ("hStdOutput", wintypes.HANDLE),
+        ("hStdError", wintypes.HANDLE),
+    ]
+
+
+class _PROCESS_INFORMATION(ctypes.Structure):
+    _fields_ = [
+        ("hProcess", wintypes.HANDLE),
+        ("hThread", wintypes.HANDLE),
+        ("dwProcessId", wintypes.DWORD),
+        ("dwThreadId", wintypes.DWORD),
+    ]
+
+
+def _windows_quote_argument(value: str) -> str:
+    """Quote one argument using Microsoft command-line backslash rules."""
+    if value and not any(ch in value for ch in ' \\t\\n\\v"'):
+        return value
+    output = ['"']
+    slashes = 0
+    for char in value:
+        if char == "\\\\":
+            slashes += 1
+        elif char == '"':
+            output.append("\\\\" * (slashes * 2 + 1))
+            output.append('"')
+            slashes = 0
+        else:
+            if slashes:
+                output.append("\\\\" * slashes)
+                slashes = 0
+            output.append(char)
+    if slashes:
+        output.append("\\\\" * (slashes * 2))
+    output.append('"')
+    return "".join(output)
+
+
+def _build_windows_command_line(executable: str, argv: Sequence[str]) -> str:
+    if any("\\x00" in item for item in (executable, *argv)):
+        raise ValueError("Windows command line cannot contain NUL")
+    return " ".join(_windows_quote_argument(item) for item in (executable, *argv))
+
+
+def _build_unicode_environment_block(env: dict[str, str] | None):
+    if env is None:
+        return None
+    pairs: list[str] = []
+    for key, value in env.items():
+        if not isinstance(key, str) or not isinstance(value, str):
+            raise ValueError("environment keys and values must be strings")
+        if not key or "=" in key or "\\x00" in key or "\\x00" in value:
+            raise ValueError("environment contains an invalid key or NUL")
+        pairs.append(f"{key}={value}")
+    pairs.sort(key=str.casefold)
+    return ctypes.create_unicode_buffer("\\x00".join(pairs) + "\\x00\\x00")
+
+
 def _normalize_handle_value(handle: int | ctypes.c_void_p | None) -> int | None:
     """Normalize ctypes handle returns to an unsigned pointer-sized integer.
 
@@ -190,34 +278,23 @@ def _command_fingerprint(argv: Sequence[str], cwd: str) -> str:
 
 
 class WindowsProcessBackend(ProcessBackend):
-    """Windows child-process owner using exact process handles and identities.
-
-    The process is started with an absolute executable path, explicit argv,
-    shell=False, a minimal inherited environment and CREATE_NEW_PROCESS_GROUP.
-    The returned Popen handle is retained so wait/terminate never reopen by PID.
-    """
+    """Windows child owner using suspended CreateProcessW and Job-first resume."""
 
     def __init__(
-        self,
-        *,
-        executable: str,
-        argv: Sequence[str],
-        cwd: str,
-        env: dict[str, str] | None = None,
-        terminate_exit_code: int = 70,
+        self, *, executable: str, argv: Sequence[str], cwd: str,
+        env: dict[str, str] | None = None, terminate_exit_code: int = 70,
         job_api: "_WindowsJobApi | None" = None,
     ) -> None:
         if os.name != "nt":
             raise WindowsAdapterUnavailable("WindowsProcessBackend requires Windows")
-        exe = Path(executable)
-        workdir = Path(cwd)
+        exe, workdir = Path(executable), Path(cwd)
         if not exe.is_absolute() or not workdir.is_absolute():
             raise ValueError("executable and cwd must be absolute paths")
         if not exe.name.lower().endswith(".exe"):
             raise ValueError("Storage Host executable must be a Windows .exe")
         if not argv or any(not isinstance(x, str) or not x for x in argv):
             raise ValueError("argv must contain non-empty strings")
-        if any("\x00" in x for x in argv):
+        if any("\\x00" in x for x in argv):
             raise ValueError("argv cannot contain NUL")
         self._executable = str(exe.resolve(strict=False))
         self._argv = tuple(argv)
@@ -227,77 +304,132 @@ class WindowsProcessBackend(ProcessBackend):
         self._job_api = job_api if job_api is not None else _Win32JobApi()
         self._job_handle: int | None = None
         self._job_assigned = False
-        self._child: subprocess.Popen[bytes] | None = None
+        self._process_handle: int | None = None
+        self._thread_handle: int | None = None
+        self._pid: int | None = None
         self._identity: ProcessIdentity | None = None
         self._lock = asyncio.Lock()
 
     async def launch(self) -> ProcessIdentity:
         _require_windows()
         async with self._lock:
-            if self._child is not None and self._child.poll() is None:
+            if self._process_handle is not None and self._process_state() == _WAIT_TIMEOUT:
                 raise StorageSupervisorError("Windows Storage Host child already launched")
-            creationflags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
-            child = subprocess.Popen(
-                [self._executable, *self._argv],
-                cwd=self._cwd,
-                env=self._env,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                shell=False,
-                close_fds=True,
-                creationflags=creationflags,
-            )
-            # Retain the just-created Popen handle before inspection so the
-            # identity inspector can attach the configured argv/cwd fingerprint
-            # only to this exact child. Clear it again on every failed launch.
-            self._child = child
+            self._reset_exited_process_handles()
             try:
-                # Create and assign the child to a kill-on-close Job Object
-                # before publishing identity/readiness to the supervisor.
-                job_handle = await asyncio.to_thread(self._job_api.create_kill_on_close_job)
-                self._job_handle = job_handle
-                await asyncio.to_thread(self._job_api.assign_process, job_handle, getattr(child, "_handle", None))
+                info = await asyncio.to_thread(self._create_suspended_process)
+                self._process_handle = int(info.hProcess)
+                self._thread_handle = int(info.hThread)
+                self._pid = int(info.dwProcessId)
+                self._job_handle = await asyncio.to_thread(self._job_api.create_kill_on_close_job)
+                await asyncio.to_thread(
+                    self._job_api.assign_process, self._job_handle, self._process_handle
+                )
                 self._job_assigned = True
-                identity = await asyncio.to_thread(self._inspect_exact, child.pid)
-                if identity is None:
-                    raise StorageSupervisorError("launched Storage Host process identity could not be verified")
-                expected_fingerprint = _command_fingerprint(self._argv, self._cwd)
+
+                raw_identity = await asyncio.to_thread(self._inspect_exact, self._pid)
+                if raw_identity is None:
+                    raise StorageSupervisorError("suspended child identity could not be verified")
                 identity = ProcessIdentity(
-                    pid=identity.pid,
-                    creation_time_ns=identity.creation_time_ns,
-                    executable=identity.executable,
-                    command_fingerprint=expected_fingerprint,
+                    pid=raw_identity.pid,
+                    creation_time_ns=raw_identity.creation_time_ns,
+                    executable=raw_identity.executable,
+                    command_fingerprint=_command_fingerprint(self._argv, self._cwd),
                 )
                 self._validate_launched_identity(identity)
+
+                thread_handle = self._thread_handle
+                if thread_handle is None:
+                    raise StorageSupervisorError("primary thread handle is unavailable")
+                prior_count = await asyncio.to_thread(self._resume_thread, thread_handle)
+                if prior_count == 0xFFFFFFFF:
+                    raise _win_error("ResumeThread")
+                _close_handle(thread_handle)
+                self._thread_handle = None
+                self._identity = identity
+                return identity
             except BaseException as launch_error:
                 cleanup_error: BaseException | None = None
                 try:
-                    # Closing a kill-on-close job terminates assigned descendants.
                     await asyncio.to_thread(self._close_job)
                 except BaseException as exc:
                     cleanup_error = exc
                 try:
-                    if child.poll() is None:
-                        child.terminate()
-                    await asyncio.wait_for(asyncio.to_thread(child.wait), timeout=5.0)
+                    await asyncio.to_thread(self._terminate_and_confirm_child, 5.0)
                 except BaseException as exc:
                     cleanup_error = cleanup_error or exc
-                if child.poll() is None:
-                    cleanup_error = cleanup_error or StorageSupervisorError(
-                        "launch rollback could not confirm child exit"
-                    )
-                self._child = None
+                try:
+                    self._close_process_handles()
+                except BaseException as exc:
+                    cleanup_error = cleanup_error or exc
                 self._identity = None
                 if cleanup_error is not None:
                     raise StorageSupervisorError(
-                        "process launch failed and child/job cleanup could not be confirmed"
+                        "suspended process launch failed; cleanup could not be confirmed"
                     ) from cleanup_error
                 raise StorageSupervisorError(
-                    "process launch failed; child/job cleanup was confirmed"
+                    "suspended process launch failed; cleanup was confirmed"
                 ) from launch_error
-            self._identity = identity
-            return identity
+
+    def _create_suspended_process(self) -> _PROCESS_INFORMATION:
+        _configure_api()
+        assert _kernel32 is not None
+        startup = _STARTUPINFOW()
+        startup.cb = ctypes.sizeof(startup)
+        startup.dwFlags = _STARTF_USESTDHANDLES
+        startup.hStdInput = wintypes.HANDLE(0)
+        startup.hStdOutput = wintypes.HANDLE(0)
+        startup.hStdError = wintypes.HANDLE(0)
+        info = _PROCESS_INFORMATION()
+        command = ctypes.create_unicode_buffer(
+            _build_windows_command_line(self._executable, self._argv)
+        )
+        environment = _build_unicode_environment_block(self._env)
+        flags = _CREATE_SUSPENDED | _CREATE_NEW_PROCESS_GROUP
+        if environment is not None:
+            flags |= _CREATE_UNICODE_ENVIRONMENT
+        env_ptr = ctypes.cast(environment, wintypes.LPVOID) if environment is not None else None
+        ok = _kernel32.CreateProcessW(
+            self._executable, command, None, None, False, flags, env_ptr,
+            self._cwd, ctypes.byref(startup), ctypes.byref(info)
+        )
+        if not ok:
+            raise _win_error("CreateProcessW(CREATE_SUSPENDED)")
+        if not info.hProcess or not info.hThread:
+            if info.hProcess:
+                _close_handle(info.hProcess)
+            if info.hThread:
+                _close_handle(info.hThread)
+            raise StorageSupervisorError("CreateProcessW returned incomplete process information")
+        return info
+
+    @staticmethod
+    def _resume_thread(thread_handle: int) -> int:
+        _configure_api()
+        assert _kernel32 is not None
+        return int(_kernel32.ResumeThread(wintypes.HANDLE(thread_handle)))
+
+    def _process_state(self) -> int:
+        _configure_api()
+        assert _kernel32 is not None
+        if self._process_handle is None:
+            return _WAIT_OBJECT_0
+        return int(_kernel32.WaitForSingleObject(wintypes.HANDLE(self._process_handle), 0))
+
+    def _reset_exited_process_handles(self) -> None:
+        if self._process_handle is not None and self._process_state() == _WAIT_TIMEOUT:
+            raise StorageSupervisorError("cannot replace a running Storage Host child")
+        self._close_process_handles()
+        self._close_job()
+
+    def _close_process_handles(self) -> None:
+        if self._thread_handle is not None:
+            _close_handle(self._thread_handle)
+            self._thread_handle = None
+        if self._process_handle is not None:
+            _close_handle(self._process_handle)
+            self._process_handle = None
+        self._pid = None
 
     def _validate_launched_identity(self, identity: ProcessIdentity) -> None:
         if os.path.normcase(identity.executable) != os.path.normcase(self._executable):
@@ -317,97 +449,72 @@ class WindowsProcessBackend(ProcessBackend):
                 return None
             raise ctypes.WinError(code, "OpenProcess")
         try:
-            created = wintypes.FILETIME()
-            exited = wintypes.FILETIME()
-            kernel = wintypes.FILETIME()
-            user = wintypes.FILETIME()
+            created, exited, kernel, user = (
+                wintypes.FILETIME(), wintypes.FILETIME(),
+                wintypes.FILETIME(), wintypes.FILETIME()
+            )
             if not _kernel32.GetProcessTimes(
                 handle, ctypes.byref(created), ctypes.byref(exited),
                 ctypes.byref(kernel), ctypes.byref(user)
             ):
                 raise _win_error("GetProcessTimes")
-            # Check the process handle's signaled state before querying its
-            # image path. Windows may reject QueryFullProcessImageNameW for an
-            # exited process even though OpenProcess returned a valid handle.
             state = _kernel32.WaitForSingleObject(handle, 0)
             if state == _WAIT_OBJECT_0:
                 return None
             if state != _WAIT_TIMEOUT:
                 raise _win_error("WaitForSingleObject")
-
-            path_buffer = ctypes.create_unicode_buffer(32768)
-            path_length = wintypes.DWORD(len(path_buffer))
-            if not _kernel32.QueryFullProcessImageNameW(
-                handle, 0, path_buffer, ctypes.byref(path_length)
-            ):
+            buffer = ctypes.create_unicode_buffer(32768)
+            length = wintypes.DWORD(len(buffer))
+            if not _kernel32.QueryFullProcessImageNameW(handle, 0, buffer, ctypes.byref(length)):
                 raise _win_error("QueryFullProcessImageNameW")
-            exe = str(Path(path_buffer.value).resolve(strict=False))
-            # This Win32 inspection proves PID + creation time + image path.
-            # Windows command-line retrieval is deliberately not approximated:
-            # foreign processes receive an unavailable fingerprint and cannot
-            # be adopted or terminated by this backend.
             return ProcessIdentity(
                 pid=int(pid),
                 creation_time_ns=_filetime_to_ns(created),
-                executable=exe,
+                executable=str(Path(buffer.value).resolve(strict=False)),
                 command_fingerprint="sha256:unavailable",
             )
         finally:
             _close_handle(handle)
 
     async def inspect(self, pid: int) -> ProcessIdentity | None:
-        identity = await asyncio.to_thread(self._inspect_exact, pid)
-        if identity is None:
+        raw = await asyncio.to_thread(self._inspect_exact, pid)
+        if raw is None:
             return None
-        # Never synthesize command identity for a foreign process. The exact
-        # Popen child is known to this instance; compare its PID/executable and
-        # attach the configured launch fingerprint only while it is retained.
-        child = self._child
-        if child is not None and child.pid == pid:
-            if os.path.normcase(identity.executable) != os.path.normcase(self._executable):
-                return identity
+        if self._pid == pid and self._identity is not None:
             return ProcessIdentity(
-                pid=identity.pid,
-                creation_time_ns=identity.creation_time_ns,
-                executable=identity.executable,
-                command_fingerprint=_command_fingerprint(self._argv, self._cwd),
+                pid=raw.pid, creation_time_ns=raw.creation_time_ns,
+                executable=raw.executable,
+                command_fingerprint=self._identity.command_fingerprint,
             )
-        return identity
+        return raw
 
     async def wait_exit(self, identity: ProcessIdentity, timeout_sec: float) -> bool:
         if timeout_sec <= 0:
             raise ValueError("timeout_sec must be positive")
-        child = self._child
-        if child is not None and self._identity == identity:
-            try:
-                await asyncio.wait_for(asyncio.to_thread(child.wait), timeout=timeout_sec)
-                # The direct child is confirmed exited; closing a Job with
-                # KILL_ON_JOB_CLOSE now also reaps any remaining descendants.
-                await asyncio.to_thread(self._close_job)
-                return True
-            except TimeoutError:
-                return False
+        if self._pid == identity.pid and self._identity == identity:
+            deadline = time.monotonic() + timeout_sec
+            while time.monotonic() < deadline:
+                state = self._process_state()
+                if state == _WAIT_OBJECT_0:
+                    await asyncio.to_thread(self._close_job)
+                    return True
+                if state != _WAIT_TIMEOUT:
+                    raise _win_error("WaitForSingleObject(child process)")
+                await asyncio.sleep(min(0.05, max(0.0, deadline - time.monotonic())))
+            return False
         deadline = time.monotonic() + timeout_sec
         while time.monotonic() < deadline:
-            observed = await self.inspect(identity.pid)
-            if observed != identity:
+            if await self.inspect(identity.pid) != identity:
                 return True
             await asyncio.sleep(min(0.05, max(0.0, deadline - time.monotonic())))
         return False
 
     async def terminate(self, identity: ProcessIdentity) -> None:
         _require_windows()
-        child = self._child
-        if child is None or self._identity != identity:
-            raise StorageSupervisorError("refusing to terminate a process not owned by this backend instance")
-        observed = await self.inspect(identity.pid)
-        if observed != identity:
+        if self._process_handle is None or self._identity != identity:
+            raise StorageSupervisorError("refusing to terminate a process not owned by this backend")
+        if await self.inspect(identity.pid) != identity:
             raise StorageSupervisorError("refusing to terminate unverified or reused PID")
-        # Terminate through the exact Win32 process HANDLE validated above.
-        # Do not call Popen.terminate(), which may reopen by PID internally.
-        # Job termination targets the owned process tree. Closing the Job
-        # handle alone is not used during normal Stop; terminate explicitly and
-        # then confirm the direct child's exit through the retained Popen handle.
         await asyncio.to_thread(self._job_api.terminate_job, self._job_handle)
 
     def _close_job(self) -> None:
@@ -419,52 +526,30 @@ class WindowsProcessBackend(ProcessBackend):
         self._job_assigned = False
 
     def close_job_after_exit(self) -> None:
-        """Close the Job handle only after the caller confirmed child exit."""
-        child = self._child
-        if child is not None and child.poll() is None:
+        if self._process_handle is not None and self._process_state() == _WAIT_TIMEOUT:
             raise StorageSupervisorError("refusing to close Job Object while child is running")
         self._close_job()
 
-    def _terminate_exact_handle(self, pid: int) -> None:
-        # Use the HANDLE retained by Popen (not a second PID lookup) so PID
-        # reuse cannot redirect termination to an unrelated process.
+    def _terminate_and_confirm_child(self, timeout_sec: float) -> None:
+        handle = self._process_handle
+        if handle is None:
+            return
         _configure_api()
         assert _kernel32 is not None
-        child = self._child
-        identity = self._identity
-        if child is None or identity is None or child.pid != pid:
-            raise StorageSupervisorError("no exact Popen process handle is retained")
-        handle = getattr(child, "_handle", None)
-        if handle is None or handle == _INVALID_HANDLE_VALUE:
-            raise StorageSupervisorError("retained process handle is unavailable")
-        process_handle = wintypes.HANDLE(handle)
-        created = wintypes.FILETIME()
-        exited = wintypes.FILETIME()
-        kernel = wintypes.FILETIME()
-        user = wintypes.FILETIME()
-        if not _kernel32.GetProcessTimes(
-            process_handle, ctypes.byref(created), ctypes.byref(exited),
-            ctypes.byref(kernel), ctypes.byref(user)
-        ):
-            raise _win_error("GetProcessTimes(retained child handle)")
-        path_buffer = ctypes.create_unicode_buffer(32768)
-        path_length = wintypes.DWORD(len(path_buffer))
-        if not _kernel32.QueryFullProcessImageNameW(
-            process_handle, 0, path_buffer, ctypes.byref(path_length)
-        ):
-            raise _win_error("QueryFullProcessImageNameW(retained child handle)")
-        observed_creation = _filetime_to_ns(created)
-        observed_executable = str(Path(path_buffer.value).resolve(strict=False))
-        if (
-            observed_creation != identity.creation_time_ns
-            or os.path.normcase(observed_executable) != os.path.normcase(identity.executable)
-        ):
-            raise StorageSupervisorError("retained process handle identity changed")
-        state = _kernel32.WaitForSingleObject(process_handle, 0)
-        if state != _WAIT_TIMEOUT:
-            raise StorageSupervisorError("refusing termination of an exited or unverifiable process")
-        if not _kernel32.TerminateProcess(process_handle, self._terminate_exit_code):
-            raise _win_error("TerminateProcess(retained exact handle)")
+        native = wintypes.HANDLE(handle)
+        state = _kernel32.WaitForSingleObject(native, 0)
+        if state == _WAIT_TIMEOUT:
+            if not _kernel32.TerminateProcess(native, self._terminate_exit_code):
+                raise _win_error("TerminateProcess(exact child handle)")
+        elif state != _WAIT_OBJECT_0:
+            raise _win_error("WaitForSingleObject(child before rollback)")
+        state = _kernel32.WaitForSingleObject(native, max(1, int(timeout_sec * 1000)))
+        if state != _WAIT_OBJECT_0:
+            if state == _WAIT_TIMEOUT:
+                raise StorageSupervisorError("child did not exit within rollback deadline")
+            raise _win_error("WaitForSingleObject(child rollback)")
+
+
 
 
 class _JOB_IO_COUNTERS(ctypes.Structure):
