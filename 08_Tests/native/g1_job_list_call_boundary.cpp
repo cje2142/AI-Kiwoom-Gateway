@@ -15,8 +15,9 @@ static std::wstring Quote(const std::wstring& value) {
     std::wstring out = L"\"";
     unsigned int slashes = 0;
     for (wchar_t ch : value) {
-        if (ch == L'\\') ++slashes;
-        else if (ch == L'"') {
+        if (ch == L'\\') {
+            ++slashes;
+        } else if (ch == L'"') {
             out.append(slashes * 2 + 1, L'\\');
             out.push_back(L'"');
             slashes = 0;
@@ -42,19 +43,8 @@ int wmain() {
     bool initialized = false;
     bool childCreated = false;
     bool childResumed = false;
-    bool childConfirmedExited = false;
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION jobInfo{};
     SIZE_T attributeBytes = 0;
-    HANDLE jobs[1] = {};
-    STARTUPINFOEXW startup{};
-    SECURITY_ATTRIBUTES sa{};
-    wchar_t pythonExe[32768]{};
-    DWORD envLen = 0;
-    std::wstring executable;
-    std::wstring command;
-    PROCESS_INFORMATION pi{};
-    DWORD flags = CREATE_SUSPENDED | CREATE_NEW_PROCESS_GROUP |
-                  EXTENDED_STARTUPINFO_PRESENT;
 
     job = CreateJobObjectW(nullptr, nullptr);
     DWORD error = job ? ERROR_SUCCESS : GetLastError();
