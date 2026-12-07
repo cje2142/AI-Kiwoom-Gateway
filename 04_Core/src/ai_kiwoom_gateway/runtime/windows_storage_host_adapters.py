@@ -70,6 +70,14 @@ _OPEN_EXISTING = 3
 _FILE_ATTRIBUTE_NORMAL = 0x00000080
 
 
+class _SECURITY_ATTRIBUTES(ctypes.Structure):
+    _fields_ = [
+        ("nLength", wintypes.DWORD),
+        ("lpSecurityDescriptor", wintypes.LPVOID),
+        ("bInheritHandle", wintypes.BOOL),
+    ]
+
+
 class WindowsAdapterUnavailable(StorageSupervisorError):
     pass
 
@@ -425,11 +433,16 @@ class WindowsProcessBackend(ProcessBackend):
         assert _kernel32 is not None
         if self._job_handle is None:
             raise StorageSupervisorError("Job Object must exist before process creation")
+        # STARTF_USESTDHANDLES requires inheritable standard handles.
+        # Reuse this one NUL handle for stdin/stdout/stderr.
+        nul_security = _SECURITY_ATTRIBUTES(
+            ctypes.sizeof(_SECURITY_ATTRIBUTES), None, True
+        )
         nul_handle = _kernel32.CreateFileW(
             "NUL",
             _GENERIC_READ | _GENERIC_WRITE,
             0x00000001 | 0x00000002,
-            None,
+            ctypes.byref(nul_security),
             _OPEN_EXISTING,
             _FILE_ATTRIBUTE_NORMAL,
             None,
