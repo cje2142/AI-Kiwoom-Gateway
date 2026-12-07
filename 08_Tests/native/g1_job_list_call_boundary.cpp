@@ -39,17 +39,30 @@ int wmain() {
     HANDLE thread = nullptr;
     LPPROC_THREAD_ATTRIBUTE_LIST attributeList = nullptr;
     std::vector<BYTE> attributeStorage;
+    bool initialized = false;
     bool childCreated = false;
     bool childResumed = false;
+    bool childConfirmedExited = false;
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION jobInfo{};
+    SIZE_T attributeBytes = 0;
+    HANDLE jobs[1] = {};
+    STARTUPINFOEXW startup{};
+    SECURITY_ATTRIBUTES sa{};
+    wchar_t pythonExe[32768]{};
+    DWORD envLen = 0;
+    std::wstring executable;
+    std::wstring command;
+    PROCESS_INFORMATION pi{};
+    DWORD flags = CREATE_SUSPENDED | CREATE_NEW_PROCESS_GROUP |
+                  EXTENDED_STARTUPINFO_PRESENT;
 
     job = CreateJobObjectW(nullptr, nullptr);
     DWORD error = job ? ERROR_SUCCESS : GetLastError();
     PrintError("CreateJobObjectW", job != nullptr, error);
     if (!job) goto cleanup;
 
+    jobInfo.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
     {
-        JOBOBJECT_EXTENDED_LIMIT_INFORMATION jobInfo{};
-        jobInfo.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
         BOOL ok = SetInformationJobObject(
             job, JobObjectExtendedLimitInformation, &jobInfo, sizeof(jobInfo));
         error = ok ? ERROR_SUCCESS : GetLastError();
@@ -57,32 +70,34 @@ int wmain() {
         if (!ok) goto cleanup;
     }
 
+    SetLastError(ERROR_SUCCESS);
     {
-        SIZE_T bytes = 0;
-        SetLastError(ERROR_SUCCESS);
-        BOOL query = InitializeProcThreadAttributeList(nullptr, 1, 0, &bytes);
+        BOOL query = InitializeProcThreadAttributeList(nullptr, 1, 0, &attributeBytes);
         error = GetLastError();
         printf("InitializeProcThreadAttributeList.size_query.return=%lu\n", query ? 1UL : 0UL);
         printf("InitializeProcThreadAttributeList.size_query.last_error=%lu\n", error);
         printf("InitializeProcThreadAttributeList.size_query.bytes=%llu\n",
-               static_cast<unsigned long long>(bytes));
-        if (query || error != ERROR_INSUFFICIENT_BUFFER || bytes == 0) goto cleanup;
-
-        attributeStorage.resize(bytes);
-        attributeList = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attributeStorage.data());
-        SetLastError(ERROR_SUCCESS);
-        BOOL init = InitializeProcThreadAttributeList(attributeList, 1, 0, &bytes);
-        error = init ? ERROR_SUCCESS : GetLastError();
-        PrintError("InitializeProcThreadAttributeList.initialize", init, error);
-        printf("InitializeProcThreadAttributeList.buffer=%p\n", attributeStorage.data());
-        printf("InitializeProcThreadAttributeList.bytes=%llu\n",
-               static_cast<unsigned long long>(bytes));
-        if (!init) goto cleanup;
+               static_cast<unsigned long long>(attributeBytes));
+        if (query || error != ERROR_INSUFFICIENT_BUFFER || attributeBytes == 0) goto cleanup;
     }
 
+    attributeStorage.resize(attributeBytes);
+    attributeList = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attributeStorage.data());
+    SetLastError(ERROR_SUCCESS);
     {
-        HANDLE jobs[1] = { job };
-        SetLastError(ERROR_SUCCESS);
+        BOOL ok = InitializeProcThreadAttributeList(attributeList, 1, 0, &attributeBytes);
+        error = ok ? ERROR_SUCCESS : GetLastError();
+        PrintError("InitializeProcThreadAttributeList.initialize", ok, error);
+        printf("InitializeProcThreadAttributeList.buffer=%p\n", attributeStorage.data());
+        printf("InitializeProcThreadAttributeList.bytes=%llu\n",
+               static_cast<unsigned long long>(attributeBytes));
+        if (!ok) goto cleanup;
+        initialized = true;
+    }
+
+    jobs[0] = job;
+    SetLastError(ERROR_SUCCESS);
+    {
         BOOL ok = UpdateProcThreadAttribute(
             attributeList, 0, PROC_THREAD_ATTRIBUTE_JOB_LIST,
             jobs, sizeof(jobs), nullptr, nullptr);
@@ -96,100 +111,97 @@ int wmain() {
                static_cast<unsigned long long>(sizeof(jobs)));
         PrintError("UpdateProcThreadAttribute", ok, error);
         if (!ok) goto cleanup;
+    }
 
-        STARTUPINFOEXW startup{};
-        startup.StartupInfo.cb = sizeof(startup);
-        startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    startup.StartupInfo.cb = sizeof(startup);
+    startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    sa.nLength = sizeof(sa);
+    sa.bInheritHandle = TRUE;
+    nulHandle = CreateFileW(
+        L"NUL", GENERIC_READ | GENERIC_WRITE,
+        FILE_SHARE_READ | FILE_SHARE_WRITE, &sa,
+        OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    error = (nulHandle == INVALID_HANDLE_VALUE) ? GetLastError() : ERROR_SUCCESS;
+    PrintError("CreateFileW.NUL", nulHandle != INVALID_HANDLE_VALUE, error);
+    if (nulHandle == INVALID_HANDLE_VALUE) goto cleanup;
 
-        SECURITY_ATTRIBUTES sa{};
-        sa.nLength = sizeof(sa);
-        sa.bInheritHandle = TRUE;
-        nulHandle = CreateFileW(
-            L"NUL", GENERIC_READ | GENERIC_WRITE,
-            FILE_SHARE_READ | FILE_SHARE_WRITE, &sa,
-            OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-        error = (nulHandle == INVALID_HANDLE_VALUE) ? GetLastError() : ERROR_SUCCESS;
-        PrintError("CreateFileW.NUL", nulHandle != INVALID_HANDLE_VALUE, error);
-        if (nulHandle == INVALID_HANDLE_VALUE) goto cleanup;
+    startup.StartupInfo.hStdInput = nulHandle;
+    startup.StartupInfo.hStdOutput = nulHandle;
+    startup.StartupInfo.hStdError = nulHandle;
+    startup.lpAttributeList = attributeList;
 
-        startup.StartupInfo.hStdInput = nulHandle;
-        startup.StartupInfo.hStdOutput = nulHandle;
-        startup.StartupInfo.hStdError = nulHandle;
-        startup.lpAttributeList = attributeList;
+    envLen = GetEnvironmentVariableW(L"PYTHON_EXE", pythonExe, 32768);
+    if (envLen == 0 || envLen >= 32768) {
+        printf("PYTHON_EXE.required=1\n");
+        goto cleanup;
+    }
+    executable.assign(pythonExe);
+    command = Quote(executable) + L" -c \"import time; time.sleep(2)\"";
 
-        wchar_t pythonExe[32768]{};
-        DWORD envLen = GetEnvironmentVariableW(L"PYTHON_EXE", pythonExe, 32768);
-        if (envLen == 0 || envLen >= 32768) {
-            printf("PYTHON_EXE.required=1\n");
-            goto cleanup;
-        }
-        std::wstring executable(pythonExe);
-        std::wstring command = Quote(executable) + L" -c \"import time; time.sleep(2)\"";
-        PROCESS_INFORMATION pi{};
-        DWORD flags = CREATE_SUSPENDED | CREATE_NEW_PROCESS_GROUP |
-                      EXTENDED_STARTUPINFO_PRESENT;
+    printf("CreateProcessW.flags=0x%08lx\n", flags);
+    printf("CreateProcessW.STARTUPINFOEXW.cb=%lu\n", startup.StartupInfo.cb);
+    printf("CreateProcessW.STARTUPINFOEXW.size=%llu\n",
+           static_cast<unsigned long long>(sizeof(startup)));
+    printf("CreateProcessW.STARTUPINFOW.size=%llu\n",
+           static_cast<unsigned long long>(sizeof(STARTUPINFOW)));
+    printf("CreateProcessW.attribute_list=%p\n", startup.lpAttributeList);
+    printf("CreateProcessW.bInheritHandles=1\n");
+    printf("CreateProcessW.std_handles=%p,%p,%p\n",
+           startup.StartupInfo.hStdInput,
+           startup.StartupInfo.hStdOutput,
+           startup.StartupInfo.hStdError);
+    printf("CreateProcessW.application=%ls\n", executable.c_str());
+    printf("CreateProcessW.command=%ls\n", command.c_str());
+    printf("CreateProcessW.cwd=(inherit)\n");
 
-        printf("CreateProcessW.flags=0x%08lx\n", flags);
-        printf("CreateProcessW.STARTUPINFOEXW.cb=%lu\n", startup.StartupInfo.cb);
-        printf("CreateProcessW.STARTUPINFOEXW.size=%llu\n",
-               static_cast<unsigned long long>(sizeof(startup)));
-        printf("CreateProcessW.STARTUPINFOW.size=%llu\n",
-               static_cast<unsigned long long>(sizeof(STARTUPINFOW)));
-        printf("CreateProcessW.attribute_list=%p\n", startup.lpAttributeList);
-        printf("CreateProcessW.bInheritHandles=1\n");
-        printf("CreateProcessW.std_handles=%p,%p,%p\n",
-               startup.StartupInfo.hStdInput,
-               startup.StartupInfo.hStdOutput,
-               startup.StartupInfo.hStdError);
-        printf("CreateProcessW.application=%ls\n", executable.c_str());
-        printf("CreateProcessW.command=%ls\n", command.c_str());
-        printf("CreateProcessW.cwd=(inherit)\n");
-
-        SetLastError(ERROR_SUCCESS);
+    SetLastError(ERROR_SUCCESS);
+    {
         BOOL created = CreateProcessW(
-            executable.c_str(), command.data(), nullptr, nullptr, TRUE,
+            executable.c_str(), &command[0], nullptr, nullptr, TRUE,
             flags, nullptr, nullptr, &startup.StartupInfo, &pi);
         error = created ? ERROR_SUCCESS : GetLastError();
         PrintError("CreateProcessW", created, error);
         if (!created) goto cleanup;
-        childCreated = true;
-        process = pi.hProcess;
-        thread = pi.hThread;
-        printf("CreateProcessW.pid=%lu\n", pi.dwProcessId);
-        printf("CreateProcessW.process_handle=%p\n", process);
-        printf("CreateProcessW.thread_handle=%p\n", thread);
+    }
+    childCreated = true;
+    process = pi.hProcess;
+    thread = pi.hThread;
+    printf("CreateProcessW.pid=%lu\n", pi.dwProcessId);
+    printf("CreateProcessW.process_handle=%p\n", process);
+    printf("CreateProcessW.thread_handle=%p\n", thread);
 
-        {
-            BOOL inJob = FALSE;
-            SetLastError(ERROR_SUCCESS);
-            BOOL queried = IsProcessInJob(process, job, &inJob);
-            error = queried ? ERROR_SUCCESS : GetLastError();
-            printf("IsProcessInJob.process_handle=%p\n", process);
-            printf("IsProcessInJob.job_handle=%p\n", job);
-            PrintError("IsProcessInJob", queried, error);
-            printf("IsProcessInJob.membership=%lu\n", inJob ? 1UL : 0UL);
-            if (!queried || !inJob) goto cleanup;
-        }
-
-        {
-            DWORD resume = ResumeThread(thread);
-            error = (resume == static_cast<DWORD>(-1)) ? GetLastError() : ERROR_SUCCESS;
-            PrintError("ResumeThread", resume != static_cast<DWORD>(-1), error);
-            if (resume == static_cast<DWORD>(-1)) goto cleanup;
-            childResumed = true;
-            CloseHandle(thread);
-            thread = nullptr;
-        }
-        {
-            DWORD waited = WaitForSingleObject(process, 10000);
-            printf("WaitForSingleObject.process=%lu\n", waited);
-            if (waited != WAIT_OBJECT_0) goto cleanup;
-        }
-        result = 0;
+    {
+        BOOL inJob = FALSE;
+        SetLastError(ERROR_SUCCESS);
+        BOOL queried = IsProcessInJob(process, job, &inJob);
+        error = queried ? ERROR_SUCCESS : GetLastError();
+        printf("IsProcessInJob.process_handle=%p\n", process);
+        printf("IsProcessInJob.job_handle=%p\n", job);
+        PrintError("IsProcessInJob", queried, error);
+        printf("IsProcessInJob.membership=%lu\n", inJob ? 1UL : 0UL);
+        if (!queried || !inJob) goto cleanup;
     }
 
+    {
+        DWORD resume = ResumeThread(thread);
+        error = (resume == static_cast<DWORD>(-1)) ? GetLastError() : ERROR_SUCCESS;
+        PrintError("ResumeThread", resume != static_cast<DWORD>(-1), error);
+        if (resume == static_cast<DWORD>(-1)) goto cleanup;
+        childResumed = true;
+        CloseHandle(thread);
+        thread = nullptr;
+    }
+    {
+        DWORD waited = WaitForSingleObject(process, 10000);
+        printf("WaitForSingleObject.process=%lu\n", waited);
+        if (waited == WAIT_OBJECT_0) childConfirmedExited = true;
+        else goto cleanup;
+    }
+    result = 0;
+
 cleanup:
-    if (job) {
+    // First terminate the owned Job, then verify that its direct child has exited.
+    if (job && childCreated && !childConfirmedExited) {
         SetLastError(ERROR_SUCCESS);
         BOOL terminated = TerminateJobObject(job, 70);
         error = terminated ? ERROR_SUCCESS : GetLastError();
@@ -197,16 +209,20 @@ cleanup:
         if (process) {
             DWORD waited = WaitForSingleObject(process, 5000);
             printf("WaitForSingleObject.cleanup=%lu\n", waited);
-            if (waited != WAIT_OBJECT_0) result = 1;
+            childConfirmedExited = (waited == WAIT_OBJECT_0);
+            if (!childConfirmedExited) result = 1;
         }
+    } else if (job && !childCreated) {
+        printf("TerminateJobObject.cleanup_skipped=1\n");
     }
     if (thread) CloseHandle(thread);
     if (process) CloseHandle(process);
     if (nulHandle != INVALID_HANDLE_VALUE) CloseHandle(nulHandle);
-    if (attributeList) DeleteProcThreadAttributeList(attributeList);
+    if (initialized) DeleteProcThreadAttributeList(attributeList);
     if (job) CloseHandle(job);
     printf("child_created=%d\n", childCreated ? 1 : 0);
     printf("child_resumed=%d\n", childResumed ? 1 : 0);
+    printf("child_confirmed_exited=%d\n", childConfirmedExited ? 1 : 0);
     printf("DIAGNOSTIC_EXIT=%d\n", result);
     return result;
 }
