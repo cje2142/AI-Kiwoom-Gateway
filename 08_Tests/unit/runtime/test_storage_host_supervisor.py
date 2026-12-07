@@ -310,7 +310,7 @@ async def test_supervisor_startup_rollback_retains_owner_record_when_job_exit_is
 
     backend.wait_exit = unresolved_wait  # type: ignore[method-assign]
 
-    with pytest.raises(StorageSupervisorError, match="startup and rollback both failed"):
+    with pytest.raises(StorageSupervisorError, match="supervisor startup failed .*rollback failed"):
         await supervisor.start()
 
     assert supervisor.state is SupervisorState.FAILED
