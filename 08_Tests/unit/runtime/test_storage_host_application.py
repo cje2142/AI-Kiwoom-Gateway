@@ -60,3 +60,18 @@ def test_composition_rejects_non_runtime_and_non_new_runtime(tmp_path):
     runtime._state = "RUNNING"
     with pytest.raises(StorageError, match="NEW"):
         compose_storage_host_application(runtime=runtime)
+
+
+@pytest.mark.asyncio
+async def test_in_process_readiness_bridge_starts_and_reports_existing_host(tmp_path):
+    from ai_kiwoom_gateway.runtime.storage_host_application import InProcessHostReadiness
+
+    app = compose_storage_host_application(runtime=_runtime(tmp_path))
+    bridge = InProcessHostReadiness(app)
+    assert bridge.health_snapshot["readiness"] == "NOT_READY"
+    await bridge.start()
+    await bridge.wait_ready(1.0)
+    assert bridge.health_snapshot["readiness"] == "READY"
+    assert await bridge.wait_failed(1.0) is False
+    await bridge.stop()
+    assert bridge.health_snapshot["readiness"] == "NOT_READY"
