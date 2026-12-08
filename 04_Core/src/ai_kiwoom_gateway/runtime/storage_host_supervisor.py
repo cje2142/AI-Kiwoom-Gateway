@@ -59,6 +59,8 @@ class ProcessOwnerRecord:
 class ProcessBackend(Protocol):
     """Injected process inspection/launch adapter; tests use fake backends."""
 
+    parent_crash_containment_proven: bool
+
     async def launch(self) -> ProcessIdentity: ...
     async def inspect(self, pid: int) -> ProcessIdentity | None: ...
     async def wait_exit(self, identity: ProcessIdentity, timeout_sec: float) -> bool: ...
@@ -152,6 +154,12 @@ class StorageHostSupervisor:
                 return
             if self._state is not SupervisorState.NEW:
                 raise StorageSupervisorError(f"cannot start from {self._state.value}")
+            if getattr(self._backend, "parent_crash_containment_proven", False) is not True:
+                self._failure_reason = "LaunchContainmentUnproven"
+                self._state = SupervisorState.FAILED
+                raise StorageSupervisorError(
+                    "Storage Host launch blocked: parent-crash containment is unproven"
+                )
             self._state = SupervisorState.STARTING
 
         record: ProcessOwnerRecord | None = None

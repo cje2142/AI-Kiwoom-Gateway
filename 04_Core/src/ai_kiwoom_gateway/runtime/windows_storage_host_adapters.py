@@ -328,6 +328,12 @@ def _command_fingerprint(argv: Sequence[str], cwd: str) -> str:
 class WindowsProcessBackend(ProcessBackend):
     """Windows child owner using suspended CreateProcessW and Job-first resume."""
 
+    # PROC_THREAD_ATTRIBUTE_JOB_LIST requests creation-time Job membership, and
+    # the child stays suspended until membership is verified. However, Win32
+    # does not document atomic rollback if this caller is forcibly terminated
+    # while CreateProcessW is in flight. Keep supervisor launch fail-closed.
+    parent_crash_containment_proven = False
+
     def __init__(
         self, *, executable: str, argv: Sequence[str], cwd: str,
         env: dict[str, str] | None = None, terminate_exit_code: int = 70,
@@ -359,6 +365,14 @@ class WindowsProcessBackend(ProcessBackend):
         self._lock = asyncio.Lock()
 
     async def launch(self) -> ProcessIdentity:
+        if self.parent_crash_containment_proven is not True:
+            raise StorageSupervisorError(
+                "Windows Storage Host launch blocked: parent-crash containment is unproven"
+            )
+        return await self._launch_impl()
+
+    async def _launch_impl(self) -> ProcessIdentity:
+        """Native launch implementation; public launch requires proven containment."""
         _require_windows()
         async with self._lock:
             if self._process_handle is not None and self._process_state() == _WAIT_TIMEOUT:

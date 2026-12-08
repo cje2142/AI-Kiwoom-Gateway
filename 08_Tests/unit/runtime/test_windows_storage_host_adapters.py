@@ -11,6 +11,7 @@ from ai_kiwoom_gateway.runtime.windows_storage_host_adapters import (
     _JOB_BASIC_LIMIT_INFORMATION,
     _JOB_EXTENDED_LIMIT_INFORMATION,
     _JOB_BASIC_ACCOUNTING_INFORMATION,
+    _Win32JobApi,
     WindowsAdapterUnavailable,
     WindowsOwnerRecordStore,
     WindowsProcessBackend,
@@ -133,7 +134,7 @@ async def test_windows_process_backend_launch_inspect_wait_and_terminate_exact_c
         argv=("-c", "import time; time.sleep(30)"),
         cwd=str(tmp_path.resolve()),
     )
-    identity = await backend.launch()
+    identity = await backend._launch_impl()
     assert identity.pid > 0
     assert identity.creation_time_ns > 0
     assert os.path.normcase(identity.executable) == os.path.normcase(executable)
@@ -160,7 +161,7 @@ async def test_windows_process_backend_rejects_identity_mismatch_before_terminat
         argv=("-c", "import time; time.sleep(30)"),
         cwd=str(tmp_path.resolve()),
     )
-    identity = await backend.launch()
+    identity = await backend._launch_impl()
     mismatched = replace(identity, creation_time_ns=identity.creation_time_ns + 1)
 
     with pytest.raises(StorageSupervisorError, match="not owned"):
@@ -184,7 +185,7 @@ async def test_windows_process_backend_wait_exit_timeout_then_observes_exit(tmp_
         argv=("-c", "import time; time.sleep(0.25)"),
         cwd=str(tmp_path.resolve()),
     )
-    identity = await backend.launch()
+    identity = await backend._launch_impl()
 
     assert await backend.wait_exit(identity, timeout_sec=0.01) is False
     assert await backend.wait_exit(identity, timeout_sec=5.0) is True
@@ -261,6 +262,65 @@ class _FakeJobApi:
             raise StorageSupervisorError("synthetic Job close failure")
 
 
+@pytest.mark.asyncio
+async def test_windows_process_backend_public_launch_fails_closed_before_native_side_effects(tmp_path):
+    if os.name != "nt":
+        pytest.skip("Windows process adapter")
+    fake = _FakeJobApi()
+    backend = WindowsProcessBackend(
+        executable=r"C:\\Storage\\StorageHost.exe",
+        argv=("serve",),
+        cwd=str(tmp_path.resolve()),
+        job_api=fake,
+    )
+
+    with pytest.raises(
+        StorageSupervisorError,
+        match="parent-crash containment is unproven",
+    ):
+        await backend.launch()
+
+    assert fake.calls == []
+    assert backend._job_handle is None
+    assert backend._process_handle is None
+
+
+class _RecordingWin32JobApi(_FakeJobApi):
+    """Use a real Job handle for CreateProcessW JOB_LIST integration tests."""
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.native = _Win32JobApi()
+
+    def create_kill_on_close_job(self):
+        self.calls.append("create")
+        return self.native.create_kill_on_close_job()
+
+    def is_process_in_job(self, process_handle, job_handle):
+        self.calls.append(("membership", process_handle, job_handle))
+        return self.membership and self.native.is_process_in_job(process_handle, job_handle)
+
+    def active_processes(self, job_handle):
+        self.calls.append(("active_processes", job_handle))
+        if len(self.active_counts) > 1:
+            return self.active_counts.pop(0)
+        if self.active_counts:
+            return self.active_counts[0]
+        return self.native.active_processes(job_handle)
+
+    def terminate_job(self, job_handle):
+        self.calls.append(("terminate", job_handle))
+        if self.fail_terminate:
+            raise StorageSupervisorError("synthetic Job termination failure")
+        self.native.terminate_job(job_handle)
+
+    def close_job(self, job_handle):
+        self.calls.append(("close", job_handle))
+        if self.fail_close:
+            raise StorageSupervisorError("synthetic Job close failure")
+        self.native.close_job(job_handle)
+
+
 def test_windows_job_api_contract_is_injectable_without_creating_native_job():
     fake = _FakeJobApi()
     assert fake.create_kill_on_close_job() == 7001
@@ -278,24 +338,22 @@ async def test_windows_process_backend_job_is_assigned_before_launch_returns(tmp
     if os.name != "nt":
         pytest.skip("Windows Job Object integration")
     import sys
-    fake = _FakeJobApi()
+    fake = _RecordingWin32JobApi()
     backend = WindowsProcessBackend(
         executable=str(Path(sys.executable).resolve()),
         argv=("-c", "import time; time.sleep(30)"),
         cwd=str(tmp_path.resolve()),
         job_api=fake,
     )
-    identity = await backend.launch()
+    identity = await backend._launch_impl()
     assert fake.calls[0] == "create"
     assert fake.calls[1][0] == "membership"
     assert backend._job_assigned is True
     await backend.terminate(identity)
-    assert ("terminate", 7001) in fake.calls
-    # Fake Job API records calls but cannot terminate an OS process.
-    # Terminate only this backend's retained exact child as explicit test cleanup.
-    backend._terminate_and_confirm_child(5.0)
+    assert any(isinstance(call, tuple) and call[0] == "terminate" for call in fake.calls)
+    # The native Job API terminates the child; wait_exit confirms and releases it.
     assert await backend.wait_exit(identity, timeout_sec=5.0) is True
-    assert fake.calls[-1] == ("close", 7001)
+    assert fake.calls[-1][0] == "close"
     assert backend._job_handle is None
 
 
@@ -304,20 +362,41 @@ async def test_windows_process_backend_job_assignment_failure_rolls_back_child(t
     if os.name != "nt":
         pytest.skip("Windows Job Object integration")
     import sys
-    fake = _FakeJobApi(membership=False)
-    backend = WindowsProcessBackend(
+    calls = []
+
+    class OrderedJobApi(_RecordingWin32JobApi):
+        def terminate_job(self, job_handle):
+            calls.append("terminate_job")
+            super().terminate_job(job_handle)
+
+        def active_processes(self, job_handle):
+            calls.append("active_processes")
+            return super().active_processes(job_handle)
+
+        def close_job(self, job_handle):
+            calls.append("close_job")
+            super().close_job(job_handle)
+
+    class OrderedBackend(WindowsProcessBackend):
+        def _terminate_and_confirm_child(self, timeout_sec):
+            calls.append("terminate_and_confirm")
+            return super()._terminate_and_confirm_child(timeout_sec)
+
+    fake = OrderedJobApi(membership=False)
+    backend = OrderedBackend(
         executable=str(Path(sys.executable).resolve()),
         argv=("-c", "import time; time.sleep(30)"),
         cwd=str(tmp_path.resolve()),
         job_api=fake,
     )
     with pytest.raises(StorageSupervisorError, match="suspended process launch failed; Job cleanup was confirmed"):
-        await backend.launch()
+        await backend._launch_impl()
     assert fake.calls[0] == "create"
-    # CreateProcessW did not return a child handle, so membership cannot be
-    # queried. Rollback must terminate/close the pre-created empty Job directly.
-    assert fake.calls[1] == ("terminate", 7001)
-    assert fake.calls[-1] == ("close", 7001)
+    # The child was created suspended but was not confirmed as a Job member.
+    # Rollback terminates the exact child, confirms the Job is empty, then closes it.
+    assert fake.calls[1][0] == "membership"
+    assert calls == ["terminate_and_confirm", "active_processes", "close_job"]
+    assert fake.calls[-1][0] == "close"
 
 
 @pytest.mark.asyncio
@@ -325,14 +404,14 @@ async def test_windows_process_backend_job_termination_failure_is_not_suppressed
     if os.name != "nt":
         pytest.skip("Windows Job Object integration")
     import sys
-    fake = _FakeJobApi(fail_terminate=True)
+    fake = _RecordingWin32JobApi(fail_terminate=True)
     backend = WindowsProcessBackend(
         executable=str(Path(sys.executable).resolve()),
         argv=("-c", "import time; time.sleep(30)"),
         cwd=str(tmp_path.resolve()),
         job_api=fake,
     )
-    identity = await backend.launch()
+    identity = await backend._launch_impl()
     with pytest.raises(StorageSupervisorError, match="synthetic Job termination"):
         await backend.terminate(identity)
     # This test cannot safely close a kill-on-close job until the child is known
@@ -434,7 +513,7 @@ async def test_windows_process_backend_creates_job_before_process_and_resumes_on
     import sys
     calls = []
 
-    class OrderedJobApi(_FakeJobApi):
+    class OrderedJobApi(_RecordingWin32JobApi):
         def create_kill_on_close_job(self):
             calls.append("create_job")
             return super().create_kill_on_close_job()
@@ -459,7 +538,7 @@ async def test_windows_process_backend_creates_job_before_process_and_resumes_on
         cwd=str(tmp_path.resolve()),
         job_api=OrderedJobApi(),
     )
-    identity = await backend.launch()
+    identity = await backend._launch_impl()
     assert calls == [
         "create_job", "create_process_suspended_with_job_list",
         "process_created_suspended", "verify_job_membership", "resume_thread",
@@ -485,13 +564,13 @@ async def test_windows_process_backend_does_not_resume_when_job_assignment_fails
         executable=str(Path(sys.executable).resolve()),
         argv=("-c", "import time; time.sleep(30)"),
         cwd=str(tmp_path.resolve()),
-        job_api=_FakeJobApi(membership=False),
+        job_api=_RecordingWin32JobApi(membership=False),
     )
     with pytest.raises(
         StorageSupervisorError,
         match="suspended process launch failed; Job cleanup was confirmed",
     ):
-        await backend.launch()
+        await backend._launch_impl()
     assert resumed == []
     assert backend._process_handle is None
     assert backend._thread_handle is None
@@ -521,14 +600,14 @@ async def test_windows_process_backend_waits_for_all_job_processes_before_report
         pytest.skip("Windows Job Object integration")
     import sys
 
-    fake = _FakeJobApi(active_counts=[2, 1, 0])
+    fake = _RecordingWin32JobApi(active_counts=[2, 1, 0])
     backend = WindowsProcessBackend(
         executable=str(Path(sys.executable).resolve()),
         argv=("-c", "import time; time.sleep(30)"),
         cwd=str(tmp_path.resolve()),
         job_api=fake,
     )
-    identity = await backend.launch()
+    identity = await backend._launch_impl()
     backend._terminate_and_confirm_child(5.0)
     assert await backend.wait_exit(identity, timeout_sec=5.0) is True
     active_samples = [
@@ -536,7 +615,7 @@ async def test_windows_process_backend_waits_for_all_job_processes_before_report
         if isinstance(item, tuple) and item[0] == "active_processes"
     ]
     assert len(active_samples) >= 3
-    assert fake.calls[-1] == ("close", 7001)
+    assert fake.calls[-1][0] == "close"
 
 
 @pytest.mark.asyncio
@@ -545,18 +624,20 @@ async def test_windows_process_backend_does_not_report_exit_when_job_never_empti
         pytest.skip("Windows Job Object integration")
     import sys
 
-    fake = _FakeJobApi(active_counts=[1])
+    fake = _RecordingWin32JobApi(active_counts=[1])
     backend = WindowsProcessBackend(
         executable=str(Path(sys.executable).resolve()),
         argv=("-c", "import time; time.sleep(30)"),
         cwd=str(tmp_path.resolve()),
         job_api=fake,
     )
-    identity = await backend.launch()
+    identity = await backend._launch_impl()
     backend._terminate_and_confirm_child(5.0)
     assert await backend.wait_exit(identity, timeout_sec=0.05) is False
-    assert backend._job_handle == 7001
-    assert ("close", 7001) not in fake.calls
+    assert backend._job_handle is not None
+    assert not any(isinstance(call, tuple) and call[0] == "close" for call in fake.calls)
+    fake.active_counts[:] = [0]
+    assert await backend.wait_exit(identity, timeout_sec=1.0) is True
 
 
 @pytest.mark.asyncio
@@ -576,7 +657,7 @@ async def test_windows_native_job_termination_waits_for_root_and_descendant(tmp_
         argv=("-c", child_code),
         cwd=str(tmp_path.resolve()),
     )
-    identity = await backend.launch()
+    identity = await backend._launch_impl()
     deadline = time.monotonic() + 5.0
     active = 0
     while time.monotonic() < deadline:
