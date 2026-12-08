@@ -365,6 +365,14 @@ class WindowsProcessBackend(ProcessBackend):
         self._lock = asyncio.Lock()
 
     async def launch(self) -> ProcessIdentity:
+        if self.parent_crash_containment_proven is not True:
+            raise StorageSupervisorError(
+                "Windows Storage Host launch blocked: parent-crash containment is unproven"
+            )
+        return await self._launch_impl()
+
+    async def _launch_impl(self) -> ProcessIdentity:
+        """Native launch implementation; public launch requires proven containment."""
         _require_windows()
         async with self._lock:
             if self._process_handle is not None and self._process_state() == _WAIT_TIMEOUT:

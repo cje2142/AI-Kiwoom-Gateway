@@ -134,7 +134,7 @@ async def test_windows_process_backend_launch_inspect_wait_and_terminate_exact_c
         argv=("-c", "import time; time.sleep(30)"),
         cwd=str(tmp_path.resolve()),
     )
-    identity = await backend.launch()
+    identity = await backend._launch_impl()
     assert identity.pid > 0
     assert identity.creation_time_ns > 0
     assert os.path.normcase(identity.executable) == os.path.normcase(executable)
@@ -161,7 +161,7 @@ async def test_windows_process_backend_rejects_identity_mismatch_before_terminat
         argv=("-c", "import time; time.sleep(30)"),
         cwd=str(tmp_path.resolve()),
     )
-    identity = await backend.launch()
+    identity = await backend._launch_impl()
     mismatched = replace(identity, creation_time_ns=identity.creation_time_ns + 1)
 
     with pytest.raises(StorageSupervisorError, match="not owned"):
@@ -185,7 +185,7 @@ async def test_windows_process_backend_wait_exit_timeout_then_observes_exit(tmp_
         argv=("-c", "import time; time.sleep(0.25)"),
         cwd=str(tmp_path.resolve()),
     )
-    identity = await backend.launch()
+    identity = await backend._launch_impl()
 
     assert await backend.wait_exit(identity, timeout_sec=0.01) is False
     assert await backend.wait_exit(identity, timeout_sec=5.0) is True
@@ -262,6 +262,29 @@ class _FakeJobApi:
             raise StorageSupervisorError("synthetic Job close failure")
 
 
+@pytest.mark.asyncio
+async def test_windows_process_backend_public_launch_fails_closed_before_native_side_effects(tmp_path):
+    if os.name != "nt":
+        pytest.skip("Windows process adapter")
+    fake = _FakeJobApi()
+    backend = WindowsProcessBackend(
+        executable=r"C:\\Storage\\StorageHost.exe",
+        argv=("serve",),
+        cwd=str(tmp_path.resolve()),
+        job_api=fake,
+    )
+
+    with pytest.raises(
+        StorageSupervisorError,
+        match="parent-crash containment is unproven",
+    ):
+        await backend.launch()
+
+    assert fake.calls == []
+    assert backend._job_handle is None
+    assert backend._process_handle is None
+
+
 class _RecordingWin32JobApi(_FakeJobApi):
     """Use a real Job handle for CreateProcessW JOB_LIST integration tests."""
 
@@ -322,7 +345,7 @@ async def test_windows_process_backend_job_is_assigned_before_launch_returns(tmp
         cwd=str(tmp_path.resolve()),
         job_api=fake,
     )
-    identity = await backend.launch()
+    identity = await backend._launch_impl()
     assert fake.calls[0] == "create"
     assert fake.calls[1][0] == "membership"
     assert backend._job_assigned is True
@@ -367,7 +390,7 @@ async def test_windows_process_backend_job_assignment_failure_rolls_back_child(t
         job_api=fake,
     )
     with pytest.raises(StorageSupervisorError, match="suspended process launch failed; Job cleanup was confirmed"):
-        await backend.launch()
+        await backend._launch_impl()
     assert fake.calls[0] == "create"
     # The child was created suspended but was not confirmed as a Job member.
     # Rollback terminates the exact child, confirms the Job is empty, then closes it.
@@ -388,7 +411,7 @@ async def test_windows_process_backend_job_termination_failure_is_not_suppressed
         cwd=str(tmp_path.resolve()),
         job_api=fake,
     )
-    identity = await backend.launch()
+    identity = await backend._launch_impl()
     with pytest.raises(StorageSupervisorError, match="synthetic Job termination"):
         await backend.terminate(identity)
     # This test cannot safely close a kill-on-close job until the child is known
@@ -515,7 +538,7 @@ async def test_windows_process_backend_creates_job_before_process_and_resumes_on
         cwd=str(tmp_path.resolve()),
         job_api=OrderedJobApi(),
     )
-    identity = await backend.launch()
+    identity = await backend._launch_impl()
     assert calls == [
         "create_job", "create_process_suspended_with_job_list",
         "process_created_suspended", "verify_job_membership", "resume_thread",
@@ -547,7 +570,7 @@ async def test_windows_process_backend_does_not_resume_when_job_assignment_fails
         StorageSupervisorError,
         match="suspended process launch failed; Job cleanup was confirmed",
     ):
-        await backend.launch()
+        await backend._launch_impl()
     assert resumed == []
     assert backend._process_handle is None
     assert backend._thread_handle is None
@@ -584,7 +607,7 @@ async def test_windows_process_backend_waits_for_all_job_processes_before_report
         cwd=str(tmp_path.resolve()),
         job_api=fake,
     )
-    identity = await backend.launch()
+    identity = await backend._launch_impl()
     backend._terminate_and_confirm_child(5.0)
     assert await backend.wait_exit(identity, timeout_sec=5.0) is True
     active_samples = [
@@ -608,7 +631,7 @@ async def test_windows_process_backend_does_not_report_exit_when_job_never_empti
         cwd=str(tmp_path.resolve()),
         job_api=fake,
     )
-    identity = await backend.launch()
+    identity = await backend._launch_impl()
     backend._terminate_and_confirm_child(5.0)
     assert await backend.wait_exit(identity, timeout_sec=0.05) is False
     assert backend._job_handle is not None
@@ -634,7 +657,7 @@ async def test_windows_native_job_termination_waits_for_root_and_descendant(tmp_
         argv=("-c", child_code),
         cwd=str(tmp_path.resolve()),
     )
-    identity = await backend.launch()
+    identity = await backend._launch_impl()
     deadline = time.monotonic() + 5.0
     active = 0
     while time.monotonic() < deadline:
