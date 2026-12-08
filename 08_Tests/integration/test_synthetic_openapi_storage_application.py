@@ -401,3 +401,8 @@ def test_c4_policy_artifacts_are_disabled_and_do_not_wire_existing_launcher():
     assert "sqlite3.connect" not in preflight_text
     assert "mode=ro" not in preflight_text
     assert "acl_effective_write_access = 'NOT_PROVEN'" in preflight_text
+    assert "Get-Service -Name $ServiceName" in status_text
+    assert "Start-Service" not in status_text
+    assert "Stop-Service" not in status_text
+    assert "scm_service_state" in status_text
+    assert "NOT_ESTABLISHED" in status_text
