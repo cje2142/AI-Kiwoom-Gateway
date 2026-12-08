@@ -328,6 +328,11 @@ def _command_fingerprint(argv: Sequence[str], cwd: str) -> str:
 class WindowsProcessBackend(ProcessBackend):
     """Windows child owner using suspended CreateProcessW and Job-first resume."""
 
+    # CreateProcessW returns before the child is assigned to the Job Object.
+    # Parent termination in that gap is not contained by KILL_ON_JOB_CLOSE.
+    # StorageHostSupervisor therefore refuses to use this backend for launch.
+    parent_crash_containment_proven = False
+
     def __init__(
         self, *, executable: str, argv: Sequence[str], cwd: str,
         env: dict[str, str] | None = None, terminate_exit_code: int = 70,

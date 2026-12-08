@@ -39,6 +39,8 @@ class FakeOwnerStore:
 
 
 class FakeProcessBackend:
+    parent_crash_containment_proven = True  # synthetic backend only
+
     def __init__(self):
         self.identity = ProcessIdentity(
             pid=4123,
@@ -118,6 +120,24 @@ async def test_supervisor_construction_is_inert():
     supervisor = _supervisor(backend, owner, host)
 
     assert supervisor.state is SupervisorState.NEW
+    assert backend.launch_calls == 0
+    assert owner.create_calls == 0
+    assert host.wait_ready_calls == 0
+
+
+@pytest.mark.asyncio
+async def test_supervisor_fails_closed_before_any_io_when_launch_containment_is_unproven():
+    backend = FakeProcessBackend()
+    backend.parent_crash_containment_proven = False
+    owner = FakeOwnerStore()
+    host = FakeHost()
+    supervisor = _supervisor(backend, owner, host)
+
+    with pytest.raises(StorageSupervisorError, match="parent-crash containment is unproven"):
+        await supervisor.start()
+
+    assert supervisor.state is SupervisorState.FAILED
+    assert supervisor.failure_reason == "LaunchContainmentUnproven"
     assert backend.launch_calls == 0
     assert owner.create_calls == 0
     assert host.wait_ready_calls == 0
