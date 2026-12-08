@@ -292,8 +292,20 @@ async def test_windows_process_backend_job_assignment_failure_rolls_back_child(t
     if os.name != "nt":
         pytest.skip("Windows Job Object integration")
     import sys
-    fake = _FakeJobApi(fail_assign=True)
-    backend = WindowsProcessBackend(
+    calls = []
+
+    class OrderedJobApi(_FakeJobApi):
+        def close_job(self, job_handle):
+            calls.append("close_job")
+            super().close_job(job_handle)
+
+    class OrderedBackend(WindowsProcessBackend):
+        def _terminate_and_confirm_child(self, timeout_sec):
+            calls.append("terminate_and_confirm")
+            return super()._terminate_and_confirm_child(timeout_sec)
+
+    fake = OrderedJobApi(fail_assign=True)
+    backend = OrderedBackend(
         executable=str(Path(sys.executable).resolve()),
         argv=("-c", "import time; time.sleep(30)"),
         cwd=str(tmp_path.resolve()),
@@ -304,6 +316,7 @@ async def test_windows_process_backend_job_assignment_failure_rolls_back_child(t
     assert fake.calls[0] == "create"
     assert fake.calls[1][0] == "assign"
     assert fake.calls[-1] == ("close", 7001)
+    assert calls == ["terminate_and_confirm", "close_job"]
 
 
 @pytest.mark.asyncio
