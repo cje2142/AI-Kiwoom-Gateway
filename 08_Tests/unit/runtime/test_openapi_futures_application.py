@@ -7,6 +7,7 @@ import pytest
 
 from ai_kiwoom_gateway.runtime.openapi_futures_application import (
     OpenApiFuturesCompositionError,
+    build_openapi_futures_storage_application,
     compose_openapi_futures_storage_application,
 )
 from ai_kiwoom_gateway.runtime.openapi_futures_config import (
@@ -245,6 +246,33 @@ def test_valid_composition_is_inert_and_preserves_exact_injected_dependencies(tm
     assert app.health_snapshot["readiness"] == "NOT_READY"
     assert app.health_snapshot["healthy"] is False
     assert app.health_snapshot["host"]["host_state"] == "NEW"
+
+
+def test_ops_application_builder_composes_one_inert_runtime_and_runner():
+    config = make_config()
+    factory_calls = []
+
+    def store_factory(path):
+        factory_calls.append(path)
+        raise AssertionError("Ops composition must not invoke Store Factory")
+
+    capability = make_capability(config, store_factory)
+    adapter = FakeAdapter()
+    app = build_openapi_futures_storage_application(
+        config=config,
+        store_factory_capability=capability,
+        session_id="ops-compose-test",
+        adapter_client=adapter,
+    )
+
+    assert app.runtime.state == "NEW"
+    assert app.host_application.host.state == "NEW"
+    assert app.runner.state == "NEW"
+    assert app.runtime._store_factory is store_factory
+    assert app.runtime._store_factory_capability is capability
+    assert app.health_snapshot["readiness"] == "NOT_READY"
+    assert adapter.calls == []
+    assert factory_calls == []
 
 
 def test_runtime_factory_is_not_invoked_during_composition(tmp_path):
