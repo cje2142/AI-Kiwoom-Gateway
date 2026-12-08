@@ -242,6 +242,8 @@ def test_valid_composition_is_inert_and_preserves_exact_injected_dependencies(tm
     assert runner.run_calls == 0
     assert app.health_snapshot["composition_state"] == "COMPOSED_INERT"
     assert app.health_snapshot["ready_to_start"] is False
+    assert app.health_snapshot["readiness"] == "NOT_READY"
+    assert app.health_snapshot["healthy"] is False
     assert app.health_snapshot["host"]["host_state"] == "NEW"
 
 

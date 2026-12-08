@@ -45,12 +45,15 @@ class OpenApiFuturesStorageApplication:
 
     @property
     def health_snapshot(self) -> dict[str, Any]:
-        """Expose inert composition and the existing Host lifecycle snapshot."""
+        """Expose Host readiness using the service runner's health contract."""
+        host_snapshot = self.host_application.health_snapshot
         return {
             "composition_state": "COMPOSED_INERT",
             "ready_to_start": False,
             "host_instance_id": self.config.host_instance_id,
-            "host": self.host_application.health_snapshot,
+            "readiness": host_snapshot.get("readiness", "NOT_READY"),
+            "healthy": host_snapshot.get("healthy") is True,
+            "host": host_snapshot,
         }
 
 
