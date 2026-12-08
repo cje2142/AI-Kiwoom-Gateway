@@ -328,9 +328,10 @@ def _command_fingerprint(argv: Sequence[str], cwd: str) -> str:
 class WindowsProcessBackend(ProcessBackend):
     """Windows child owner using suspended CreateProcessW and Job-first resume."""
 
-    # CreateProcessW returns before the child is assigned to the Job Object.
-    # Parent termination in that gap is not contained by KILL_ON_JOB_CLOSE.
-    # StorageHostSupervisor therefore refuses to use this backend for launch.
+    # PROC_THREAD_ATTRIBUTE_JOB_LIST requests creation-time Job membership, and
+    # the child stays suspended until membership is verified. However, Win32
+    # does not document atomic rollback if this caller is forcibly terminated
+    # while CreateProcessW is in flight. Keep supervisor launch fail-closed.
     parent_crash_containment_proven = False
 
     def __init__(
