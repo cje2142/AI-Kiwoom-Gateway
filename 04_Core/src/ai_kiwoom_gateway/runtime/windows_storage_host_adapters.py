@@ -358,17 +358,26 @@ class WindowsProcessBackend(ProcessBackend):
             except BaseException as launch_error:
                 cleanup_error: BaseException | None = None
                 try:
-                    await asyncio.to_thread(self._close_job)
-                except BaseException as exc:
-                    cleanup_error = exc
-                try:
+                    # Keep both handles alive while requesting termination and
+                    # waiting on the exact process HANDLE. Closing a
+                    # KILL_ON_JOB_CLOSE Job first races the explicit
+                    # TerminateProcess call and can hide an unconfirmed exit.
                     await asyncio.to_thread(self._terminate_and_confirm_child, 5.0)
                 except BaseException as exc:
-                    cleanup_error = cleanup_error or exc
-                try:
-                    self._close_process_handles()
-                except BaseException as exc:
-                    cleanup_error = cleanup_error or exc
+                    cleanup_error = exc
+                if cleanup_error is None:
+                    try:
+                        await asyncio.to_thread(self._close_job)
+                    except BaseException as exc:
+                        cleanup_error = exc
+                # On timeout/error retain native handles and the Job Object.
+                # Releasing them could orphan a still-running child or falsely
+                # claim rollback succeeded; recovery requires explicit review.
+                if cleanup_error is None:
+                    try:
+                        self._close_process_handles()
+                    except BaseException as exc:
+                        cleanup_error = exc
                 self._identity = None
                 if cleanup_error is not None:
                     raise StorageSupervisorError(
