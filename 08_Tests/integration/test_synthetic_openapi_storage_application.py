@@ -110,6 +110,7 @@ def _application(
     session_id: str,
     identity: str,
     start_sequence: int = 1,
+    initial_cursor_checkpoints: dict[str, int] | None = None,
 ):
     events: list[str] = []
     client = FakeAdapterClient(
@@ -124,6 +125,7 @@ def _application(
         source_identity=identity,
         interval_sec=0.01,
         batch_limit=10,
+        initial_cursor_checkpoints=initial_cursor_checkpoints,
     )
     client.runtime = app.runtime
     return app, client, events
@@ -141,6 +143,7 @@ async def test_fake_adapter_factory_runs_real_runner_through_writer_and_closes_i
         source_identity=IDENTITY_A,
         interval_sec=0.01,
         batch_limit=10,
+        initial_cursor_checkpoints={IDENTITY_A: 0},
     )
 
     client.runtime = app.runtime
@@ -169,13 +172,6 @@ async def test_fake_adapter_factory_runs_real_runner_through_writer_and_closes_i
         elif isinstance(node, ast.Import):
             imported_modules.update(alias.name for alias in node.names)
     assert not any(name.startswith("ai_kiwoom_gateway.consumer") for name in imported_modules)
-
-    _seed_checkpoint(
-        app.runtime._config.database_path,
-        app.runtime._config.schema_path,
-        source_identity=IDENTITY_A,
-        initial_sequence=0,
-    )
 
     await app.start()
     try:
@@ -250,16 +246,11 @@ async def test_new_epoch_never_reuses_previous_epoch_checkpoint(tmp_path):
         session_id="epoch-b-missing-checkpoint",
         identity=IDENTITY_B,
         start_sequence=8,
+        initial_cursor_checkpoints={IDENTITY_A: 7},
     )
     database_path = app.runtime._config.database_path
 
     # The old stream has a checkpoint. The new process epoch has none.
-    _seed_checkpoint(
-        database_path,
-        schema_path,
-        source_identity=IDENTITY_A,
-        initial_sequence=7,
-    )
     try:
         with pytest.raises(StorageError, match="checkpoint is missing"):
             await app.start()
@@ -268,7 +259,7 @@ async def test_new_epoch_never_reuses_previous_epoch_checkpoint(tmp_path):
         # checkpoint is rejected; no capture session or Runner is started.
         assert app.runtime.state == "CLOSED"
         assert app.host.state == "FAILED"
-        assert app.runner.state == "NEW"
+        assert app.runner.state == "CLOSED"
         assert app.collector.source_identity is None
         assert client.calls == []
         assert "adapter.poll" not in events
@@ -308,21 +299,9 @@ async def test_new_epoch_resumes_only_from_its_own_checkpoint(tmp_path):
         session_id="epoch-b-own-checkpoint",
         identity=IDENTITY_B,
         start_sequence=21,
+        initial_cursor_checkpoints={IDENTITY_A: 7, IDENTITY_B: 20},
     )
     database_path = app.runtime._config.database_path
-
-    _seed_checkpoint(
-        database_path,
-        schema_path,
-        source_identity=IDENTITY_A,
-        initial_sequence=7,
-    )
-    _seed_checkpoint(
-        database_path,
-        schema_path,
-        source_identity=IDENTITY_B,
-        initial_sequence=20,
-    )
 
     try:
         await app.start()
