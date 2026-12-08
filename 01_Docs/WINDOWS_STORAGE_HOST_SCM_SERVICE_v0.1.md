@@ -53,10 +53,11 @@ service. The existing Storage Host PowerShell scripts remain fail-closed.
 1. Wire the existing inert Ops composition into a factory that returns one
    StorageHostApplication; it must remain inert at construction and preserve
    the Runtime Store Factory capability boundary.
-2. Select a least-privilege service identity and grant only that identity the
-   required Storage path access. Verify canonical path, ACL and write access
-   under the actual service identity. The current CJE directory probe is not
-   service-identity evidence.
+2. Recommended identity: `NT AUTHORITY\LOCAL SERVICE`, which is a predefined
+   low-privilege local service account. Grant it access only to the approved
+   dedicated Storage path. Verify canonical path, ACL and write access under
+   the actual service identity before use. The current CJE directory probe is
+   not service-identity evidence; no account or ACL change has been made.
 3. Install the service through a separately reviewed operator/admin step.
    Installation, account changes, ACL updates, and service start are outside
    this code-only change and were not performed.
@@ -70,3 +71,4 @@ Unit tests use a fake Host application and validate readiness gating, graceful
 stop ordering, and failure reporting. They do not start or install a Windows
 service and do not establish production readiness. PR #248 remains Draft,
 fail-closed, and unchanged.
+
