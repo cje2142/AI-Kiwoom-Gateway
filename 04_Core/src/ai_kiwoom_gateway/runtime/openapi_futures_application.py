@@ -31,6 +31,9 @@ from ai_kiwoom_gateway.runtime.storage_host_application import (
     StorageHostApplication,
     compose_storage_host_application,
 )
+from ai_kiwoom_gateway.runtime.storage_host_service import (
+    run_windows_storage_host_service,
+)
 
 
 class OpenApiFuturesCompositionError(ValueError):
@@ -125,6 +128,47 @@ def build_openapi_futures_storage_application(
         runner=runner,
         runner_binding=binding,
         store_factory_capability=store_factory_capability,
+    )
+
+
+def run_openapi_futures_storage_service(
+    *,
+    service_name: str,
+    config: OpenApiFuturesConfigSnapshot,
+    store_factory_capability: AuthorizedStoreFactoryCapability,
+    session_id: str,
+    adapter_client_factory: Any | None = None,
+    startup_timeout_sec: float = 30.0,
+    shutdown_timeout_sec: float = 30.0,
+) -> None:
+    """Register the inert application builder with the SCM dispatcher.
+
+    This is an executable service entrypoint, not an installer or controller.
+    The application is composed only after SCM invokes the service main callback.
+    """
+    if not isinstance(config, OpenApiFuturesConfigSnapshot):
+        raise TypeError("config must be a validated OpenApiFuturesConfigSnapshot")
+    if not isinstance(store_factory_capability, AuthorizedStoreFactoryCapability):
+        raise TypeError("an authorized Store Factory capability is required")
+    if not isinstance(session_id, str) or not session_id.strip():
+        raise ValueError("session_id must be a non-empty string")
+    if adapter_client_factory is not None and not callable(adapter_client_factory):
+        raise TypeError("adapter_client_factory must be callable")
+
+    def application_factory() -> OpenApiFuturesStorageApplication:
+        client = adapter_client_factory() if adapter_client_factory else None
+        return build_openapi_futures_storage_application(
+            config=config,
+            store_factory_capability=store_factory_capability,
+            session_id=session_id,
+            adapter_client=client,
+        )
+
+    run_windows_storage_host_service(
+        service_name=service_name,
+        application_factory=application_factory,
+        startup_timeout_sec=startup_timeout_sec,
+        shutdown_timeout_sec=shutdown_timeout_sec,
     )
 
 

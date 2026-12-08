@@ -9,6 +9,7 @@ from ai_kiwoom_gateway.runtime.openapi_futures_application import (
     OpenApiFuturesCompositionError,
     build_openapi_futures_storage_application,
     compose_openapi_futures_storage_application,
+    run_openapi_futures_storage_service,
 )
 from ai_kiwoom_gateway.runtime.openapi_futures_config import (
     ExistingDatabaseOpenEvidence,
@@ -273,6 +274,42 @@ def test_ops_application_builder_composes_one_inert_runtime_and_runner():
     assert app.health_snapshot["readiness"] == "NOT_READY"
     assert adapter.calls == []
     assert factory_calls == []
+
+
+def test_scm_entrypoint_defers_composition_until_service_callback(monkeypatch):
+    import ai_kiwoom_gateway.runtime.openapi_futures_application as application_module
+
+    config = make_config()
+    capability = make_capability(config)
+    events = []
+    captured = {}
+
+    def client_factory():
+        events.append("client-created")
+        return FakeAdapter()
+
+    def capture_dispatcher(**kwargs):
+        captured.update(kwargs)
+
+    monkeypatch.setattr(
+        application_module, "run_windows_storage_host_service", capture_dispatcher
+    )
+    run_openapi_futures_storage_service(
+        service_name="AIKiwoomStorageHostTest",
+        config=config,
+        store_factory_capability=capability,
+        session_id="scm-entrypoint-test",
+        adapter_client_factory=client_factory,
+    )
+
+    assert events == []
+    assert captured["service_name"] == "AIKiwoomStorageHostTest"
+    assert callable(captured["application_factory"])
+    app = captured["application_factory"]()
+    assert events == ["client-created"]
+    assert app.runtime.state == "NEW"
+    assert app.runner.state == "NEW"
+    assert app.health_snapshot["readiness"] == "NOT_READY"
 
 
 def test_runtime_factory_is_not_invoked_during_composition(tmp_path):
