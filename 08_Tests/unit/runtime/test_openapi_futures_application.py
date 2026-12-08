@@ -10,9 +10,11 @@ from ai_kiwoom_gateway.runtime.openapi_futures_application import (
     compose_openapi_futures_storage_application,
 )
 from ai_kiwoom_gateway.runtime.openapi_futures_config import (
+    ExistingDatabaseOpenEvidence,
     OpenApiFuturesConfigSnapshot,
     StorageActivationEvidence,
     authorize_storage_activation,
+    authorize_existing_storage_open,
     StorageEnvironment,
 )
 from ai_kiwoom_gateway.errors import StorageError
@@ -171,6 +173,27 @@ def make_capability(config=None, factory=None, *, volume_identity="SYNTHETIC-VOL
     )
     return authorize_storage_activation(
         config=selected_config,
+        evidence=evidence,
+        store_factory=factory,
+    )
+
+
+def make_existing_capability(config, factory):
+    evidence = ExistingDatabaseOpenEvidence(
+        database_open_authorization_id="open-approval-test-only",
+        storage_target_id=config.storage_target_id,
+        volume_identity=config.storage_target.volume_identity,
+        store_factory_capability_id="existing-store-capability-test",
+        database_sha256="a" * 64,
+        schema_version=config.schema_version,
+        schema_git_blob_sha=config.schema_git_blob_sha,
+        integrity_evidence_id="integrity-test-only",
+        backup_restore_evidence_id="backup-restore-test-only",
+        acl_write_probe_evidence_id="acl-probe-test-only",
+        service_identity=r"NT AUTHORITY\LOCAL SERVICE",
+    )
+    return authorize_existing_storage_open(
+        config=config,
         evidence=evidence,
         store_factory=factory,
     )
@@ -404,6 +427,54 @@ def test_ops_composition_accepts_runtime_with_exact_capability_factory(tmp_path)
     assert runtime._store_factory_capability is not None
     assert runtime._store_factory_capability.factory is authorized_factory
     assert capability_calls == []
+    assert adapter.calls == []
+
+
+def test_ops_composition_accepts_gate_a_existing_db_capability_inertly(tmp_path):
+    adapter = FakeAdapter()
+    collector = FakeCollector(adapter)
+    runner = FakeRunner()
+    config = replace(
+        make_config(),
+        storage_target=make_storage_target(database_exists=True, realtime_root_exists=True),
+    )
+    calls = []
+
+    def existing_factory(path):
+        calls.append(path)
+        raise AssertionError("composition must not open the existing DB")
+
+    runtime = StorageIngestionRuntime(
+        StorageIngestionConfig(
+            database_path=PureWindowsPath(DB),
+            schema_path=PureWindowsPath(SCHEMA),
+            realtime_root=PureWindowsPath(SEGMENTS),
+            session_id="existing-composition-test",
+            gateway_version="test",
+            config_hash="config-test",
+            host_instance_id="host-test-1",
+            schema_version="0.2",
+            openapi_source_identity=IDENTITY,
+        ),
+        components=StorageIngestionComponents(realtime_collectors=(collector,)),
+        store_factory=existing_factory,
+    )
+    binding = StorageRunnerBinding("openapi-futures", runner.run, adapter.aclose)
+    capability = make_existing_capability(config, existing_factory)
+    app = compose_openapi_futures_storage_application(
+        config=config,
+        runtime=runtime,
+        adapter_client=adapter,
+        collector=collector,
+        runner=runner,
+        runner_binding=binding,
+        store_factory_capability=capability,
+    )
+    assert app.runtime is runtime
+    assert runtime.state == "NEW"
+    assert runtime._store is None
+    assert runtime._store_factory_capability is capability
+    assert calls == []
     assert adapter.calls == []
 
 

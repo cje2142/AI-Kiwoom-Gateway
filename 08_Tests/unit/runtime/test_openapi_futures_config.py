@@ -6,9 +6,11 @@ from dataclasses import FrozenInstanceError, replace
 import pytest
 
 from ai_kiwoom_gateway.runtime.openapi_futures_config import (
+    ExistingDatabaseOpenEvidence,
     OpenApiFuturesConfigError,
     OpenApiFuturesConfigSnapshot,
     StorageActivationEvidence,
+    authorize_existing_storage_open,
     authorize_storage_activation,
     StorageEnvironment,
     parse_openapi_futures_config_json,
@@ -178,9 +180,10 @@ def test_duplicate_json_keys_are_rejected():
         )
 
 
-def test_existing_database_state_requires_gate_a():
-    with pytest.raises(OpenApiFuturesConfigError, match="Gate A"):
-        resolve(storage_target=target(state=StorageTargetState.EXISTS_REQUIRES_GATE_A))
+def test_existing_database_snapshot_is_inert_until_gate_a_capability():
+    result = resolve(storage_target=target(state=StorageTargetState.EXISTS_REQUIRES_GATE_A))
+    assert result.storage_target.database_exists is True
+    assert result.storage_target.state is StorageTargetState.EXISTS_REQUIRES_GATE_A
 
 
 @pytest.mark.parametrize("identity", ["", "installation-only", "/epoch", "installation/"])
@@ -244,6 +247,24 @@ def activation_evidence(*, volume="SYNTHETIC-VOLUME"):
     )
 
 
+def existing_open_evidence(**overrides):
+    fields = {
+        "database_open_authorization_id": "open-approval-test-only",
+        "storage_target_id": "storage-target-test",
+        "volume_identity": "SYNTHETIC-VOLUME",
+        "store_factory_capability_id": "existing-store-capability-test",
+        "database_sha256": "a" * 64,
+        "schema_version": "0.2",
+        "schema_git_blob_sha": SCHEMA_SHA,
+        "integrity_evidence_id": "integrity-test-only",
+        "backup_restore_evidence_id": "backup-restore-test-only",
+        "acl_write_probe_evidence_id": "acl-probe-test-only",
+        "service_identity": r"NT AUTHORITY\LOCAL SERVICE",
+    }
+    fields.update(overrides)
+    return ExistingDatabaseOpenEvidence(**fields)
+
+
 def test_store_factory_capability_is_inert_and_bound_to_uncreated_target():
     calls = []
 
@@ -291,10 +312,55 @@ def test_store_factory_capability_rejects_wrong_target_reference():
 
 
 def test_store_factory_capability_rejects_existing_database_state():
-    with pytest.raises(OpenApiFuturesConfigError, match="Gate A"):
+    with pytest.raises(OpenApiFuturesConfigError, match="Gate A open evidence"):
         authorize_storage_activation(
             config=resolve(storage_target=target(state=StorageTargetState.EXISTS_REQUIRES_GATE_A)),
             evidence=activation_evidence(),
+            store_factory=lambda _path: None,
+        )
+
+
+def test_existing_database_capability_requires_explicit_gate_a_evidence_and_is_inert():
+    target_with_db = target(state=StorageTargetState.EXISTS_REQUIRES_GATE_A)
+    config = resolve(storage_target=target_with_db)
+    calls = []
+
+    def factory(path):
+        calls.append(path)
+        raise AssertionError("capability construction must not invoke Store Factory")
+
+    capability = authorize_existing_storage_open(
+        config=config,
+        evidence=existing_open_evidence(),
+        store_factory=factory,
+    )
+    assert capability.target is target_with_db
+    assert capability.factory is factory
+    assert capability.evidence.database_sha256 == "a" * 64
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    "overrides,match",
+    [
+        ({"database_open_authorization_id": ""}, "database_open_authorization_id"),
+        ({"database_sha256": "not-a-sha"}, "database_sha256"),
+        ({"schema_version": "0.1"}, "schema version"),
+        ({"backup_restore_evidence_id": ""}, "backup_restore_evidence_id"),
+        ({"service_identity": "NT AUTHORITY\\SYSTEM"}, "LOCAL SERVICE"),
+    ],
+)
+def test_existing_database_gate_a_evidence_rejects_incomplete_or_unsupported_values(overrides, match):
+    with pytest.raises(OpenApiFuturesConfigError, match=match):
+        existing_open_evidence(**overrides)
+
+
+def test_existing_database_capability_rejects_wrong_schema_evidence():
+    config = resolve(storage_target=target(state=StorageTargetState.EXISTS_REQUIRES_GATE_A))
+    with pytest.raises(OpenApiFuturesConfigError, match="schema version"):
+        authorize_existing_storage_open(
+            config=config,
+            evidence=existing_open_evidence(schema_version="0.1"),
             store_factory=lambda _path: None,
         )
 

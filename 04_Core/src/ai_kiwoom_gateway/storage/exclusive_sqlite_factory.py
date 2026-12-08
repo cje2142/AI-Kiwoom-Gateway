@@ -1,14 +1,15 @@
 """Fail-closed Windows exclusive creation of a new APSW-backed Store.
 
-Existing database attachment remains unsupported (Gate A). This factory is
-limited to a brand-new target on an explicitly approved volume. The same
-APSW connection is injected into SQLiteStore and StoreSequenceAllocator;
-SQLite's own main-database HANDLE is compared with the CREATE_NEW reservation
-before the reservation is released.
+New database creation and existing database attachment use separate explicit
+targets. Existing attachment is available only with Gate A evidence, a
+matching SHA-256, an existing-only SQLite open (no CREATE flag), and a
+SQLite-main-DB HANDLE identity match. The Runtime remains the sole owner of the
+returned Store connection.
 """
 from __future__ import annotations
 
 import ctypes
+import hashlib
 import os
 from ctypes import wintypes
 from dataclasses import dataclass
@@ -26,8 +27,11 @@ from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
 _GENERIC_READ = 0x80000000
 _GENERIC_WRITE = 0x40000000
 _CREATE_NEW = 1
+_OPEN_EXISTING = 3
 _FILE_ATTRIBUTE_NORMAL = 0x80
 _FILE_FLAG_OPEN_REPARSE_POINT = 0x00200000
+_FILE_ATTRIBUTE_DIRECTORY = 0x10
+_FILE_ATTRIBUTE_REPARSE_POINT = 0x400
 _FILE_SHARE_READ = 0x00000001
 _FILE_SHARE_WRITE = 0x00000002
 _INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
@@ -64,6 +68,35 @@ class ApprovedNewDatabaseTarget:
             raise ValueError("approved database target fields are required")
         if self.environment not in {"SYNTHETIC", "VALIDATION", "PRODUCTION"}:
             raise ValueError("environment must be explicit")
+
+
+@dataclass(frozen=True)
+class ApprovedExistingDatabaseTarget:
+    """Exact existing DB plus independently verified Gate A references."""
+
+    canonical_path: str
+    approved_volume_identity: str
+    environment: str
+    database_open_authorization_id: str
+    database_sha256: str
+    schema_version: str
+
+    def __post_init__(self) -> None:
+        if not all((
+            self.canonical_path,
+            self.approved_volume_identity,
+            self.database_open_authorization_id,
+            self.database_sha256,
+        )):
+            raise ValueError("existing DB Gate A fields are required")
+        if self.environment not in {"SYNTHETIC", "VALIDATION", "PRODUCTION"}:
+            raise ValueError("environment must be explicit")
+        if len(self.database_sha256) != 64 or any(
+            ch not in "0123456789abcdef" for ch in self.database_sha256
+        ):
+            raise ValueError("database_sha256 must be lowercase SHA-256 hex")
+        if self.schema_version != "0.2":
+            raise ValueError("existing DB schema version must be 0.2")
 
 
 @dataclass
@@ -113,6 +146,16 @@ class WindowsExclusiveAPSWDatabaseFactory:
             raise ctypes.WinError(code)
         return handle
 
+    def _open_existing_reservation(self, path: Path):
+        handle = self._kernel32.CreateFileW(
+            str(path), _GENERIC_READ | _GENERIC_WRITE,
+            _FILE_SHARE_READ | _FILE_SHARE_WRITE, None, _OPEN_EXISTING,
+            _FILE_ATTRIBUTE_NORMAL | _FILE_FLAG_OPEN_REPARSE_POINT, None,
+        )
+        if handle == _INVALID_HANDLE_VALUE:
+            raise ctypes.WinError(ctypes.get_last_error())
+        return handle
+
     def _file_identity(self, handle) -> tuple[int, int]:
         info = _BY_HANDLE_FILE_INFORMATION()
         if not self._kernel32.GetFileInformationByHandle(handle, ctypes.byref(info)):
@@ -141,6 +184,80 @@ class WindowsExclusiveAPSWDatabaseFactory:
         if self._inspector.exists(str(path)):
             raise FileExistsError("database already exists; Gate A attachment is unavailable")
         return path
+
+    def _validate_existing_target(self, target: ApprovedExistingDatabaseTarget) -> Path:
+        if not isinstance(target, ApprovedExistingDatabaseTarget):
+            raise StorageError("explicit ApprovedExistingDatabaseTarget required")
+        path = Path(target.canonical_path)
+        if not path.is_absolute() or not path.parent.is_dir() or not path.is_file():
+            raise StorageError("existing DB and its parent directory must exist")
+        volume = self._inspector.volume_identity(str(path.parent))
+        if volume.casefold() != target.approved_volume_identity.casefold():
+            raise StorageError("existing database volume does not match approved volume identity")
+        current = Path(path.anchor)
+        for part in path.parts[1:]:
+            current = current / part
+            if self._inspector.exists(str(current)) and self._inspector.is_reparse_point(str(current)):
+                raise StorageError(f"reparse-point path is forbidden: {current}")
+        if self._inspector.is_reparse_point(str(path)):
+            raise StorageError("existing database cannot be a reparse point")
+        return path
+
+    def _file_attributes(self, handle) -> int:
+        info = _BY_HANDLE_FILE_INFORMATION()
+        if not self._kernel32.GetFileInformationByHandle(handle, ctypes.byref(info)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return int(info.dwFileAttributes)
+
+    def open_existing_store(self, target: ApprovedExistingDatabaseTarget, *, timeout: float = 5.0) -> SQLiteStore:
+        """Open one existing Gate A DB without CREATE and bind its SQLite HANDLE."""
+        if timeout < 0:
+            raise ValueError("timeout must be non-negative")
+        path = self._validate_existing_target(target)
+        reservation = None
+        adapter = None
+        try:
+            # OPEN_EXISTING and omission of FILE_SHARE_DELETE prevent path
+            # replacement while the SQLite handle is opened and compared.
+            reservation = self._open_existing_reservation(path)
+            attributes = self._file_attributes(reservation)
+            if attributes & (_FILE_ATTRIBUTE_REPARSE_POINT | _FILE_ATTRIBUTE_DIRECTORY):
+                raise StorageError("existing DB HANDLE is not a regular non-reparse file")
+            reserved_identity = self._file_identity(reservation)
+            digest = hashlib.sha256()
+            with path.open("rb") as db_file:
+                for chunk in iter(lambda: db_file.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            if digest.hexdigest() != target.database_sha256:
+                raise StorageError("existing database SHA-256 does not match Gate A evidence")
+            raw = apsw.Connection(
+                str(path),
+                flags=apsw.SQLITE_OPEN_READWRITE,
+            )
+            adapter = APSWConnectionAdapter(raw)
+            adapter.set_busy_timeout(int(timeout * 1000))
+            sqlite_identity = self._file_identity(sqlite_main_db_handle(raw))
+            if sqlite_identity != reserved_identity:
+                raise StorageError("SQLite-owned main DB HANDLE does not match the approved existing DB")
+            integrity = raw.execute("PRAGMA integrity_check").fetchall()
+            if integrity != [("ok",)]:
+                raise StorageError("existing database failed integrity_check")
+            try:
+                schema = raw.execute(
+                    "SELECT value FROM schema_meta WHERE key='storage_schema_version'"
+                ).fetchone()
+            except apsw.Error as exc:
+                raise StorageError("existing database has no compatible schema metadata") from exc
+            if schema != (target.schema_version,):
+                raise StorageError("existing database schema version does not match Gate A evidence")
+            store = SQLiteStore(adapter)
+            adapter = None
+            return store
+        finally:
+            if adapter is not None:
+                adapter.close()
+            if reservation is not None:
+                self._close_reservation(reservation)
 
     def create_new_resources(
         self,

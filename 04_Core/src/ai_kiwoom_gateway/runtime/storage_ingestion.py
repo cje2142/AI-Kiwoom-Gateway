@@ -110,7 +110,10 @@ class StorageIngestionRuntime:
     def bind_store_factory_capability(self, capability: Any) -> None:
         """Bind one inert capability while NEW; Runtime remains sole Factory invoker."""
         from ai_kiwoom_gateway.runtime.openapi_futures_config import AuthorizedStoreFactoryCapability
-        from ai_kiwoom_gateway.runtime.storage_path_policy import is_validated_storage_target
+        from ai_kiwoom_gateway.runtime.storage_path_policy import (
+            StorageTargetState,
+            is_validated_storage_target,
+        )
 
         if self._state != "NEW":
             raise StorageError("Store Factory capability can only bind while Runtime is NEW")
@@ -124,13 +127,28 @@ class StorageIngestionRuntime:
             raise StorageError("Runtime Store Factory does not match the bound capability")
         if str(self._config.database_path).casefold() != capability.target.database_path.casefold():
             raise StorageError("Runtime database path does not match the bound capability target")
+        if capability.target.state is StorageTargetState.ABSENT_REQUIRES_ACTIVATION:
+            if capability.target.database_exists or capability.target.realtime_root_exists:
+                raise StorageError("new DB capability target contains pre-existing DB/segment state")
+        elif capability.target.state is StorageTargetState.EXISTS_REQUIRES_GATE_A:
+            from ai_kiwoom_gateway.runtime.openapi_futures_config import ExistingDatabaseOpenEvidence
+
+            if not isinstance(capability.evidence, ExistingDatabaseOpenEvidence):
+                raise StorageError("existing DB target requires explicit Gate A open evidence")
+            if not capability.target.database_exists:
+                raise StorageError("existing DB capability target no longer reports an existing DB")
+        else:
+            raise StorageError("Store Factory capability target state is unsupported")
         if self._store_factory_capability is not None and self._store_factory_capability is not capability:
             raise StorageError("Runtime Store Factory capability is already bound")
         self._store_factory_capability = capability
 
     def _require_store_factory_capability(self) -> None:
         """Revalidate target capability immediately before Store Factory invocation."""
-        from ai_kiwoom_gateway.runtime.openapi_futures_config import AuthorizedStoreFactoryCapability
+        from ai_kiwoom_gateway.runtime.openapi_futures_config import (
+            AuthorizedStoreFactoryCapability,
+            ExistingDatabaseOpenEvidence,
+        )
         from ai_kiwoom_gateway.runtime.storage_path_policy import (
             StorageTargetState,
             is_validated_storage_target,
@@ -143,10 +161,16 @@ class StorageIngestionRuntime:
             raise StorageError("Runtime Store Factory no longer matches capability")
         if not is_validated_storage_target(capability.target):
             raise StorageError("Store Factory target is not policy validated")
-        if capability.target.state is not StorageTargetState.ABSENT_REQUIRES_ACTIVATION:
-            raise StorageError("Store Factory target is not absent/activation-required")
-        if capability.target.database_exists or capability.target.realtime_root_exists:
-            raise StorageError("Store Factory target has pre-existing DB/segment state")
+        if capability.target.state is StorageTargetState.ABSENT_REQUIRES_ACTIVATION:
+            if capability.target.database_exists or capability.target.realtime_root_exists:
+                raise StorageError("new Store Factory target has pre-existing DB/segment state")
+        elif capability.target.state is StorageTargetState.EXISTS_REQUIRES_GATE_A:
+            if not isinstance(capability.evidence, ExistingDatabaseOpenEvidence):
+                raise StorageError("existing Store Factory target lacks Gate A open evidence")
+            if not capability.target.database_exists:
+                raise StorageError("existing Store Factory target no longer reports an existing DB")
+        else:
+            raise StorageError("Store Factory target state is unsupported")
         if str(self._config.database_path).casefold() != capability.target.database_path.casefold():
             raise StorageError("Runtime Store Factory path no longer matches capability target")
 
