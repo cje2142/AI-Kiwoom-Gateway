@@ -304,8 +304,28 @@ async def test_windows_process_backend_job_assignment_failure_rolls_back_child(t
     if os.name != "nt":
         pytest.skip("Windows Job Object integration")
     import sys
-    fake = _FakeJobApi(membership=False)
-    backend = WindowsProcessBackend(
+    calls = []
+
+    class OrderedJobApi(_FakeJobApi):
+        def terminate_job(self, job_handle):
+            calls.append("terminate_job")
+            super().terminate_job(job_handle)
+
+        def active_processes(self, job_handle):
+            calls.append("active_processes")
+            return super().active_processes(job_handle)
+
+        def close_job(self, job_handle):
+            calls.append("close_job")
+            super().close_job(job_handle)
+
+    class OrderedBackend(WindowsProcessBackend):
+        def _terminate_and_confirm_child(self, timeout_sec):
+            calls.append("terminate_and_confirm")
+            return super()._terminate_and_confirm_child(timeout_sec)
+
+    fake = OrderedJobApi(membership=False)
+    backend = OrderedBackend(
         executable=str(Path(sys.executable).resolve()),
         argv=("-c", "import time; time.sleep(30)"),
         cwd=str(tmp_path.resolve()),
@@ -314,9 +334,10 @@ async def test_windows_process_backend_job_assignment_failure_rolls_back_child(t
     with pytest.raises(StorageSupervisorError, match="suspended process launch failed; Job cleanup was confirmed"):
         await backend.launch()
     assert fake.calls[0] == "create"
-    # CreateProcessW did not return a child handle, so membership cannot be
-    # queried. Rollback must terminate/close the pre-created empty Job directly.
-    assert fake.calls[1] == ("terminate", 7001)
+    # The child was created suspended but was not confirmed as a Job member.
+    # Rollback terminates the exact child, confirms the Job is empty, then closes it.
+    assert fake.calls[1][0] == "membership"
+    assert calls == ["terminate_and_confirm", "active_processes", "close_job"]
     assert fake.calls[-1] == ("close", 7001)
 
 
