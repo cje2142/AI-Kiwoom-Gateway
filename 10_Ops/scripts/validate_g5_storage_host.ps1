@@ -154,7 +154,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "SCM service creation failed: $LASTEXITCODE" }
     $created = $true
     $serviceDetails = Get-CimInstance Win32_Service -Filter "Name='$serviceName'"
-    if (-not $serviceDetails -or $serviceDetails.StartName -cne 'NT AUTHORITY\LocalService') { throw 'SCM service account mismatch.' }
+    if (-not $serviceDetails -or $serviceDetails.StartName -ine 'NT AUTHORITY\LocalService') { throw 'SCM service account mismatch.' }
     Start-Service -Name $serviceName
     $deadline = (Get-Date).AddSeconds(45)
     do {
