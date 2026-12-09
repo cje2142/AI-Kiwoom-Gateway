@@ -55,6 +55,7 @@ class StorageHostServiceRuntime:
         application_factory: Callable[[], StorageHostApplication],
         report_status: Callable[[ServiceStatusUpdate], None],
         stop_requested: threading.Event,
+        failure_reporter: Callable[[BaseException], None] | None = None,
         startup_timeout_sec: float = 30.0,
         shutdown_timeout_sec: float = 30.0,
     ) -> None:
@@ -62,6 +63,8 @@ class StorageHostServiceRuntime:
             raise TypeError("application_factory must be callable")
         if not callable(report_status):
             raise TypeError("report_status must be callable")
+        if failure_reporter is not None and not callable(failure_reporter):
+            raise TypeError("failure_reporter must be callable")
         if not callable(getattr(stop_requested, "wait", None)) or not callable(
             getattr(stop_requested, "set", None)
         ):
@@ -74,6 +77,7 @@ class StorageHostServiceRuntime:
                 raise ValueError(f"{name} must be positive")
         self._application_factory = application_factory
         self._report_status = report_status
+        self._failure_reporter = failure_reporter
         self._stop_requested = stop_requested
         self._startup_timeout_sec = float(startup_timeout_sec)
         self._shutdown_timeout_sec = float(shutdown_timeout_sec)
@@ -143,6 +147,14 @@ class StorageHostServiceRuntime:
             )
             self._publish(ServiceLifecycleState.STOPPED)
         except BaseException as exc:
+            if self._failure_reporter is not None:
+                try:
+                    # Persist the root startup exception before telling SCM
+                    # that the service has stopped; SCM may return to the
+                    # controller as soon as STOPPED is reported.
+                    self._failure_reporter(exc)
+                except BaseException:
+                    pass
             cleanup_error: BaseException | None = None
             if application is not None and not stop_attempted:
                 try:
@@ -243,6 +255,13 @@ def run_windows_storage_host_service(
     stop_requested = threading.Event()
     status_handle: SERVICE_STATUS_HANDLE | None = None
     checkpoint = 0
+    failure_reported = False
+
+    def report_failure_before_stop(exc: BaseException) -> None:
+        nonlocal failure_reported
+        if failure_reporter is not None:
+            failure_reporter(exc)
+            failure_reported = True
 
     def report(update: ServiceStatusUpdate) -> None:
         nonlocal checkpoint
@@ -297,6 +316,7 @@ def run_windows_storage_host_service(
             application_factory=application_factory,
             report_status=report,
             stop_requested=stop_requested,
+            failure_reporter=report_failure_before_stop,
             startup_timeout_sec=startup_timeout_sec,
             shutdown_timeout_sec=shutdown_timeout_sec,
         )
@@ -305,7 +325,7 @@ def run_windows_storage_host_service(
         except BaseException as exc:
             # Runtime has already reported FAILED where possible. Do not allow
             # a Python exception to escape across the native service callback.
-            if failure_reporter is not None:
+            if failure_reporter is not None and not failure_reported:
                 try:
                     failure_reporter(exc)
                 except BaseException:

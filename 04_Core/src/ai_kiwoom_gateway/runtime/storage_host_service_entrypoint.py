@@ -65,7 +65,10 @@ def _write_service_diagnostic(
         "message": message,
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
     }
-    path.write_text(json.dumps(report, ensure_ascii=True, separators=(",", ":")), encoding="utf-8")
+    with path.open("w", encoding="utf-8") as stream:
+        stream.write(json.dumps(report, ensure_ascii=True, separators=(",", ":")))
+        stream.flush()
+        os.fsync(stream.fileno())
 
 
 _REQUIRED = {

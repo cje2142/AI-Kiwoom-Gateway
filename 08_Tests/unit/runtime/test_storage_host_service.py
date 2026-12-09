@@ -99,17 +99,32 @@ async def test_service_fails_closed_when_host_is_not_ready():
 @pytest.mark.asyncio
 async def test_service_cleans_host_after_start_failure():
     updates = []
+    failures = []
+    events = []
     app = FakeStorageHostApplication(start_error=RuntimeError("host start failed"))
+
+    def report_status(update):
+        updates.append(update)
+        events.append(update.state)
+
+    def report_failure(exc):
+        failures.append(exc)
+        events.append("DIAGNOSTIC")
+
     runtime = StorageHostServiceRuntime(
         application_factory=lambda: app,
-        report_status=updates.append,
+        report_status=report_status,
         stop_requested=threading.Event(),
+        failure_reporter=report_failure,
     )
 
     with pytest.raises(ServiceLifecycleError, match="host start failed"):
         await runtime.run()
 
     assert updates[-1].state is ServiceLifecycleState.FAILED
+    assert len(failures) == 1
+    assert str(failures[0]) == "host start failed"
+    assert events.index("DIAGNOSTIC") < events.index(ServiceLifecycleState.FAILED)
     assert app.start_calls == 1
     assert app.stop_calls == 1
 
