@@ -35,6 +35,7 @@ $result = [ordered]@{
     error = $null
 }
 $created = $false
+$startRequested = $false
 $servicePid = $null
 $sessionRoot = $null
 $keepSession = $false
@@ -155,6 +156,7 @@ try {
     $created = $true
     $serviceDetails = Get-CimInstance Win32_Service -Filter "Name='$serviceName'"
     if (-not $serviceDetails -or $serviceDetails.StartName -ine 'NT AUTHORITY\LocalService') { throw 'SCM service account mismatch.' }
+    $startRequested = $true
     Start-Service -Name $serviceName
     $deadline = (Get-Date).AddSeconds(45)
     do {
@@ -209,6 +211,11 @@ try {
 } finally {
     if ($created -and -not $keepSession) {
         try {
+            if ($startRequested -and -not $servicePid) {
+                $keepSession = $true
+                if (-not $result.error) { $result.error = 'Service start was requested but no PID was observed; preserving service and evidence for reconciliation.' }
+            }
+            if ($keepSession) { throw 'Preserving service state and evidence for reconciliation.' }
             $svc = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
             if ($svc -and $svc.Status -ne [System.ServiceProcess.ServiceControllerStatus]::Stopped) {
                 Stop-Service -Name $serviceName -ErrorAction Stop
