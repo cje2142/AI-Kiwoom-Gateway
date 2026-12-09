@@ -47,11 +47,21 @@ class StorageHostActivationError(RuntimeError):
     """Raised when an activation input or runtime precondition is not proven."""
 
 
-def _write_service_failure_report(path: Path, exc: BaseException) -> None:
+def _write_service_diagnostic(
+    path: Path,
+    *,
+    stage: str,
+    exc: BaseException | None = None,
+) -> None:
     """Write bounded startup diagnostics without touching stored event data."""
-    message = str(exc).replace("\r", " ").replace("\n", " ")[:1024]
+    message = None
+    exception_type = None
+    if exc is not None:
+        message = str(exc).replace("\r", " ").replace("\n", " ")[:1024]
+        exception_type = type(exc).__name__[:128]
     report = {
-        "exception_type": type(exc).__name__[:128],
+        "stage": stage,
+        "exception_type": exception_type,
         "message": message,
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
     }
@@ -405,13 +415,15 @@ def run_from_activation_file(
         evidence=evidence,
         store_factory=store_factory,
     )
+    diagnostic_path = activation_path.parent / "service_failure.json"
+    _write_service_diagnostic(diagnostic_path, stage="SCM_DISPATCHING")
     run_openapi_futures_storage_service(
         service_name=record["service_name"],
         config=config,
         store_factory_capability=capability,
         session_id=record["session_id"],
-        failure_reporter=lambda exc: _write_service_failure_report(
-            activation_path.parent / "service_failure.json", exc
+        failure_reporter=lambda exc: _write_service_diagnostic(
+            diagnostic_path, stage="SCM_START_FAILED", exc=exc
         ),
         startup_timeout_sec=30,
         shutdown_timeout_sec=30,

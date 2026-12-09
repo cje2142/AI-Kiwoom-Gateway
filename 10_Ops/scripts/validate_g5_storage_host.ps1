@@ -30,6 +30,7 @@ $result = [ordered]@{
     service_stopped = $false
     service_process_gone = $false
     service_removed = $false
+    diagnostic_path = $null
     service_error = $null
     db_integrity = $null
     payload_read = $false
@@ -141,6 +142,7 @@ try {
     $activationJson = $manifest | ConvertTo-Json -Compress -Depth 4
     [IO.File]::WriteAllText($activationFile, $activationJson, [Text.UTF8Encoding]::new($false))
     $failureFile = Join-Path $sessionRoot 'service_failure.json'
+    $result.diagnostic_path = $failureFile
     [IO.File]::WriteAllText($failureFile, '', [Text.UTF8Encoding]::new($false))
     $failureAcl = [Security.AccessControl.FileSecurity]::new()
     $failureAcl.SetAccessRuleProtection($true, $false)
@@ -253,7 +255,11 @@ try {
                     } while ((Get-Date) -lt $deleteBy)
                 }
                 if ($result.service_removed -and $sessionRoot -and (Test-Path -LiteralPath $sessionRoot)) {
-                    Remove-Item -LiteralPath $sessionRoot -Recurse -Force
+                    if ($result.status -eq 'PASS') {
+                        Remove-Item -LiteralPath $sessionRoot -Recurse -Force
+                    } else {
+                        $keepSession = $true
+                    }
                 } elseif (-not $result.service_removed) {
                     $keepSession = $true
                     if (-not $result.error) { $result.error = 'SCM service removal was not confirmed; preserving the failure diagnostic directory.' }

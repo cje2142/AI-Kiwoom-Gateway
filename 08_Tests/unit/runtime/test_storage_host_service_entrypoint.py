@@ -8,7 +8,7 @@ import pytest
 
 from ai_kiwoom_gateway.runtime.storage_host_service_entrypoint import (
     StorageHostActivationError,
-    _write_service_failure_report,
+    _write_service_diagnostic,
     parse_activation_json,
     validate_activation_record,
 )
@@ -111,13 +111,27 @@ def test_activation_parser_rejects_duplicate_and_unknown_fields():
 
 def test_service_failure_report_is_bounded_metadata(tmp_path):
     report_path = tmp_path / "service_failure.json"
-    _write_service_failure_report(report_path, RuntimeError("line one\n" + "x" * 2000))
+    _write_service_diagnostic(
+        report_path,
+        stage="SCM_START_FAILED",
+        exc=RuntimeError("line one\n" + "x" * 2000),
+    )
     report = json.loads(report_path.read_text(encoding="utf-8"))
 
     assert report["exception_type"] == "RuntimeError"
     assert len(report["message"]) == 1024
     assert "\n" not in report["message"]
-    assert set(report) == {"exception_type", "message", "timestamp_utc"}
+    assert set(report) == {"stage", "exception_type", "message", "timestamp_utc"}
+
+
+def test_service_diagnostic_records_dispatch_stage(tmp_path):
+    report_path = tmp_path / "service_failure.json"
+    _write_service_diagnostic(report_path, stage="SCM_DISPATCHING")
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+
+    assert report["stage"] == "SCM_DISPATCHING"
+    assert report["exception_type"] is None
+    assert report["message"] is None
 
 
 @pytest.mark.parametrize("field", ["database_wal_sha256", "database_shm_sha256", "entrypoint_sha256"])
@@ -155,3 +169,4 @@ def test_g5_metadata_helper_is_read_only_and_does_not_query_raw_payload(tmp_path
         "cursor": 1,
     }
     assert after == before
+    assert report["stage"] == "SCM_START_FAILED"
