@@ -1,4 +1,8 @@
 import json
+import hashlib
+import importlib.util
+from pathlib import Path
+import sys
 
 import pytest
 
@@ -10,6 +14,15 @@ from ai_kiwoom_gateway.runtime.storage_host_service_entrypoint import (
 
 
 IDENTITY = "11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222"
+
+_METADATA_HELPER = (
+    Path(__file__).resolve().parents[3]
+    / "10_Ops" / "scripts" / "g5_readonly_db_metadata.py"
+)
+_HELPER_SPEC = importlib.util.spec_from_file_location("g5_readonly_db_metadata", _METADATA_HELPER)
+_HELPER = importlib.util.module_from_spec(_HELPER_SPEC)
+sys.modules[_HELPER_SPEC.name] = _HELPER
+_HELPER_SPEC.loader.exec_module(_HELPER)
 
 
 def activation_record():
@@ -101,3 +114,32 @@ def test_activation_manifest_rejects_malformed_pinned_file_hashes(field):
     record[field] = "not-a-sha256"
     with pytest.raises(StorageHostActivationError, match="SHA-256"):
         validate_activation_record(record, current_identity=IDENTITY)
+
+
+def test_g5_metadata_helper_is_read_only_and_does_not_query_raw_payload(tmp_path):
+    import apsw
+
+    database = tmp_path / "g5-metadata.sqlite3"
+    connection = apsw.Connection(str(database))
+    connection.execute("CREATE TABLE schema_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+    connection.execute("INSERT INTO schema_meta VALUES('storage_schema_version','0.2')")
+    connection.execute("CREATE TABLE raw_capture(collector_id TEXT, collector_sequence INTEGER, payload BLOB)")
+    connection.execute("INSERT INTO raw_capture VALUES('collector',1,X'CAFE')")
+    connection.execute("CREATE TABLE source_cursor_checkpoint(source_identity TEXT, collector_id TEXT, last_adapter_sequence INTEGER)")
+    connection.execute("INSERT INTO source_cursor_checkpoint VALUES('identity','collector',1)")
+    connection.close()
+    before = hashlib.sha256(database.read_bytes()).hexdigest()
+
+    result = _HELPER.read_metadata(str(database), "identity", "collector")
+
+    after = hashlib.sha256(database.read_bytes()).hexdigest()
+    assert result == {
+        "integrity": "ok",
+        "schema": "0.2",
+        "raw_count": 1,
+        "raw_min": 1,
+        "raw_max": 1,
+        "cursor_count": 1,
+        "cursor": 1,
+    }
+    assert after == before

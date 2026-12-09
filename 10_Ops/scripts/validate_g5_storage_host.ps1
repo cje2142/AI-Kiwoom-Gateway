@@ -16,6 +16,7 @@ $expectedDatabaseSha256 = 'f2747f07e72cf7a01200c0bc7b820030859663fd0195802e0d7c5
 $schemaBlob = 'b3875222347ad71d43ffc62a5744a1719940655b'
 $volumeIdentity = '\\?\volume{3dd8b79b-0000-0000-0000-100000000000}'
 $entrypoint = Join-Path $repo '04_Core\src\ai_kiwoom_gateway\runtime\storage_host_service_entrypoint.py'
+$metadataHelper = Join-Path $repo '10_Ops\scripts\g5_readonly_db_metadata.py'
 $schema = Join-Path $repo '04_Core\storage\schema_v0.2.sql'
 $result = [ordered]@{
     status = 'BLOCKED'
@@ -40,22 +41,8 @@ $servicePid = $null
 $sessionRoot = $null
 $keepSession = $false
 
-$probe = @'
-import apsw,json,sys
-p,identity,collector=sys.argv[1:]
-c=apsw.Connection(p,flags=apsw.SQLITE_OPEN_READONLY)
-try:
- c.execute("PRAGMA query_only=ON")
- integrity=c.execute("PRAGMA integrity_check").fetchone()[0]
- schema=c.execute("SELECT value FROM schema_meta WHERE key='storage_schema_version'").fetchone()
- raw=c.execute("SELECT COUNT(*),MIN(collector_sequence),MAX(collector_sequence) FROM raw_capture WHERE collector_id=?",(collector,)).fetchone()
- cursor=list(c.execute("SELECT last_adapter_sequence FROM source_cursor_checkpoint WHERE source_identity=? AND collector_id=?",(identity,collector)))
- print(json.dumps({"integrity":integrity,"schema":schema[0] if schema else None,"raw_count":int(raw[0]),"raw_min":raw[1],"raw_max":raw[2],"cursor_count":len(cursor),"cursor":int(cursor[0][0]) if cursor else None},separators=(",",":")))
-finally:c.close()
-'@
-
 function Get-ReadOnlyDbMetadata {
-    $text = & $python -c $probe $database $sourceIdentity 'kiwoom-openapi-windows-futures'
+    $text = & $python $metadataHelper $database $sourceIdentity 'kiwoom-openapi-windows-futures'
     if ($LASTEXITCODE -ne 0) { throw "Read-only DB metadata check failed: $LASTEXITCODE" }
     return ($text | ConvertFrom-Json)
 }
@@ -83,6 +70,7 @@ try {
     if (-not (Test-Path -LiteralPath $python -PathType Leaf)) { throw "Python runtime missing: $python" }
     if (-not (Test-Path -LiteralPath $database -PathType Leaf)) { throw "Approved G2 DB missing: $database" }
     if (-not (Test-Path -LiteralPath $entrypoint -PathType Leaf)) { throw "Service entrypoint missing: $entrypoint" }
+    if (-not (Test-Path -LiteralPath $metadataHelper -PathType Leaf)) { throw "Read-only metadata helper missing: $metadataHelper" }
     if (-not (Test-Path -LiteralPath $schema -PathType Leaf)) { throw "Pinned schema missing: $schema" }
     if (Get-Service -Name $serviceName -ErrorAction SilentlyContinue) { throw 'Refusing to reuse an existing Storage Host service.' }
 
