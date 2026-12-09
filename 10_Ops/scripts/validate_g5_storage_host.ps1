@@ -87,7 +87,7 @@ try {
     if ($databaseHash -cne $expectedDatabaseSha256) { throw "Approved G2 DB hash mismatch: $databaseHash" }
     $adapter = Invoke-RestMethod -Method Get -Uri 'http://127.0.0.1:18765/status' -TimeoutSec 5
     if ($adapter.State -cne 'READY' -or $adapter.Connected -ne $true -or $adapter.RealtimeRegistered -ne $true) { throw 'Existing Adapter is not READY/connected/realtime registered.' }
-    if ($adapter.ExecutionEnabled -ne $false -or $adapter.SourceIdentity -cne $sourceIdentity -or [int64]$adapter.AdapterSequence -lt 132) { throw 'Adapter execution, SourceIdentity, or sequence precondition failed.' }
+    if ($adapter.ExecutionEnabled -ne $false -or $adapter.SourceIdentity -cne $sourceIdentity -or [int64]$adapter.AdapterSequence -le 132) { throw 'Adapter must remain read-only with the approved SourceIdentity and have a fresh sequence above cursor 132 before G5 starts.' }
 
     $before = Get-ReadOnlyDbMetadata
     if ($before.integrity -cne 'ok' -or $before.schema -cne '0.2' -or $before.raw_count -ne 132 -or $before.raw_min -ne 1 -or $before.raw_max -ne 132 -or $before.cursor_count -ne 1 -or $before.cursor -ne 132) {
