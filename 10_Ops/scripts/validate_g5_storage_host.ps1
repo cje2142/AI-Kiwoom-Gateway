@@ -243,8 +243,26 @@ try {
                 $svc = Get-Service -Name $serviceName
                 $svc.WaitForStatus([System.ServiceProcess.ServiceControllerStatus]::Stopped, [TimeSpan]::FromSeconds(45))
             }
+            $svc = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+            $serviceDetails = Get-CimInstance Win32_Service -Filter "Name='$serviceName'" -ErrorAction SilentlyContinue
+            if ($svc -and $svc.Status -eq [System.ServiceProcess.ServiceControllerStatus]::Stopped) {
+                $result.service_stopped = $true
+            }
+            if ($serviceDetails -and $serviceDetails.State -ceq 'Stopped' -and [int]$serviceDetails.ProcessId -eq 0) {
+                $result.service_stopped = $true
+                $result.service_process_gone = $true
+            }
             $stillAlive = $false
-            if ($servicePid) { $stillAlive = [bool](Get-Process -Id $servicePid -ErrorAction SilentlyContinue) }
+            if ($servicePid) {
+                $stillAlive = [bool](Get-Process -Id $servicePid -ErrorAction SilentlyContinue)
+                if (-not $stillAlive) { $result.service_process_gone = $true }
+            }
+            if ($result.service_stopped -and $result.service_process_gone) {
+                $afterFailure = Get-ReadOnlyDbMetadata
+                $result.final_cursor = $afterFailure.cursor
+                $result.raw_count_after = $afterFailure.raw_count
+                $result.db_integrity = $afterFailure.integrity
+            }
             if (-not $stillAlive) {
                 & sc.exe delete $serviceName | Out-Null
                 if ($LASTEXITCODE -eq 0) {
