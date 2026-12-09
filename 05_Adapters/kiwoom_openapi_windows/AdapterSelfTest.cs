@@ -143,11 +143,22 @@ internal static class AdapterSelfTest
                 [15] = "+3",
                 [195] = "12345"
             };
+            var beforeUnsupportedCallback = state.Snapshot().AdapterSequence;
+            var unsupportedEvent = FuturesRealtimeExtractor.Extract(
+                "A016C000",
+                "UNSUPPORTED_REAL_TYPE",
+                _ => "",
+                state.NextSequence,
+                state.Snapshot().SourceIdentity);
+            if (unsupportedEvent is not null
+                || state.Snapshot().AdapterSequence != beforeUnsupportedCallback)
+                return Fail("unsupported_futures_callback_consumed_sequence");
+
             var rawTrade = FuturesRealtimeExtractor.Extract(
                 "A016C000",
                 FuturesRealtimeSpec.TradeRealType,
                 fid => fakeFields.TryGetValue(fid, out var value) ? value : "",
-                state.NextSequence(),
+                state.NextSequence,
                 state.Snapshot().SourceIdentity);
             if (rawTrade is null
                 || rawTrade.EventType != "FUTURES_TRADE_RAW"
@@ -207,6 +218,7 @@ internal static class AdapterSelfTest
             Console.WriteLine("ocx_instantiated=false");
             Console.WriteLine("futures_fid_registry=true");
             Console.WriteLine("realtime_extractor=true");
+            Console.WriteLine("unsupported_futures_does_not_consume_sequence=true");
             Console.WriteLine("realtime_buffer=true");
             Console.WriteLine("source_identity_epoch=true");
             Console.WriteLine("stock_fid_registry=true");

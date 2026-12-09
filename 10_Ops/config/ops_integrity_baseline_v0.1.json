@@ -1,7 +1,7 @@
 {
   "version": "0.1",
   "algorithm": "SHA256",
-  "generated_date": "2026-09-30",
+  "generated_date": "2026-12-09",
   "files": [
     {"path":"10_Ops/config/ops_config_v0.1.json","sha256":"758bf1e40bc4e8ea099f0f6b27e5bdfd3be21bd22b372c7c7e45c8c12a0adc44","size_bytes":1879,"kind":"TRACKED_CONFIG"},
     {"path":"10_Ops/config/remote_transport_policy_v0.1.json","sha256":"8ce82056edf01cda811d8930e403025577d2cb11ac353f936f15cff2353772e8","size_bytes":890,"kind":"TRACKED_CONFIG"},
@@ -16,6 +16,10 @@
     {"path":"10_Ops/scripts/daily_open_report.ps1","sha256":"fbb8d08ee987425eea3e799f841c16ce5d980f719063915bf378ed02826209f4","size_bytes":5391,"kind":"TRACKED_RUNTIME"},
     {"path":"10_Ops/scripts/daily_close_report.ps1","sha256":"549e831d0c3f646bbd06138c2cdd734c6786a781b264bb1408ad908e3ef65f18","size_bytes":8146,"kind":"TRACKED_RUNTIME"},
     {"path":"05_Adapters/kiwoom_openapi_windows/bin/Release/net6.0-windows/win-x86/AI.Kiwoom.OpenApi.WindowsAdapter.exe","sha256":"1d2b1757fe43a224dfaa35350371ee62b9e8ef8386e963530d62f0e85b75518a","size_bytes":115712,"kind":"LOCAL_RUNTIME_BINARY"},
+    {"path":"05_Adapters/kiwoom_openapi_windows/bin/Release/net6.0-windows/win-x86/AI.Kiwoom.OpenApi.WindowsAdapter.dll","sha256":"a78136b290acb648b6356ca38bdc9c7468a75754afb9891ed7a3369f0a0f4a30","size_bytes":85504,"kind":"LOCAL_RUNTIME_BINARY"},
+    {"path":"05_Adapters/kiwoom_openapi_windows/bin/Release/net6.0-windows/win-x86/KHOpenApi.NET.dll","sha256":"2541ceca30b40252d5876a39467c81156e7404bc4e81035688a85c49532b5f39","size_bytes":64512,"kind":"LOCAL_RUNTIME_BINARY"},
+    {"path":"05_Adapters/kiwoom_openapi_windows/bin/Release/net6.0-windows/win-x86/AI.Kiwoom.OpenApi.WindowsAdapter.deps.json","sha256":"cf3ff4e71ca3f464b363fcb2740e5b211e7cca72e9dfb64a777c5290c48ae7f4","size_bytes":42536,"kind":"LOCAL_RUNTIME_BINARY"},
+    {"path":"05_Adapters/kiwoom_openapi_windows/bin/Release/net6.0-windows/win-x86/AI.Kiwoom.OpenApi.WindowsAdapter.runtimeconfig.json","sha256":"a4d5322718ee83e4d6401fb0cc5d8ecfe04335abbba1a8412ffd7342460873e0","size_bytes":382,"kind":"LOCAL_RUNTIME_BINARY"},
     {"path":"09_Validation/tools/run_consumer_api.py","sha256":"40816cd3eadd8e854568c0628a44f88b82ffec53b383d93121ed98c9060a3d95","size_bytes":952,"kind":"TRACKED_RUNTIME"}
   ]
 }
