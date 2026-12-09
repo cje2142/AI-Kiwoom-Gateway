@@ -43,6 +43,10 @@ if ($violations.Count -gt 0) {
 if ([string]$config.mode -ne 'OPENAPI_FUTURES_READ_ONLY') { throw 'Storage Host start refused: mode must be OPENAPI_FUTURES_READ_ONLY.' }
 $serviceName = 'AIKiwoomStorageHost'
 $service = Get-Service -Name $serviceName -ErrorAction Stop
+$serviceDetails = Get-CimInstance -ClassName Win32_Service -Filter "Name='$serviceName'" -ErrorAction Stop
+if (-not $serviceDetails -or [string]$serviceDetails.StartName -ne 'NT AUTHORITY\LocalService') {
+    throw 'Storage Host start refused: SCM service account must be NT AUTHORITY\LocalService.'
+}
 if ($service.Status -eq [System.ServiceProcess.ServiceControllerStatus]::Running) {
     [ordered]@{ decision='ALREADY_RUNNING'; service_name=$serviceName; host_ready=$true } | ConvertTo-Json
     return

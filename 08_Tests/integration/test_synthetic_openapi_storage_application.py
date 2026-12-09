@@ -413,9 +413,15 @@ def test_c4_policy_artifacts_are_disabled_and_do_not_wire_existing_launcher():
     assert "execution_enabled" in start_text
     assert "Start-Service -InputObject $service" in start_text
     assert "WaitForStatus" in start_text
+    assert "Get-CimInstance -ClassName Win32_Service" in start_text
+    assert "StartName" in start_text
+    assert "NT AUTHORITY\\LocalService" in start_text
     assert "AIKiwoomStorageHost" in stop_text
     assert "Stop-Service -InputObject $service" in stop_text
     assert "WaitForStatus" in stop_text
+    assert "Get-CimInstance -ClassName Win32_Service" in stop_text
+    assert "StartName" in stop_text
+    assert "NT AUTHORITY\\LocalService" in stop_text
     assert "Stop-Process" not in stop_text
     assert "Get-Service -Name $ServiceName" in status_text
     assert "Start-Service" not in status_text

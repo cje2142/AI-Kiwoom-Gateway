@@ -20,6 +20,10 @@ $service = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
 $decision = 'NOT_INSTALLED'
 $stopped = $false
 if ($null -ne $service) {
+    $serviceDetails = Get-CimInstance -ClassName Win32_Service -Filter "Name='$serviceName'" -ErrorAction Stop
+    if (-not $serviceDetails -or [string]$serviceDetails.StartName -ne 'NT AUTHORITY\LocalService') {
+        throw 'Storage Host stop refused: SCM service account must be NT AUTHORITY\LocalService.'
+    }
     if ($DescribeOnly) {
         $decision = 'DESCRIBE_ONLY'
     } elseif ($service.Status -ne [System.ServiceProcess.ServiceControllerStatus]::Stopped) {
