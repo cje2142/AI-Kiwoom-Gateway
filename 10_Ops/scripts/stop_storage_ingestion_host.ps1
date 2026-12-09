@@ -14,18 +14,33 @@ if (-not (Test-Path -LiteralPath $configPath -PathType Leaf)) {
 }
 $config = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
 
-# No Host process is launched by this PR, so there is no owned process handle
-# or PID file to stop. Do not scan/kill processes or affect Adapter/Consumer.
+# Stop only the named SCM-owned Storage Host service. Never scan or kill PIDs.
+$serviceName = 'AIKiwoomStorageHost'
+$service = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+$decision = 'NOT_INSTALLED'
+$stopped = $false
+if ($null -ne $service) {
+    if ($DescribeOnly) {
+        $decision = 'DESCRIBE_ONLY'
+    } elseif ($service.Status -ne [System.ServiceProcess.ServiceControllerStatus]::Stopped) {
+        Stop-Service -InputObject $service -ErrorAction Stop
+        $service.WaitForStatus([System.ServiceProcess.ServiceControllerStatus]::Stopped, [TimeSpan]::FromSeconds(60))
+        $decision = 'STOPPED'
+        $stopped = $true
+    } else {
+        $decision = 'ALREADY_STOPPED'
+    }
+}
 $result = [ordered]@{
     command = 'STOP_STORAGE_INGESTION_HOST'
-    decision = 'NO_OWNED_HOST_PROCESS'
-    host_stopped = $false
+    decision = $decision
+    host_stopped = $stopped
     config_enabled = [bool]$config.enabled
     activation_authorized = [bool]$config.activation_authorized
-    entrypoint_implemented = $false
+    entrypoint_implemented = $true
     process_scan_performed = $false
     process_termination_performed = $false
     adapter_consumer_affected = $false
-    reason = 'Start entrypoint is intentionally non-launching; no Storage Host process ownership has been established'
+    reason = 'Only the named SCM service was queried or controlled'
 }
 $result | ConvertTo-Json -Depth 4

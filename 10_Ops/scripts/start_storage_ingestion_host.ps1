@@ -14,17 +14,14 @@ if (-not (Test-Path -LiteralPath $configPath -PathType Leaf)) {
 }
 $config = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
 
-# This entry point deliberately does not start a process. The repository has
-# no approved production composition root/launcher yet. It is a fail-closed
-# contract boundary until implementation and a separate activation approval.
+# The SCM owns the service process. This command never launches a child
+# process; SCM reports RUNNING only after the in-process Host readiness gate.
 $violations = New-Object 'System.Collections.Generic.List[string]'
-foreach ($field in @('enabled', 'activation_authorized', 'production_path_allowed', 'network_start_allowed', 'oauth_allowed', 'live_subscription_allowed', 'execution_enabled', 'orders_authorized')) {
-    if ([bool]$config.$field) {
-        $violations.Add("$field must remain false for this entrypoint")
-    }
+foreach ($field in @('enabled', 'activation_authorized', 'production_path_allowed', 'network_start_allowed', 'live_subscription_allowed')) {
+    if (-not [bool]$config.$field) { $violations.Add("$field must be explicitly true") }
 }
-if ([string]$config.mode -ne 'SYNTHETIC_ONLY') {
-    $violations.Add('mode must remain SYNTHETIC_ONLY')
+foreach ($field in @('oauth_allowed', 'execution_enabled', 'orders_authorized')) {
+    if ([bool]$config.$field) { $violations.Add("$field must remain false") }
 }
 if ($DescribeOnly) {
     [ordered]@{
@@ -33,8 +30,9 @@ if ($DescribeOnly) {
         host_started = $false
         config_enabled = [bool]$config.enabled
         activation_authorized = [bool]$config.activation_authorized
-        entrypoint_implemented = $false
-        reason = 'No approved Storage Host process composition/launcher exists in this branch'
+        entrypoint_implemented = $true
+        service_name = 'AIKiwoomStorageHost'
+        reason = 'Describe only; SCM was not contacted'
     } | ConvertTo-Json -Depth 4
     return
 }
@@ -42,4 +40,13 @@ if ($DescribeOnly) {
 if ($violations.Count -gt 0) {
     throw ("Storage Host start refused: " + ($violations -join '; '))
 }
-throw 'Storage Host start refused: this branch intentionally has no process launch implementation. No Adapter, Consumer, Provider, DB, or Runtime operation was attempted.'
+if ([string]$config.mode -ne 'OPENAPI_FUTURES_READ_ONLY') { throw 'Storage Host start refused: mode must be OPENAPI_FUTURES_READ_ONLY.' }
+$serviceName = 'AIKiwoomStorageHost'
+$service = Get-Service -Name $serviceName -ErrorAction Stop
+if ($service.Status -eq [System.ServiceProcess.ServiceControllerStatus]::Running) {
+    [ordered]@{ decision='ALREADY_RUNNING'; service_name=$serviceName; host_ready=$true } | ConvertTo-Json
+    return
+}
+Start-Service -InputObject $service
+$service.WaitForStatus([System.ServiceProcess.ServiceControllerStatus]::Running, [TimeSpan]::FromSeconds(60))
+[ordered]@{ decision='STARTED_READY'; service_name=$serviceName; host_ready=$true } | ConvertTo-Json

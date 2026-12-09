@@ -29,20 +29,27 @@ try {
     $serviceState = 'QUERY_FAILED'
 }
 
-# Read-only SCM state only. SCM RUNNING is not Host readiness evidence; the
-# application health handshake is not yet wired to this operator status path.
+# Read-only SCM state only. The service reports RUNNING only after its
+# in-process Host health handshake returns READY and healthy=true.
+$serviceReady = (
+    $serviceState -eq 'Running' -and
+    [bool]$config.enabled -and
+    [bool]$config.activation_authorized -and
+    [string]$config.mode -eq 'OPENAPI_FUTURES_READ_ONLY'
+)
+$reportedState = if ($serviceReady) { 'READY' } elseif (-not [bool]$config.enabled) { 'DISABLED' } elseif ($serviceState -eq 'NOT_INSTALLED') { 'NOT_INSTALLED' } elseif ($serviceState -eq 'QUERY_FAILED') { 'QUERY_FAILED' } else { 'NOT_READY' }
 $result = [ordered]@{
-    reported_state = if (-not [bool]$config.enabled) { 'DISABLED' } else { 'CONFIG_ENABLED_BUT_NOT_WIRED' }
+    reported_state = $reportedState
     scm_service_name = $ServiceName
     scm_service_state = $serviceState
     scm_query_error = $serviceQueryError
-    host_lifecycle_state = 'NOT_WIRED'
-    runtime_health = 'NOT_AVAILABLE'
+    host_lifecycle_state = $serviceState
+    runtime_health = if ($serviceReady) { 'READY' } else { 'NOT_ESTABLISHED' }
     config_enabled = [bool]$config.enabled
     activation_authorized = [bool]$config.activation_authorized
     mode = [string]$config.mode
-    readiness = 'NOT_ESTABLISHED'
-    reason = 'SCM state is informational only; Host readiness is not exposed to this status script'
+    readiness = if ($serviceReady) { 'READY' } else { 'NOT_ESTABLISHED' }
+    reason = if ($serviceReady) { 'SCM RUNNING is emitted only after the in-process Host readiness gate' } else { 'Service readiness is not established by the current SCM/config state' }
     scm_query_performed = $true
     process_or_network_inspection = $false
     database_inspection = $false
