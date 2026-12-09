@@ -386,10 +386,16 @@ def test_c4_policy_artifacts_are_disabled_and_do_not_wire_existing_launcher():
     assert "StorageIngestionHost" not in launcher
 
     preflight = root / "10_Ops" / "scripts" / "preflight_storage_ingestion_host.ps1"
+    start = root / "10_Ops" / "scripts" / "start_storage_ingestion_host.ps1"
+    stop = root / "10_Ops" / "scripts" / "stop_storage_ingestion_host.ps1"
     status = root / "10_Ops" / "scripts" / "status_storage_ingestion_host.ps1"
     assert preflight.is_file()
+    assert start.is_file()
+    assert stop.is_file()
     assert status.is_file()
     preflight_text = preflight.read_text(encoding="utf-8")
+    start_text = start.read_text(encoding="utf-8")
+    stop_text = stop.read_text(encoding="utf-8")
     status_text = status.read_text(encoding="utf-8")
     assert "Start-Process" not in preflight_text
     assert "Start-Process" not in status_text
@@ -401,8 +407,20 @@ def test_c4_policy_artifacts_are_disabled_and_do_not_wire_existing_launcher():
     assert "sqlite3.connect" not in preflight_text
     assert "mode=ro" not in preflight_text
     assert "acl_effective_write_access = 'NOT_PROVEN'" in preflight_text
+    assert "AIKiwoomStorageHost" in start_text
+    assert "activation_authorized" in start_text
+    assert "production_path_allowed" in start_text
+    assert "execution_enabled" in start_text
+    assert "Start-Service -InputObject $service" in start_text
+    assert "WaitForStatus" in start_text
+    assert "AIKiwoomStorageHost" in stop_text
+    assert "Stop-Service -InputObject $service" in stop_text
+    assert "WaitForStatus" in stop_text
+    assert "Stop-Process" not in stop_text
     assert "Get-Service -Name $ServiceName" in status_text
     assert "Start-Service" not in status_text
     assert "Stop-Service" not in status_text
     assert "scm_service_state" in status_text
     assert "NOT_ESTABLISHED" in status_text
+    assert "serviceReady" in status_text
+    assert "OPENAPI_FUTURES_READ_ONLY" in status_text
