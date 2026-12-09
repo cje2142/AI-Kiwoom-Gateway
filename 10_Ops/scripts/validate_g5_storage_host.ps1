@@ -88,7 +88,7 @@ try {
 
     $pythonVersion = (& $python --version 2>&1 | Out-String).Trim()
     if ($LASTEXITCODE -ne 0 -or $pythonVersion -ne 'Python 3.13.15') { throw "Unreviewed Python runtime: $pythonVersion" }
-    $runtimeVersions = & $python -c 'import apsw,httpx; print(apsw.apswversion()+"/"+httpx.__version__)'
+    $runtimeVersions = & $python -c 'import apsw,httpx; print(apsw.apswversion(),httpx.__version__,sep=chr(47))'
     if ($LASTEXITCODE -ne 0 -or $runtimeVersions.Trim() -ne '3.54.1.0/0.29.0') { throw "Unreviewed service dependencies: $runtimeVersions" }
 
     $schemaGitBlob = (& git @gitArgs hash-object --path=04_Core/storage/schema_v0.2.sql -- $schema).Trim()
