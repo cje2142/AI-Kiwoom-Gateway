@@ -251,5 +251,6 @@ if ($created -and -not $result.service_removed -and -not $keepSession) {
     $result.status = 'BLOCKED'
     if (-not $result.error) { $result.error = 'Service did not fully unregister; inspect the named SCM service before retry.' }
 }
+if ($result.error) { $result.status = 'BLOCKED' }
 $result | ConvertTo-Json -Compress -Depth 5
 if ($result.status -ne 'PASS') { throw 'G5 isolated Storage Host acceptance did not pass; do not rerun until the reported state is reconciled.' }
