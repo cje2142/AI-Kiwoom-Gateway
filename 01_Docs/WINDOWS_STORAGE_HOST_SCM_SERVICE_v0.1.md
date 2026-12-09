@@ -54,13 +54,18 @@ service. The existing Storage Host PowerShell scripts remain fail-closed.
    StorageHostApplication; it must remain inert at construction and preserve
    the Runtime Store Factory capability boundary.
 2. Recommended identity: `NT AUTHORITY\LOCAL SERVICE`, which is a predefined
-   low-privilege local service account. Grant it access only to the approved
-   dedicated Storage path. Verify canonical path, ACL and write access under
-   the actual service identity before use. The current CJE directory probe is
-   not service-identity evidence; no account or ACL change has been made.
+   low-privilege local service account. The dedicated path
+   `D:\chatgpr\GatewayStorage\AI-Kiwoom-Gateway\v0.1\raw_segments` is outside
+   the repository checkout, has a protected ACL (CJE, Administrators, and
+   SYSTEM: FullControl; LOCAL SERVICE: Modify), and passed an owner-run
+   write/read/delete probe as LOCAL SERVICE on 2026-12-09. A direct ACL readback
+   confirmed the grants and the directory had no reparse-point attribute.
+   This proves file access for the probe only; the Windows service has not been
+   installed or run, so service startup and lifecycle remain unverified. No
+   operating-system account change was made.
 3. Install the service through a separately reviewed operator/admin step.
-   Installation, account changes, ACL updates, and service start are outside
-   this code-only change and were not performed.
+   Service installation/start and any operating-system account changes remain
+   separate operator/admin actions; they were not performed.
 4. Integrate Start/Stop/Status scripts with SCM state and readiness. Keep the
    service disabled until the separate activation gate is approved.
 5. Run native Windows service lifecycle checks on the exact candidate HEAD.
