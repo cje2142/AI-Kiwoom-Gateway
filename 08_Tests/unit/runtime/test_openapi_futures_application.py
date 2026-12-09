@@ -304,6 +304,7 @@ def test_scm_entrypoint_defers_composition_until_service_callback(monkeypatch):
 
     assert events == []
     assert captured["service_name"] == "AIKiwoomStorageHostTest"
+    assert captured["failure_reporter"] is None
     assert callable(captured["application_factory"])
     app = captured["application_factory"]()
     assert events == ["client-created"]

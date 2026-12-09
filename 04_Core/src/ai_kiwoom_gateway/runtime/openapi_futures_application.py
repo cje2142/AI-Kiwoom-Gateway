@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import ntpath
-from typing import Any
+from typing import Any, Callable
 
 from ai_kiwoom_gateway.runtime.openapi_futures_config import (
     AuthorizedStoreFactoryCapability,
@@ -138,6 +138,7 @@ def run_openapi_futures_storage_service(
     store_factory_capability: AuthorizedStoreFactoryCapability,
     session_id: str,
     adapter_client_factory: Any | None = None,
+    failure_reporter: Callable[[BaseException], None] | None = None,
     startup_timeout_sec: float = 30.0,
     shutdown_timeout_sec: float = 30.0,
 ) -> None:
@@ -167,6 +168,7 @@ def run_openapi_futures_storage_service(
     run_windows_storage_host_service(
         service_name=service_name,
         application_factory=application_factory,
+        failure_reporter=failure_reporter,
         startup_timeout_sec=startup_timeout_sec,
         shutdown_timeout_sec=shutdown_timeout_sec,
     )

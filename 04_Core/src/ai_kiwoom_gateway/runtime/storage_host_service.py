@@ -166,6 +166,7 @@ def run_windows_storage_host_service(
     *,
     service_name: str,
     application_factory: Callable[[], StorageHostApplication],
+    failure_reporter: Callable[[BaseException], None] | None = None,
     startup_timeout_sec: float = 30.0,
     shutdown_timeout_sec: float = 30.0,
 ) -> None:
@@ -180,6 +181,8 @@ def run_windows_storage_host_service(
         raise ValueError("service_name must be non-empty")
     if not callable(application_factory):
         raise TypeError("application_factory must be callable")
+    if failure_reporter is not None and not callable(failure_reporter):
+        raise TypeError("failure_reporter must be callable")
 
     from ctypes import wintypes
 
@@ -299,9 +302,15 @@ def run_windows_storage_host_service(
         )
         try:
             asyncio.run(runtime.run())
-        except BaseException:
+        except BaseException as exc:
             # Runtime has already reported FAILED where possible. Do not allow
             # a Python exception to escape across the native service callback.
+            if failure_reporter is not None:
+                try:
+                    failure_reporter(exc)
+                except BaseException:
+                    # Diagnostics must never mask SCM lifecycle failure.
+                    pass
             return
 
     service_main_callback = SERVICE_MAIN(service_main)

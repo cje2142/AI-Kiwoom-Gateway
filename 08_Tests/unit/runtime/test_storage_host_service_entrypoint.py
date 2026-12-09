@@ -8,6 +8,7 @@ import pytest
 
 from ai_kiwoom_gateway.runtime.storage_host_service_entrypoint import (
     StorageHostActivationError,
+    _write_service_failure_report,
     parse_activation_json,
     validate_activation_record,
 )
@@ -106,6 +107,17 @@ def test_activation_parser_rejects_duplicate_and_unknown_fields():
         parse_activation_json(content[:-1] + ',"unexpected":true}')
     with pytest.raises(StorageHostActivationError, match="duplicate"):
         parse_activation_json('{"version":"0.1","version":"0.1"}')
+
+
+def test_service_failure_report_is_bounded_metadata(tmp_path):
+    report_path = tmp_path / "service_failure.json"
+    _write_service_failure_report(report_path, RuntimeError("line one\n" + "x" * 2000))
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+
+    assert report["exception_type"] == "RuntimeError"
+    assert len(report["message"]) == 1024
+    assert "\n" not in report["message"]
+    assert set(report) == {"exception_type", "message", "timestamp_utc"}
 
 
 @pytest.mark.parametrize("field", ["database_wal_sha256", "database_shm_sha256", "entrypoint_sha256"])

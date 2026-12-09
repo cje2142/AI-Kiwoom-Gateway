@@ -30,6 +30,7 @@ $result = [ordered]@{
     service_stopped = $false
     service_process_gone = $false
     service_removed = $false
+    service_error = $null
     db_integrity = $null
     payload_read = $false
     execution_enabled = $false
@@ -139,6 +140,18 @@ try {
     $activationFile = Join-Path $sessionRoot 'activation.json'
     $activationJson = $manifest | ConvertTo-Json -Compress -Depth 4
     [IO.File]::WriteAllText($activationFile, $activationJson, [Text.UTF8Encoding]::new($false))
+    $failureFile = Join-Path $sessionRoot 'service_failure.json'
+    [IO.File]::WriteAllText($failureFile, '', [Text.UTF8Encoding]::new($false))
+    $failureAcl = [Security.AccessControl.FileSecurity]::new()
+    $failureAcl.SetAccessRuleProtection($true, $false)
+    $failureAcl.SetOwner($identity.User)
+    foreach ($rule in @(
+        [Security.AccessControl.FileSystemAccessRule]::new($identity.User, 'FullControl', 'Allow'),
+        [Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.SecurityIdentifier]::new('S-1-5-18'), 'FullControl', 'Allow'),
+        [Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.SecurityIdentifier]::new('S-1-5-32-544'), 'FullControl', 'Allow'),
+        [Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.SecurityIdentifier]::new('S-1-5-19'), 'Modify', 'Allow')
+    )) { $failureAcl.AddAccessRule($rule) }
+    Set-Acl -LiteralPath $failureFile -AclObject $failureAcl
     $activationHash = (Get-FileHash -LiteralPath $activationFile -Algorithm SHA256).Hash.ToLowerInvariant()
     # Every path in this bounded validation is space-free, so the SCM image
     # command needs no nested quoting. SC requires each key and value as
@@ -201,12 +214,25 @@ try {
     $result.status = 'PASS'
 } catch {
     $result.error = $_.Exception.Message
+    if ($sessionRoot) {
+        $failureFile = Join-Path $sessionRoot 'service_failure.json'
+        if (Test-Path -LiteralPath $failureFile -PathType Leaf) {
+            try {
+                $failureText = Get-Content -LiteralPath $failureFile -Raw -Encoding UTF8
+                if ($failureText) { $result.service_error = $failureText | ConvertFrom-Json }
+            } catch { $result.service_error = @{ diagnostic_read_error = $_.Exception.Message } }
+        }
+    }
 } finally {
     if ($created -and -not $keepSession) {
         try {
             if ($startRequested -and -not $servicePid) {
-                $keepSession = $true
-                if (-not $result.error) { $result.error = 'Service start was requested but no PID was observed; preserving service and evidence for reconciliation.' }
+                $failedService = Get-CimInstance Win32_Service -Filter "Name='$serviceName'"
+                $expectedImagePath = '{0} {1} --activation-file {2}' -f $python,$entrypoint,(Join-Path $sessionRoot 'activation.json')
+                if (-not $failedService -or $failedService.State -cne 'Stopped' -or [int]$failedService.ProcessId -ne 0 -or $failedService.StartName -ine 'NT AUTHORITY\LocalService' -or $failedService.PathName -notlike "$expectedImagePath*") {
+                    $keepSession = $true
+                    if (-not $result.error) { $result.error = 'Service start failed and SCM STOPPED/PID 0 with the exact owned service image was not proven; preserving service and evidence.' }
+                }
             }
             if ($keepSession) { throw 'Preserving service state and evidence for reconciliation.' }
             $svc = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
@@ -226,7 +252,12 @@ try {
                         Start-Sleep -Milliseconds 250
                     } while ((Get-Date) -lt $deleteBy)
                 }
-                if ($sessionRoot -and (Test-Path -LiteralPath $sessionRoot)) { Remove-Item -LiteralPath $sessionRoot -Recurse -Force }
+                if ($result.service_removed -and $sessionRoot -and (Test-Path -LiteralPath $sessionRoot)) {
+                    Remove-Item -LiteralPath $sessionRoot -Recurse -Force
+                } elseif (-not $result.service_removed) {
+                    $keepSession = $true
+                    if (-not $result.error) { $result.error = 'SCM service removal was not confirmed; preserving the failure diagnostic directory.' }
+                }
             } else {
                 $keepSession = $true
                 if (-not $result.error) { $result.error = 'Service process still exists; service and evidence directory were preserved.' }

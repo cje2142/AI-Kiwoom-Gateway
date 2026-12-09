@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import ctypes
 import asyncio
+from datetime import datetime, timezone
 import hashlib
 import json
 import ntpath
@@ -44,6 +45,17 @@ from ai_kiwoom_gateway.storage.exclusive_sqlite_factory import (
 
 class StorageHostActivationError(RuntimeError):
     """Raised when an activation input or runtime precondition is not proven."""
+
+
+def _write_service_failure_report(path: Path, exc: BaseException) -> None:
+    """Write bounded startup diagnostics without touching stored event data."""
+    message = str(exc).replace("\r", " ").replace("\n", " ")[:1024]
+    report = {
+        "exception_type": type(exc).__name__[:128],
+        "message": message,
+        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+    }
+    path.write_text(json.dumps(report, ensure_ascii=True, separators=(",", ":")), encoding="utf-8")
 
 
 _REQUIRED = {
@@ -398,6 +410,9 @@ def run_from_activation_file(
         config=config,
         store_factory_capability=capability,
         session_id=record["session_id"],
+        failure_reporter=lambda exc: _write_service_failure_report(
+            activation_path.parent / "service_failure.json", exc
+        ),
         startup_timeout_sec=30,
         shutdown_timeout_sec=30,
     )
