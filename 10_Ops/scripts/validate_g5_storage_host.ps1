@@ -91,6 +91,8 @@ try {
     if ($before.integrity -cne 'ok' -or $before.schema -cne '0.2' -or $before.raw_count -ne 132 -or $before.raw_min -ne 1 -or $before.raw_max -ne 132 -or $before.cursor_count -ne 1 -or $before.cursor -ne 132) {
         throw "G4 baseline no longer matches: $($before | ConvertTo-Json -Compress)"
     }
+    $result.db_integrity = $before.integrity
+    $result.raw_count_before = $before.raw_count
 
     $entrypointHash = (Get-FileHash -LiteralPath $entrypoint -Algorithm SHA256).Hash.ToLowerInvariant()
     $walHash = Get-OptionalSha256 ($database + '-wal')
@@ -138,8 +140,11 @@ try {
     $activationJson = $manifest | ConvertTo-Json -Compress -Depth 4
     [IO.File]::WriteAllText($activationFile, $activationJson, [Text.UTF8Encoding]::new($false))
     $activationHash = (Get-FileHash -LiteralPath $activationFile -Algorithm SHA256).Hash.ToLowerInvariant()
-    $imagePath = '"{0}" "{1}" --activation-file "{2}" --activation-sha256 {3} --repository-root "{4}"' -f $python,$entrypoint,$activationFile,$activationHash,$repo
-    & sc.exe create $serviceName "binPath= $imagePath" 'obj= NT AUTHORITY\LocalService' 'start= demand' | Out-Null
+    # Every path in this bounded validation is space-free, so the SCM image
+    # command needs no nested quoting. SC requires each key and value as
+    # separate command-line arguments (for example, binPath= <value>).
+    $imagePath = '{0} {1} --activation-file {2} --activation-sha256 {3} --repository-root {4}' -f $python,$entrypoint,$activationFile,$activationHash,$repo
+    & sc.exe create $serviceName 'binPath=' $imagePath 'obj=' 'NT AUTHORITY\LocalService' 'start=' 'demand' | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "SCM service creation failed: $LASTEXITCODE" }
     $created = $true
     $serviceDetails = Get-CimInstance Win32_Service -Filter "Name='$serviceName'"
