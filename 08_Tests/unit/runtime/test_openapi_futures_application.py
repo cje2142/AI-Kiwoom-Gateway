@@ -7,6 +7,7 @@ import pytest
 
 from ai_kiwoom_gateway.runtime.openapi_futures_application import (
     OpenApiFuturesCompositionError,
+    OpenApiFuturesStorageApplication,
     build_openapi_futures_storage_application,
     compose_openapi_futures_storage_application,
     run_openapi_futures_storage_service,
@@ -238,6 +239,8 @@ def test_valid_composition_is_inert_and_preserves_exact_injected_dependencies(tm
     assert app.host_application.runtime is runtime
     assert app.host_application.host._runtime is runtime
     assert app.host_application.host._runners == (binding,)
+    assert callable(app.start)
+    assert callable(app.stop)
     assert app.host_application.host.state == "NEW"
     assert runtime.state == "NEW"
     assert adapter.calls == []
@@ -274,6 +277,35 @@ def test_ops_application_builder_composes_one_inert_runtime_and_runner():
     assert app.health_snapshot["readiness"] == "NOT_READY"
     assert adapter.calls == []
     assert factory_calls == []
+
+
+@pytest.mark.asyncio
+async def test_service_application_delegates_start_and_stop_to_composed_host():
+    class HostSpy:
+        def __init__(self):
+            self.calls = []
+
+        async def start(self):
+            self.calls.append(("start", None))
+
+        async def stop(self, *, notes=None):
+            self.calls.append(("stop", notes))
+
+    host = HostSpy()
+    app = OpenApiFuturesStorageApplication(
+        config=make_config(),
+        runtime=None,
+        adapter_client=None,
+        collector=None,
+        runner=None,
+        runner_binding=None,
+        host_application=host,
+    )
+
+    await app.start()
+    await app.stop(notes="test shutdown")
+
+    assert host.calls == [("start", None), ("stop", "test shutdown")]
 
 
 def test_scm_entrypoint_defers_composition_until_service_callback(monkeypatch):

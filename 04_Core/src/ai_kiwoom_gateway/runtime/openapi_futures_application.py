@@ -186,6 +186,14 @@ class OpenApiFuturesStorageApplication:
     runner_binding: StorageRunnerBinding
     host_application: StorageHostApplication
 
+    async def start(self) -> None:
+        """Delegate SCM lifecycle start to the one composed Storage Host."""
+        await self.host_application.start()
+
+    async def stop(self, *, notes: str | None = None) -> None:
+        """Delegate SCM lifecycle stop to the same composed Storage Host."""
+        await self.host_application.stop(notes=notes)
+
     @property
     def host_instance_id(self) -> str:
         return self.config.host_instance_id
