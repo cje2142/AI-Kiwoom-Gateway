@@ -46,6 +46,7 @@ def build_openapi_futures_storage_application(
     store_factory_capability: AuthorizedStoreFactoryCapability,
     session_id: str,
     adapter_client: Any | None = None,
+    runner_failure_reporter: Callable[[dict[str, object]], None] | None = None,
     poll_interval_sec: float = 1.0,
     batch_limit: int = 500,
 ) -> "OpenApiFuturesStorageApplication":
@@ -78,6 +79,7 @@ def build_openapi_futures_storage_application(
             interval_sec=poll_interval_sec,
             batch_limit=batch_limit,
         ),
+        failure_reporter=runner_failure_reporter,
     )
     runtime_config = StorageIngestionConfig(
         database_path=config.storage_target.database_path,
@@ -138,6 +140,7 @@ def run_openapi_futures_storage_service(
     store_factory_capability: AuthorizedStoreFactoryCapability,
     session_id: str,
     adapter_client_factory: Any | None = None,
+    runner_failure_reporter: Callable[[dict[str, object]], None] | None = None,
     failure_reporter: Callable[[BaseException], None] | None = None,
     startup_timeout_sec: float = 30.0,
     shutdown_timeout_sec: float = 30.0,
@@ -163,6 +166,7 @@ def run_openapi_futures_storage_service(
             store_factory_capability=store_factory_capability,
             session_id=session_id,
             adapter_client=client,
+            runner_failure_reporter=runner_failure_reporter,
         )
 
     run_windows_storage_host_service(
