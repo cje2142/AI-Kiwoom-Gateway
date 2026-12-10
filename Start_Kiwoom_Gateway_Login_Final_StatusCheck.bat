@@ -52,8 +52,8 @@ choice /C YN /N /M "Restart Adapter and request Kiwoom login? (Y/N): "
 if errorlevel 2 goto SHOW_STATUS
 
 echo.
-echo [INFO] Stopping the existing Adapter gracefully...
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$p=Get-CimInstance Win32_Process -Filter \"Name='AI.Kiwoom.OpenApi.WindowsAdapter.exe'\"; foreach($x in $p){Stop-Process -Id $x.ProcessId -ErrorAction Stop}; Start-Sleep -Seconds 2; if(Get-CimInstance Win32_Process -Filter \"Name='AI.Kiwoom.OpenApi.WindowsAdapter.exe'\"){Write-Error 'Adapter still running'; exit 1}"
+echo [INFO] Requesting a graceful Adapter window close...
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$items=@(Get-Process -Name 'AI.Kiwoom.OpenApi.WindowsAdapter' -ErrorAction SilentlyContinue); if(-not $items){exit 0}; foreach($item in $items){if(-not $item.CloseMainWindow()){Write-Error 'Adapter did not accept a graceful close request'; exit 1}}; foreach($item in $items){if(-not $item.WaitForExit(15000)){Write-Error 'Adapter did not exit within 15 seconds; no force termination was attempted'; exit 1}}; exit 0"
 if errorlevel 1 (
     echo [ERROR] Adapter did not stop cleanly.
     echo No new Adapter was started.
@@ -89,12 +89,12 @@ goto WAIT_STATUS
 
 :WAIT_STATUS
 echo.
-echo [INFO] Waiting for Gateway connection...
+echo [INFO] Waiting for Adapter READY, realtime registration, and matching SourceInstallationId...
 set "CONNECTED="
 
 for /l %%I in (1,1,30) do (
-    for /f %%S in ('powershell.exe -NoProfile -Command "try {$s=Invoke-RestMethod 'http://127.0.0.1:18765/status' -TimeoutSec 2; if($s.Connected -eq $true){'CONNECTED'}else{'WAIT'}} catch {'WAIT'}"') do set "CONNECTED=%%S"
-    if "!CONNECTED!"=="CONNECTED" goto SHOW_STATUS
+    for /f %%S in ('powershell.exe -NoProfile -Command "try {$s=Invoke-RestMethod 'http://127.0.0.1:18765/status' -TimeoutSec 2; if($s.State -eq 'READY' -and $s.Connected -eq $true -and $s.RealtimeRegistered -eq $true -and $s.ExecutionEnabled -eq $false -and $s.SourceInstallationId -eq $env:AIKG_SOURCE_INSTALLATION_ID){'READY'}else{'WAIT'}} catch {'WAIT'}"') do set "CONNECTED=%%S"
+    if "!CONNECTED!"=="READY" goto SHOW_STATUS
     timeout /t 1 /nobreak >nul
 )
 
