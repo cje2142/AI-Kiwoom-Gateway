@@ -25,6 +25,14 @@ if ($adapterState.State -ne "RUNNING" -and $config.adapter.enabled) {
     if (-not (Test-Path $exe)) { throw "Adapter executable missing: $exe" }
     $args = @("--bind", [string]$config.adapter.bind_host, "--port", [string]$config.adapter.port)
 
+    # Keep the stable installation identity outside the repository.
+    $sourceInstallationId = [Environment]::GetEnvironmentVariable("AIKG_SOURCE_INSTALLATION_ID")
+    $parsedSourceInstallationId = [Guid]::Empty
+    if (-not [Guid]::TryParse($sourceInstallationId, [ref]$parsedSourceInstallationId)) {
+        throw "AIKG_SOURCE_INSTALLATION_ID must contain the owner-retained installation UUID"
+    }
+    $args += @("--source-installation-id", $parsedSourceInstallationId.ToString("D"))
+
     # Stock realtime subscriptions are explicit opt-in.
     $stockSymbolsProperty = $config.adapter.PSObject.Properties["stock_symbols"]
     $stockSymbols = @()
