@@ -1,6 +1,8 @@
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)][ValidatePattern('^[0-9a-f]{40}$')][string]$ExpectedHead
+    [Parameter(Mandatory = $true)][ValidatePattern('^[0-9a-f]{40}$')][string]$ExpectedHead,
+    [Parameter(Mandatory = $true)][ValidatePattern('^[0-9a-f-]{36}/[0-9a-f-]{36}$')][string]$ExpectedSourceIdentity,
+    [Parameter(Mandatory = $true)][ValidatePattern('^[0-9a-f]{64}$')][string]$ExpectedDatabaseSha256
 )
 
 $ErrorActionPreference = 'Stop'
@@ -11,8 +13,8 @@ $serviceName = 'AIKiwoomStorageHost'
 $python = 'D:\chatgpr\GatewayRuntime\AI-Kiwoom-Gateway\v0.1\python313\python.exe'
 $storageRoot = 'D:\chatgpr\GatewayStorage\AI-Kiwoom-Gateway\v0.1'
 $database = Join-Path $storageRoot 'storage_raw.sqlite3'
-$sourceIdentity = 'c7a0f228-336f-4158-a8be-eec31126a1a8/82ba87b6-9ef2-4437-80e9-38b88767b00d'
-$expectedDatabaseSha256 = '041f1448cb0e188d778e3e5accf663dfb73dccff357fcfe056f45343cfa62417'
+$sourceIdentity = $ExpectedSourceIdentity
+$expectedDatabaseSha256 = $ExpectedDatabaseSha256
 $schemaBlob = 'b3875222347ad71d43ffc62a5744a1719940655b'
 $volumeIdentity = '\\?\volume{3dd8b79b-0000-0000-0000-100000000000}'
 $entrypoint = Join-Path $repo '04_Core\src\ai_kiwoom_gateway\runtime\storage_host_service_entrypoint.py'
