@@ -264,8 +264,11 @@ def _verify_database_metadata(record: dict[str, Any], database_path: str) -> Non
             raise StorageHostActivationError("existing Raw count differs from approved baseline")
         if len(cursor) != 1 or int(cursor[0][0]) != record["initial_cursor"]:
             raise StorageHostActivationError("existing durable cursor differs from approved baseline")
-        if record["initial_raw_count"] and (int(raw[1]) != 1 or int(raw[2]) != record["initial_cursor"]):
-            raise StorageHostActivationError("persisted Raw coverage is not contiguous through the approved cursor")
+        # Raw rows belong to capture sessions, while durable cursors are keyed
+        # by SourceIdentity. A new StreamEpoch starts at sequence zero even when
+        # the same collector already has Raw rows from an older epoch. The
+        # pinned database hash and baseline Raw count protect the existing data;
+        # do not equate its global max sequence with this epoch's cursor.
     finally:
         if connection is not None:
             connection.close()

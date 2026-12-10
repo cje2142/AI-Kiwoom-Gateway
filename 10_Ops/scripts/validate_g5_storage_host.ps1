@@ -11,8 +11,8 @@ $serviceName = 'AIKiwoomStorageHost'
 $python = 'D:\chatgpr\GatewayRuntime\AI-Kiwoom-Gateway\v0.1\python313\python.exe'
 $storageRoot = 'D:\chatgpr\GatewayStorage\AI-Kiwoom-Gateway\v0.1'
 $database = Join-Path $storageRoot 'storage_raw.sqlite3'
-$sourceIdentity = 'c7a0f228-336f-4158-a8be-eec31126a1a8/467d1d3a-82fc-4922-93d9-d8faa38d129e'
-$expectedDatabaseSha256 = 'a429dd9d83335b9b0b7acb99c1c8129c97777572dcdebbf9a0c4b7a5ca3c6163'
+$sourceIdentity = 'c7a0f228-336f-4158-a8be-eec31126a1a8/76210e45-9836-42ce-9250-b8fef648b2a6'
+$expectedDatabaseSha256 = '24ad98bb36c21b79a84eb3e396e4103349c2981ec42a476fade73f8602b2ab67'
 $schemaBlob = 'b3875222347ad71d43ffc62a5744a1719940655b'
 $volumeIdentity = '\\?\volume{3dd8b79b-0000-0000-0000-100000000000}'
 $entrypoint = Join-Path $repo '04_Core\src\ai_kiwoom_gateway\runtime\storage_host_service_entrypoint.py'
@@ -22,7 +22,7 @@ $result = [ordered]@{
     status = 'BLOCKED'
     head = $null
     source_identity = $sourceIdentity
-    initial_cursor = 132
+    initial_cursor = 0
     final_cursor = $null
     raw_count_before = 132
     raw_count_after = $null
@@ -87,10 +87,10 @@ try {
     if ($databaseHash -cne $expectedDatabaseSha256) { throw "Approved G2 DB hash mismatch: $databaseHash" }
     $adapter = Invoke-RestMethod -Method Get -Uri 'http://127.0.0.1:18765/status' -TimeoutSec 5
     if ($adapter.State -cne 'READY' -or $adapter.Connected -ne $true -or $adapter.RealtimeRegistered -ne $true) { throw 'Existing Adapter is not READY/connected/realtime registered.' }
-    if ($adapter.ExecutionEnabled -ne $false -or $adapter.SourceIdentity -cne $sourceIdentity -or [int64]$adapter.AdapterSequence -le 132) { throw 'Adapter must remain read-only with the approved SourceIdentity and have a fresh sequence above cursor 132 before G5 starts.' }
+    if ($adapter.ExecutionEnabled -ne $false -or $adapter.SourceIdentity -cne $sourceIdentity -or [int64]$adapter.AdapterSequence -le 0) { throw 'Adapter must remain read-only with the approved new StreamEpoch and have a sequence above its zero cursor before G5 starts.' }
 
     $before = Get-ReadOnlyDbMetadata
-    if ($before.integrity -cne 'ok' -or $before.schema -cne '0.2' -or $before.raw_count -ne 132 -or $before.raw_min -ne 1 -or $before.raw_max -ne 132 -or $before.cursor_count -ne 1 -or $before.cursor -ne 132) {
+    if ($before.integrity -cne 'ok' -or $before.schema -cne '0.2' -or $before.raw_count -ne 132 -or $before.raw_min -ne 1 -or $before.raw_max -ne 132 -or $before.cursor_count -ne 1 -or $before.cursor -ne 0) {
         throw "G4 baseline no longer matches: $($before | ConvertTo-Json -Compress)"
     }
     $result.db_integrity = $before.integrity
@@ -135,7 +135,7 @@ try {
         g2_target_evidence_reference='issue-229-comment-7536194526'
         read_only=$true; execution_enabled=$false; orders_authorized=$false; market_capture_enabled=$false
         auto_start=$false; network_start_allowed=$true; live_subscription_allowed=$true
-        initial_cursor=132; initial_raw_count=132; queue_maxsize=1024; sequence_range_size=10000
+        initial_cursor=0; initial_raw_count=132; queue_maxsize=1024; sequence_range_size=10000
         realtime_max_events=500; poll_interval_sec=1.0; batch_limit=500
     }
     $activationFile = Join-Path $sessionRoot 'activation.json'
@@ -188,7 +188,7 @@ try {
         }
         $current = Get-ReadOnlyDbMetadata
         if ($current.integrity -cne 'ok' -or $current.schema -cne '0.2' -or $current.cursor_count -ne 1) { throw 'Storage metadata failed during G5.' }
-        if ($current.cursor -gt 132) { $advanced = $true; break }
+        if ($current.cursor -gt 0) { $advanced = $true; break }
         if ((Get-Service -Name $serviceName).Status -ne 'Running') { throw 'Storage Host exited before persisting a new Raw event.' }
         Start-Sleep -Milliseconds 500
     }
@@ -207,7 +207,8 @@ try {
     if (-not $result.service_process_gone) { $keepSession = $true; throw 'SCM reports STOPPED but service process is still alive; preserving the service and evidence directory for reconciliation.' }
 
     $after = Get-ReadOnlyDbMetadata
-    if ($after.integrity -cne 'ok' -or $after.schema -cne '0.2' -or $after.cursor_count -ne 1 -or $after.cursor -le 132 -or $after.raw_count -ne (132 + ($after.cursor - 132)) -or $after.raw_min -ne 1 -or $after.raw_max -ne $after.cursor) {
+    $expectedRawMax = [Math]::Max(132, [int]$after.cursor)
+    if ($after.integrity -cne 'ok' -or $after.schema -cne '0.2' -or $after.cursor_count -ne 1 -or $after.cursor -le 0 -or $after.raw_count -ne (132 + $after.cursor) -or $after.raw_min -ne 1 -or $after.raw_max -ne $expectedRawMax) {
         throw "Post-stop Raw/cursor/integrity acceptance failed: $($after | ConvertTo-Json -Compress)"
     }
     $result.final_cursor = $after.cursor

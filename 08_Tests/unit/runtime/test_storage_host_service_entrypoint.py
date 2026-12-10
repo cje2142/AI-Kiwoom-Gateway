@@ -8,6 +8,7 @@ import pytest
 
 from ai_kiwoom_gateway.runtime.storage_host_service_entrypoint import (
     StorageHostActivationError,
+    _verify_database_metadata,
     _write_service_diagnostic,
     parse_activation_json,
     validate_activation_record,
@@ -118,6 +119,7 @@ def test_service_failure_report_is_bounded_metadata(tmp_path):
     )
     report = json.loads(report_path.read_text(encoding="utf-8"))
 
+    assert report["stage"] == "SCM_START_FAILED"
     assert report["exception_type"] == "RuntimeError"
     assert len(report["message"]) == 1024
     assert "\n" not in report["message"]
@@ -169,4 +171,34 @@ def test_g5_metadata_helper_is_read_only_and_does_not_query_raw_payload(tmp_path
         "cursor": 1,
     }
     assert after == before
-    assert report["stage"] == "SCM_START_FAILED"
+
+
+def test_storage_host_accepts_zero_cursor_for_new_epoch_with_existing_raw(tmp_path):
+    import apsw
+
+    database = tmp_path / "new-epoch.sqlite3"
+    connection = apsw.Connection(str(database))
+    connection.execute("CREATE TABLE schema_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+    connection.execute("INSERT INTO schema_meta VALUES('storage_schema_version','0.2')")
+    connection.execute("CREATE TABLE raw_capture(collector_id TEXT, collector_sequence INTEGER)")
+    connection.executemany(
+        "INSERT INTO raw_capture VALUES('collector', ?)",
+        ((sequence,) for sequence in range(1, 133)),
+    )
+    connection.execute(
+        "CREATE TABLE source_cursor_checkpoint(source_identity TEXT, collector_id TEXT, last_adapter_sequence INTEGER)"
+    )
+    connection.execute("INSERT INTO source_cursor_checkpoint VALUES('new-epoch','collector',0)")
+    connection.close()
+
+    record = {
+        "database_sha256": hashlib.sha256(database.read_bytes()).hexdigest(),
+        "database_wal_sha256": None,
+        "database_shm_sha256": None,
+        "source_identity": "new-epoch",
+        "collector_id": "collector",
+        "initial_cursor": 0,
+        "initial_raw_count": 132,
+    }
+
+    _verify_database_metadata(record, str(database))
