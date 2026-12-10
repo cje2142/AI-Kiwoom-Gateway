@@ -199,6 +199,12 @@ $walHash = Get-OptionalSha256 ($database + '-wal')
 $shmHash = Get-OptionalSha256 ($database + '-shm')
 $volumeRoot = [IO.Path]::GetPathRoot($database)
 if (-not ([IO.DriveInfo]::new($volumeRoot)).IsReady) { throw 'Approved Storage volume is not ready.' }
+$driveLetter = $volumeRoot.TrimEnd('\')
+$volume = Get-CimInstance -ClassName Win32_Volume -Filter "DriveLetter='$driveLetter'" -ErrorAction Stop
+$actualVolumeIdentity = ([string]$volume.DeviceID).TrimEnd('\')
+if (-not $actualVolumeIdentity -or -not [string]::Equals($actualVolumeIdentity, $volumeIdentity, [StringComparison]::OrdinalIgnoreCase)) {
+    throw "Storage volume identity mismatch: $actualVolumeIdentity"
+}
 
 $instanceId = [guid]::NewGuid().ToString('N')
 $manifest = [ordered]@{
@@ -235,6 +241,7 @@ $preview = [ordered]@{
     head = $head; source_identity = $sourceIdentity; adapter_sequence = $adapterSequence
     durable_cursor = $cursor; raw_count = [int]$metadata.raw_count; integrity = $metadata.integrity
     database_sha256 = $databaseHash; activation_sha256 = $manifestHash
+    volume_identity = $actualVolumeIdentity
     activation_realtime_max_events = $null; execution_enabled = $false; orders_authorized = $false
     market_capture_enabled = $false; auto_start = $false; scm_start = [bool]$StartAfterApply
     existing_service_state = if ($service) { [string]$service.Status } else { 'NOT_INSTALLED' }
