@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from ai_kiwoom_gateway.errors import StorageError
@@ -16,6 +17,7 @@ from ai_kiwoom_gateway.collectors.openapi_futures import (
     OpenApiFuturesCollector,
     OpenApiPollResult,
 )
+
 
 
 @dataclass(frozen=True)
@@ -43,6 +45,7 @@ class OpenApiFuturesPollingRunner:
         collector: OpenApiFuturesCollector,
         *,
         config: OpenApiFuturesPollingConfig,
+        failure_reporter: Callable[[dict[str, object]], None] | None = None,
     ) -> None:
         self._collector = collector
         self._config = config
@@ -50,6 +53,7 @@ class OpenApiFuturesPollingRunner:
         self._state = "NEW"
         self._last_result: OpenApiPollResult | None = None
         self._failure_reason: str | None = None
+        self._failure_reporter = failure_reporter
 
     @property
     def state(self) -> str:
@@ -89,7 +93,22 @@ class OpenApiFuturesPollingRunner:
 
             self._state = "RUNNING"
             while not self._stop.is_set():
-                result = await self._collector.poll_once(limit=self._config.batch_limit)
+                poll_task = asyncio.create_task(
+                    self._collector.poll_once(limit=self._config.batch_limit)
+                )
+                stop_task = asyncio.create_task(self._stop.wait())
+                done, _ = await asyncio.wait(
+                    (poll_task, stop_task),
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                if stop_task in done and self._stop.is_set():
+                    poll_task.cancel()
+                    await asyncio.gather(poll_task, return_exceptions=True)
+                    self._state = "CLOSED"
+                    return
+                stop_task.cancel()
+                await asyncio.gather(stop_task, return_exceptions=True)
+                result = poll_task.result()
                 self._last_result = result
 
                 if result.continuity_status != "CONTIGUOUS" or result.overflow_detected:
@@ -114,6 +133,23 @@ class OpenApiFuturesPollingRunner:
         except BaseException as exc:
             self._failure_reason = type(exc).__name__
             self._state = "FAILED"
+            if self._failure_reporter is not None:
+                result = self._last_result
+                try:
+                    self._failure_reporter(
+                        {
+                            "runner_state": self._state,
+                            "failure_type": self._failure_reason,
+                            "failure_message": str(exc).replace("\r", " ").replace("\n", " ")[:1024],
+                            "last_event_count": result.event_count if result else None,
+                            "last_persisted_count": result.persisted_count if result else None,
+                            "last_sequence": result.latest_sequence if result else None,
+                            "last_continuity_status": result.continuity_status if result else None,
+                            "last_overflow_detected": result.overflow_detected if result else None,
+                        }
+                    )
+                except Exception:
+                    pass
             raise
 
     async def close(self) -> None:

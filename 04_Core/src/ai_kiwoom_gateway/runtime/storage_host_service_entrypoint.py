@@ -52,6 +52,7 @@ def _write_service_diagnostic(
     *,
     stage: str,
     exc: BaseException | None = None,
+    details: dict[str, Any] | None = None,
 ) -> None:
     """Write bounded startup diagnostics without touching stored event data."""
     message = None
@@ -65,6 +66,13 @@ def _write_service_diagnostic(
         "message": message,
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
     }
+    if details is not None:
+        keys = (
+            "runner_state", "failure_type", "failure_message", "last_event_count",
+            "last_persisted_count", "last_sequence", "last_continuity_status",
+            "last_overflow_detected",
+        )
+        report["polling"] = {key: details.get(key) for key in keys}
     with path.open("w", encoding="utf-8") as stream:
         stream.write(json.dumps(report, ensure_ascii=True, separators=(",", ":")))
         stream.flush()
@@ -442,7 +450,6 @@ def run_from_activation_file(
         store_factory=store_factory,
     )
     diagnostic_path = activation_path.parent / "service_failure.json"
-    _write_service_diagnostic(diagnostic_path, stage="SCM_DISPATCHING")
     run_openapi_futures_storage_service(
         service_name=record["service_name"],
         config=config,
@@ -450,6 +457,11 @@ def run_from_activation_file(
         session_id=record["session_id"],
         failure_reporter=lambda exc: _write_service_diagnostic(
             diagnostic_path, stage="SCM_START_FAILED", exc=exc
+        ),
+        runner_failure_reporter=lambda details: _write_service_diagnostic(
+            activation_path.parent / "runner_failure.json",
+            stage="RUNNER_FAILED",
+            details=details,
         ),
         startup_timeout_sec=30,
         shutdown_timeout_sec=30,
