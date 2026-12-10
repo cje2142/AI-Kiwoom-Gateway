@@ -100,7 +100,7 @@ Assert-NoReparsePath -Path $database
 
 if ($Apply) {
     $entrypointText = Get-Content -LiteralPath $entrypoint -Raw -Encoding UTF8
-    $ownerPin = [regex]::Match($entrypointText, '"owner_approval_reference"\s*:\s*"(?<ref>[^"]+)"')
+    $ownerPin = [regex]::Match($entrypointText, 'PERSISTENT_OWNER_APPROVAL_REFERENCE\s*=\s*"(?<ref>[^"]+)"')
     if (-not $ownerPin.Success -or $OwnerApprovalReference -cne $ownerPin.Groups['ref'].Value) {
         throw 'Persistent activation is blocked: the exact owner approval reference is not pinned in the service entrypoint.'
     }

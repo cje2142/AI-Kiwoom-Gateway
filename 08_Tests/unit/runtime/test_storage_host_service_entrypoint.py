@@ -57,7 +57,7 @@ def activation_record():
         "integrity_evidence_id": "issue-229-comment-7545820519",
         "backup_restore_evidence_id": "issue-229-comment-7506185694",
         "acl_write_probe_evidence_id": "issue-229-comment-7536194526",
-        "owner_approval_reference": "issue-229-comment-7546845784",
+        "owner_approval_reference": "issue-229-comment-7574725907",
         "g2_target_evidence_reference": "issue-229-comment-7536194526",
         "read_only": True,
         "execution_enabled": False,
@@ -81,6 +81,27 @@ def test_activation_manifest_accepts_exact_read_only_gate_record():
     validate_activation_record(record, current_identity=IDENTITY)
 
 
+def test_activation_manifest_accepts_bounded_g5_only_with_bounded_approval():
+    record = activation_record()
+    record["owner_approval_reference"] = "issue-229-comment-7546845784"
+    record["realtime_max_events"] = 500
+    validate_activation_record(record, current_identity=IDENTITY)
+
+
+def test_activation_manifest_rejects_g5_approval_for_persistent_ingestion():
+    record = activation_record()
+    record["owner_approval_reference"] = "issue-229-comment-7546845784"
+    with pytest.raises(StorageHostActivationError, match="persistent activation requires"):
+        validate_activation_record(record, current_identity=IDENTITY)
+
+
+def test_activation_manifest_rejects_persistent_approval_for_bounded_g5():
+    record = activation_record()
+    record["realtime_max_events"] = 500
+    with pytest.raises(StorageHostActivationError, match="bounded G5 activation requires"):
+        validate_activation_record(record, current_identity=IDENTITY)
+
+
 @pytest.mark.parametrize(
     ("field", "value", "message"),
     [
@@ -91,7 +112,7 @@ def test_activation_manifest_accepts_exact_read_only_gate_record():
         ("orders_authorized", True, "orders_authorized"),
         ("initial_cursor", True, "initial_cursor"),
         ("batch_limit", 501, "bounded batch size"),
-        ("owner_approval_reference", "issue-229-unverified-comment", "verified Issue #229 evidence"),
+        ("owner_approval_reference", "issue-229-unverified-comment", "persistent activation requires"),
         ("store_factory_capability_id", "other-capability", "reviewed G2 capability"),
     ],
 )

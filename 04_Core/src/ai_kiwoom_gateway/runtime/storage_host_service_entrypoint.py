@@ -87,8 +87,10 @@ _REQUIRED = {
     "poll_interval_sec", "batch_limit",
 }
 
+PERSISTENT_OWNER_APPROVAL_REFERENCE = "issue-229-comment-7574725907"
+_G5_BOUNDED_OWNER_APPROVAL_REFERENCE = "issue-229-comment-7546845784"
+
 _APPROVALS = {
-    "owner_approval_reference": "issue-229-comment-7546845784",
     "g2_target_evidence_reference": "issue-229-comment-7536194526",
     "database_open_authorization_id": "issue-229-comment-7536194526",
     "integrity_evidence_id": "issue-229-comment-7545820519",
@@ -146,6 +148,24 @@ def validate_activation_record(record: dict[str, Any], *, current_identity: str)
     for field, expected in _APPROVALS.items():
         if record[field] != expected:
             raise StorageHostActivationError(f"{field} is not a verified Issue #229 evidence reference")
+    owner_reference = record["owner_approval_reference"]
+    realtime_max_events = record["realtime_max_events"]
+    if realtime_max_events is None:
+        if owner_reference != PERSISTENT_OWNER_APPROVAL_REFERENCE:
+            raise StorageHostActivationError(
+                "persistent activation requires its dedicated Issue #229 owner approval reference"
+            )
+    else:
+        if (
+            not isinstance(realtime_max_events, int)
+            or isinstance(realtime_max_events, bool)
+            or realtime_max_events <= 0
+        ):
+            raise StorageHostActivationError("bounded G5 realtime_max_events must be a positive integer")
+        if owner_reference != _G5_BOUNDED_OWNER_APPROVAL_REFERENCE:
+            raise StorageHostActivationError(
+                "bounded G5 activation requires its distinct bounded approval reference"
+            )
     if record["store_factory_capability_id"] != "g2-dedicated-existing-db-read-only-v1":
         raise StorageHostActivationError("Store Factory capability ID is not the reviewed G2 capability")
     for flag in ("read_only", "network_start_allowed", "live_subscription_allowed"):
