@@ -11,6 +11,7 @@ from ai_kiwoom_gateway.runtime.storage_host_service_entrypoint import (
     _verify_database_metadata,
     _write_service_diagnostic,
     parse_activation_json,
+    run_from_activation_file,
     validate_activation_record,
 )
 
@@ -223,3 +224,34 @@ def test_storage_host_accepts_zero_cursor_for_new_epoch_with_existing_raw(tmp_pa
     }
 
     _verify_database_metadata(record, str(database))
+
+
+def test_entrypoint_connects_to_scm_before_activation_preflight(monkeypatch, tmp_path):
+    import ai_kiwoom_gateway.runtime.storage_host_service_entrypoint as entrypoint
+
+    calls = []
+    captured = {}
+
+    monkeypatch.setattr(entrypoint.os, "name", "nt")
+    monkeypatch.setattr(
+        entrypoint,
+        "_require_local_service_token",
+        lambda: calls.append("local-service-token"),
+    )
+
+    def fake_dispatch(**kwargs):
+        calls.append("scm-dispatch")
+        captured.update(kwargs)
+
+    monkeypatch.setattr(entrypoint, "run_windows_storage_host_service", fake_dispatch)
+
+    entrypoint.run_from_activation_file(
+        activation_file=str(tmp_path / "activation.json"),
+        expected_sha256="a" * 64,
+        repository_root=str(tmp_path),
+    )
+
+    assert calls == ["scm-dispatch"]
+    assert captured["service_name"] == "AIKiwoomStorageHost"
+    assert callable(captured["application_factory"])
+    assert captured["failure_reporter"] is not None
