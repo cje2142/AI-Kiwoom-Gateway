@@ -46,6 +46,7 @@ def _write_service_diagnostic(
     """Write bounded startup diagnostics without touching stored event data."""
     message = None
     exception_type = None
+    cause = exc.__cause__ if exc is not None else None
     if exc is not None:
         message = str(exc).replace("\r", " ").replace("\n", " ")[:1024]
         exception_type = type(exc).__name__[:128]
@@ -55,6 +56,11 @@ def _write_service_diagnostic(
         "message": message,
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
     }
+    if cause is not None:
+        report["cause_exception_type"] = type(cause).__name__[:128]
+        report["cause_message"] = (
+            str(cause).replace("\r", " ").replace("\n", " ")[:1024]
+        )
     if details is not None:
         keys = (
             "runner_state", "failure_type", "failure_message", "last_event_count",

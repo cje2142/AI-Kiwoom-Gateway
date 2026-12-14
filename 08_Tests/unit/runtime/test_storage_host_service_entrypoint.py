@@ -1,11 +1,13 @@
 import json
 import hashlib
+import asyncio
 import importlib.util
 from pathlib import Path
 import sys
 
 import pytest
 
+from ai_kiwoom_gateway.openapi_windows.client import OpenApiWindowsClient
 from ai_kiwoom_gateway.runtime.storage_host_service_entrypoint import (
     StorageHostActivationError,
     _verify_database_metadata,
@@ -255,3 +257,57 @@ def test_entrypoint_connects_to_scm_before_activation_preflight(monkeypatch, tmp
     assert captured["service_name"] == "AIKiwoomStorageHost"
     assert callable(captured["application_factory"])
     assert captured["failure_reporter"] is not None
+
+def test_service_failure_report_preserves_wrapped_root_cause(tmp_path):
+    report_path = tmp_path / "service_failure.json"
+    root_cause = TimeoutError("localhost Adapter request timed out")
+    wrapped = StorageHostActivationError("localhost Adapter status is unavailable")
+    wrapped.__cause__ = root_cause
+
+    _write_service_diagnostic(
+        report_path,
+        stage="SCM_START_FAILED",
+        exc=wrapped,
+    )
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+
+    assert report["exception_type"] == "StorageHostActivationError"
+    assert report["message"] == "localhost Adapter status is unavailable"
+    assert report["cause_exception_type"] == "TimeoutError"
+    assert report["cause_message"] == "localhost Adapter request timed out"
+
+
+def test_openapi_windows_client_disables_environment_proxy(monkeypatch):
+    import ai_kiwoom_gateway.openapi_windows.client as client_module
+
+    captured = {}
+
+    class FakeResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"ok": True}
+
+    class FakeAsyncClient:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+        async def get(self, *args, **kwargs):
+            return FakeResponse()
+
+        async def aclose(self):
+            pass
+
+    monkeypatch.setattr(client_module.httpx, "AsyncClient", FakeAsyncClient)
+
+    async def exercise():
+        client = OpenApiWindowsClient()
+        try:
+            assert await client.health() == {"ok": True}
+        finally:
+            await client.aclose()
+
+    asyncio.run(exercise())
+    assert captured["trust_env"] is False
+
