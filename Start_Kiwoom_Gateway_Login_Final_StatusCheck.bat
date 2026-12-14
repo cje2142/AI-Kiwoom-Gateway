@@ -77,14 +77,9 @@ if errorlevel 1 (
 )
 goto WAIT_STATUS
 
-:START_ADAPTER
-echo [INFO] Starting Gateway through the unified startup script...
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%START_SCRIPT%"
-goto WAIT_STATUS
-
 :WAIT_STATUS
 echo.
-echo [INFO] Waiting for Adapter READY, realtime registration, and matching SourceInstallationId...
+echo [INFO] Waiting for Adapter READY, realtime registration, and read-only state...
 set "CONNECTED="
 
 for /l %%I in (1,1,30) do (
@@ -103,7 +98,7 @@ powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; try { $s=Invo
 
 echo.
 echo Adapter source/cursor status:
-powershell.exe -NoProfile -Command "try {$s=Invoke-RestMethod 'http://127.0.0.1:18765/status' -TimeoutSec 5; [pscustomobject]@{SourceIdentity=$s.SourceIdentity;AdapterSequence=$s.AdapterSequence;ExecutionEnabled=$s.ExecutionEnabled;RealtimeRegistered=$s.RealtimeRegistered}|ConvertTo-Json -Compress} catch {Write-Host 'Adapter identity status unavailable.'}"
+powershell.exe -NoProfile -Command "try {$s=Invoke-RestMethod 'http://127.0.0.1:18765/status' -TimeoutSec 5; [pscustomobject]@{SourceIdentityPresent=($null -ne $s.SourceIdentity);AdapterSequence=$s.AdapterSequence;ExecutionEnabled=$s.ExecutionEnabled;RealtimeRegistered=$s.RealtimeRegistered}|ConvertTo-Json -Compress} catch {Write-Host 'Adapter identity status unavailable.'}"
 
 echo ---------------- Consumer Health ----------------
 powershell.exe -NoProfile -Command "try {$h=Invoke-RestMethod 'http://127.0.0.1:18766/health' -TimeoutSec 5; $h | ConvertTo-Json -Depth 4} catch {Write-Host 'Consumer health unavailable.'}"
