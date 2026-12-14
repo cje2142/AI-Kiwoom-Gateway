@@ -1,10 +1,11 @@
 """Fail-closed Windows SCM entrypoint for the approved read-only Storage Host.
 
 The activation file is immutable input to this process and is SHA-256 pinned
-by the SCM ImagePath installed by an administrator. Before registering with
-SCM, this module verifies the LocalService token, exact storage target/volume,
-Gate A DB hash/schema/integrity/cursor, source identity, and read-only safety
-flags. It does not create paths or databases and never starts Adapter/Consumer.
+by the SCM ImagePath installed by an administrator. This module connects to
+SCM before performing LocalService, activation, Adapter, storage, DB, schema,
+or capability preflight. Those checks run in the SCM service-main callback
+while the service reports START_PENDING. It never creates paths or databases
+and never starts Adapter/Consumer.
 """
 from __future__ import annotations
 
@@ -26,20 +27,8 @@ _SOURCE_ROOT = Path(__file__).resolve().parents[2]
 if str(_SOURCE_ROOT) not in sys.path:
     sys.path.insert(0, str(_SOURCE_ROOT))
 
-from ai_kiwoom_gateway.openapi_windows.client import OpenApiWindowsClient
-from ai_kiwoom_gateway.runtime.openapi_futures_application import (
-    run_openapi_futures_storage_service,
-)
-from ai_kiwoom_gateway.runtime.openapi_futures_config import (
-    ExistingDatabaseOpenEvidence,
-    authorize_existing_storage_open,
-    parse_openapi_futures_config_json,
-)
-from ai_kiwoom_gateway.runtime.storage_path_policy import validate_storage_target
-from ai_kiwoom_gateway.runtime.windows_storage_inspector import create_windows_inspector
-from ai_kiwoom_gateway.storage.exclusive_sqlite_factory import (
-    ApprovedExistingDatabaseTarget,
-    WindowsExclusiveAPSWDatabaseFactory,
+from ai_kiwoom_gateway.runtime.storage_host_service import (
+    run_windows_storage_host_service,
 )
 
 
@@ -224,6 +213,8 @@ def validate_activation_record(record: dict[str, Any], *, current_identity: str)
 
 
 def _verify_adapter_status(record: dict[str, Any]) -> None:
+    from ai_kiwoom_gateway.openapi_windows.client import OpenApiWindowsClient
+
     async def fetch() -> dict[str, Any]:
         client = OpenApiWindowsClient(base_url="http://127.0.0.1:18765", timeout_sec=3.0)
         try:
@@ -352,116 +343,188 @@ def run_from_activation_file(
     repository_root: str,
     current_identity: str | None = None,
 ) -> None:
-    """Verify all pinned prerequisites, then hand one Host to the SCM runtime."""
+    """Connect to SCM first; perform all operational preflight in service-main."""
     if os.name != "nt":
         raise OSError("production Storage Host service entrypoint requires Windows")
-    _require_local_service_token()
+
     activation_path = Path(activation_file)
-    data = activation_path.read_bytes()
-    digest = hashlib.sha256(data).hexdigest()
-    if digest != expected_sha256:
-        raise StorageHostActivationError("activation file SHA-256 does not match SCM ImagePath pin")
-    record = parse_activation_json(data.decode("utf-8"))
-    entrypoint_digest = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
-    if entrypoint_digest != record["entrypoint_sha256"]:
-        raise StorageHostActivationError("entrypoint source SHA-256 does not match the approved release pin")
-    adapter_identity = current_identity or record.get("source_identity")
-    validate_activation_record(record, current_identity=adapter_identity)
-    repository_root = str(Path(repository_root).resolve())
-    if os.path.normcase(repository_root) != os.path.normcase(str(Path(record["repository_root"]).resolve())):
-        raise StorageHostActivationError("repository root does not match activation record")
-
-    inspector = create_windows_inspector()
-    forbidden = (
-        str(Path(repository_root) / "runtime_data" / "market_capture" / "market_raw.sqlite3"),
-        str(Path(repository_root) / "runtime_data" / "storage_host_v0.1" / "storage_raw.sqlite3"),
-    )
-    target = validate_storage_target(
-        environment="PRODUCTION",
-        approved_root=record["storage_root"],
-        repository_root=repository_root,
-        forbidden_database_paths=forbidden,
-        expected_volume_identity=record["volume_identity"],
-        inspector=inspector,
-    )
-    if ntpath.normcase(ntpath.normpath(target.database_path)) != ntpath.normcase(
-        ntpath.normpath(ntpath.join(record["storage_root"], "storage_raw.sqlite3"))
-    ):
-        raise StorageHostActivationError("validated DB path is not the exact approved target")
-
-    _verify_adapter_status(record)
-    _verify_database_metadata(record, target.database_path)
-
-    schema_path = str(Path(repository_root) / record["schema_relative_path"])
-    schema_bytes = Path(schema_path).read_bytes().replace(b"\r\n", b"\n")
-    schema_blob = hashlib.sha1(b"blob " + str(len(schema_bytes)).encode("ascii") + b"\0" + schema_bytes).hexdigest()
-    if schema_blob != record["schema_git_blob_sha"]:
-        raise StorageHostActivationError("schema Git blob does not match reviewed pin")
-
-    config_json = json.dumps({
-        "version": "0.1",
-        "environment": "PRODUCTION",
-        "collector_id": record["collector_id"],
-        "host_instance_id": record["host_instance_id"],
-        "config_hash": record["config_hash"],
-        "queue_maxsize": record["queue_maxsize"],
-        "sequence_range_size": record["sequence_range_size"],
-        "realtime_max_events": record["realtime_max_events"],
-        "execution_enabled": False,
-        "orders_authorized": False,
-        "market_capture_enabled": False,
-        "auto_start": False,
-    })
-    config = parse_openapi_futures_config_json(
-        config_json,
-        storage_target=target,
-        schema_path=schema_path,
-        schema_git_blob_sha=schema_blob,
-        source_identity=record["source_identity"],
-        release_evidence_id=record["release_evidence_id"],
-        storage_target_id=record["storage_target_id"],
-    )
-    open_target = ApprovedExistingDatabaseTarget(
-        canonical_path=target.database_path,
-        approved_volume_identity=target.volume_identity,
-        environment="PRODUCTION",
-        database_open_authorization_id=record["database_open_authorization_id"],
-        database_sha256=record["database_sha256"],
-        schema_version="0.2",
-    )
-    db_factory = WindowsExclusiveAPSWDatabaseFactory(inspector=inspector)
-    store_factory = lambda _path: db_factory.open_existing_store(open_target)
-    evidence = ExistingDatabaseOpenEvidence(
-        database_open_authorization_id=record["database_open_authorization_id"],
-        storage_target_id=record["storage_target_id"],
-        volume_identity=target.volume_identity,
-        store_factory_capability_id=record["store_factory_capability_id"],
-        database_sha256=record["database_sha256"],
-        schema_version="0.2",
-        schema_git_blob_sha=record["schema_git_blob_sha"],
-        integrity_evidence_id=record["integrity_evidence_id"],
-        backup_restore_evidence_id=record["backup_restore_evidence_id"],
-        acl_write_probe_evidence_id=record["acl_write_probe_evidence_id"],
-        service_identity=record["service_identity"],
-    )
-    capability = authorize_existing_storage_open(
-        config=config,
-        evidence=evidence,
-        store_factory=store_factory,
-    )
     diagnostic_path = activation_path.parent / "service_failure.json"
-    run_openapi_futures_storage_service(
-        service_name=record["service_name"],
-        config=config,
-        store_factory_capability=capability,
-        session_id=record["session_id"],
+
+    def application_factory():
+        # This factory is invoked only after StartServiceCtrlDispatcherW has
+        # connected this process to SCM and START_PENDING has been published.
+        _require_local_service_token()
+        data = activation_path.read_bytes()
+        digest = hashlib.sha256(data).hexdigest()
+        if digest != expected_sha256:
+            raise StorageHostActivationError(
+                "activation file SHA-256 does not match SCM ImagePath pin"
+            )
+        record = parse_activation_json(data.decode("utf-8"))
+        entrypoint_digest = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+        if entrypoint_digest != record["entrypoint_sha256"]:
+            raise StorageHostActivationError(
+                "entrypoint source SHA-256 does not match the approved release pin"
+            )
+        adapter_identity = current_identity or record.get("source_identity")
+        validate_activation_record(record, current_identity=adapter_identity)
+        resolved_repository_root = str(Path(repository_root).resolve())
+        if os.path.normcase(resolved_repository_root) != os.path.normcase(
+            str(Path(record["repository_root"]).resolve())
+        ):
+            raise StorageHostActivationError(
+                "repository root does not match activation record"
+            )
+
+        # Import operational dependencies only after SCM registration. This
+        # keeps Python module import and dependency initialization out of the
+        # SCM connection window.
+        from ai_kiwoom_gateway.runtime.openapi_futures_application import (
+            build_openapi_futures_storage_application,
+        )
+        from ai_kiwoom_gateway.runtime.openapi_futures_config import (
+            ExistingDatabaseOpenEvidence,
+            authorize_existing_storage_open,
+            parse_openapi_futures_config_json,
+        )
+        from ai_kiwoom_gateway.runtime.storage_path_policy import (
+            validate_storage_target,
+        )
+        from ai_kiwoom_gateway.runtime.windows_storage_inspector import (
+            create_windows_inspector,
+        )
+        from ai_kiwoom_gateway.storage.exclusive_sqlite_factory import (
+            ApprovedExistingDatabaseTarget,
+            WindowsExclusiveAPSWDatabaseFactory,
+        )
+
+        inspector = create_windows_inspector()
+        forbidden = (
+            str(
+                Path(resolved_repository_root)
+                / "runtime_data"
+                / "market_capture"
+                / "market_raw.sqlite3"
+            ),
+            str(
+                Path(resolved_repository_root)
+                / "runtime_data"
+                / "storage_host_v0.1"
+                / "storage_raw.sqlite3"
+            ),
+        )
+        target = validate_storage_target(
+            environment="PRODUCTION",
+            approved_root=record["storage_root"],
+            repository_root=resolved_repository_root,
+            forbidden_database_paths=forbidden,
+            expected_volume_identity=record["volume_identity"],
+            inspector=inspector,
+        )
+        if ntpath.normcase(ntpath.normpath(target.database_path)) != ntpath.normcase(
+            ntpath.normpath(
+                ntpath.join(record["storage_root"], "storage_raw.sqlite3")
+            )
+        ):
+            raise StorageHostActivationError(
+                "validated DB path is not the exact approved target"
+            )
+
+        _verify_adapter_status(record)
+        _verify_database_metadata(record, target.database_path)
+
+        schema_path = str(
+            Path(resolved_repository_root) / record["schema_relative_path"]
+        )
+        schema_bytes = Path(schema_path).read_bytes().replace(b"\r\n", b"\n")
+        schema_blob = hashlib.sha1(
+            b"blob "
+            + str(len(schema_bytes)).encode("ascii")
+            + b"\0"
+            + schema_bytes
+        ).hexdigest()
+        if schema_blob != record["schema_git_blob_sha"]:
+            raise StorageHostActivationError(
+                "schema Git blob does not match reviewed pin"
+            )
+
+        config_json = json.dumps(
+            {
+                "version": "0.1",
+                "environment": "PRODUCTION",
+                "collector_id": record["collector_id"],
+                "host_instance_id": record["host_instance_id"],
+                "config_hash": record["config_hash"],
+                "queue_maxsize": record["queue_maxsize"],
+                "sequence_range_size": record["sequence_range_size"],
+                "realtime_max_events": record["realtime_max_events"],
+                "execution_enabled": False,
+                "orders_authorized": False,
+                "market_capture_enabled": False,
+                "auto_start": False,
+            }
+        )
+        config = parse_openapi_futures_config_json(
+            config_json,
+            storage_target=target,
+            schema_path=schema_path,
+            schema_git_blob_sha=schema_blob,
+            source_identity=record["source_identity"],
+            release_evidence_id=record["release_evidence_id"],
+            storage_target_id=record["storage_target_id"],
+        )
+        open_target = ApprovedExistingDatabaseTarget(
+            canonical_path=target.database_path,
+            approved_volume_identity=target.volume_identity,
+            environment="PRODUCTION",
+            database_open_authorization_id=record[
+                "database_open_authorization_id"
+            ],
+            database_sha256=record["database_sha256"],
+            schema_version="0.2",
+        )
+        db_factory = WindowsExclusiveAPSWDatabaseFactory(inspector=inspector)
+        store_factory = lambda _path: db_factory.open_existing_store(open_target)
+        evidence = ExistingDatabaseOpenEvidence(
+            database_open_authorization_id=record[
+                "database_open_authorization_id"
+            ],
+            storage_target_id=record["storage_target_id"],
+            volume_identity=target.volume_identity,
+            store_factory_capability_id=record["store_factory_capability_id"],
+            database_sha256=record["database_sha256"],
+            schema_version="0.2",
+            schema_git_blob_sha=record["schema_git_blob_sha"],
+            integrity_evidence_id=record["integrity_evidence_id"],
+            backup_restore_evidence_id=record["backup_restore_evidence_id"],
+            acl_write_probe_evidence_id=record["acl_write_probe_evidence_id"],
+            service_identity=record["service_identity"],
+        )
+        capability = authorize_existing_storage_open(
+            config=config,
+            evidence=evidence,
+            store_factory=store_factory,
+        )
+        return build_openapi_futures_storage_application(
+            config=config,
+            store_factory_capability=capability,
+            session_id=record["session_id"],
+            runner_failure_reporter=lambda details: _write_service_diagnostic(
+                activation_path.parent / "runner_failure.json",
+                stage="RUNNER_FAILED",
+                details=details,
+            ),
+        )
+
+    # Keep this call intentionally before all activation, Adapter, filesystem,
+    # SQLite, and application-composition work. The SCM now owns startup from
+    # the beginning, so its 30-second service-dispatch connection timeout is
+    # not consumed by preflight.
+    run_windows_storage_host_service(
+        service_name="AIKiwoomStorageHost",
+        application_factory=application_factory,
         failure_reporter=lambda exc: _write_service_diagnostic(
             diagnostic_path, stage="SCM_START_FAILED", exc=exc
-        ),
-        runner_failure_reporter=lambda details: _write_service_diagnostic(
-            activation_path.parent / "runner_failure.json",
-            stage="RUNNER_FAILED",
-            details=details,
         ),
         startup_timeout_sec=30,
         shutdown_timeout_sec=30,
