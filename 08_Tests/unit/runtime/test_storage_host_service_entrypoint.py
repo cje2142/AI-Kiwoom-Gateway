@@ -259,6 +259,43 @@ def test_entrypoint_connects_to_scm_before_activation_preflight(monkeypatch, tmp
     assert captured["failure_reporter"] is not None
 
 
+@pytest.mark.asyncio
+async def test_adapter_status_verification_awaits_inside_running_event_loop(monkeypatch):
+    import ai_kiwoom_gateway.runtime.storage_host_service_entrypoint as entrypoint
+
+    calls = []
+
+    class FakeAdapterClient:
+        def __init__(self, **kwargs):
+            calls.append(("init", kwargs))
+
+        async def status(self):
+            calls.append(("status",))
+            return {
+                "State": "READY",
+                "Connected": True,
+                "RealtimeRegistered": True,
+                "ExecutionEnabled": False,
+                "SourceIdentity": IDENTITY,
+                "AdapterSequence": 132,
+            }
+
+        async def aclose(self):
+            calls.append(("close",))
+
+    monkeypatch.setattr(
+        "ai_kiwoom_gateway.openapi_windows.client.OpenApiWindowsClient",
+        FakeAdapterClient,
+    )
+
+    await entrypoint._verify_adapter_status({
+        "source_identity": IDENTITY,
+        "initial_cursor": 132,
+    })
+
+    assert [item[0] for item in calls] == ["init", "status", "close"]
+
+
 def test_service_failure_report_preserves_wrapped_root_cause(tmp_path):
     report_path = tmp_path / "service_failure.json"
     root_cause = TimeoutError("localhost Adapter request timed out")

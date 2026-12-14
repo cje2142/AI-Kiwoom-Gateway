@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import argparse
 import ctypes
-import asyncio
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -218,18 +217,15 @@ def validate_activation_record(record: dict[str, Any], *, current_identity: str)
         raise StorageHostActivationError("entrypoint_sha256 must be lowercase SHA-256 hex")
 
 
-def _verify_adapter_status(record: dict[str, Any]) -> None:
+async def _verify_adapter_status(record: dict[str, Any]) -> None:
     from ai_kiwoom_gateway.openapi_windows.client import OpenApiWindowsClient
 
-    async def fetch() -> dict[str, Any]:
+    try:
         client = OpenApiWindowsClient(base_url="http://127.0.0.1:18765", timeout_sec=3.0)
         try:
-            return await client.status()
+            status = await client.status()
         finally:
             await client.aclose()
-
-    try:
-        status = asyncio.run(fetch())
     except Exception as exc:
         raise StorageHostActivationError("localhost Adapter status is unavailable") from exc
     if status.get("State") != "READY" or status.get("Connected") is not True:
@@ -356,7 +352,7 @@ def run_from_activation_file(
     activation_path = Path(activation_file)
     diagnostic_path = activation_path.parent / "service_failure.json"
 
-    def application_factory():
+    async def application_factory():
         # This factory is invoked only after StartServiceCtrlDispatcherW has
         # connected this process to SCM and START_PENDING has been published.
         _require_local_service_token()
@@ -436,7 +432,7 @@ def run_from_activation_file(
                 "validated DB path is not the exact approved target"
             )
 
-        _verify_adapter_status(record)
+        await _verify_adapter_status(record)
         _verify_database_metadata(record, target.database_path)
 
         schema_path = str(
