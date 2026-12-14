@@ -1,6 +1,6 @@
-import json
-import hashlib
 import asyncio
+import hashlib
+import json
 import importlib.util
 from pathlib import Path
 import sys
@@ -257,6 +257,7 @@ def test_entrypoint_connects_to_scm_before_activation_preflight(monkeypatch, tmp
     assert captured["service_name"] == "AIKiwoomStorageHost"
     assert callable(captured["application_factory"])
     assert captured["failure_reporter"] is not None
+
 
 def test_service_failure_report_preserves_wrapped_root_cause(tmp_path):
     report_path = tmp_path / "service_failure.json"
