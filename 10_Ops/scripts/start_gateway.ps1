@@ -1,6 +1,44 @@
 param([switch]$NoLoginRequest, [switch]$ResearchHistoryProbe)
 
 . (Join-Path $PSScriptRoot "Ops.Common.ps1")
+
+# Resolve the stable operator identity from the protected per-user file.
+# Never emit the UUID or its fingerprint to logs or console.
+$identityPath = Join-Path $env:LOCALAPPDATA "AI-Kiwoom-Gateway\operator-identity\source-installation-id.json"
+if (-not (Test-Path -LiteralPath $identityPath -PathType Leaf)) {
+    throw "Operator SourceInstallationId file is missing; refusing Adapter launch"
+}
+try {
+    $identity = Get-Content -LiteralPath $identityPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+} catch {
+    throw "Operator SourceInstallationId file is invalid JSON; refusing Adapter launch"
+}
+if ([string]$identity.schema_version -cne "1.0" -or
+    [string]$identity.purpose -cne "AI-Kiwoom-Gateway Adapter SourceInstallationId" -or
+    [string]$identity.fingerprint_algorithm -cne "SHA-256") {
+    throw "Operator SourceInstallationId file schema/purpose/algorithm is invalid"
+}
+$sourceInstallationId = [string]$identity.source_installation_id
+$parsedSourceInstallationId = [Guid]::Empty
+if (-not [Guid]::TryParse($sourceInstallationId, [ref]$parsedSourceInstallationId) -or
+    $sourceInstallationId -cne $parsedSourceInstallationId.ToString("D").ToLowerInvariant()) {
+    throw "Operator SourceInstallationId is not a canonical GUID"
+}
+$sha = [Security.Cryptography.SHA256]::Create()
+try {
+    $computedFingerprint = ([BitConverter]::ToString(
+        $sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($sourceInstallationId))
+    )).Replace("-", "")
+} finally {
+    $sha.Dispose()
+}
+if ($computedFingerprint -cne [string]$identity.source_installation_id_sha256) {
+    throw "Operator SourceInstallationId fingerprint mismatch; refusing Adapter launch"
+}
+if ([string]$identity.status -cne "PROVISIONED_NOT_APPLIED") {
+    throw "Operator SourceInstallationId file status is not eligible for launch"
+}
+$env:AIKG_SOURCE_INSTALLATION_ID = $parsedSourceInstallationId.ToString("D")
 $repo = Get-OpsRepoRoot
 $config = Get-OpsConfig $repo
 $paths = Initialize-OpsRuntime $repo $config
@@ -25,12 +63,7 @@ if ($adapterState.State -ne "RUNNING" -and $config.adapter.enabled) {
     if (-not (Test-Path $exe)) { throw "Adapter executable missing: $exe" }
     $args = @("--bind", [string]$config.adapter.bind_host, "--port", [string]$config.adapter.port)
 
-    # Keep the stable installation identity outside the repository.
-    $sourceInstallationId = [Environment]::GetEnvironmentVariable("AIKG_SOURCE_INSTALLATION_ID")
-    $parsedSourceInstallationId = [Guid]::Empty
-    if (-not [Guid]::TryParse($sourceInstallationId, [ref]$parsedSourceInstallationId)) {
-        throw "AIKG_SOURCE_INSTALLATION_ID must contain the owner-retained installation UUID"
-    }
+    # Identity was loaded and integrity-checked from the operator file above.
     $args += @("--source-installation-id", $parsedSourceInstallationId.ToString("D"))
 
     # Stock realtime subscriptions are explicit opt-in.
