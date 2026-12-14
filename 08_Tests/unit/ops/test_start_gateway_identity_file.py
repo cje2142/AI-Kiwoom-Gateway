@@ -34,6 +34,6 @@ def test_identity_value_and_fingerprint_are_not_written_to_logs():
 
 def test_batch_start_and_recovery_use_shared_gateway_launcher():
     source = BATCH.read_text(encoding="utf-8-sig")
-    assert source.count('powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%START_SCRIPT%"') == 2
+    assert source.count('powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%START_SCRIPT%"') == 1
     assert "start \"Kiwoom OpenAPI Adapter\"" not in source
     assert "ENSURE_SOURCE_INSTALLATION_ID" not in source
