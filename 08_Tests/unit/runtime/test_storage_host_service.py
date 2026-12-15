@@ -76,6 +76,35 @@ async def test_service_reports_running_only_after_ready_then_stops_in_order():
 
 
 @pytest.mark.asyncio
+async def test_service_awaits_async_application_factory():
+    stop_requested = threading.Event()
+    updates = []
+    app = FakeStorageHostApplication()
+    factory_calls = []
+
+    async def application_factory():
+        factory_calls.append("called")
+        await asyncio.sleep(0)
+        return app
+
+    runtime = StorageHostServiceRuntime(
+        application_factory=application_factory,
+        report_status=updates.append,
+        stop_requested=stop_requested,
+    )
+
+    task = asyncio.create_task(runtime.run())
+    await _wait_for_state(updates, ServiceLifecycleState.RUNNING)
+    runtime.request_stop()
+    await asyncio.wait_for(task, timeout=1.0)
+
+    assert factory_calls == ["called"]
+    assert app.start_calls == 1
+    assert app.stop_calls == 1
+    assert updates[-1].state is ServiceLifecycleState.STOPPED
+
+
+@pytest.mark.asyncio
 async def test_service_fails_closed_when_host_is_not_ready():
     updates = []
     app = FakeStorageHostApplication(
