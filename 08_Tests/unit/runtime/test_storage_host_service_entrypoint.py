@@ -348,4 +348,3 @@ def test_openapi_windows_client_disables_environment_proxy(monkeypatch):
 
     asyncio.run(exercise())
     assert captured["trust_env"] is False
-

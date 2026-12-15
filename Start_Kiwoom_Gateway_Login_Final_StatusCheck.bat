@@ -60,7 +60,7 @@ if errorlevel 1 (
     pause
     exit /b 3
 )
-goto START_ADAPTER
+goto START_GATEWAY
 
 :UNKNOWN
 echo [WARNING] Adapter process exists but its status endpoint is unavailable.
@@ -69,10 +69,7 @@ echo Check the existing login window and process first.
 goto SHOW_STATUS
 
 :START_GATEWAY
-call :ENSURE_SOURCE_INSTALLATION_ID
-if errorlevel 1 goto SOURCE_ID_ERROR
-echo [INFO] Adapter is not running.
-echo Starting the existing Gateway startup script...
+echo [INFO] Starting Gateway through the unified startup script...
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%START_SCRIPT%"
 if errorlevel 1 (
     echo [WARNING] Startup script returned an error.
@@ -80,20 +77,13 @@ if errorlevel 1 (
 )
 goto WAIT_STATUS
 
-:START_ADAPTER
-call :ENSURE_SOURCE_INSTALLATION_ID
-if errorlevel 1 goto SOURCE_ID_ERROR
-echo [INFO] Starting Adapter with the existing login arguments...
-start "Kiwoom OpenAPI Adapter" /D "%REPO%\05_Adapters\kiwoom_openapi_windows\bin\Release\net6.0-windows\win-x86" "%ADAPTER_EXE%" --bind 127.0.0.1 --port 18765 --login --source-installation-id "%AIKG_SOURCE_INSTALLATION_ID%"
-goto WAIT_STATUS
-
 :WAIT_STATUS
 echo.
-echo [INFO] Waiting for Adapter READY, realtime registration, and matching SourceInstallationId...
+echo [INFO] Waiting for Adapter READY, realtime registration, and read-only state...
 set "CONNECTED="
 
 for /l %%I in (1,1,30) do (
-    for /f %%S in ('powershell.exe -NoProfile -Command "try {$s=Invoke-RestMethod 'http://127.0.0.1:18765/status' -TimeoutSec 2; if($s.State -eq 'READY' -and $s.Connected -eq $true -and $s.RealtimeRegistered -eq $true -and $s.ExecutionEnabled -eq $false -and $s.SourceInstallationId -eq $env:AIKG_SOURCE_INSTALLATION_ID){'READY'}else{'WAIT'}} catch {'WAIT'}"') do set "CONNECTED=%%S"
+    for /f %%S in ('powershell.exe -NoProfile -Command "try {$s=Invoke-RestMethod 'http://127.0.0.1:18765/status' -TimeoutSec 2; if($s.State -eq 'READY' -and $s.Connected -eq $true -and $s.RealtimeRegistered -eq $true -and $s.ExecutionEnabled -eq $false){'READY'}else{'WAIT'}} catch {'WAIT'}"') do set "CONNECTED=%%S"
     if "!CONNECTED!"=="READY" goto SHOW_STATUS
     timeout /t 1 /nobreak >nul
 )
@@ -108,7 +98,7 @@ powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; try { $s=Invo
 
 echo.
 echo Adapter source/cursor status:
-powershell.exe -NoProfile -Command "try {$s=Invoke-RestMethod 'http://127.0.0.1:18765/status' -TimeoutSec 5; [pscustomobject]@{SourceIdentity=$s.SourceIdentity;AdapterSequence=$s.AdapterSequence;ExecutionEnabled=$s.ExecutionEnabled;RealtimeRegistered=$s.RealtimeRegistered}|ConvertTo-Json -Compress} catch {Write-Host 'Adapter identity status unavailable.'}"
+powershell.exe -NoProfile -Command "try {$s=Invoke-RestMethod 'http://127.0.0.1:18765/status' -TimeoutSec 5; [pscustomobject]@{SourceIdentityPresent=($null -ne $s.SourceIdentity);AdapterSequence=$s.AdapterSequence;ExecutionEnabled=$s.ExecutionEnabled;RealtimeRegistered=$s.RealtimeRegistered}|ConvertTo-Json -Compress} catch {Write-Host 'Adapter identity status unavailable.'}"
 
 echo ---------------- Consumer Health ----------------
 powershell.exe -NoProfile -Command "try {$h=Invoke-RestMethod 'http://127.0.0.1:18766/health' -TimeoutSec 5; $h | ConvertTo-Json -Depth 4} catch {Write-Host 'Consumer health unavailable.'}"
@@ -127,15 +117,3 @@ echo Realtime callback count alone does not prove current market-data freshness.
 echo Execution must remain disabled during diagnostics.
 pause
 exit /b 0
-
-:ENSURE_SOURCE_INSTALLATION_ID
-if not defined AIKG_SOURCE_INSTALLATION_ID set /p "AIKG_SOURCE_INSTALLATION_ID=Enter owner-retained SourceInstallationId UUID (not saved): "
-powershell.exe -NoProfile -Command "$id=[Guid]::Empty; if(-not [Guid]::TryParse($env:AIKG_SOURCE_INSTALLATION_ID,[ref]$id)){exit 1}; exit 0"
-if errorlevel 1 exit /b 1
-exit /b 0
-
-:SOURCE_ID_ERROR
-echo [ERROR] A valid owner-retained AIKG_SOURCE_INSTALLATION_ID is required.
-echo No Adapter was started.
-pause
-exit /b 4
