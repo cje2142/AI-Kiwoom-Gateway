@@ -8,13 +8,14 @@ StorageHostApplication factory when it wires the service entrypoint.
 from __future__ import annotations
 
 import asyncio
+import inspect
 import ctypes
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from enum import Enum
 import os
 import threading
-from typing import Protocol
+from typing import Awaitable, Protocol
 
 
 class ServiceLifecycleError(RuntimeError):
@@ -52,7 +53,7 @@ class StorageHostServiceRuntime:
     def __init__(
         self,
         *,
-        application_factory: Callable[[], StorageHostApplication],
+        application_factory: Callable[[], StorageHostApplication | Awaitable[StorageHostApplication]],
         report_status: Callable[[ServiceStatusUpdate], None],
         stop_requested: threading.Event,
         failure_reporter: Callable[[BaseException], None] | None = None,
@@ -120,6 +121,8 @@ class StorageHostServiceRuntime:
         self._publish(ServiceLifecycleState.START_PENDING)
         try:
             application = self._application_factory()
+            if inspect.isawaitable(application):
+                application = await application
             if not callable(getattr(application, "start", None)) or not callable(
                 getattr(application, "stop", None)
             ):
@@ -177,7 +180,7 @@ class StorageHostServiceRuntime:
 def run_windows_storage_host_service(
     *,
     service_name: str,
-    application_factory: Callable[[], StorageHostApplication],
+    application_factory: Callable[[], StorageHostApplication | Awaitable[StorageHostApplication]],
     failure_reporter: Callable[[BaseException], None] | None = None,
     startup_timeout_sec: float = 30.0,
     shutdown_timeout_sec: float = 30.0,
