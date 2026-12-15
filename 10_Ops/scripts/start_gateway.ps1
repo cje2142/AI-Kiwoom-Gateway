@@ -38,7 +38,6 @@ if ($computedFingerprint -cne [string]$identity.source_installation_id_sha256) {
 if ([string]$identity.status -cne "PROVISIONED_NOT_APPLIED") {
     throw "Operator SourceInstallationId file status is not eligible for launch"
 }
-$env:AIKG_SOURCE_INSTALLATION_ID = $parsedSourceInstallationId.ToString("D")
 $repo = Get-OpsRepoRoot
 $config = Get-OpsConfig $repo
 $paths = Initialize-OpsRuntime $repo $config
@@ -54,6 +53,30 @@ if ($adapterState.State -eq "STALE_PID") {
 }
 if ($adapterState.State -eq "PID_MISMATCH") {
     throw "Adapter PID record does not match the recorded process; refusing duplicate start"
+}
+
+if ($adapterState.State -eq "RUNNING") {
+    $adapterBase = "http://$($config.adapter.bind_host):$($config.adapter.port)"
+    $adapterStatusResult = Invoke-LocalJson ($adapterBase + "/status")
+
+    if ($null -eq $adapterStatusResult -or
+        -not $adapterStatusResult.Ok -or
+        $null -eq $adapterStatusResult.Body) {
+        throw "Running Adapter /status query failed; refusing Consumer launch"
+    }
+
+    $identityProperty = $adapterStatusResult.Body.PSObject.Properties["SourceInstallationId"]
+    if ($null -eq $identityProperty) {
+        throw "Running Adapter /status has no SourceInstallationId; refusing Consumer launch"
+    }
+
+    $reportedSourceInstallationId = [string]$identityProperty.Value
+    $reportedGuid = [Guid]::Empty
+    if ([string]::IsNullOrWhiteSpace($reportedSourceInstallationId) -or
+        -not [Guid]::TryParse($reportedSourceInstallationId, [ref]$reportedGuid) -or
+        $reportedGuid -ne $parsedSourceInstallationId) {
+        throw "Running Adapter SourceInstallationId mismatch; refusing Consumer launch"
+    }
 }
 if ($adapterState.State -ne "RUNNING" -and $config.adapter.enabled) {
     if (Test-TcpPortOpen ([string]$config.adapter.bind_host) ([int]$config.adapter.port)) {
