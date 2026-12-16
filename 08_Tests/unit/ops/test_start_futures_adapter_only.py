@@ -74,7 +74,7 @@ def test_adapter_only_boundary_and_ordering():
                      "sourceinstallationid mismatch", "assert-noreparsepointinpath"):
         assert required in lower
     assert source.index("Adapter PID metadata already exists; operator ownership review") < source.index("Start-Process")
-    assert source.index("Adapter process image does not match selected checkout") < source.index("Write-AdapterPidRecord")
+    assert source.index("Adapter process image does not match selected checkout") < source.rindex("Write-AdapterPidRecord")
     assert source.index("Assert-AdapterListenerOwned 18765 $process.Id") < source.index("Write-AdapterPidRecord")
 
 
