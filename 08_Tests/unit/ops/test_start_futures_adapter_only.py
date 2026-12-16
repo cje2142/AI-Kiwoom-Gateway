@@ -75,7 +75,7 @@ def test_adapter_only_boundary_and_ordering():
         assert required in lower
     assert source.index("Adapter PID metadata already exists; operator ownership review") < source.index("Start-Process")
     assert source.index("Adapter process image does not match selected checkout") < source.rindex("Write-AdapterPidRecord")
-    assert source.index("Assert-AdapterListenerOwned 18765 $process.Id") < source.index("Write-AdapterPidRecord")
+    assert source.rindex("Assert-AdapterListenerOwned 18765 $process.Id") < source.rindex("Write-AdapterPidRecord")
 
 
 def test_valid_identity_is_accepted_without_disclosure(tmp_path):
