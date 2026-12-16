@@ -76,6 +76,10 @@ def test_adapter_only_boundary_and_ordering():
     assert source.index("Adapter PID metadata already exists; operator ownership review") < source.index("Start-Process")
     assert source.index("Adapter process image does not match selected checkout") < source.rindex("Write-AdapterPidRecord")
     assert source.rindex("Assert-AdapterListenerOwned 18765 $process.Id") < source.rindex("Write-AdapterPidRecord")
+    assert source.count("Assert-AdapterProcessImageMatches $process.Id $exe") == 2
+    assert source.index("Assert-AdapterStatusIdentity $status $sourceId") < source.rindex("Write-AdapterPidRecord")
+    assert source.index("Assert-NoExistingAdapterProcess") < source.index("Start-Process")
+    assert source.index("Assert-AdapterPortFree 18765") < source.index("Start-Process")
 
 
 def test_valid_identity_is_accepted_without_disclosure(tmp_path):
@@ -132,7 +136,7 @@ def _config():
         "safety": {"execution_enabled": False, "orders_authorized": False},
         "adapter": {"enabled": True, "bind_host": "127.0.0.1", "port": 18765,
                     "request_login_on_start": True, "stock_symbols": [],
-                    "exe_relative_path": "05_Adapters/adapter/AI.Kiwoom.OpenApi.WindowsAdapter.exe"},
+                    "exe_relative_path": "05_Adapters/kiwoom_openapi_windows/bin/Release/net6.0-windows/win-x86/AI.Kiwoom.OpenApi.WindowsAdapter.exe"},
     }
 
 
@@ -198,3 +202,135 @@ def test_no_automatic_process_termination_or_out_of_scope_runtime_calls():
                       "initialize-coreruntimemetrics", "invoke-sqlite", "market_capture",
                       "consumer", "storagehost", "research-history-probe", '"--stock-symbols"'):
         assert forbidden not in source
+
+
+def test_repository_adapter_config_uses_real_executable_path(tmp_path):
+    config_path = ROOT / "10_Ops" / "config" / "ops_config_v0.1.json"
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    assert config["adapter"]["exe_relative_path"] == (
+        "05_Adapters/kiwoom_openapi_windows/bin/Release/net6.0-windows/"
+        "win-x86/AI.Kiwoom.OpenApi.WindowsAdapter.exe"
+    )
+    assert _check_config(tmp_path, config) == "PASS"
+
+
+def test_occupied_adapter_port_is_rejected(tmp_path):
+    marker, _ = _run_ps(tmp_path, _harness(r'''
+function Get-NetTCPConnection {
+    param($State, $ErrorAction)
+    return @([pscustomobject]@{ LocalPort = 18765; OwningProcess = 4321 })
+}
+Assert-AdapterPortFree 18765
+Write-Output "@@RESULT@@PASS"
+'''), {"__LAUNCHER__": LAUNCHER})
+    assert marker.startswith("FAIL:") and "occupied" in marker.lower()
+
+
+def test_adapter_port_query_failure_fails_closed(tmp_path):
+    marker, _ = _run_ps(tmp_path, _harness(r'''
+function Get-NetTCPConnection {
+    param($State, $ErrorAction)
+    throw "tcp query unavailable"
+}
+Assert-AdapterPortFree 18765
+Write-Output "@@RESULT@@PASS"
+'''), {"__LAUNCHER__": LAUNCHER})
+    assert marker.startswith("FAIL:")
+
+
+@pytest.mark.parametrize("listeners,expected", [
+    ("@([pscustomobject]@{ LocalPort = 18765; OwningProcess = 4321 })", "PASS"),
+    ("@([pscustomobject]@{ LocalPort = 18765; OwningProcess = 9999 })", "FAIL"),
+    ("@([pscustomobject]@{ LocalPort = 18765; OwningProcess = 4321 }, [pscustomobject]@{ LocalPort = 18765; OwningProcess = 4321 })", "FAIL"),
+    ("@()", "FAIL"),
+])
+def test_adapter_listener_must_be_uniquely_owned(tmp_path, listeners, expected):
+    marker, _ = _run_ps(tmp_path, _harness(r'''
+function Get-NetTCPConnection {
+    param($State, $ErrorAction)
+    return __LISTENERS__
+}
+Assert-AdapterListenerOwned 18765 4321
+Write-Output "@@RESULT@@PASS"
+'''), {"__LAUNCHER__": LAUNCHER, "__LISTENERS__": listeners})
+    assert marker == expected or marker.startswith("FAIL:")
+
+
+def test_duplicate_adapter_process_is_rejected(tmp_path):
+    marker, _ = _run_ps(tmp_path, _harness(r'''
+function Get-CimInstance {
+    param($ClassName, $Filter, $ErrorAction)
+    return @([pscustomobject]@{ ProcessId = 4321; ExecutablePath = 'C:\checkout\AI.Kiwoom.OpenApi.WindowsAdapter.exe' })
+}
+Assert-NoExistingAdapterProcess
+Write-Output "@@RESULT@@PASS"
+'''), {"__LAUNCHER__": LAUNCHER})
+    assert marker.startswith("FAIL:") and "already exists" in marker.lower()
+
+
+def test_no_existing_adapter_process_is_accepted(tmp_path):
+    marker, _ = _run_ps(tmp_path, _harness(r'''
+function Get-CimInstance {
+    param($ClassName, $Filter, $ErrorAction)
+    return @()
+}
+Assert-NoExistingAdapterProcess
+Write-Output "@@RESULT@@PASS"
+'''), {"__LAUNCHER__": LAUNCHER})
+    assert marker == "PASS"
+
+
+def test_process_image_must_match_exact_checkout_executable(tmp_path):
+    marker, _ = _run_ps(tmp_path, _harness(r'''
+function Get-CimInstance {
+    param($ClassName, $Filter, $ErrorAction)
+    return [pscustomobject]@{ ExecutablePath = 'C:\other-checkout\AI.Kiwoom.OpenApi.WindowsAdapter.exe' }
+}
+Assert-AdapterProcessImageMatches 4321 'C:\selected-checkout\AI.Kiwoom.OpenApi.WindowsAdapter.exe'
+Write-Output "@@RESULT@@PASS"
+'''), {"__LAUNCHER__": LAUNCHER})
+    assert marker.startswith("FAIL:") and "does not match" in marker.lower()
+
+
+def test_process_image_matching_selected_checkout_is_accepted(tmp_path):
+    marker, _ = _run_ps(tmp_path, _harness(r'''
+function Get-CimInstance {
+    param($ClassName, $Filter, $ErrorAction)
+    return [pscustomobject]@{ ExecutablePath = 'C:\selected-checkout\AI.Kiwoom.OpenApi.WindowsAdapter.exe' }
+}
+Assert-AdapterProcessImageMatches 4321 'C:\selected-checkout\AI.Kiwoom.OpenApi.WindowsAdapter.exe'
+Write-Output "@@RESULT@@PASS"
+'''), {"__LAUNCHER__": LAUNCHER})
+    assert marker == "PASS"
+
+
+def test_status_identity_mismatch_missing_and_invalid_are_rejected(tmp_path):
+    marker, _ = _run_ps(tmp_path, _harness(r'''
+$status = [pscustomobject]@{ SourceInstallationId = '00000000-0000-0000-0000-000000000001' }
+Assert-AdapterStatusIdentity $status '00000000-0000-0000-0000-000000000002'
+Write-Output "@@RESULT@@PASS"
+'''), {"__LAUNCHER__": LAUNCHER})
+    assert marker.startswith("FAIL:") and "mismatch" in marker.lower()
+
+    marker, _ = _run_ps(tmp_path, _harness(r'''
+$status = [pscustomobject]@{ Other = 'value' }
+Assert-AdapterStatusIdentity $status '00000000-0000-0000-0000-000000000002'
+Write-Output "@@RESULT@@PASS"
+'''), {"__LAUNCHER__": LAUNCHER})
+    assert marker.startswith("FAIL:") and "missing" in marker.lower()
+
+    marker, _ = _run_ps(tmp_path, _harness(r'''
+$status = [pscustomobject]@{ SourceInstallationId = 'not-a-guid' }
+Assert-AdapterStatusIdentity $status '00000000-0000-0000-0000-000000000002'
+Write-Output "@@RESULT@@PASS"
+'''), {"__LAUNCHER__": LAUNCHER})
+    assert marker.startswith("FAIL:")
+
+
+def test_status_identity_match_is_accepted(tmp_path):
+    marker, _ = _run_ps(tmp_path, _harness(r'''
+$status = [pscustomobject]@{ SourceInstallationId = '00000000-0000-0000-0000-000000000002' }
+Assert-AdapterStatusIdentity $status '00000000-0000-0000-0000-000000000002'
+Write-Output "@@RESULT@@PASS"
+'''), {"__LAUNCHER__": LAUNCHER})
+    assert marker == "PASS"
