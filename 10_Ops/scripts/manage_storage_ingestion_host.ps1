@@ -257,6 +257,7 @@ $runtimeItem = Get-Item -LiteralPath $runtimeRoot -Force
 if (($runtimeItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'Runtime activation root cannot be a reparse point.' }
 Assert-NoReparsePath -Path $activationFile
 Assert-NoReparsePath -Path (Join-Path $runtimeRoot 'service_failure.json')
+Assert-NoReparsePath -Path (Join-Path $runtimeRoot 'runner_failure.json')
 if (Test-Path -LiteralPath $activationFile) {
     $existingActivationItem = Get-Item -LiteralPath $activationFile -Force
     if ($existingActivationItem.PSIsContainer -or ($existingActivationItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
@@ -296,6 +297,26 @@ foreach ($rule in @(
 )) { $failureAcl.AddAccessRule($rule) }
 Set-Acl -LiteralPath $failureFile -AclObject $failureAcl
 
+$runnerFailureFile = Join-Path $runtimeRoot 'runner_failure.json'
+if (Test-Path -LiteralPath $runnerFailureFile) {
+    $existingRunnerFailureItem = Get-Item -LiteralPath $runnerFailureFile -Force
+    if ($existingRunnerFailureItem.PSIsContainer -or ($existingRunnerFailureItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw 'Existing runner failure path is not a regular file.'
+    }
+}
+if (-not (Test-Path -LiteralPath $runnerFailureFile -PathType Leaf)) {
+    [IO.File]::WriteAllText($runnerFailureFile, '', [Text.UTF8Encoding]::new($false))
+}
+$runnerFailureAcl = [Security.AccessControl.FileSecurity]::new()
+$runnerFailureAcl.SetAccessRuleProtection($true, $false)
+$runnerFailureAcl.SetOwner($identity.User)
+foreach ($rule in @(
+    [Security.AccessControl.FileSystemAccessRule]::new($identity.User, 'FullControl', 'Allow'),
+    [Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.SecurityIdentifier]::new('S-1-5-18'), 'FullControl', 'Allow'),
+    [Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.SecurityIdentifier]::new('S-1-5-32-544'), 'FullControl', 'Allow'),
+    [Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.SecurityIdentifier]::new('S-1-5-19'), 'Modify', 'Allow')
+)) { $runnerFailureAcl.AddAccessRule($rule) }
+Set-Acl -LiteralPath $runnerFailureFile -AclObject $runnerFailureAcl
 $activationAcl = [Security.AccessControl.FileSecurity]::new()
 $activationAcl.SetAccessRuleProtection($true, $false)
 $activationAcl.SetOwner($identity.User)
