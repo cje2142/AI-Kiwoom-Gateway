@@ -3,8 +3,8 @@
   "enabled": false,
   "activation_authorized": false,
   "mode": "SYNTHETIC_ONLY",
-  "database_relative_path": "runtime_data/storage_ingestion/storage_raw.sqlite3",
-  "realtime_root_relative_path": "runtime_data/storage_ingestion/raw_segments",
+  "database_relative_path": "runtime_data/storage_host_v0.1/storage_raw.sqlite3",
+  "realtime_root_relative_path": "runtime_data/storage_host_v0.1/raw_segments",
   "queue_maxsize": 1024,
   "sequence_range_size": 10000,
   "realtime_max_events": null,
@@ -25,3 +25,4 @@
   "collector_id": "kiwoom-openapi-windows-futures",
   "schema_git_blob_sha": "b3875222347ad71d43ffc62a5744a1719940655b"
 }
+

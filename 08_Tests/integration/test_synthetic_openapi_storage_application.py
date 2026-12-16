@@ -110,6 +110,7 @@ def _application(
     session_id: str,
     identity: str,
     start_sequence: int = 1,
+    initial_cursor_checkpoints: dict[str, int] | None = None,
 ):
     events: list[str] = []
     client = FakeAdapterClient(
@@ -124,6 +125,7 @@ def _application(
         source_identity=identity,
         interval_sec=0.01,
         batch_limit=10,
+        initial_cursor_checkpoints=initial_cursor_checkpoints,
     )
     client.runtime = app.runtime
     return app, client, events
@@ -141,6 +143,7 @@ async def test_fake_adapter_factory_runs_real_runner_through_writer_and_closes_i
         source_identity=IDENTITY_A,
         interval_sec=0.01,
         batch_limit=10,
+        initial_cursor_checkpoints={IDENTITY_A: 0},
     )
 
     client.runtime = app.runtime
@@ -169,13 +172,6 @@ async def test_fake_adapter_factory_runs_real_runner_through_writer_and_closes_i
         elif isinstance(node, ast.Import):
             imported_modules.update(alias.name for alias in node.names)
     assert not any(name.startswith("ai_kiwoom_gateway.consumer") for name in imported_modules)
-
-    _seed_checkpoint(
-        app.runtime._config.database_path,
-        app.runtime._config.schema_path,
-        source_identity=IDENTITY_A,
-        initial_sequence=0,
-    )
 
     await app.start()
     try:
@@ -250,16 +246,11 @@ async def test_new_epoch_never_reuses_previous_epoch_checkpoint(tmp_path):
         session_id="epoch-b-missing-checkpoint",
         identity=IDENTITY_B,
         start_sequence=8,
+        initial_cursor_checkpoints={IDENTITY_A: 7},
     )
     database_path = app.runtime._config.database_path
 
     # The old stream has a checkpoint. The new process epoch has none.
-    _seed_checkpoint(
-        database_path,
-        schema_path,
-        source_identity=IDENTITY_A,
-        initial_sequence=7,
-    )
     try:
         with pytest.raises(StorageError, match="checkpoint is missing"):
             await app.start()
@@ -268,7 +259,7 @@ async def test_new_epoch_never_reuses_previous_epoch_checkpoint(tmp_path):
         # checkpoint is rejected; no capture session or Runner is started.
         assert app.runtime.state == "CLOSED"
         assert app.host.state == "FAILED"
-        assert app.runner.state == "NEW"
+        assert app.runner.state == "CLOSED"
         assert app.collector.source_identity is None
         assert client.calls == []
         assert "adapter.poll" not in events
@@ -308,21 +299,9 @@ async def test_new_epoch_resumes_only_from_its_own_checkpoint(tmp_path):
         session_id="epoch-b-own-checkpoint",
         identity=IDENTITY_B,
         start_sequence=21,
+        initial_cursor_checkpoints={IDENTITY_A: 7, IDENTITY_B: 20},
     )
     database_path = app.runtime._config.database_path
-
-    _seed_checkpoint(
-        database_path,
-        schema_path,
-        source_identity=IDENTITY_A,
-        initial_sequence=7,
-    )
-    _seed_checkpoint(
-        database_path,
-        schema_path,
-        source_identity=IDENTITY_B,
-        initial_sequence=20,
-    )
 
     try:
         await app.start()
@@ -407,10 +386,16 @@ def test_c4_policy_artifacts_are_disabled_and_do_not_wire_existing_launcher():
     assert "StorageIngestionHost" not in launcher
 
     preflight = root / "10_Ops" / "scripts" / "preflight_storage_ingestion_host.ps1"
+    start = root / "10_Ops" / "scripts" / "start_storage_ingestion_host.ps1"
+    stop = root / "10_Ops" / "scripts" / "stop_storage_ingestion_host.ps1"
     status = root / "10_Ops" / "scripts" / "status_storage_ingestion_host.ps1"
     assert preflight.is_file()
+    assert start.is_file()
+    assert stop.is_file()
     assert status.is_file()
     preflight_text = preflight.read_text(encoding="utf-8")
+    start_text = start.read_text(encoding="utf-8")
+    stop_text = stop.read_text(encoding="utf-8")
     status_text = status.read_text(encoding="utf-8")
     assert "Start-Process" not in preflight_text
     assert "Start-Process" not in status_text
@@ -422,3 +407,26 @@ def test_c4_policy_artifacts_are_disabled_and_do_not_wire_existing_launcher():
     assert "sqlite3.connect" not in preflight_text
     assert "mode=ro" not in preflight_text
     assert "acl_effective_write_access = 'NOT_PROVEN'" in preflight_text
+    assert "AIKiwoomStorageHost" in start_text
+    assert "activation_authorized" in start_text
+    assert "production_path_allowed" in start_text
+    assert "execution_enabled" in start_text
+    assert "Start-Service -InputObject $service" in start_text
+    assert "WaitForStatus" in start_text
+    assert "Get-CimInstance -ClassName Win32_Service" in start_text
+    assert "StartName" in start_text
+    assert "NT AUTHORITY\\LocalService" in start_text
+    assert "AIKiwoomStorageHost" in stop_text
+    assert "Stop-Service -InputObject $service" in stop_text
+    assert "WaitForStatus" in stop_text
+    assert "Get-CimInstance -ClassName Win32_Service" in stop_text
+    assert "StartName" in stop_text
+    assert "NT AUTHORITY\\LocalService" in stop_text
+    assert "Stop-Process" not in stop_text
+    assert "Get-Service -Name $ServiceName" in status_text
+    assert "Start-Service" not in status_text
+    assert "Stop-Service" not in status_text
+    assert "scm_service_state" in status_text
+    assert "NOT_ESTABLISHED" in status_text
+    assert "serviceReady" in status_text
+    assert "OPENAPI_FUTURES_READ_ONLY" in status_text

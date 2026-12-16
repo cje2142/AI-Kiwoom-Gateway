@@ -27,6 +27,15 @@ from ai_kiwoom_gateway.runtime.storage_ingestion_host import (
     StorageIngestionHost,
     StorageRunnerBinding,
 )
+from ai_kiwoom_gateway.runtime.openapi_futures_config import (
+    OpenApiFuturesConfigSnapshot,
+    StorageActivationEvidence,
+    StorageEnvironment,
+    authorize_storage_activation,
+)
+from ai_kiwoom_gateway.runtime.storage_path_policy import validate_storage_target
+from ai_kiwoom_gateway.runtime.windows_storage_inspector import create_windows_inspector
+from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
 
 
 _SYNTHETIC_SOURCE_IDENTITY = "synthetic-adapter-source"
@@ -70,12 +79,14 @@ def compose_synthetic_openapi_storage_application(
     batch_limit: int = 10,
     queue_maxsize: int = 8,
     sequence_range_size: int = 8,
+    initial_cursor_checkpoints: dict[str, int] | None = None,
 ) -> SyntheticOpenApiStorageApplication:
     """Create an inert synthetic app with one explicit source stream identity.
 
-    The caller must explicitly seed the checkpoint in this disposable SQLite
-    DB before start(). Runtime refuses an absent checkpoint. Production paths
-    and a real OpenApiWindowsClient are rejected.
+    Optional initial cursors are written only by the synthetic test Store
+    Factory while it creates this disposable DB. Runtime refuses an absent
+    checkpoint; no zero cursor is inferred. Production paths and a real
+    OpenApiWindowsClient are rejected.
     """
     root = Path(disposable_root).expanduser()
     if not root.is_absolute():
@@ -162,10 +173,63 @@ def compose_synthetic_openapi_storage_application(
         run=runner.run,
         close=close_binding,
     )
+    inspector = create_windows_inspector()
+    storage_target = validate_storage_target(
+        environment="SYNTHETIC",
+        approved_root=str(root),
+        repository_root=str(repository_root),
+        forbidden_database_paths=(),
+        expected_volume_identity=inspector.volume_identity(str(root)),
+        inspector=inspector,
+    )
+    ops_config = OpenApiFuturesConfigSnapshot(
+        environment=StorageEnvironment.SYNTHETIC,
+        storage_target=storage_target,
+        schema_path=str(schema_path),
+        schema_version="0.2",
+        schema_git_blob_sha="b3875222347ad71d43ffc62a5744a1719940655b",
+        source_identity=source_identity,
+        collector_id=_SYNTHETIC_COLLECTOR_ID,
+        host_instance_id="synthetic-openapi-host",
+        release_evidence_id="SYNTHETIC_TEST_ONLY",
+        storage_target_id=f"SYNTHETIC:{session_id}",
+        config_hash=f"synthetic:{session_id}",
+        queue_maxsize=queue_maxsize,
+        sequence_range_size=sequence_range_size,
+        realtime_max_events=None,
+    )
+    def create_synthetic_store(path):
+        store = SQLiteStore.open(path)
+        try:
+            store.initialize_schema(schema_path, expected_version="0.2")
+            for identity, sequence in (initial_cursor_checkpoints or {}).items():
+                store.initialize_source_cursor_checkpoint(
+                    source_identity=identity,
+                    collector_id=_SYNTHETIC_COLLECTOR_ID,
+                    initial_sequence=sequence,
+                )
+            return store
+        except BaseException:
+            store.close()
+            raise
+
+    capability = authorize_storage_activation(
+        config=ops_config,
+        evidence=StorageActivationEvidence(
+            approval_id="SYNTHETIC_TEST_ONLY",
+            storage_target_id=ops_config.storage_target_id,
+            volume_identity=storage_target.volume_identity,
+            db_creation_authorization_id="SYNTHETIC_TEST_ONLY",
+            store_factory_capability_id=f"SYNTHETIC:{session_id}:store",
+        ),
+        store_factory=create_synthetic_store,
+    )
     runtime = StorageIngestionRuntime(
         config,
         components=StorageIngestionComponents(realtime_collectors=(collector,)),
+        store_factory=create_synthetic_store,
     )
+    runtime.bind_store_factory_capability(capability)
     host = StorageIngestionHost(runtime, runners=(binding,))
     return SyntheticOpenApiStorageApplication(
         runtime=runtime,

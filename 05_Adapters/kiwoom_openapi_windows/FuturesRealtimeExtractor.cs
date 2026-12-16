@@ -6,12 +6,14 @@ internal static class FuturesRealtimeExtractor
         string symbol,
         string realType,
         Func<int, string> readFid,
-        long sequence,
+        Func<long> nextSequence,
         string? sourceIdentity)
     {
         var eventType = FuturesRealtimeSpec.Classify(realType);
         if (eventType == "UNSUPPORTED")
             return null;
+
+        var sequence = nextSequence();
 
         var fids = realType == FuturesRealtimeSpec.TradeRealType
             ? FuturesRealtimeSpec.TradeFids
