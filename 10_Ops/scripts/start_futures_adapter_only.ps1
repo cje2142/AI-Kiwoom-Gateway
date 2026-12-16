@@ -66,6 +66,20 @@ function Get-AdapterProcessImage {
  if($null -eq $p -or [string]::IsNullOrWhiteSpace([string]$p.ExecutablePath)){throw "Adapter process image could not be verified"}
  return [IO.Path]::GetFullPath([string]$p.ExecutablePath)
 }
+function Assert-AdapterProcessImageMatches {
+ param([int]$ProcessId,[string]$ExpectedExecutable)
+ $image=Get-AdapterProcessImage $ProcessId
+ if(-not [string]::Equals($image,[IO.Path]::GetFullPath($ExpectedExecutable),[StringComparison]::OrdinalIgnoreCase)){throw "Adapter process image does not match selected checkout"}
+}
+function Assert-AdapterStatusIdentity {
+ param([Parameter(Mandatory=$true)]$Status,[Parameter(Mandatory=$true)][string]$ExpectedSourceInstallationId)
+ $reported=[string](Get-RequiredProperty $Status "SourceInstallationId"); $reportedGuid=[Guid]::Empty
+ if(-not [Guid]::TryParse($reported,[ref]$reportedGuid) -or $reportedGuid -ne [Guid]$ExpectedSourceInstallationId){throw "Adapter /status SourceInstallationId mismatch"}
+}
+function Assert-NoExistingAdapterProcess {
+ $existing=@(Get-CimInstance Win32_Process -Filter "Name = 'AI.Kiwoom.OpenApi.WindowsAdapter.exe'" -ErrorAction Stop)
+ if($existing.Count -gt 0){throw "An Adapter process already exists; refusing duplicate or ambiguous launch"}
+}
 function Write-AdapterPidRecord {
  param([string]$PidDirectory,[string]$PidFile,[int]$ProcessId,[string]$Executable)
  if(Test-Path -LiteralPath $PidFile){throw "Adapter PID metadata already exists; refusing overwrite"}
@@ -90,24 +104,21 @@ function Invoke-AdapterOnlyLaunch {
  Assert-NoReparsePointInPath $opsRoot
  $pidDirectory=Join-Path $opsRoot "pids"; $pidFile=Join-Path $pidDirectory "adapter.json"
  if(Test-Path -LiteralPath $pidFile){throw "Adapter PID metadata already exists; operator ownership review is required"}
- $existing=@(Get-CimInstance Win32_Process -Filter "Name = 'AI.Kiwoom.OpenApi.WindowsAdapter.exe'" -ErrorAction Stop)
- if($existing.Count -gt 0){throw "An Adapter process already exists; refusing duplicate or ambiguous launch"}
+ Assert-NoExistingAdapterProcess
  Assert-AdapterPortFree 18765
  $bind=[string]$adapterConfig.bind_host
  $launchArgs=@("--bind",$bind,"--port","18765","--source-installation-id",$sourceId,"--login")
  $process=Start-Process -FilePath $exe -ArgumentList $launchArgs -WorkingDirectory (Split-Path -Parent $exe) -PassThru
  Start-Sleep -Milliseconds 700; $process.Refresh()
  if($process.HasExited){throw "Adapter exited during startup; PID metadata was not written"}
- $image=Get-AdapterProcessImage $process.Id
- if(-not [string]::Equals($image,$exe,[StringComparison]::OrdinalIgnoreCase)){throw "Adapter process image does not match selected checkout"}
+ Assert-AdapterProcessImageMatches $process.Id $exe
  $statusUri="http://"+$bind+":18765/status"; $verified=$false
  for($attempt=0;$attempt -lt 20;$attempt++){
   $process.Refresh(); if($process.HasExited){break}
   try{
    Assert-AdapterListenerOwned 18765 $process.Id
    $status=Invoke-RestMethod -Uri $statusUri -Method Get -TimeoutSec 2 -ErrorAction Stop
-   $reported=[string](Get-RequiredProperty $status "SourceInstallationId"); $reportedGuid=[Guid]::Empty
-   if(-not[Guid]::TryParse($reported,[ref]$reportedGuid) -or $reportedGuid -ne [Guid]$sourceId){throw "Adapter /status SourceInstallationId mismatch"}
+   Assert-AdapterStatusIdentity $status $sourceId
    $verified=$true; break
   }catch{
    if($_.Exception.Message -like "*SourceInstallationId mismatch*"){throw}
@@ -117,8 +128,7 @@ function Invoke-AdapterOnlyLaunch {
  }
  if(-not $verified){throw "Adapter listener/status verification failed; PID metadata was not written"}
  $process.Refresh(); if($process.HasExited){throw "Adapter exited before PID metadata write"}
- $image=Get-AdapterProcessImage $process.Id
- if(-not[string]::Equals($image,$exe,[StringComparison]::OrdinalIgnoreCase)){throw "Adapter process image changed before PID metadata write"}
+ Assert-AdapterProcessImageMatches $process.Id $exe
  Assert-AdapterListenerOwned 18765 $process.Id
  Write-AdapterPidRecord $pidDirectory $pidFile $process.Id $exe
  Write-Output "Adapter-only launch verified; PID metadata recorded."
