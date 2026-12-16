@@ -11,7 +11,8 @@ function Assert-AdapterOnlyConfig {
  if((Get-RequiredProperty $safety "orders_authorized") -ne $false){throw "orders_authorized must be false"}
  $adapter=Get-RequiredProperty $Config "adapter"
  if((Get-RequiredProperty $adapter "enabled") -ne $true){throw "Adapter must be enabled"}
- Assert-LocalBind ([string](Get-RequiredProperty $adapter "bind_host"))
+ $bindHost=[string](Get-RequiredProperty $adapter "bind_host")
+ if($bindHost -cnotin @("127.0.0.1","localhost")){throw "Adapter bind must be localhost-only"}
  if([int](Get-RequiredProperty $adapter "port") -ne 18765){throw "Adapter port must be 18765"}
  $symbols=$adapter.PSObject.Properties["stock_symbols"]
  if($null -eq $symbols -or $null -eq $symbols.Value -or $symbols.Value -isnot [System.Array] -or $symbols.Value.Count -ne 0){throw "adapter.stock_symbols must be an explicitly configured empty array"}
@@ -20,11 +21,11 @@ function Assert-AdapterOnlyConfig {
 }
 function Get-ValidatedSourceInstallationId {
  param([string]$IdentityPath)
- if(-not(Test-Path -LiteralPath $IdentityPath -PathType Leaf)){throw "Operator SourceInstallationId file is missing"}
+ if(-not (Test-Path -LiteralPath $IdentityPath -PathType Leaf)){throw "Operator SourceInstallationId file is missing"}
  try{$identity=Get-Content -LiteralPath $IdentityPath -Raw | ConvertFrom-Json -ErrorAction Stop}catch{throw "Operator SourceInstallationId file is invalid JSON"}
  if([string](Get-RequiredProperty $identity "schema_version") -cne "1.0" -or [string](Get-RequiredProperty $identity "purpose") -cne "AI-Kiwoom-Gateway Adapter SourceInstallationId" -or [string](Get-RequiredProperty $identity "fingerprint_algorithm") -cne "SHA-256"){throw "Operator SourceInstallationId metadata is invalid"}
  $value=[string](Get-RequiredProperty $identity "source_installation_id"); $guid=[Guid]::Empty
- if([string]::IsNullOrWhiteSpace($value) -or -not[Guid]::TryParse($value,[ref]$guid) -or $guid -eq [Guid]::Empty -or $value -cne $guid.ToString("D").ToLowerInvariant()){throw "Operator SourceInstallationId must be a canonical non-empty GUID"}
+ if([string]::IsNullOrWhiteSpace($value) -or -not [Guid]::TryParse($value,[ref]$guid) -or $guid -eq [Guid]::Empty -or $value -cne $guid.ToString("D").ToLowerInvariant()){throw "Operator SourceInstallationId must be a canonical non-empty GUID"}
  $sha=[Security.Cryptography.SHA256]::Create(); try{$actual=([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($value))).Replace("-",""))}finally{$sha.Dispose()}
  if($actual -cne [string](Get-RequiredProperty $identity "source_installation_id_sha256")){throw "Operator SourceInstallationId fingerprint mismatch"}
  if([string](Get-RequiredProperty $identity "status") -cne "PROVISIONED_NOT_APPLIED"){throw "Operator SourceInstallationId status is not eligible"}
@@ -98,7 +99,7 @@ function Invoke-AdapterOnlyLaunch {
  Start-Sleep -Milliseconds 700; $process.Refresh()
  if($process.HasExited){throw "Adapter exited during startup; PID metadata was not written"}
  $image=Get-AdapterProcessImage $process.Id
- if(-not[string]::Equals($image,$exe,[StringComparison]::OrdinalIgnoreCase)){throw "Adapter process image does not match selected checkout"}
+ if(-not [string]::Equals($image,$exe,[StringComparison]::OrdinalIgnoreCase)){throw "Adapter process image does not match selected checkout"}
  $statusUri="http://"+$bind+":18765/status"; $verified=$false
  for($attempt=0;$attempt -lt 20;$attempt++){
   $process.Refresh(); if($process.HasExited){break}
