@@ -37,7 +37,8 @@ def _identity():
 
 def _run_ps(tmp_path, body, replacements):
     for token, value in replacements.items():
-        body = body.replace(token, str(value).replace("'", "''"))
+        replacement = str(value).replace("'", "''") if token == "__LAUNCHER__" else str(value)
+        body = body.replace(token, replacement)
     script = tmp_path / "harness.ps1"
     script.write_text(body, encoding="utf-8-sig")
     result = subprocess.run(
@@ -239,12 +240,14 @@ Write-Output "@@RESULT@@PASS"
 
 
 @pytest.mark.parametrize("listeners,expected", [
-    ("@([pscustomobject]@{ LocalPort = 18765; OwningProcess = 4321 })", "PASS"),
-    ("@([pscustomobject]@{ LocalPort = 18765; OwningProcess = 9999 })", "FAIL"),
-    ("@([pscustomobject]@{ LocalPort = 18765; OwningProcess = 4321 }, [pscustomobject]@{ LocalPort = 18765; OwningProcess = 4321 })", "FAIL"),
+    ("@([pscustomobject]@{ LocalPort = 18765; LocalAddress = '127.0.0.1'; OwningProcess = 4321 })", "PASS"),
+    ("@([pscustomobject]@{ LocalPort = 18765; LocalAddress = '127.0.0.1'; OwningProcess = 4 })", "PASS"),
+    ("@([pscustomobject]@{ LocalPort = 18765; LocalAddress = '127.0.0.1'; OwningProcess = 9999 })", "FAIL"),
+    ("@([pscustomobject]@{ LocalPort = 18765; LocalAddress = '0.0.0.0'; OwningProcess = 4 })", "FAIL"),
+    ("@([pscustomobject]@{ LocalPort = 18765; LocalAddress = '127.0.0.1'; OwningProcess = 4321 }, [pscustomobject]@{ LocalPort = 18765; LocalAddress = '127.0.0.1'; OwningProcess = 4321 })", "FAIL"),
     ("@()", "FAIL"),
 ])
-def test_adapter_listener_must_be_uniquely_owned(tmp_path, listeners, expected):
+def test_adapter_listener_must_be_uniquely_owned_or_http_sys(tmp_path, listeners, expected):
     marker, _ = _run_ps(tmp_path, _harness(r'''
 function Get-NetTCPConnection {
     param($State, $ErrorAction)
@@ -257,7 +260,6 @@ Write-Output "@@RESULT@@PASS"
         assert marker == "PASS"
     else:
         assert marker.startswith("FAIL:")
-
 
 def test_duplicate_adapter_process_is_rejected(tmp_path):
     marker, _ = _run_ps(tmp_path, _harness(r'''

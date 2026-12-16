@@ -58,7 +58,11 @@ function Assert-AdapterPortFree {
 function Assert-AdapterListenerOwned {
  param([int]$Port,[int]$ProcessId)
  $listeners=@(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object { [int]$_.LocalPort -eq $Port })
- if($listeners.Count -ne 1 -or [int]$listeners[0].OwningProcess -ne $ProcessId){throw "Adapter port listener is not uniquely owned by launched Adapter"}
+ if($listeners.Count -ne 1){throw "Adapter loopback listener is missing or ambiguous"}
+ $listener=$listeners[0]
+ if([string]$listener.LocalAddress -notin @("127.0.0.1","::1")){throw "Adapter listener is not loopback-only"}
+ $owner=[int]$listener.OwningProcess
+ if($owner -ne $ProcessId -and $owner -ne 4){throw "Adapter listener owner is neither launched Adapter nor HTTP.sys"}
 }
 function Get-AdapterProcessImage {
  param([int]$ProcessId)
