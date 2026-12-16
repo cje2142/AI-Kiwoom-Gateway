@@ -253,7 +253,10 @@ function Get-NetTCPConnection {
 Assert-AdapterListenerOwned 18765 4321
 Write-Output "@@RESULT@@PASS"
 '''), {"__LAUNCHER__": LAUNCHER, "__LISTENERS__": listeners})
-    assert marker == expected or marker.startswith("FAIL:")
+    if expected == "PASS":
+        assert marker == "PASS"
+    else:
+        assert marker.startswith("FAIL:")
 
 
 def test_duplicate_adapter_process_is_rejected(tmp_path):
