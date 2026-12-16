@@ -52,12 +52,12 @@ function Resolve-ContainedAdapterExecutable {
 function Assert-AdapterPortFree {
  param([int]$Port)
  if(-not(Get-Command Get-NetTCPConnection -ErrorAction SilentlyContinue)){throw "Cannot verify Adapter port ownership"}
- $listeners=@(Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue)
+ $listeners=@(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object { [int]$_.LocalPort -eq $Port })
  if($listeners.Count -gt 0){throw "Adapter localhost port 18765 is already occupied"}
 }
 function Assert-AdapterListenerOwned {
  param([int]$Port,[int]$ProcessId)
- $listeners=@(Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction Stop)
+ $listeners=@(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object { [int]$_.LocalPort -eq $Port })
  if($listeners.Count -ne 1 -or [int]$listeners[0].OwningProcess -ne $ProcessId){throw "Adapter port listener is not uniquely owned by launched Adapter"}
 }
 function Get-AdapterProcessImage {
