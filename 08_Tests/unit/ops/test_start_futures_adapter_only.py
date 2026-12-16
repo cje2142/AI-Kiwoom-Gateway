@@ -78,7 +78,7 @@ def test_adapter_only_boundary_and_ordering():
     assert source.rindex("Assert-AdapterListenerOwned 18765 $process.Id") < source.rindex("Write-AdapterPidRecord")
     assert source.count("Assert-AdapterProcessImageMatches $process.Id $exe") == 2
     assert source.index("Assert-AdapterStatusIdentity $status $sourceId") < source.rindex("Write-AdapterPidRecord")
-    assert source.index("Assert-NoExistingAdapterProcess") < source.index("Start-Process")
+    assert source.rindex("Assert-NoExistingAdapterProcess") < source.index("Start-Process")
     assert source.index("Assert-AdapterPortFree 18765") < source.index("Start-Process")
 
 
