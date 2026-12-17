@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import sqlite3
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -620,7 +621,7 @@ async def test_runtime_writer_commits_openapi_raw_and_cursor_atomically(tmp_path
             source_identity=source_identity, collector_id=collector.collector_id
         ) == 0
         capture = _capture(session_id, "g4-runtime-writer-success")
-        capture = __import__("dataclasses").replace(
+        capture = replace(
             capture,
             collector_id=collector.collector_id,
             source_channel="KIWOOM_OPENAPI_PLUS",
