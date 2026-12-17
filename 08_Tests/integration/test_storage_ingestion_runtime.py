@@ -716,7 +716,7 @@ async def test_runtime_writer_rolls_back_raw_when_cursor_transaction_fails_after
             runtime.store, "_insert_raw_capture_row", insert_then_inject_failure
         )
         capture = _capture(session_id, "g4-runtime-writer-rollback")
-        capture = __import__("dataclasses").replace(
+        capture = replace(
             capture,
             collector_id=collector.collector_id,
             source_channel="KIWOOM_OPENAPI_PLUS",
