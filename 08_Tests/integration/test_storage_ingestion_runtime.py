@@ -10,6 +10,7 @@ import pytest
 from ai_kiwoom_gateway.capture.models import PendingRawCapture
 from ai_kiwoom_gateway.errors import StorageError
 from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
+from ai_kiwoom_gateway.storage.models import SourceCursorMetadata
 from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
 from ai_kiwoom_gateway.collectors.openapi_futures import OpenApiFuturesCollector
 from ai_kiwoom_gateway.runtime.openapi_futures_config import (
@@ -576,3 +577,183 @@ async def test_runtime_rejects_injected_resources_with_mismatched_allocator_conn
 
     assert resources.close_calls == 1
     assert runtime.state == "FAILED"
+
+
+@pytest.mark.asyncio
+async def test_runtime_writer_commits_openapi_raw_and_cursor_atomically(tmp_path):
+    source_identity = (
+        "27ed88ff-089b-4a8a-bb0f-0d33c559bfcf/"
+        "154686d6-8a46-4674-80ce-f670ee01cb85"
+    )
+    session_id = "g4-runtime-writer-atomic-success"
+    collector = OpenApiFuturesCollector(
+        client=object(),
+        storage_submitter=lambda *_args, **_kwargs: None,
+        session_id=session_id,
+    )
+    db_path, store_factory, capability, target = _authorized_openapi_store_factory(
+        tmp_path,
+        source_identity=source_identity,
+        collector_id=collector.collector_id,
+        initial_sequence=0,
+    )
+    runtime = StorageIngestionRuntime(
+        StorageIngestionConfig(
+            database_path=db_path,
+            schema_path="04_Core/storage/schema_v0.2.sql",
+            realtime_root=target.realtime_root,
+            session_id=session_id,
+            gateway_version="0.2-test",
+            config_hash="synthetic",
+            host_instance_id="pytest",
+            schema_version="0.2",
+            openapi_source_identity=source_identity,
+        ),
+        components=StorageIngestionComponents(realtime_collectors=(collector,)),
+        store_factory=store_factory,
+    )
+    runtime.bind_store_factory_capability(capability)
+
+    await runtime.start()
+    try:
+        assert runtime.store.load_source_cursor_checkpoint(
+            source_identity=source_identity, collector_id=collector.collector_id
+        ) == 0
+        capture = _capture(session_id, "g4-runtime-writer-success")
+        capture = __import__("dataclasses").replace(
+            capture,
+            collector_id=collector.collector_id,
+            source_channel="KIWOOM_OPENAPI_PLUS",
+            source_endpoint="openapi_plus.futures.trades",
+            transport="OCX_REALTIME",
+            capture_type="RAW_REALTIME_EVENT",
+            collector_sequence=1,
+        )
+        ack = await runtime.writer.submit(
+            capture,
+            source_cursor=SourceCursorMetadata(
+                source_identity=source_identity,
+                expected_previous_sequence=0,
+                adapter_sequence=1,
+            ),
+        )
+        assert ack.status == "PERSISTED"
+        assert runtime.store.fetch_raw_capture(capture.capture_id) is not None
+        assert runtime.store.load_source_cursor_checkpoint(
+            source_identity=source_identity, collector_id=collector.collector_id
+        ) == 1
+    finally:
+        await runtime.stop(notes="G4 Runtime Writer atomic success test")
+
+    # Independent post-close read-back from this test's disposable DB.
+    connection = sqlite3.connect(str(db_path))
+    try:
+        raw_count = connection.execute(
+            "SELECT COUNT(*) FROM raw_capture WHERE capture_id=?",
+            ("g4-runtime-writer-success",),
+        ).fetchone()[0]
+        cursor = connection.execute(
+            """SELECT last_adapter_sequence FROM source_cursor_checkpoint
+               WHERE source_identity=? AND collector_id=?""",
+            (source_identity, collector.collector_id),
+        ).fetchone()
+        assert raw_count == 1
+        assert cursor is not None and cursor[0] == 1
+    finally:
+        connection.close()
+
+
+@pytest.mark.asyncio
+async def test_runtime_writer_rolls_back_raw_when_cursor_transaction_fails_after_insert(
+    tmp_path, monkeypatch
+):
+    source_identity = (
+        "27ed88ff-089b-4a8a-bb0f-0d33c559bfcf/"
+        "154686d6-8a46-4674-80ce-f670ee01cb85"
+    )
+    session_id = "g4-runtime-writer-atomic-rollback"
+    collector = OpenApiFuturesCollector(
+        client=object(),
+        storage_submitter=lambda *_args, **_kwargs: None,
+        session_id=session_id,
+    )
+    db_path, store_factory, capability, target = _authorized_openapi_store_factory(
+        tmp_path,
+        source_identity=source_identity,
+        collector_id=collector.collector_id,
+        initial_sequence=0,
+    )
+    runtime = StorageIngestionRuntime(
+        StorageIngestionConfig(
+            database_path=db_path,
+            schema_path="04_Core/storage/schema_v0.2.sql",
+            realtime_root=target.realtime_root,
+            session_id=session_id,
+            gateway_version="0.2-test",
+            config_hash="synthetic",
+            host_instance_id="pytest",
+            schema_version="0.2",
+            openapi_source_identity=source_identity,
+        ),
+        components=StorageIngestionComponents(realtime_collectors=(collector,)),
+        store_factory=store_factory,
+    )
+    runtime.bind_store_factory_capability(capability)
+
+    await runtime.start()
+    try:
+        assert runtime.store.load_source_cursor_checkpoint(
+            source_identity=source_identity, collector_id=collector.collector_id
+        ) == 0
+        original_insert = runtime.store._insert_raw_capture_row
+
+        def insert_then_inject_failure(capture, *, store_sequence):
+            original_insert(capture, store_sequence=store_sequence)
+            raise RuntimeError("injected failure after Raw insert before Cursor update")
+
+        monkeypatch.setattr(
+            runtime.store, "_insert_raw_capture_row", insert_then_inject_failure
+        )
+        capture = _capture(session_id, "g4-runtime-writer-rollback")
+        capture = __import__("dataclasses").replace(
+            capture,
+            collector_id=collector.collector_id,
+            source_channel="KIWOOM_OPENAPI_PLUS",
+            source_endpoint="openapi_plus.futures.trades",
+            transport="OCX_REALTIME",
+            capture_type="RAW_REALTIME_EVENT",
+            collector_sequence=1,
+        )
+        ack = await runtime.writer.submit(
+            capture,
+            source_cursor=SourceCursorMetadata(
+                source_identity=source_identity,
+                expected_previous_sequence=0,
+                adapter_sequence=1,
+            ),
+        )
+        assert ack.status == "COLLECTED_NOT_PERSISTED"
+        assert ack.error_code == "StorageError"
+        assert runtime.store.fetch_raw_capture(capture.capture_id) is None
+        assert runtime.store.load_source_cursor_checkpoint(
+            source_identity=source_identity, collector_id=collector.collector_id
+        ) == 0
+    finally:
+        await runtime.stop(notes="G4 Runtime Writer injected rollback test")
+
+    # Independent post-close read-back proves neither half became visible.
+    connection = sqlite3.connect(str(db_path))
+    try:
+        raw_count = connection.execute(
+            "SELECT COUNT(*) FROM raw_capture WHERE capture_id=?",
+            ("g4-runtime-writer-rollback",),
+        ).fetchone()[0]
+        cursor = connection.execute(
+            """SELECT last_adapter_sequence FROM source_cursor_checkpoint
+               WHERE source_identity=? AND collector_id=?""",
+            (source_identity, collector.collector_id),
+        ).fetchone()
+        assert raw_count == 0
+        assert cursor is not None and cursor[0] == 0
+    finally:
+        connection.close()
