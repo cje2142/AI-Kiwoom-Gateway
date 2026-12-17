@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import sqlite3
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pytest
 
@@ -11,6 +12,15 @@ from ai_kiwoom_gateway.errors import StorageError
 from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
 from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
 from ai_kiwoom_gateway.collectors.openapi_futures import OpenApiFuturesCollector
+from ai_kiwoom_gateway.runtime.openapi_futures_config import (
+    ExistingDatabaseOpenEvidence,
+    OpenApiFuturesConfigSnapshot,
+    StorageActivationEvidence,
+    StorageEnvironment,
+    authorize_existing_storage_open,
+    authorize_storage_activation,
+)
+from ai_kiwoom_gateway.runtime.storage_path_policy import validate_storage_target
 from ai_kiwoom_gateway.runtime.storage_ingestion import (
     StorageIngestionComponents,
     StorageIngestionConfig,
@@ -64,6 +74,98 @@ def _config(tmp_path, *, session_id="composition-session"):
         queue_maxsize=8,
         sequence_range_size=8,
     )
+
+
+class _SyntheticStorageInspector:
+    """Read-only path facts for an isolated pytest-owned disposable directory."""
+
+    def is_directory(self, path: str) -> bool:
+        return Path(path).is_dir()
+
+    def exists(self, path: str) -> bool:
+        return Path(path).exists()
+
+    def is_reparse_point(self, path: str) -> bool:
+        return False
+
+    def volume_identity(self, path: str) -> str:
+        return "pytest-disposable-volume"
+
+
+def _authorized_openapi_store_factory(
+    tmp_path, *, source_identity: str, collector_id: str, initial_sequence: int | None
+):
+    """Build the real policy/capability contract for this disposable DB only."""
+    db_path = tmp_path / "storage_raw.sqlite3"
+    target = validate_storage_target(
+        environment="SYNTHETIC",
+        approved_root=str(tmp_path),
+        repository_root=str(Path(__file__).resolve().parents[2]),
+        forbidden_database_paths=(),
+        expected_volume_identity="pytest-disposable-volume",
+        inspector=_SyntheticStorageInspector(),
+    )
+    schema_sha = "b3875222347ad71d43ffc62a5744a1719940655b"
+    target_id = "pytest-disposable-target"
+    capability_id = "pytest-disposable-store-factory"
+    config = OpenApiFuturesConfigSnapshot(
+        environment=StorageEnvironment.SYNTHETIC,
+        storage_target=target,
+        schema_path="04_Core/storage/schema_v0.2.sql",
+        schema_version="0.2",
+        schema_git_blob_sha=schema_sha,
+        source_identity=source_identity,
+        collector_id=collector_id,
+        host_instance_id="pytest-disposable-host",
+        release_evidence_id="pytest-disposable-release",
+        storage_target_id=target_id,
+        config_hash="pytest-disposable-config",
+        execution_enabled=False,
+        orders_authorized=False,
+        market_capture_enabled=False,
+        auto_start=False,
+    )
+
+    def store_factory(path):
+        store = SQLiteStore.open(path)
+        store.initialize_schema(config.schema_path, expected_version="0.2")
+        if initial_sequence is not None and not target.database_exists:
+            store.initialize_source_cursor_checkpoint(
+                source_identity=source_identity,
+                collector_id=collector_id,
+                initial_sequence=initial_sequence,
+            )
+        return store
+
+    if target.database_exists:
+        evidence = ExistingDatabaseOpenEvidence(
+            database_open_authorization_id="pytest-disposable-gate-a",
+            storage_target_id=target_id,
+            volume_identity=target.volume_identity,
+            store_factory_capability_id=capability_id,
+            database_sha256="0" * 64,
+            schema_version="0.2",
+            schema_git_blob_sha=schema_sha,
+            integrity_evidence_id="pytest-disposable-integrity",
+            backup_restore_evidence_id="pytest-disposable-backup-restore",
+            acl_write_probe_evidence_id="pytest-disposable-acl-probe",
+            service_identity=r"NT AUTHORITY\\LOCAL SERVICE",
+        )
+        capability = authorize_existing_storage_open(
+            config=config, evidence=evidence, store_factory=store_factory
+        )
+    else:
+        evidence = StorageActivationEvidence(
+            approval_id="pytest-disposable-activation",
+            storage_target_id=target_id,
+            volume_identity=target.volume_identity,
+            db_creation_authorization_id="pytest-disposable-db-create",
+            store_factory_capability_id=capability_id,
+        )
+        capability = authorize_storage_activation(
+            config=config, evidence=evidence, store_factory=store_factory
+        )
+    return db_path, store_factory, capability, target
 
 
 class _RestCollector:
@@ -215,30 +317,30 @@ async def test_openapi_futures_collector_receives_runtime_writer_and_rejecting_s
         storage_submitter=old_submit,
         session_id="openapi-runtime-binding",
     )
-    db_path = tmp_path / "openapi-runtime-binding.sqlite3"
-    seed = SQLiteStore.open(db_path)
-    seed.initialize_schema("04_Core/storage/schema_v0.2.sql", expected_version="0.2")
-    seed.initialize_source_cursor_checkpoint(
-        source_identity="adapter-runtime-binding",
-        collector_id=collector.collector_id,
-        initial_sequence=0,
+    source_identity = (
+        "27ed88ff-089b-4a8a-bb0f-0d33c559bfcf/"
+        "154686d6-8a46-4674-80ce-f670ee01cb85"
     )
-    seed.close()
-
+    db_path, store_factory, capability, target = _authorized_openapi_store_factory(
+        tmp_path, source_identity=source_identity,
+        collector_id=collector.collector_id, initial_sequence=0,
+    )
     runtime = StorageIngestionRuntime(
         StorageIngestionConfig(
             database_path=db_path,
             schema_path="04_Core/storage/schema_v0.2.sql",
-            realtime_root=tmp_path / "raw",
+            realtime_root=target.realtime_root,
             session_id="openapi-runtime-binding",
             gateway_version="0.2-test",
             config_hash="synthetic",
             host_instance_id="pytest",
             schema_version="0.2",
-            openapi_source_identity="adapter-runtime-binding",
+            openapi_source_identity=source_identity,
         ),
         components=StorageIngestionComponents(realtime_collectors=(collector,)),
+        store_factory=store_factory,
     )
+    runtime.bind_store_factory_capability(capability)
 
     assert collector._submit is old_submit
     await runtime.start()
@@ -263,34 +365,34 @@ async def test_runtime_v02_resolves_durable_cursor_before_runner_and_reuses_same
         client=object(), storage_submitter=noop_submit,
         session_id="new-capture-session",
     )
-    db_path = tmp_path / "durable-v02.sqlite3"
+    source_identity = (
+        "27ed88ff-089b-4a8a-bb0f-0d33c559bfcf/"
+        "154686d6-8a46-4674-80ce-f670ee01cb85"
+    )
+    db_path, store_factory, capability, target = _authorized_openapi_store_factory(
+        tmp_path, source_identity=source_identity,
+        collector_id=collector.collector_id, initial_sequence=42,
+    )
     runtime = StorageIngestionRuntime(
         StorageIngestionConfig(
             database_path=db_path,
             schema_path="04_Core/storage/schema_v0.2.sql",
-            realtime_root=tmp_path / "raw",
+            realtime_root=target.realtime_root,
             session_id="new-capture-session",
             gateway_version="0.2-test",
             config_hash="synthetic",
             host_instance_id="pytest",
             schema_version="0.2",
-            openapi_source_identity="adapter-installation-A",
+            openapi_source_identity=source_identity,
         ),
         components=StorageIngestionComponents(realtime_collectors=(collector,)),
+        store_factory=store_factory,
     )
-    # Seed the durable source cursor through the same v0.2 schema/Store API.
-    seed = SQLiteStore.open(db_path)
-    seed.initialize_schema("04_Core/storage/schema_v0.2.sql", expected_version="0.2")
-    seed.initialize_source_cursor_checkpoint(
-        source_identity="adapter-installation-A",
-        collector_id=collector.collector_id,
-        initial_sequence=42,
-    )
-    seed.close()
+    runtime.bind_store_factory_capability(capability)
 
     await runtime.start()
     try:
-        assert collector.source_identity == "adapter-installation-A"
+        assert collector.source_identity == source_identity
         assert collector.after_sequence == 42
         assert collector.last_persisted_sequence == 42
         assert runtime.writer._store is runtime.store
@@ -303,20 +405,26 @@ async def test_runtime_v02_resolves_durable_cursor_before_runner_and_reuses_same
         client=object(), storage_submitter=noop_submit,
         session_id="next-capture-session",
     )
+    _, store_factory2, capability2, target2 = _authorized_openapi_store_factory(
+        tmp_path, source_identity=source_identity,
+        collector_id=collector2.collector_id, initial_sequence=42,
+    )
     runtime2 = StorageIngestionRuntime(
         StorageIngestionConfig(
             database_path=db_path,
             schema_path="04_Core/storage/schema_v0.2.sql",
-            realtime_root=tmp_path / "raw2",
+            realtime_root=target2.realtime_root,
             session_id="next-capture-session",
             gateway_version="0.2-test",
             config_hash="synthetic",
             host_instance_id="pytest-2",
             schema_version="0.2",
-            openapi_source_identity="adapter-installation-A",
+            openapi_source_identity=source_identity,
         ),
         components=StorageIngestionComponents(realtime_collectors=(collector2,)),
+        store_factory=store_factory2,
     )
+    runtime2.bind_store_factory_capability(capability2)
     await runtime2.start()
     try:
         assert collector2.session_id == "next-capture-session"
@@ -343,20 +451,30 @@ async def test_runtime_rejects_v01_for_openapi_and_missing_cursor(tmp_path):
     collector2 = OpenApiFuturesCollector(
         client=object(), storage_submitter=noop_submit, session_id="missing"
     )
+    source_identity = (
+        "27ed88ff-089b-4a8a-bb0f-0d33c559bfcf/"
+        "154686d6-8a46-4674-80ce-f670ee01cb85"
+    )
+    db_path, store_factory, capability, target = _authorized_openapi_store_factory(
+        tmp_path, source_identity=source_identity,
+        collector_id=collector2.collector_id, initial_sequence=None,
+    )
     runtime2 = StorageIngestionRuntime(
         StorageIngestionConfig(
             database_path=db_path,
             schema_path="04_Core/storage/schema_v0.2.sql",
-            realtime_root=tmp_path / "raw",
+            realtime_root=target.realtime_root,
             session_id="missing",
             gateway_version="0.2-test",
             config_hash="synthetic",
             host_instance_id="pytest",
             schema_version="0.2",
-            openapi_source_identity="unknown-adapter",
+            openapi_source_identity=source_identity,
         ),
         components=StorageIngestionComponents(realtime_collectors=(collector2,)),
+        store_factory=store_factory,
     )
+    runtime2.bind_store_factory_capability(capability)
     with pytest.raises(StorageError, match="checkpoint is missing"):
         await runtime2.start()
 
