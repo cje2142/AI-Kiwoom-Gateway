@@ -149,7 +149,7 @@ def _authorized_openapi_store_factory(
             integrity_evidence_id="pytest-disposable-integrity",
             backup_restore_evidence_id="pytest-disposable-backup-restore",
             acl_write_probe_evidence_id="pytest-disposable-acl-probe",
-            service_identity=r"NT AUTHORITY\\LOCAL SERVICE",
+            service_identity=r"NT AUTHORITY\LOCAL SERVICE",
         )
         capability = authorize_existing_storage_open(
             config=config, evidence=evidence, store_factory=store_factory
@@ -347,7 +347,7 @@ async def test_openapi_futures_collector_receives_runtime_writer_and_rejecting_s
     assert runtime.state == "RUNNING"
     assert collector._submit == runtime.writer.submit
     assert collector._submit.__self__ is runtime.writer
-    assert collector.source_identity == "adapter-runtime-binding"
+    assert collector.source_identity == source_identity
     assert collector.after_sequence == 0
 
     await runtime.stop(notes="OpenAPI submitter injection test")
@@ -447,7 +447,6 @@ async def test_runtime_rejects_v01_for_openapi_and_missing_cursor(tmp_path):
     with pytest.raises(StorageError, match="requires Storage schema v0.2"):
         await runtime.start()
 
-    db_path = tmp_path / "missing-cursor.sqlite3"
     collector2 = OpenApiFuturesCollector(
         client=object(), storage_submitter=noop_submit, session_id="missing"
     )
