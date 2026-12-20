@@ -66,13 +66,17 @@ def _require_existing_diagnostic_file(path: Path, runtime_root: Path) -> None:
             "diagnostic path must be a fixed file directly under the activation directory"
         )
     _require_no_reparse_path(root)
-    _require_no_reparse_path(target)
     try:
         metadata = target.lstat()
     except FileNotFoundError as exc:
         raise StorageHostActivationError(
             f"required diagnostic file is missing: {target.name}"
         ) from exc
+    attributes = getattr(metadata, "st_file_attributes", 0)
+    if stat.S_ISLNK(metadata.st_mode) or attributes & _FILE_ATTRIBUTE_REPARSE_POINT:
+        raise StorageHostActivationError(
+            f"diagnostic path contains a reparse point: {target.name}"
+        )
     if not stat.S_ISREG(metadata.st_mode):
         raise StorageHostActivationError(
             f"required diagnostic path is not a regular file: {target.name}"
