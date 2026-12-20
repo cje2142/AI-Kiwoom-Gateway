@@ -44,7 +44,16 @@ $repo = 'C:\synthetic\repo'
 $ExpectedHead = '__EXPECTED_HEAD__'
 function global:git {
     param([Parameter(ValueFromRemainingArguments = $true)][string[]]$GitArgs)
-    $operation = $GitArgs[($GitArgs.Count - 1)]
+    $operationIndex = [Array]::FindIndex($GitArgs, [Predicate[string]]{
+        param($item)
+        @('rev-parse', 'symbolic-ref', 'status') -ccontains $item
+    })
+    if ($operationIndex -lt 0) {
+        $global:LASTEXITCODE = 128
+        [Console]::Error.WriteLine('synthetic Git subcommand not found')
+        return
+    }
+    $operation = $GitArgs[$operationIndex]
     switch ($operation) {
         'rev-parse' {
             if ($GitArgs -contains 'refs/heads/__BRANCH__') {
@@ -90,11 +99,6 @@ function global:git {
                 [Console]::WriteLine('__DIRTY__')
             }
             $global:LASTEXITCODE = 0
-            return
-        }
-        default {
-            $global:LASTEXITCODE = 128
-            [Console]::Error.WriteLine("unexpected synthetic git operation: $operation")
             return
         }
     }
