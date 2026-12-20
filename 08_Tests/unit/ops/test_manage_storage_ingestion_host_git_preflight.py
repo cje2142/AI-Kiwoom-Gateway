@@ -179,3 +179,13 @@ def test_git_command_failure_is_distinct_from_detached_result(
         tmp_path, mode="ATTACHED", head="a" * 40, fail=failure
     )
     _assert_fail(result)
+
+
+def test_attached_branch_ref_must_point_to_expected_head(tmp_path: Path) -> None:
+    result = _run_guard(
+        tmp_path,
+        mode="ATTACHED",
+        head="a" * 40,
+        fail="branch-ref",
+    )
+    _assert_fail(result)
