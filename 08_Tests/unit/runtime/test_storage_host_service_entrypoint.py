@@ -136,6 +136,7 @@ def test_activation_parser_rejects_duplicate_and_unknown_fields():
 
 def test_service_failure_report_is_bounded_metadata(tmp_path):
     report_path = tmp_path / "service_failure.json"
+    report_path.write_text("", encoding="utf-8")
     _write_service_diagnostic(
         report_path,
         stage="SCM_START_FAILED",
@@ -152,6 +153,7 @@ def test_service_failure_report_is_bounded_metadata(tmp_path):
 
 def test_service_diagnostic_records_dispatch_stage(tmp_path):
     report_path = tmp_path / "service_failure.json"
+    report_path.write_text("", encoding="utf-8")
     _write_service_diagnostic(report_path, stage="SCM_DISPATCHING")
     report = json.loads(report_path.read_text(encoding="utf-8"))
 
@@ -298,6 +300,7 @@ async def test_adapter_status_verification_awaits_inside_running_event_loop(monk
 
 def test_service_failure_report_preserves_wrapped_root_cause(tmp_path):
     report_path = tmp_path / "service_failure.json"
+    report_path.write_text("", encoding="utf-8")
     root_cause = TimeoutError("localhost Adapter request timed out")
     wrapped = StorageHostActivationError("localhost Adapter status is unavailable")
     wrapped.__cause__ = root_cause
