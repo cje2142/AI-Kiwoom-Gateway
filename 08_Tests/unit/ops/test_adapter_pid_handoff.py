@@ -139,6 +139,12 @@ def test_operator_directory_write_access_is_required(tmp_path):
     archive = tmp_path / "archive"
     state.mkdir()
     archive.mkdir()
+    legacy_dir = repo / "runtime_data" / "ops" / "pids"
+    legacy_dir.mkdir(parents=True)
+    (legacy_dir / "adapter.json").write_text(
+        '{"role":"adapter","pid":987654,"started_at_utc":"2026-12-17T06:14:41Z"}',
+        encoding="utf-8",
+    )
     cfg = {"adapter_handoff": {"enabled": True, "state_root": str(state), "archive_root": str(archive)}}
     marker, result = _run_ps(tmp_path, r'''
 $ErrorActionPreference = "Stop"
