@@ -136,6 +136,7 @@ def test_activation_parser_rejects_duplicate_and_unknown_fields():
 
 def test_service_failure_report_is_bounded_metadata(tmp_path):
     report_path = tmp_path / "service_failure.json"
+    report_path.write_text("", encoding="utf-8")
     _write_service_diagnostic(
         report_path,
         stage="SCM_START_FAILED",
@@ -152,6 +153,7 @@ def test_service_failure_report_is_bounded_metadata(tmp_path):
 
 def test_service_diagnostic_records_dispatch_stage(tmp_path):
     report_path = tmp_path / "service_failure.json"
+    report_path.write_text("", encoding="utf-8")
     _write_service_diagnostic(report_path, stage="SCM_DISPATCHING")
     report = json.loads(report_path.read_text(encoding="utf-8"))
 
@@ -298,6 +300,7 @@ async def test_adapter_status_verification_awaits_inside_running_event_loop(monk
 
 def test_service_failure_report_preserves_wrapped_root_cause(tmp_path):
     report_path = tmp_path / "service_failure.json"
+    report_path.write_text("", encoding="utf-8")
     root_cause = TimeoutError("localhost Adapter request timed out")
     wrapped = StorageHostActivationError("localhost Adapter status is unavailable")
     wrapped.__cause__ = root_cause
@@ -348,3 +351,127 @@ def test_openapi_windows_client_disables_environment_proxy(monkeypatch):
 
     asyncio.run(exercise())
     assert captured["trust_env"] is False
+
+
+def test_diagnostic_preflight_accepts_two_existing_regular_files(tmp_path):
+    import ai_kiwoom_gateway.runtime.storage_host_service_entrypoint as entrypoint
+
+    (tmp_path / "service_failure.json").write_text("", encoding="utf-8")
+    (tmp_path / "runner_failure.json").write_text("", encoding="utf-8")
+
+    entrypoint._require_diagnostic_files(tmp_path)
+
+
+def test_diagnostic_preflight_rejects_missing_file_without_creating_it(tmp_path):
+    import ai_kiwoom_gateway.runtime.storage_host_service_entrypoint as entrypoint
+
+    service_file = tmp_path / "service_failure.json"
+    service_file.write_text("", encoding="utf-8")
+    runner_file = tmp_path / "runner_failure.json"
+
+    with pytest.raises(StorageHostActivationError, match="required diagnostic file is missing"):
+        entrypoint._require_diagnostic_files(tmp_path)
+
+    assert service_file.is_file()
+    assert not runner_file.exists()
+
+
+@pytest.mark.parametrize("filename", ["service_failure.json", "runner_failure.json"])
+def test_diagnostic_preflight_rejects_directory_in_place_of_file(tmp_path, filename):
+    import ai_kiwoom_gateway.runtime.storage_host_service_entrypoint as entrypoint
+
+    for name in ("service_failure.json", "runner_failure.json"):
+        path = tmp_path / name
+        if name == filename:
+            path.mkdir()
+        else:
+            path.write_text("", encoding="utf-8")
+
+    with pytest.raises(StorageHostActivationError, match="not a regular file"):
+        entrypoint._require_diagnostic_files(tmp_path)
+
+
+@pytest.mark.parametrize("filename", ["service_failure.json", "runner_failure.json"])
+def test_diagnostic_preflight_rejects_symlink_target(tmp_path, filename):
+    import ai_kiwoom_gateway.runtime.storage_host_service_entrypoint as entrypoint
+
+    outside = tmp_path.parent / f"{tmp_path.name}-{filename}.outside"
+    outside.write_text("must not be opened", encoding="utf-8")
+    try:
+        for name in ("service_failure.json", "runner_failure.json"):
+            path = tmp_path / name
+            if name == filename:
+                path.symlink_to(outside)
+            else:
+                path.write_text("", encoding="utf-8")
+    except (OSError, NotImplementedError) as exc:
+        pytest.skip(f"symlink creation is unavailable: {exc}")
+
+    with pytest.raises(StorageHostActivationError, match="reparse point"):
+        entrypoint._require_diagnostic_files(tmp_path)
+
+    assert outside.read_text(encoding="utf-8") == "must not be opened"
+
+
+def test_diagnostic_writer_refuses_missing_file_without_creating_it(tmp_path):
+    path = tmp_path / "service_failure.json"
+
+    with pytest.raises(StorageHostActivationError, match="required diagnostic file is missing"):
+        _write_service_diagnostic(path, stage="SCM_START_FAILED")
+
+    assert not path.exists()
+
+
+def test_diagnostic_writer_rechecks_target_before_opening_symlink(tmp_path):
+    outside = tmp_path / "outside.json"
+    outside.write_text("unchanged", encoding="utf-8")
+    target = tmp_path / "service_failure.json"
+    try:
+        target.symlink_to(outside)
+    except (OSError, NotImplementedError) as exc:
+        pytest.skip(f"symlink creation is unavailable: {exc}")
+
+    with pytest.raises(StorageHostActivationError, match="reparse point"):
+        _write_service_diagnostic(target, stage="SCM_START_FAILED")
+
+    assert outside.read_text(encoding="utf-8") == "unchanged"
+
+
+def test_entrypoint_checks_diagnostics_after_scm_dispatch_before_activation_read(
+    monkeypatch, tmp_path
+):
+    import ai_kiwoom_gateway.runtime.storage_host_service_entrypoint as entrypoint
+
+    captured = {}
+    monkeypatch.setattr(entrypoint.os, "name", "nt")
+    monkeypatch.setattr(entrypoint, "_require_local_service_token", lambda: None)
+
+    def fake_dispatch(**kwargs):
+        captured.update(kwargs)
+
+    monkeypatch.setattr(entrypoint, "run_windows_storage_host_service", fake_dispatch)
+    entrypoint.run_from_activation_file(
+        activation_file=str(tmp_path / "activation.json"),
+        expected_sha256="a" * 64,
+        repository_root=str(tmp_path),
+    )
+
+    with pytest.raises(StorageHostActivationError, match="required diagnostic file is missing"):
+        asyncio.run(captured["application_factory"]())
+
+
+def test_diagnostic_preflight_rejects_reparse_runtime_root(tmp_path):
+    import ai_kiwoom_gateway.runtime.storage_host_service_entrypoint as entrypoint
+
+    actual = tmp_path / "actual"
+    actual.mkdir()
+    (actual / "service_failure.json").write_text("", encoding="utf-8")
+    (actual / "runner_failure.json").write_text("", encoding="utf-8")
+    alias = tmp_path / "runtime-alias"
+    try:
+        alias.symlink_to(actual, target_is_directory=True)
+    except (OSError, NotImplementedError) as exc:
+        pytest.skip(f"directory symlink creation is unavailable: {exc}")
+
+    with pytest.raises(StorageHostActivationError, match="reparse point"):
+        entrypoint._require_diagnostic_files(alias)

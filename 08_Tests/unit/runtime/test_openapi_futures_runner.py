@@ -120,3 +120,24 @@ async def test_runner_close_cancels_inflight_poll():
     await runner.close()
     await asyncio.wait_for(task, 1)
     assert runner.state == "CLOSED"
+
+
+@pytest.mark.asyncio
+async def test_runner_reporter_permission_error_does_not_mask_primary_failure():
+    collector = FakeCollector([])
+    collector.source_identity = None
+
+    def denied_reporter(_details):
+        raise PermissionError("diagnostic target is not writable")
+
+    runner = OpenApiFuturesPollingRunner(
+        collector,
+        config=OpenApiFuturesPollingConfig(1),
+        failure_reporter=denied_reporter,
+    )
+
+    with pytest.raises(StorageError, match="source identity"):
+        await runner.run()
+
+    assert runner.state == "FAILED"
+    assert runner.failure_reason == "StorageError"

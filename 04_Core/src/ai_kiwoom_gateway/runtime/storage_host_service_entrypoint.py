@@ -17,6 +17,7 @@ import json
 import ntpath
 import os
 from pathlib import Path
+import stat
 import sys
 from typing import Any
 
@@ -34,6 +35,61 @@ from ai_kiwoom_gateway.runtime.storage_host_service import (
 class StorageHostActivationError(RuntimeError):
     """Raised when an activation input or runtime precondition is not proven."""
 
+_DIAGNOSTIC_FILENAMES = ("service_failure.json", "runner_failure.json")
+_FILE_ATTRIBUTE_REPARSE_POINT = 0x0400
+
+
+def _require_no_reparse_path(path: Path) -> None:
+    """Reject missing or reparse-point components without following links."""
+    absolute = Path(os.path.abspath(path))
+    components = list(reversed((absolute, *absolute.parents)))
+    for component in components:
+        try:
+            metadata = component.lstat()
+        except FileNotFoundError as exc:
+            raise StorageHostActivationError(
+                f"diagnostic path component is missing: {component.name}"
+            ) from exc
+        attributes = getattr(metadata, "st_file_attributes", 0)
+        if stat.S_ISLNK(metadata.st_mode) or attributes & _FILE_ATTRIBUTE_REPARSE_POINT:
+            raise StorageHostActivationError(
+                f"diagnostic path contains a reparse point: {component.name}"
+            )
+
+
+def _require_existing_diagnostic_file(path: Path, runtime_root: Path) -> None:
+    """Require one fixed, existing regular diagnostic file under runtime_root."""
+    root = Path(os.path.abspath(runtime_root))
+    target = Path(os.path.abspath(path))
+    if target.parent != root or target.name not in _DIAGNOSTIC_FILENAMES:
+        raise StorageHostActivationError(
+            "diagnostic path must be a fixed file directly under the activation directory"
+        )
+    _require_no_reparse_path(root)
+    try:
+        metadata = target.lstat()
+    except FileNotFoundError as exc:
+        raise StorageHostActivationError(
+            f"required diagnostic file is missing: {target.name}"
+        ) from exc
+    attributes = getattr(metadata, "st_file_attributes", 0)
+    if stat.S_ISLNK(metadata.st_mode) or attributes & _FILE_ATTRIBUTE_REPARSE_POINT:
+        raise StorageHostActivationError(
+            f"diagnostic path contains a reparse point: {target.name}"
+        )
+    if not stat.S_ISREG(metadata.st_mode):
+        raise StorageHostActivationError(
+            f"required diagnostic path is not a regular file: {target.name}"
+        )
+
+
+def _require_diagnostic_files(runtime_root: Path) -> None:
+    """Fail closed unless both pre-provisioned diagnostic files are safe."""
+    root = Path(os.path.abspath(runtime_root))
+    _require_no_reparse_path(root)
+    for filename in _DIAGNOSTIC_FILENAMES:
+        _require_existing_diagnostic_file(root / filename, root)
+
 
 def _write_service_diagnostic(
     path: Path,
@@ -43,6 +99,7 @@ def _write_service_diagnostic(
     details: dict[str, Any] | None = None,
 ) -> None:
     """Write bounded startup diagnostics without touching stored event data."""
+    _require_existing_diagnostic_file(path, path.parent)
     message = None
     exception_type = None
     cause = exc.__cause__ if exc is not None else None
@@ -356,6 +413,9 @@ def run_from_activation_file(
         # This factory is invoked only after StartServiceCtrlDispatcherW has
         # connected this process to SCM and START_PENDING has been published.
         _require_local_service_token()
+        # Check both fixed diagnostic targets before Activation, Adapter, DB,
+        # Store Factory or Host composition. LocalService never creates them.
+        _require_diagnostic_files(activation_path.parent)
         data = activation_path.read_bytes()
         digest = hashlib.sha256(data).hexdigest()
         if digest != expected_sha256:
