@@ -31,7 +31,8 @@ try {
     Write-Output ("@@RESULT@@" + "FAIL:" + $_.Exception.Message)
 }
 '''
-    for token, value in (replacement or {}).items():
+    substitutions = {"__LAUNCHER__": LAUNCHER, **(replacement or {})}
+    for token, value in substitutions.items():
         body = body.replace(token, str(value).replace("'", "''"))
     script = tmp_path / "handoff-test.ps1"
     script.write_text(body, encoding="utf-8-sig")
