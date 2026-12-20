@@ -24,11 +24,13 @@ def _powershell():
 def _run_ps(tmp_path, expression, replacement=None):
     body = r'''
 $ErrorActionPreference = "Stop"
-. '__LAUNCHER__'
 try {
+    . '__LAUNCHER__'
 ''' + expression + r'''
 } catch {
-    Write-Output ("@@RESULT@@" + "FAIL:" + $_.Exception.Message)
+    $detail = ($_ | Out-String).Trim()
+    Write-Output ("@@RESULT@@" + "FAIL:" + $detail)
+    exit 0
 }
 '''
     substitutions = {"__LAUNCHER__": LAUNCHER, **(replacement or {})}
@@ -41,7 +43,11 @@ try {
         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30, check=False,
     )
     markers = [line[len("@@RESULT@@"):] for line in result.stdout.splitlines() if line.startswith("@@RESULT@@")]
-    assert len(markers) == 1, f"exit={result.returncode}\nstdout={result.stdout}\nstderr={result.stderr}"
+    assert len(markers) == 1, (
+        f"PowerShell result marker missing; exit={result.returncode}"
+        f"\\nstdout={result.stdout}\\nstderr={result.stderr}"
+    )
+    assert result.returncode == 0, f"PowerShell exit={result.returncode}\\n{result.stderr}"
     return markers[0], result
 
 
