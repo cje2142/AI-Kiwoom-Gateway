@@ -125,6 +125,21 @@ Write-Output "@@RESULT@@PASS"
     assert marker.startswith("FAIL:")
 
 
+def test_operator_directory_write_access_is_required(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    state = tmp_path / "state"
+    archive = tmp_path / "archive"
+    state.mkdir()
+    archive.mkdir()
+    cfg = {"adapter_handoff": {"enabled": True, "state_root": str(state), "archive_root": str(archive)}}
+    marker, _ = _run_ps(tmp_path, r'''
+$paths = Get-ValidatedHandoffPaths '__REPO__' (ConvertFrom-Json '__CONFIG__')
+if(-not (Test-Path -LiteralPath $paths.CurrentOwnerFile -ErrorAction SilentlyContinue)){Write-Output "@@RESULT@@PASS"}
+''', {"__REPO__": repo, "__CONFIG__": json.dumps(json.dumps(cfg))})
+    assert marker == "PASS"
+
+
 def test_process_creation_time_is_required_for_process_identity(tmp_path):
     marker, _ = _run_ps(tmp_path, r'''
 function Get-CimInstance {
