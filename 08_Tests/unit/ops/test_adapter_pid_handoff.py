@@ -140,11 +140,12 @@ def test_operator_directory_write_access_is_required(tmp_path):
     state.mkdir()
     archive.mkdir()
     cfg = {"adapter_handoff": {"enabled": True, "state_root": str(state), "archive_root": str(archive)}}
-    marker, _ = _run_ps(tmp_path, r'''
+    marker, result = _run_ps(tmp_path, r'''
+$ErrorActionPreference = "Stop"
 $paths = Get-ValidatedHandoffPaths '__REPO__' (ConvertFrom-Json '__CONFIG__')
 if(-not (Test-Path -LiteralPath $paths.CurrentOwnerFile -ErrorAction SilentlyContinue)){Write-Output "@@RESULT@@PASS"} else { throw "Owner record unexpectedly exists" }
 ''', {"__REPO__": repo, "__CONFIG__": json.dumps(json.dumps(cfg))})
-    assert marker == "PASS", marker
+    assert marker == "PASS", f"{marker}\\nstdout={result.stdout}\\nstderr={result.stderr}"
 
 
 def test_process_creation_time_is_required_for_process_identity(tmp_path):
