@@ -1,8 +1,6 @@
-import hashlib
 import json
 import shutil
 import subprocess
-import uuid
 from pathlib import Path
 
 import pytest
@@ -24,7 +22,6 @@ def _powershell():
 
 
 def _run_ps(tmp_path, expression, replacement=None):
-    replacement = replacement or {}
     body = r'''
 $ErrorActionPreference = "Stop"
 . '__LAUNCHER__'
@@ -34,19 +31,13 @@ try {
     Write-Output ("@@RESULT@@" + "FAIL:" + $_.Exception.Message)
 }
 '''
-    for token, value in replacement.items():
-        escaped = str(value).replace("'", "''")
-        body = body.replace(token, escaped)
+    for token, value in (replacement or {}).items():
+        body = body.replace(token, str(value).replace("'", "''"))
     script = tmp_path / "handoff-test.ps1"
     script.write_text(body, encoding="utf-8-sig")
     result = subprocess.run(
         [_powershell(), "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(script)],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=30,
-        check=False,
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30, check=False,
     )
     markers = [line[len("@@RESULT@@"):] for line in result.stdout.splitlines() if line.startswith("@@RESULT@@")]
     assert len(markers) == 1, f"exit={result.returncode}\nstdout={result.stdout}\nstderr={result.stderr}"
@@ -72,20 +63,24 @@ Write-Output "@@RESULT@@PASS"
     assert marker == "PASS"
 
 
-def test_archive_uses_create_new_and_preserves_existing_archive(tmp_path):
+def test_archive_collision_is_rejected_without_overwrite(tmp_path):
     legacy = tmp_path / "legacy" / "adapter.json"
     archive_root = tmp_path / "archive"
     archive_root.mkdir()
     legacy.parent.mkdir()
     legacy.write_text('{"role":"adapter","pid":12,"started_at_utc":"2026-12-17T06:14:41Z"}', encoding="utf-8")
-    record = _run_ps(tmp_path, r'''
+    marker, _ = _run_ps(tmp_path, r'''
 $legacy = Get-LegacyAdapterPidRecord '__LEGACY__'
 $archive = Save-LegacyAdapterArchive $legacy '__ARCHIVE__'
-$archiveAgain = Save-LegacyAdapterArchive $legacy '__ARCHIVE__'
+$before = [IO.File]::ReadAllBytes($archive)
+$collision = $false
+try { Save-LegacyAdapterArchive $legacy '__ARCHIVE__' | Out-Null } catch { $collision = $true }
+if(-not $collision){throw "archive collision was accepted"}
+$after = [IO.File]::ReadAllBytes($archive)
+if([Convert]::ToBase64String($before) -cne [Convert]::ToBase64String($after)){throw "existing archive changed"}
 Write-Output "@@RESULT@@PASS"
 ''', {"__LEGACY__": legacy, "__ARCHIVE__": archive_root})
-    marker, _ = record
-    assert marker.startswith("FAIL:")  # collision must fail closed
+    assert marker == "PASS"
 
 
 def test_versioned_owner_record_is_exclusive_and_versioned(tmp_path):
@@ -116,16 +111,13 @@ Write-Output "@@RESULT@@PASS"
 def test_explicit_state_and_archive_roots_are_required_and_outside_checkout(tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()
-    config = {
-        "adapter_handoff": {"enabled": True, "state_root": "", "archive_root": str(tmp_path / "archive")}
-    }
+    config = {"adapter_handoff": {"enabled": True, "state_root": "", "archive_root": str(tmp_path / "archive")}}
     marker, _ = _run_ps(tmp_path, r'''
 Get-ValidatedHandoffPaths '__REPO__' (ConvertFrom-Json '__CONFIG__') | Out-Null
 Write-Output "@@RESULT@@PASS"
 ''', {"__REPO__": repo, "__CONFIG__": json.dumps(json.dumps(config))})
     assert marker.startswith("FAIL:")
     config["adapter_handoff"]["state_root"] = str(repo / "state")
-    config["adapter_handoff"]["archive_root"] = str(tmp_path / "archive")
     marker, _ = _run_ps(tmp_path, r'''
 Get-ValidatedHandoffPaths '__REPO__' (ConvertFrom-Json '__CONFIG__') | Out-Null
 Write-Output "@@RESULT@@PASS"
@@ -145,7 +137,20 @@ Write-Output "@@RESULT@@PASS"
     assert marker.startswith("FAIL:")
 
 
-def test_config_disables_research_history_probe_and_preserves_read_only_contract():
+def test_legacy_pid_reuse_or_live_prior_process_is_rejected(tmp_path):
+    marker, _ = _run_ps(tmp_path, r'''
+$legacy = [pscustomobject]@{ Pid = 1234; StartedAtUtc = [datetimeoffset]::Parse("2026-12-17T06:14:41Z") }
+function Get-CimInstance {
+    param($ClassName, $Filter, $ErrorAction)
+    return [pscustomobject]@{ Name='other.exe'; CreationDate=[datetime]'2026-12-20T00:00:00Z' }
+}
+Assert-LegacyProcessAbsent $legacy
+Write-Output "@@RESULT@@PASS"
+''')
+    assert marker.startswith("FAIL:")
+
+
+def test_config_disables_probe_and_keeps_handoff_fail_closed_by_default():
     config = json.loads((ROOT / "10_Ops" / "config" / "ops_config_v0.1.json").read_text(encoding="utf-8"))
     assert config["mode"] == "READ_ONLY"
     assert config["openapi_login"] == "MANUAL_INTERACTIVE"
@@ -158,7 +163,7 @@ def test_config_disables_research_history_probe_and_preserves_read_only_contract
     assert config["adapter_handoff"]["archive_root"] == ""
 
 
-def test_launcher_does_not_use_legacy_generic_process_management():
+def test_launcher_excludes_generic_process_management_and_out_of_scope_services():
     source = _source().lower()
     for forbidden in ("initialize-opsruntime", "remove-pidrecord", "stop-process", "taskkill",
                       "consumer", "storagehost", "market_capture", "research-history-probe",
