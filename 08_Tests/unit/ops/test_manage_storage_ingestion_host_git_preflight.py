@@ -130,7 +130,15 @@ function global:git {
     script_path = tmp_path / "guard-test.ps1"
     script_path.write_text(script, encoding="utf-8")
     return subprocess.run(
-        [_powershell_executable(), "-NoProfile", "-NonInteractive", "-File", str(script_path)],
+        [
+            _powershell_executable(),
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(script_path),
+        ],
         text=True,
         capture_output=True,
         check=False,
