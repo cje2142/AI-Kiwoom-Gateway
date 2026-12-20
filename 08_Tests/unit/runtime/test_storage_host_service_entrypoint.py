@@ -348,3 +348,87 @@ def test_openapi_windows_client_disables_environment_proxy(monkeypatch):
 
     asyncio.run(exercise())
     assert captured["trust_env"] is False
+
+
+def test_diagnostic_preflight_accepts_two_existing_regular_files(tmp_path):
+    import ai_kiwoom_gateway.runtime.storage_host_service_entrypoint as entrypoint
+
+    (tmp_path / "service_failure.json").write_text("", encoding="utf-8")
+    (tmp_path / "runner_failure.json").write_text("", encoding="utf-8")
+
+    entrypoint._require_diagnostic_files(tmp_path)
+
+
+def test_diagnostic_preflight_rejects_missing_file_without_creating_it(tmp_path):
+    import ai_kiwoom_gateway.runtime.storage_host_service_entrypoint as entrypoint
+
+    service_file = tmp_path / "service_failure.json"
+    service_file.write_text("", encoding="utf-8")
+    runner_file = tmp_path / "runner_failure.json"
+
+    with pytest.raises(StorageHostActivationError, match="required diagnostic file is missing"):
+        entrypoint._require_diagnostic_files(tmp_path)
+
+    assert service_file.is_file()
+    assert not runner_file.exists()
+
+
+@pytest.mark.parametrize("filename", ["service_failure.json", "runner_failure.json"])
+def test_diagnostic_preflight_rejects_directory_in_place_of_file(tmp_path, filename):
+    import ai_kiwoom_gateway.runtime.storage_host_service_entrypoint as entrypoint
+
+    for name in ("service_failure.json", "runner_failure.json"):
+        path = tmp_path / name
+        if name == filename:
+            path.mkdir()
+        else:
+            path.write_text("", encoding="utf-8")
+
+    with pytest.raises(StorageHostActivationError, match="not a regular file"):
+        entrypoint._require_diagnostic_files(tmp_path)
+
+
+@pytest.mark.parametrize("filename", ["service_failure.json", "runner_failure.json"])
+def test_diagnostic_preflight_rejects_symlink_target(tmp_path, filename):
+    import ai_kiwoom_gateway.runtime.storage_host_service_entrypoint as entrypoint
+
+    outside = tmp_path.parent / f"{tmp_path.name}-{filename}.outside"
+    outside.write_text("must not be opened", encoding="utf-8")
+    try:
+        for name in ("service_failure.json", "runner_failure.json"):
+            path = tmp_path / name
+            if name == filename:
+                path.symlink_to(outside)
+            else:
+                path.write_text("", encoding="utf-8")
+    except (OSError, NotImplementedError) as exc:
+        pytest.skip(f"symlink creation is unavailable: {exc}")
+
+    with pytest.raises(StorageHostActivationError, match="reparse point"):
+        entrypoint._require_diagnostic_files(tmp_path)
+
+    assert outside.read_text(encoding="utf-8") == "must not be opened"
+
+
+def test_diagnostic_writer_refuses_missing_file_without_creating_it(tmp_path):
+    path = tmp_path / "service_failure.json"
+
+    with pytest.raises(StorageHostActivationError, match="required diagnostic file is missing"):
+        _write_service_diagnostic(path, stage="SCM_START_FAILED")
+
+    assert not path.exists()
+
+
+def test_diagnostic_writer_rechecks_target_before_opening_symlink(tmp_path):
+    outside = tmp_path / "outside.json"
+    outside.write_text("unchanged", encoding="utf-8")
+    target = tmp_path / "service_failure.json"
+    try:
+        target.symlink_to(outside)
+    except (OSError, NotImplementedError) as exc:
+        pytest.skip(f"symlink creation is unavailable: {exc}")
+
+    with pytest.raises(StorageHostActivationError, match="reparse point"):
+        _write_service_diagnostic(target, stage="SCM_START_FAILED")
+
+    assert outside.read_text(encoding="utf-8") == "unchanged"
