@@ -59,7 +59,9 @@ function global:git {
         [Console]::Error.WriteLine('synthetic Git subcommand not found')
         return
     }
+
     $operation = [string]$GitArgs[$operationIndex]
+    $global:LASTEXITCODE = 0
     switch ($operation) {
         'rev-parse' {
             if ($GitArgs -contains 'refs/heads/__BRANCH__') {
@@ -68,18 +70,14 @@ function global:git {
                     [Console]::Error.WriteLine('synthetic branch ref error')
                     return
                 }
-                [Console]::WriteLine('__BRANCH_HEAD__')
-                $global:LASTEXITCODE = 0
-                return
+                return '__BRANCH_HEAD__'
             }
             if ('__REV_FAIL__' -eq 'yes') {
                 $global:LASTEXITCODE = 128
                 [Console]::Error.WriteLine('synthetic rev-parse error')
                 return
             }
-            [Console]::WriteLine('__HEAD__')
-            $global:LASTEXITCODE = 0
-            return
+            return '__HEAD__'
         }
         'symbolic-ref' {
             if ('__SYMBOLIC_FAIL__' -eq 'yes') {
@@ -91,9 +89,7 @@ function global:git {
                 $global:LASTEXITCODE = 1
                 return
             }
-            [Console]::WriteLine('__BRANCH__')
-            $global:LASTEXITCODE = 0
-            return
+            return '__BRANCH__'
         }
         'status' {
             if ('__STATUS_FAIL__' -eq 'yes') {
@@ -102,9 +98,8 @@ function global:git {
                 return
             }
             if ('__DIRTY__' -ne '') {
-                [Console]::WriteLine('__DIRTY__')
+                return '__DIRTY__'
             }
-            $global:LASTEXITCODE = 0
             return
         }
     }
