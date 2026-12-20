@@ -41,6 +41,18 @@ function Assert-NoReparsePointInPath {
   if(Test-Path -LiteralPath $current){$item=Get-Item -LiteralPath $current -Force; if(($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0){throw "Reparse-point path component is not permitted"}}
  }
 }
+function Assert-DirectoryWritable {
+ param([Parameter(Mandatory=$true)][string]$Path)
+ if(-not(Test-Path -LiteralPath $Path -PathType Container)){throw "Configured handoff directory must already exist: $Path"}
+ Assert-NoReparsePointInPath $Path
+ $probe=Join-Path $Path (".adapter-handoff-write-probe-"+[guid]::NewGuid().ToString("N")+".tmp")
+ $stream=$null
+ try{
+  $stream=[IO.File]::Open($probe,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+  $stream.WriteByte(0x41); $stream.Flush($true)
+ }catch{throw "Configured handoff directory is not writable by the current operator context"}
+ finally{if($null -ne $stream){$stream.Dispose()}; if(Test-Path -LiteralPath $probe){Remove-Item -LiteralPath $probe -Force}}
+}
 function Resolve-ContainedAdapterExecutable {
  param([string]$RepoRoot,[string]$RelativePath)
  if([IO.Path]::IsPathRooted($RelativePath)){throw "Adapter executable path must be repository-relative"}
@@ -99,8 +111,11 @@ function Get-ValidatedHandoffPaths {
  $repo=[IO.Path]::GetFullPath($RepoRoot).TrimEnd('\')+'\'
  if($stateRoot.StartsWith($repo,[StringComparison]::OrdinalIgnoreCase) -or $archiveRoot.StartsWith($repo,[StringComparison]::OrdinalIgnoreCase)){throw "Adapter handoff roots must be outside the repository checkout"}
  if([string]::Equals($stateRoot,$archiveRoot,[StringComparison]::OrdinalIgnoreCase)){throw "Adapter handoff state and archive roots must be distinct"}
- Assert-NoReparsePointInPath $stateRoot; Assert-NoReparsePointInPath $archiveRoot
- return [pscustomobject]@{StateRoot=$stateRoot;ArchiveRoot=$archiveRoot;LegacyPidFile=Join-Path $RepoRoot "runtime_data\ops\pids\adapter.json";CurrentOwnerFile=Join-Path (Join-Path $stateRoot "adapter") "owner.v1.json"}
+ Assert-DirectoryWritable $stateRoot
+ Assert-DirectoryWritable $archiveRoot
+ $legacyPath=Join-Path $RepoRoot "runtime_data\ops\pids\adapter.json"
+ if(-not(Test-Path -LiteralPath $legacyPath -PathType Leaf)){throw "Legacy Adapter PID record is missing; refusing history handoff"}
+ return [pscustomobject]@{StateRoot=$stateRoot;ArchiveRoot=$archiveRoot;LegacyPidFile=$legacyPath;CurrentOwnerFile=Join-Path (Join-Path $stateRoot "adapter") "owner.v1.json"}
 }
 function Get-LegacyAdapterPidRecord {
  param([Parameter(Mandatory=$true)][string]$Path)
@@ -137,8 +152,7 @@ function Assert-LegacyProcessAbsent {
 }
 function Save-LegacyAdapterArchive {
  param([Parameter(Mandatory=$true)]$Legacy,[Parameter(Mandatory=$true)][string]$ArchiveRoot)
- if(-not(Test-Path -LiteralPath $ArchiveRoot -PathType Container)){throw "Explicit archive root must already exist; no automatic directory creation"}
- Assert-NoReparsePointInPath $ArchiveRoot
+ Assert-DirectoryWritable $ArchiveRoot
  $archiveDir=Join-Path $ArchiveRoot "adapter-legacy"
  if(-not(Test-Path -LiteralPath $archiveDir -PathType Container)){[IO.Directory]::CreateDirectory($archiveDir) | Out-Null}
  Assert-NoReparsePointInPath $archiveDir
