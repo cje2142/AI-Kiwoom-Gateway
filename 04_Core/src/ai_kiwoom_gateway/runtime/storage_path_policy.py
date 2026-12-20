@@ -77,12 +77,13 @@ def _windows_absolute(path: str, *, field: str) -> str:
         raise StoragePathError(f"{field} must be a fully-qualified local Windows path")
     if drive.startswith("\\\\"):
         raise StoragePathError(f"{field} network drives are not approved")
-    normalized = ntpath.normpath(path.replace("/", "\\"))
+    raw_parts = [part for part in tail.replace("/", "\\").split("\\") if part]
+    if any(part in {".", ".."} for part in raw_parts):
+        raise StoragePathError(f"{field} contains dot-segment traversal")
+    normalized = ntpath.normpath(drive + tail.replace("/", "\\"))
     if not ntpath.isabs(normalized):
         raise StoragePathError(f"{field} must be absolute")
     parts = PureWindowsPath(normalized).parts
-    if any(part in {".", ".."} for part in parts):
-        raise StoragePathError(f"{field} contains dot-segment traversal")
     for part in parts[1:]:
         if part.endswith((".", " ")) or part.split(".")[0].upper() in {
             "CON", "PRN", "AUX", "NUL",
@@ -103,6 +104,11 @@ def _is_same_or_child(path: str, root: str) -> bool:
 
 def _same_path(left: str, right: str) -> bool:
     return ntpath.normcase(ntpath.normpath(left)) == ntpath.normcase(ntpath.normpath(right))
+
+
+def _paths_overlap(left: str, right: str) -> bool:
+    """Return true when either canonical Windows path contains the other."""
+    return _is_same_or_child(left, right) or _is_same_or_child(right, left)
 
 
 def _walk_existing_components(path: str, inspector: StoragePathInspector) -> None:
@@ -138,6 +144,16 @@ def validate_storage_target(
     repo = _windows_absolute(repository_root, field="repository_root")
     if _is_same_or_child(root, repo) or _is_same_or_child(repo, root):
         raise StoragePathError("storage root must be outside and disjoint from the repository checkout")
+    forbidden = tuple(
+        _windows_absolute(item, field="forbidden_database_path")
+        for item in forbidden_database_paths
+    )
+    for candidate in forbidden:
+        forbidden_root = ntpath.dirname(candidate)
+        if _paths_overlap(root, forbidden_root):
+            raise StoragePathError(
+                "storage root overlaps a forbidden Legacy/diagnostic data root"
+            )
     if not inspector.is_directory(root):
         raise StoragePathError("approved storage root must already exist as a directory")
 
@@ -159,7 +175,6 @@ def validate_storage_target(
         if not allow_realtime_root_existing or not inspector.is_directory(realtime_root):
             raise StoragePathError("existing realtime_root must be an approved directory")
 
-    forbidden = tuple(_windows_absolute(item, field="forbidden_database_path") for item in forbidden_database_paths)
     for candidate in forbidden:
         if _same_path(database_path, candidate):
             raise StoragePathError("derived database path aliases a forbidden Legacy/diagnostic database")

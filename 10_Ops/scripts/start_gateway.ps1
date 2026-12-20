@@ -1,6 +1,43 @@
 param([switch]$NoLoginRequest, [switch]$ResearchHistoryProbe)
 
 . (Join-Path $PSScriptRoot "Ops.Common.ps1")
+
+# Resolve the stable operator identity from the protected per-user file.
+# Never emit the UUID or its fingerprint to logs or console.
+$identityPath = Join-Path $env:LOCALAPPDATA "AI-Kiwoom-Gateway\operator-identity\source-installation-id.json"
+if (-not (Test-Path -LiteralPath $identityPath -PathType Leaf)) {
+    throw "Operator SourceInstallationId file is missing; refusing Adapter launch"
+}
+try {
+    $identity = Get-Content -LiteralPath $identityPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+} catch {
+    throw "Operator SourceInstallationId file is invalid JSON; refusing Adapter launch"
+}
+if ([string]$identity.schema_version -cne "1.0" -or
+    [string]$identity.purpose -cne "AI-Kiwoom-Gateway Adapter SourceInstallationId" -or
+    [string]$identity.fingerprint_algorithm -cne "SHA-256") {
+    throw "Operator SourceInstallationId file schema/purpose/algorithm is invalid"
+}
+$sourceInstallationId = [string]$identity.source_installation_id
+$parsedSourceInstallationId = [Guid]::Empty
+if (-not [Guid]::TryParse($sourceInstallationId, [ref]$parsedSourceInstallationId) -or
+    $sourceInstallationId -cne $parsedSourceInstallationId.ToString("D").ToLowerInvariant()) {
+    throw "Operator SourceInstallationId is not a canonical GUID"
+}
+$sha = [Security.Cryptography.SHA256]::Create()
+try {
+    $computedFingerprint = ([BitConverter]::ToString(
+        $sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($sourceInstallationId))
+    )).Replace("-", "")
+} finally {
+    $sha.Dispose()
+}
+if ($computedFingerprint -cne [string]$identity.source_installation_id_sha256) {
+    throw "Operator SourceInstallationId fingerprint mismatch; refusing Adapter launch"
+}
+if ([string]$identity.status -cne "PROVISIONED_NOT_APPLIED") {
+    throw "Operator SourceInstallationId file status is not eligible for launch"
+}
 $repo = Get-OpsRepoRoot
 $config = Get-OpsConfig $repo
 $paths = Initialize-OpsRuntime $repo $config
@@ -17,6 +54,30 @@ if ($adapterState.State -eq "STALE_PID") {
 if ($adapterState.State -eq "PID_MISMATCH") {
     throw "Adapter PID record does not match the recorded process; refusing duplicate start"
 }
+
+if ($adapterState.State -eq "RUNNING") {
+    $adapterBase = "http://$($config.adapter.bind_host):$($config.adapter.port)"
+    $adapterStatusResult = Invoke-LocalJson ($adapterBase + "/status")
+
+    if ($null -eq $adapterStatusResult -or
+        -not $adapterStatusResult.Ok -or
+        $null -eq $adapterStatusResult.Body) {
+        throw "Running Adapter /status query failed; refusing Consumer launch"
+    }
+
+    $identityProperty = $adapterStatusResult.Body.PSObject.Properties["SourceInstallationId"]
+    if ($null -eq $identityProperty) {
+        throw "Running Adapter /status has no SourceInstallationId; refusing Consumer launch"
+    }
+
+    $reportedSourceInstallationId = [string]$identityProperty.Value
+    $reportedGuid = [Guid]::Empty
+    if ([string]::IsNullOrWhiteSpace($reportedSourceInstallationId) -or
+        -not [Guid]::TryParse($reportedSourceInstallationId, [ref]$reportedGuid) -or
+        $reportedGuid -ne $parsedSourceInstallationId) {
+        throw "Running Adapter SourceInstallationId mismatch; refusing Consumer launch"
+    }
+}
 if ($adapterState.State -ne "RUNNING" -and $config.adapter.enabled) {
     if (Test-TcpPortOpen ([string]$config.adapter.bind_host) ([int]$config.adapter.port)) {
         throw "Adapter localhost port is already in use by an unmanaged process"
@@ -24,6 +85,9 @@ if ($adapterState.State -ne "RUNNING" -and $config.adapter.enabled) {
     $exe = Resolve-RepoRelativePath $repo ([string]$config.adapter.exe_relative_path)
     if (-not (Test-Path $exe)) { throw "Adapter executable missing: $exe" }
     $args = @("--bind", [string]$config.adapter.bind_host, "--port", [string]$config.adapter.port)
+
+    # Identity was loaded and integrity-checked from the operator file above.
+    $args += @("--source-installation-id", $parsedSourceInstallationId.ToString("D"))
 
     # Stock realtime subscriptions are explicit opt-in.
     $stockSymbolsProperty = $config.adapter.PSObject.Properties["stock_symbols"]

@@ -27,6 +27,10 @@ def test_integrity_baseline_uses_sha256_and_expected_scope() -> None:
     assert "10_Ops/scripts/stop_gateway.ps1" in paths
     assert "10_Ops/scripts/status_gateway.ps1" in paths
     assert any(path.endswith("AI.Kiwoom.OpenApi.WindowsAdapter.exe") for path in paths)
+    assert any(path.endswith("AI.Kiwoom.OpenApi.WindowsAdapter.dll") for path in paths)
+    assert any(path.endswith("KHOpenApi.NET.dll") for path in paths)
+    assert any(path.endswith("AI.Kiwoom.OpenApi.WindowsAdapter.deps.json") for path in paths)
+    assert any(path.endswith("AI.Kiwoom.OpenApi.WindowsAdapter.runtimeconfig.json") for path in paths)
 
 
 def test_integrity_validator_is_observation_only() -> None:

@@ -86,10 +86,16 @@ class OpenApiFuturesConfigSnapshot:
                 raise OpenApiFuturesConfigError(f"{field_name} must remain false")
         if self.storage_target.environment != self.environment.value:
             raise OpenApiFuturesConfigError("storage target environment does not match config environment")
-        if self.storage_target.state is StorageTargetState.EXISTS_REQUIRES_GATE_A:
-            raise OpenApiFuturesConfigError("existing database requires separate Gate A approval")
-        if self.storage_target.state is not StorageTargetState.ABSENT_REQUIRES_ACTIVATION:
-            raise OpenApiFuturesConfigError("storage target is not in the uncreated, non-activated state")
+        if self.storage_target.state not in {
+            StorageTargetState.ABSENT_REQUIRES_ACTIVATION,
+            StorageTargetState.EXISTS_REQUIRES_GATE_A,
+        }:
+            raise OpenApiFuturesConfigError("storage target state is unsupported")
+        if self.storage_target.state is StorageTargetState.ABSENT_REQUIRES_ACTIVATION:
+            if self.storage_target.database_exists:
+                raise OpenApiFuturesConfigError("absent storage target reports an existing database")
+        elif not self.storage_target.database_exists:
+            raise OpenApiFuturesConfigError("Gate A target must report an existing database")
         import ntpath
 
         expected_db = ntpath.normcase(ntpath.normpath(
@@ -133,6 +139,52 @@ class StorageActivationEvidence:
 
 
 @dataclass(frozen=True)
+class ExistingDatabaseOpenEvidence:
+    """Owner-provided Gate A evidence for one existing database open.
+
+    Values are references, not attestations. The Ops activation verifier must
+    independently verify the referenced approval, DB hash, schema/integrity,
+    backup/restore, ACL probe, and service identity before constructing a
+    capability. This value object performs no I/O.
+    """
+
+    database_open_authorization_id: str
+    storage_target_id: str
+    volume_identity: str
+    store_factory_capability_id: str
+    database_sha256: str
+    schema_version: str
+    schema_git_blob_sha: str
+    integrity_evidence_id: str
+    backup_restore_evidence_id: str
+    acl_write_probe_evidence_id: str
+    service_identity: str
+
+    def __post_init__(self) -> None:
+        for field_name in (
+            "database_open_authorization_id",
+            "storage_target_id",
+            "volume_identity",
+            "store_factory_capability_id",
+            "integrity_evidence_id",
+            "backup_restore_evidence_id",
+            "acl_write_probe_evidence_id",
+            "service_identity",
+        ):
+            _required_text(getattr(self, field_name), field_name)
+        if len(self.database_sha256) != 64 or any(
+            ch not in "0123456789abcdef" for ch in self.database_sha256
+        ):
+            raise OpenApiFuturesConfigError("database_sha256 must be lowercase SHA-256 hex")
+        if self.schema_version != "0.2":
+            raise OpenApiFuturesConfigError("existing Storage DB schema version must be 0.2")
+        if not _is_sha(self.schema_git_blob_sha):
+            raise OpenApiFuturesConfigError("schema_git_blob_sha must be a 40-character lowercase Git SHA")
+        if self.service_identity != r"NT AUTHORITY\LOCAL SERVICE":
+            raise OpenApiFuturesConfigError("existing Storage DB capability requires NT AUTHORITY\\LOCAL SERVICE")
+
+
+@dataclass(frozen=True)
 class AuthorizedStoreFactoryCapability:
     """Explicit, immutable hand-off authorizing one Runtime-owned Store Factory.
 
@@ -144,7 +196,7 @@ class AuthorizedStoreFactoryCapability:
     capability_id: str
     target: StorageTargetPaths
     target_id: str
-    evidence: StorageActivationEvidence
+    evidence: StorageActivationEvidence | ExistingDatabaseOpenEvidence
     factory: Any
 
     def __post_init__(self) -> None:
@@ -152,26 +204,32 @@ class AuthorizedStoreFactoryCapability:
         if not isinstance(self.target, StorageTargetPaths):
             raise OpenApiFuturesConfigError("capability target must be StorageTargetPaths")
         _required_text(self.target_id, "target_id")
-        if not isinstance(self.evidence, StorageActivationEvidence):
+        if not isinstance(self.evidence, (StorageActivationEvidence, ExistingDatabaseOpenEvidence)):
             raise OpenApiFuturesConfigError("capability evidence is required")
         if self.evidence.store_factory_capability_id != self.capability_id:
             raise OpenApiFuturesConfigError("Store Factory capability ID does not match activation evidence")
         if self.evidence.storage_target_id != self.target_id:
             raise OpenApiFuturesConfigError("activation evidence target ID does not match capability target ID")
-        _required_text(self.evidence.approval_id, "approval_id")
-        _required_text(self.evidence.db_creation_authorization_id, "db_creation_authorization_id")
         if self.evidence.volume_identity != self.target.volume_identity:
             raise OpenApiFuturesConfigError("activation evidence volume identity does not match target")
         if not is_validated_storage_target(self.target):
             raise OpenApiFuturesConfigError("Store Factory capability requires a policy-validated target")
-        if self.target.state is not StorageTargetState.ABSENT_REQUIRES_ACTIVATION:
-            raise OpenApiFuturesConfigError("Store Factory capability requires an uncreated target")
-        if self.target.database_exists:
-            raise OpenApiFuturesConfigError("Store Factory capability refuses an existing database")
-        if self.target.realtime_root_exists:
-            raise OpenApiFuturesConfigError(
-                "Store Factory capability refuses a pre-existing realtime root; provision separately"
-            )
+        if self.target.state is StorageTargetState.ABSENT_REQUIRES_ACTIVATION:
+            if not isinstance(self.evidence, StorageActivationEvidence):
+                raise OpenApiFuturesConfigError("new DB target requires creation authorization evidence")
+            _required_text(self.evidence.approval_id, "approval_id")
+            _required_text(self.evidence.db_creation_authorization_id, "db_creation_authorization_id")
+            if self.target.database_exists or self.target.realtime_root_exists:
+                raise OpenApiFuturesConfigError("Store Factory capability refuses pre-existing DB/segment state")
+        elif self.target.state is StorageTargetState.EXISTS_REQUIRES_GATE_A:
+            if not isinstance(self.evidence, ExistingDatabaseOpenEvidence):
+                raise OpenApiFuturesConfigError("existing DB requires explicit Gate A open evidence")
+            if not self.target.database_exists:
+                raise OpenApiFuturesConfigError("existing DB evidence requires the DB to exist")
+            if self.evidence.storage_target_id != self.target_id:
+                raise OpenApiFuturesConfigError("Gate A evidence target does not match capability target")
+        else:
+            raise OpenApiFuturesConfigError("Store Factory capability target state is unsupported")
         if not callable(self.factory):
             raise OpenApiFuturesConfigError("Store Factory capability must contain a callable factory")
 
@@ -201,7 +259,9 @@ def authorize_storage_activation(
     if evidence.db_creation_authorization_id.strip() == "":
         raise OpenApiFuturesConfigError("DB creation authorization identifier is required")
     if config.storage_target.state is not StorageTargetState.ABSENT_REQUIRES_ACTIVATION:
-        raise OpenApiFuturesConfigError("activation refuses existing or unapproved Storage targets")
+        raise OpenApiFuturesConfigError(
+            "new-DB activation refuses existing targets; use explicit Gate A open evidence"
+        )
     if not is_validated_storage_target(config.storage_target):
         raise OpenApiFuturesConfigError("activation requires a policy-validated Storage target")
     if config.storage_target.database_exists:
@@ -215,6 +275,43 @@ def authorize_storage_activation(
     return AuthorizedStoreFactoryCapability(
         capability_id=evidence.store_factory_capability_id,
         target=config.storage_target,
+        target_id=config.storage_target_id,
+        evidence=evidence,
+        factory=store_factory,
+    )
+
+
+def authorize_existing_storage_open(
+    *,
+    config: OpenApiFuturesConfigSnapshot,
+    evidence: ExistingDatabaseOpenEvidence,
+    store_factory: Any,
+) -> AuthorizedStoreFactoryCapability:
+    """Create an inert, Gate A-bound capability for one existing DB.
+
+    The caller must verify all referenced evidence independently. The returned
+    capability does not start Runtime or invoke the Store Factory.
+    """
+    if not isinstance(config, OpenApiFuturesConfigSnapshot):
+        raise TypeError("config must be an OpenApiFuturesConfigSnapshot")
+    if not isinstance(evidence, ExistingDatabaseOpenEvidence):
+        raise TypeError("existing DB open evidence is required")
+    target = config.storage_target
+    if target.state is not StorageTargetState.EXISTS_REQUIRES_GATE_A or not target.database_exists:
+        raise OpenApiFuturesConfigError("existing DB open capability requires a Gate A target")
+    if evidence.storage_target_id != config.storage_target_id:
+        raise OpenApiFuturesConfigError("Gate A evidence target reference does not match config storage target")
+    if evidence.volume_identity != target.volume_identity:
+        raise OpenApiFuturesConfigError("Gate A evidence volume identity does not match config target")
+    if evidence.schema_version != config.schema_version:
+        raise OpenApiFuturesConfigError("Gate A evidence schema version does not match config")
+    if evidence.schema_git_blob_sha != config.schema_git_blob_sha:
+        raise OpenApiFuturesConfigError("Gate A evidence schema SHA does not match config")
+    if not callable(store_factory):
+        raise OpenApiFuturesConfigError("an explicit existing-DB Store Factory callable is required")
+    return AuthorizedStoreFactoryCapability(
+        capability_id=evidence.store_factory_capability_id,
+        target=target,
         target_id=config.storage_target_id,
         evidence=evidence,
         factory=store_factory,

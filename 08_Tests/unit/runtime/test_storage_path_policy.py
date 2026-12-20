@@ -26,7 +26,7 @@ class FakeInspector:
     def exists(self, path):
         self.calls.append(("exists", path))
         key = ntpath.normcase(ntpath.normpath(path))
-        return key in self.directories or key in self.files
+        return key in self.directories or key in self.files or key in self.reparse
 
     def is_reparse_point(self, path):
         self.calls.append(("is_reparse_point", path))
@@ -94,12 +94,25 @@ def test_rejects_missing_root_without_creating_it():
     assert not any(name in {"mkdir", "create"} for name, *_ in fake.calls)
 
 
+def test_rejects_root_that_is_a_file():
+    fake = FakeInspector(files=(ROOT,), volume="VOL-1")
+    with pytest.raises(StoragePathError, match="already exist"):
+        call(fake)
+
+
 def test_rejects_reparse_point_in_existing_root_ancestry():
     fake = FakeInspector(
         directories=(ROOT, r"D:\GatewayStorage"),
         reparse=(r"D:\GatewayStorage",),
         volume="VOL-1",
     )
+    with pytest.raises(StoragePathError, match="reparse-point"):
+        call(fake)
+
+
+def test_rejects_reparse_point_that_could_escape_approved_root():
+    realtime = ntpath.join(ROOT, "raw_segments")
+    fake = inspector(ROOT, reparse=(realtime,))
     with pytest.raises(StoragePathError, match="reparse-point"):
         call(fake)
 
@@ -117,6 +130,28 @@ def test_rejects_legacy_database_alias():
     forbidden = ntpath.join(validation_root, "storage_raw.sqlite3")
     with pytest.raises(StoragePathError, match="forbidden"):
         call(fake, approved_root=validation_root, forbidden_database_paths=(forbidden,))
+
+
+def test_rejects_storage_root_inside_forbidden_legacy_root():
+    forbidden_root = r"E:\LegacyStorage"
+    candidate_root = ntpath.join(forbidden_root, "Futures")
+    fake = inspector(candidate_root)
+    forbidden_database = ntpath.join(forbidden_root, "market_raw.sqlite3")
+    with pytest.raises(StoragePathError, match="forbidden"):
+        call(
+            fake,
+            approved_root=candidate_root,
+            forbidden_database_paths=(forbidden_database,),
+        )
+
+
+@pytest.mark.parametrize(
+    "path",
+    [ntpath.join(ROOT, "..", "Sibling"), ntpath.join(ROOT, ".", "Futures")],
+)
+def test_rejects_dot_segments_before_path_normalization(path):
+    with pytest.raises(StoragePathError, match="dot-segment"):
+        call(inspector(), approved_root=path)
 
 
 def test_existing_database_is_reported_but_not_opened():
@@ -150,3 +185,11 @@ def test_database_path_case_insensitive_alias_is_rejected():
     alias = ntpath.join(ROOT.upper(), "STORAGE_RAW.SQLITE3")
     with pytest.raises(StoragePathError, match="forbidden"):
         call(fake, forbidden_database_paths=(alias,))
+
+
+def test_database_and_segment_paths_cannot_be_overridden_independently():
+    fake = inspector()
+    with pytest.raises(TypeError):
+        call(fake, database_path=ntpath.join(ROOT, "alternate.sqlite3"))
+    with pytest.raises(TypeError):
+        call(fake, realtime_root=ntpath.join(ROOT, "alternate_segments"))
