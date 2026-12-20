@@ -43,10 +43,13 @@ Set-StrictMode -Version Latest
 $repo = 'C:\synthetic\repo'
 $ExpectedHead = '__EXPECTED_HEAD__'
 function global:git {
-    param([Parameter(ValueFromRemainingArguments = $true)][string[]]$GitArgs)
+    param(
+        [Parameter(ValueFromRemainingArguments = $true)]
+        [string[]]$GitArgs
+    )
     $operationIndex = -1
     for ($i = 0; $i -lt $GitArgs.Count; $i++) {
-        if (@('rev-parse', 'symbolic-ref', 'status') -ccontains $GitArgs[$i]) {
+        if (@('rev-parse', 'symbolic-ref', 'status') -ccontains [string]$GitArgs[$i]) {
             $operationIndex = $i
             break
         }
@@ -56,7 +59,7 @@ function global:git {
         [Console]::Error.WriteLine('synthetic Git subcommand not found')
         return
     }
-    $operation = $GitArgs[$operationIndex]
+    $operation = [string]$GitArgs[$operationIndex]
     switch ($operation) {
         'rev-parse' {
             if ($GitArgs -contains 'refs/heads/__BRANCH__') {
