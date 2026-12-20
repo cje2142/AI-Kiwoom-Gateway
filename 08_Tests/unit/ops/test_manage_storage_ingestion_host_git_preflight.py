@@ -6,8 +6,6 @@ perform any SCM/service operation.
 """
 
 from __future__ import annotations
-
-import re
 import subprocess
 from pathlib import Path
 
@@ -46,7 +44,7 @@ $repo = 'C:\synthetic\repo'
 $ExpectedHead = '__EXPECTED_HEAD__'
 function global:git {
     param([Parameter(ValueFromRemainingArguments = $true)][string[]]$GitArgs)
-    $operation = $GitArgs[2]
+    $operation = $GitArgs[-2]
     switch ($operation) {
         'rev-parse' {
             if ($GitArgs -contains 'refs/heads/__BRANCH__') {
