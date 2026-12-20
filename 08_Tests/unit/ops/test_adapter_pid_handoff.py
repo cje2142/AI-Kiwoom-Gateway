@@ -122,13 +122,13 @@ def test_explicit_state_and_archive_roots_are_required_and_outside_checkout(tmp_
     marker, _ = _run_ps(tmp_path, r'''
 Get-ValidatedHandoffPaths '__REPO__' (ConvertFrom-Json '__CONFIG__') | Out-Null
 Write-Output "@@RESULT@@PASS"
-''', {"__REPO__": repo, "__CONFIG__": json.dumps(json.dumps(config))})
+''', {"__REPO__": repo, "__CONFIG__": json.dumps(config)})
     assert marker.startswith("FAIL:")
     config["adapter_handoff"]["state_root"] = str(repo / "state")
     marker, _ = _run_ps(tmp_path, r'''
 Get-ValidatedHandoffPaths '__REPO__' (ConvertFrom-Json '__CONFIG__') | Out-Null
 Write-Output "@@RESULT@@PASS"
-''', {"__REPO__": repo, "__CONFIG__": json.dumps(json.dumps(config))})
+''', {"__REPO__": repo, "__CONFIG__": json.dumps(config)})
     assert marker.startswith("FAIL:")
 
 
@@ -144,7 +144,7 @@ def test_operator_directory_write_access_is_required(tmp_path):
 $ErrorActionPreference = "Stop"
 $paths = Get-ValidatedHandoffPaths '__REPO__' (ConvertFrom-Json '__CONFIG__')
 if(-not (Test-Path -LiteralPath $paths.CurrentOwnerFile -ErrorAction SilentlyContinue)){Write-Output "@@RESULT@@PASS"} else { throw "Owner record unexpectedly exists" }
-''', {"__REPO__": repo, "__CONFIG__": json.dumps(json.dumps(cfg))})
+''', {"__REPO__": repo, "__CONFIG__": json.dumps(cfg)})
     assert marker == "PASS", f"{marker}\\nstdout={result.stdout}\\nstderr={result.stderr}"
 
 
