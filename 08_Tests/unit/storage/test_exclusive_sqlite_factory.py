@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import os
 from pathlib import Path
 from tempfile import gettempdir
@@ -10,6 +11,7 @@ import pytest
 
 from ai_kiwoom_gateway.errors import StorageError
 from ai_kiwoom_gateway.storage.exclusive_sqlite_factory import (
+    ApprovedExistingDatabaseTarget,
     ApprovedNewDatabaseTarget,
     WindowsExclusiveAPSWDatabaseFactory,
     open_approved_existing_database,
@@ -22,6 +24,17 @@ def capability(path: Path, volume: str = "VOL-TEST") -> ApprovedNewDatabaseTarge
         approved_volume_identity=volume,
         environment="SYNTHETIC",
         authorization_id="SYNTHETIC-TEST-ONLY",
+    )
+
+
+def existing_capability(path: Path, volume: str, sha256: str) -> ApprovedExistingDatabaseTarget:
+    return ApprovedExistingDatabaseTarget(
+        canonical_path=str(path),
+        approved_volume_identity=volume,
+        environment="SYNTHETIC",
+        database_open_authorization_id="SYNTHETIC-GATE-A-TEST-ONLY",
+        database_sha256=sha256,
+        schema_version="0.2",
     )
 
 
@@ -88,3 +101,59 @@ def test_factory_existing_target_is_never_overwritten_or_attached():
         assert target.read_bytes() == original
     finally:
         target.unlink(missing_ok=True)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows existing-file HANDLE identity only")
+def test_factory_opens_only_exact_existing_gate_a_database_without_create():
+    target = Path(gettempdir()) / f"storage-open-existing-{uuid4().hex}.sqlite3"
+    factory = WindowsExclusiveAPSWDatabaseFactory()
+    volume = factory._inspector.volume_identity(str(target.parent))
+    try:
+        created = factory.create_new_resources(capability(target, volume))
+        try:
+            schema = Path("04_Core/storage/schema_v0.2.sql")
+            created.store.initialize_schema(schema, expected_version="0.2")
+        finally:
+            created.close()
+
+        approved = existing_capability(target, volume, hashlib.sha256(target.read_bytes()).hexdigest())
+        store = factory.open_existing_store(approved, timeout=2.5)
+        try:
+            assert store.connection.busy_timeout_ms == 2500
+            assert store.connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+            assert store.connection.execute(
+                "SELECT value FROM schema_meta WHERE key='storage_schema_version'"
+            ).fetchone()[0] == "0.2"
+            assert target.is_file()
+        finally:
+            store.connection.close()
+    finally:
+        target.unlink(missing_ok=True)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows OPEN_EXISTING semantics only")
+def test_factory_existing_database_sha_mismatch_fails_closed_without_modifying_file():
+    target = Path(gettempdir()) / f"storage-open-existing-mismatch-{uuid4().hex}.sqlite3"
+    factory = WindowsExclusiveAPSWDatabaseFactory()
+    volume = factory._inspector.volume_identity(str(target.parent))
+    resources = factory.create_new_resources(capability(target, volume))
+    resources.close()
+    original = target.read_bytes()
+    approved = existing_capability(target, volume, "0" * 64)
+    try:
+        with pytest.raises(StorageError, match="SHA-256"):
+            factory.open_existing_store(approved)
+        assert target.read_bytes() == original
+    finally:
+        target.unlink(missing_ok=True)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows OPEN_EXISTING semantics only")
+def test_factory_existing_database_never_creates_a_missing_target():
+    target = Path(gettempdir()) / f"storage-open-existing-missing-{uuid4().hex}.sqlite3"
+    factory = WindowsExclusiveAPSWDatabaseFactory()
+    volume = factory._inspector.volume_identity(str(target.parent))
+    approved = existing_capability(target, volume, "0" * 64)
+    with pytest.raises(StorageError, match="must exist"):
+        factory.open_existing_store(approved)
+    assert not target.exists()
