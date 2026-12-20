@@ -432,3 +432,43 @@ def test_diagnostic_writer_rechecks_target_before_opening_symlink(tmp_path):
         _write_service_diagnostic(target, stage="SCM_START_FAILED")
 
     assert outside.read_text(encoding="utf-8") == "unchanged"
+
+
+def test_entrypoint_checks_diagnostics_after_scm_dispatch_before_activation_read(
+    monkeypatch, tmp_path
+):
+    import ai_kiwoom_gateway.runtime.storage_host_service_entrypoint as entrypoint
+
+    captured = {}
+    monkeypatch.setattr(entrypoint.os, "name", "nt")
+    monkeypatch.setattr(entrypoint, "_require_local_service_token", lambda: None)
+
+    def fake_dispatch(**kwargs):
+        captured.update(kwargs)
+
+    monkeypatch.setattr(entrypoint, "run_windows_storage_host_service", fake_dispatch)
+    entrypoint.run_from_activation_file(
+        activation_file=str(tmp_path / "activation.json"),
+        expected_sha256="a" * 64,
+        repository_root=str(tmp_path),
+    )
+
+    with pytest.raises(StorageHostActivationError, match="required diagnostic file is missing"):
+        asyncio.run(captured["application_factory"]())
+
+
+def test_diagnostic_preflight_rejects_reparse_runtime_root(tmp_path):
+    import ai_kiwoom_gateway.runtime.storage_host_service_entrypoint as entrypoint
+
+    actual = tmp_path / "actual"
+    actual.mkdir()
+    (actual / "service_failure.json").write_text("", encoding="utf-8")
+    (actual / "runner_failure.json").write_text("", encoding="utf-8")
+    alias = tmp_path / "runtime-alias"
+    try:
+        alias.symlink_to(actual, target_is_directory=True)
+    except (OSError, NotImplementedError) as exc:
+        pytest.skip(f"directory symlink creation is unavailable: {exc}")
+
+    with pytest.raises(StorageHostActivationError, match="reparse point"):
+        entrypoint._require_diagnostic_files(alias)
