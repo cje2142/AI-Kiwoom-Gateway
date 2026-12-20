@@ -44,7 +44,7 @@ $repo = 'C:\synthetic\repo'
 $ExpectedHead = '__EXPECTED_HEAD__'
 function global:git {
     param([Parameter(ValueFromRemainingArguments = $true)][string[]]$GitArgs)
-    $operation = $GitArgs[-2]
+    $operation = $GitArgs[($GitArgs.Count - 1)]
     switch ($operation) {
         'rev-parse' {
             if ($GitArgs -contains 'refs/heads/__BRANCH__') {
