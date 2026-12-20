@@ -44,10 +44,13 @@ $repo = 'C:\synthetic\repo'
 $ExpectedHead = '__EXPECTED_HEAD__'
 function global:git {
     param([Parameter(ValueFromRemainingArguments = $true)][string[]]$GitArgs)
-    $operationIndex = [Array]::FindIndex($GitArgs, [Predicate[string]]{
-        param($item)
-        @('rev-parse', 'symbolic-ref', 'status') -ccontains $item
-    })
+    $operationIndex = -1
+    for ($i = 0; $i -lt $GitArgs.Count; $i++) {
+        if (@('rev-parse', 'symbolic-ref', 'status') -ccontains $GitArgs[$i]) {
+            $operationIndex = $i
+            break
+        }
+    }
     if ($operationIndex -lt 0) {
         $global:LASTEXITCODE = 128
         [Console]::Error.WriteLine('synthetic Git subcommand not found')
