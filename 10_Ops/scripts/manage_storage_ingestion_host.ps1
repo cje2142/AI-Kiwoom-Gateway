@@ -79,12 +79,58 @@ if ($Apply -and -not (Test-Administrator)) {
 }
 
 $gitArgs = @('-c', "safe.directory=$repo", '-C', $repo)
-$head = (& git @gitArgs rev-parse HEAD).Trim()
-if ($LASTEXITCODE -ne 0 -or $head -cne $ExpectedHead) { throw "Repository HEAD mismatch: $head" }
-$branch = (& git @gitArgs branch --show-current).Trim()
-if ($branch -cne 'feat/g1-scm-storage-host-20261208') { throw "Unexpected branch: $branch" }
-$dirty = & git @gitArgs status --porcelain --untracked-files=all
-if ($LASTEXITCODE -ne 0 -or $dirty) { throw 'Repository worktree must be clean at ExpectedHead.' }
+
+# Candidate identity is pinned by commit, not by a mutable worktree name.
+# An attached worktree is accepted only on the reviewed branch; an exact
+# detached worktree is also accepted. Git command failures remain fail-closed.
+$headOutput = & git @gitArgs rev-parse --verify HEAD 2>&1
+$headExitCode = $LASTEXITCODE
+$head = ($headOutput | Out-String).Trim()
+if ($headExitCode -ne 0 -or $head -cne $ExpectedHead) {
+    throw "Repository HEAD mismatch or Git rev-parse failure (exit=$headExitCode)."
+}
+
+$symbolicRefOutput = & git @gitArgs symbolic-ref --quiet --short HEAD 2>&1
+$symbolicRefExitCode = $LASTEXITCODE
+if ($symbolicRefExitCode -eq 0) {
+    $branch = ($symbolicRefOutput | Out-String).Trim()
+    if ([string]::IsNullOrWhiteSpace($branch) -or
+        $branch -cne 'feat/g1-scm-storage-host-20261208') {
+        throw "Unexpected branch: $branch"
+    }
+
+    $branchHeadOutput = & git @gitArgs rev-parse --verify "refs/heads/$branch" 2>&1
+    $branchHeadExitCode = $LASTEXITCODE
+    $branchHead = ($branchHeadOutput | Out-String).Trim()
+    if ($branchHeadExitCode -ne 0 -or $branchHead -cne $ExpectedHead) {
+        throw 'Attached branch does not point to ExpectedHead.'
+    }
+    $branchMode = 'ATTACHED_EXPECTED'
+}
+elseif ($symbolicRefExitCode -eq 1) {
+    # Exit 1 is the documented no-symbolic-ref result for a detached HEAD.
+    # Recheck HEAD to guard against an unexpected concurrent ref movement.
+    $detachedHeadOutput = & git @gitArgs rev-parse --verify HEAD 2>&1
+    $detachedHeadExitCode = $LASTEXITCODE
+    $detachedHead = ($detachedHeadOutput | Out-String).Trim()
+    if ($detachedHeadExitCode -ne 0 -or $detachedHead -cne $ExpectedHead) {
+        throw 'Detached HEAD does not match ExpectedHead.'
+    }
+    $branch = $null
+    $branchMode = 'DETACHED_EXACT_SHA'
+}
+else {
+    throw "Unable to determine Git HEAD mode (symbolic-ref exit=$symbolicRefExitCode)."
+}
+
+$dirty = & git @gitArgs status --porcelain --untracked-files=all 2>&1
+$dirtyExitCode = $LASTEXITCODE
+if ($dirtyExitCode -ne 0) {
+    throw "Unable to verify repository cleanliness (git status exit=$dirtyExitCode)."
+}
+if ($dirty) {
+    throw 'Repository worktree must be clean at ExpectedHead, including untracked files.'
+}
 
 foreach ($path in @($python, $database, $entrypoint, $metadataHelper, $schema)) {
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Required reviewed input is missing: $path" }
@@ -238,7 +284,7 @@ $imagePath = '{0} {1} --activation-file {2} --activation-sha256 {3} --repository
 
 $preview = [ordered]@{
     decision = if ($Apply) { 'READY_TO_APPLY' } else { 'PREFLIGHT_ONLY' }
-    head = $head; source_identity = $sourceIdentity; adapter_sequence = $adapterSequence
+    head = $head; branch_mode = $branchMode; source_identity = $sourceIdentity; adapter_sequence = $adapterSequence
     durable_cursor = $cursor; raw_count = [int]$metadata.raw_count; integrity = $metadata.integrity
     database_sha256 = $databaseHash; activation_sha256 = $manifestHash
     volume_identity = $actualVolumeIdentity
