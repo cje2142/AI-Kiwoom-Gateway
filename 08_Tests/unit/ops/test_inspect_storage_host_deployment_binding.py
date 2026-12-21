@@ -237,7 +237,7 @@ function Tokenize-CommandLine([string]$Line) {
         + _ps_quote(image_path)
         + "\ntry {\n"
         + "  $tokens = @(Tokenize-CommandLine $line)\n"
-        + "  [ordered]@{ decision='TOKENIZED'; tokens=@($tokens) } | ConvertTo-Json -Compress -Depth 4\n"
+        + "  [ordered]@{ decision='TOKENIZED'; tokens=@($tokens | ForEach-Object { [string]$_ }) } | ConvertTo-Json -Compress -Depth 4\n"
         + "} catch {\n"
         + "  [ordered]@{ decision='TOKENIZE_ERROR'; error_code=[string]$_.Exception.Message; input_length=$line.Length } | ConvertTo-Json -Compress\n"
         + "  exit 1\n"
