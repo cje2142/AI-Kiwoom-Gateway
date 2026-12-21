@@ -1,3 +1,23 @@
+#requires -Version 5.1
+<#
+.SYNOPSIS
+    Performs a read-only Git-only inspection of a Storage Host candidate worktree.
+
+.DESCRIPTION
+    Windows-only, local operator-run utility. The Git executable resolved from
+    PATH is part of the trusted local toolchain; this script does not pin or
+    authenticate the Git executable and must not be treated as Adapter binary
+    authenticity evidence.
+
+    ExpectedBranch is enforced only when HEAD is attached to a branch. A
+    detached worktree is accepted only when HEAD equals ExpectedHead on the
+    initial and second read and the worktree (including untracked files) is
+    clean. In detached mode the ExpectedBranch ref need not exist.
+
+    This script invokes read-only Git inspection commands only. It does not
+    inspect or modify services, processes, Adapter, SCM, Activation,
+    IdentityFile, ACLs, databases, WAL/SHM, Raw data, cursors, or orders.
+#>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][ValidateNotNullOrEmpty()][string]$RepositoryRoot,
