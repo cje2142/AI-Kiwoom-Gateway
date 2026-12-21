@@ -284,7 +284,7 @@ $imagePath = '{0} {1} --activation-file {2} --activation-sha256 {3} --repository
 
 $preview = [ordered]@{
     decision = if ($Apply) { 'READY_TO_APPLY' } else { 'PREFLIGHT_ONLY' }
-    head = $head; source_identity = $sourceIdentity; adapter_sequence = $adapterSequence
+    head = $head; branch_mode = $branchMode; source_identity = $sourceIdentity; adapter_sequence = $adapterSequence
     durable_cursor = $cursor; raw_count = [int]$metadata.raw_count; integrity = $metadata.integrity
     database_sha256 = $databaseHash; activation_sha256 = $manifestHash
     volume_identity = $actualVolumeIdentity
