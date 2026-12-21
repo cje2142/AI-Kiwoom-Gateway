@@ -157,7 +157,7 @@ $script:headCalls = 0
         raise ValueError(f"Unsupported command failure case: {command_failure}")
     prelude = prelude.replace(
         "$script:headCalls = 0",
-        f"$script:headCalls = 0\\n$script:commandFailure = '{command_failure}'",
+        "$script:headCalls = 0" + chr(10) + f"$script:commandFailure = '{command_failure}'",
         1,
     )
 
