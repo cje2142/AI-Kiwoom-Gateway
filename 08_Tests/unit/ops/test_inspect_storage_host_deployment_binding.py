@@ -110,10 +110,14 @@ function global:Test-Path {{
   return $true
 }}
 """
-    # Keep [CmdletBinding()] and param() at the top; inject mocks after param().
-    anchor = "Set-StrictMode -Version Latest"
-    anchor_index = source.index(anchor)
-    source = source[:anchor_index] + harness + "\n" + source[anchor_index:]
+    # Keep [CmdletBinding()] and param() at the top; inject mocks before StrictMode.
+    anchor = "$ErrorActionPreference='Stop'\nSet-StrictMode -Version Latest"
+    assert source.count(anchor) == 1
+    source = source.replace(
+        anchor,
+        harness + "\n" + anchor,
+        1,
+    )
     ps_file = tmp_path / "deployment-binding-test.ps1"
     ps_file.write_text(source, encoding="utf-8")
     return subprocess.run(
@@ -202,7 +206,6 @@ def test_python_executable_missing_reject(tmp_path: Path) -> None:
     expect(case(tmp_path, python_exists=False), "REJECTED")
 
 
-
 def _make_image_path(*, scm_entry: str, activation_arg: str,
                      activation_pin: str, scm_root: str) -> tuple[str, list[str]]:
     """Build a synthetic SCM ImagePath and its independently expected argv."""
@@ -223,17 +226,17 @@ def _make_image_path(*, scm_entry: str, activation_arg: str,
         result = ['"']
         slashes = 0
         for char in value:
-            if char == "\\\\":
+            if char == "\\":
                 slashes += 1
             elif char == '"':
-                result.append("\\\\" * (slashes * 2 + 1))
+                result.append("\\" * (slashes * 2 + 1))
                 result.append('"')
                 slashes = 0
             else:
-                result.append("\\\\" * slashes)
+                result.append("\\" * slashes)
                 slashes = 0
                 result.append(char)
-        result.append("\\\\" * (slashes * 2))
+        result.append("\\" * (slashes * 2))
         result.append('"')
         return "".join(result)
 
@@ -286,6 +289,7 @@ def _parse_powershell(script_path: Path, executable: str) -> None:
         text=True, capture_output=True, check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
 
 def test_production_tokenizer_returns_flat_string_tokens(tmp_path: Path) -> None:
     """The exact production function and call form must return individual argv tokens."""
