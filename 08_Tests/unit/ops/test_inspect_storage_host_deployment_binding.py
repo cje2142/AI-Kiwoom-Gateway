@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -105,14 +106,46 @@ function global:Test-Path {{
   return $true
 }}
 """
-    # A PowerShell script's CmdletBinding/param block must precede executable
-    # statements. Place the mock prelude after the inspector's parameter block.
-    param_marker = ")\n$ErrorActionPreference='Stop'"
-    param_end = source.find(param_marker)
-    if not source.startswith("[CmdletBinding()]") or param_end < 0:
-        raise AssertionError("Inspector parameter block anchor not found.")
-    param_end += 2
-    source = source[:param_end] + harness + source[param_end:]
+    # Locate the closing parenthesis of the script-level param(...) block.
+    # Parentheses are counted outside single/double quoted strings; this avoids
+    # depending on the exact newline or whitespace after the block.
+    param_match = re.search(r"(?m)^\s*param\s*\(", source)
+    if not source.startswith("#requires -Version 5.1") or "[CmdletBinding()]" not in source:
+        raise AssertionError("Inspector script header not found.")
+    if param_match is None:
+        raise AssertionError("Inspector param block not found.")
+    depth = 0
+    quote = None
+    escaped = False
+    param_end = None
+    for index in range(param_match.end() - 1, len(source)):
+        char = source[index]
+        if quote == '"':
+            if char == "`" and not escaped:
+                escaped = True
+                continue
+            if char == '"' and not escaped:
+                quote = None
+            escaped = False
+            continue
+        if quote == "'":
+            if char == "'" and index + 1 < len(source) and source[index + 1] == "'":
+                continue
+            if char == "'":
+                quote = None
+            continue
+        if char in ("'", '"'):
+            quote = char
+        elif char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+            if depth == 0:
+                param_end = index + 1
+                break
+    if param_end is None:
+        raise AssertionError("Inspector param block is unbalanced.")
+    source = source[:param_end] + "\\n" + harness + source[param_end:]
 
     ps_file = tmp_path / "deployment-binding-test.ps1"
     ps_file.write_text(source, encoding="utf-8")
