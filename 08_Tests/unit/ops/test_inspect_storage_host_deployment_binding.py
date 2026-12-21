@@ -109,7 +109,7 @@ function global:Test-Path {{
     # Inject mocked commands immediately after its first ErrorActionPreference assignment.
     anchor = "$ErrorActionPreference='Stop'"
     anchor_index = source.index(anchor) + len(anchor)
-    source = source[:anchor_index] + "\\n" + harness + source[anchor_index:]
+    source = source[:anchor_index] + "\n" + harness + source[anchor_index:]
     ps_file = tmp_path / "deployment-binding-test.ps1"
     ps_file.write_text(source, encoding="utf-8")
     return subprocess.run(
