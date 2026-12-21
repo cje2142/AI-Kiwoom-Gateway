@@ -192,9 +192,10 @@ def case(
     actual_argv = _command_line_to_argv_windows(image_path)
     assert actual_argv == expected_argv
 
-    # Isolate the PowerShell tokenizer from the Inspector's Git/CIM/Activation
-    # flow so a tokenization defect is reported with the exact argv values.
-    tokenizer = r"""
+    # Reproduce the Inspector's exact return/call shape (unary-comma return
+    # plus @(...) assignment) without running the Inspector or touching SCM.
+    production_shape = r"""
+
 function Tokenize-CommandLine([string]$Line) {
  $list=New-Object 'System.Collections.Generic.List[string]'
  $buf=New-Object System.Text.StringBuilder
@@ -227,51 +228,43 @@ function Tokenize-CommandLine([string]$Line) {
  if($buf.Length -gt 0){[void]$list.Add($buf.ToString())}
  return $list.ToArray()
 }
+
+$tokens = @(Tokenize-CommandLine $line)
+[ordered]@{
+  decision = 'TOKENIZED'
+  count = $tokens.Count
+  element_types = @($tokens | ForEach-Object { if ($null -eq $_) { '<null>' } else { $_.GetType().FullName } })
+  tokens = @($tokens | ForEach-Object { [string]$_ })
+} | ConvertTo-Json -Compress -Depth 5
 """
-    # The diagnostic PowerShell receives the exact ImagePath string. It
-    # executes no SCM/CIM, filesystem, Git, service, or Activation operations.
-    tokenizer_path = tmp_path / "tokenizer-diagnostic.ps1"
-    tokenizer_script = (
-        tokenizer
+    production_shape_path = tmp_path / "tokenizer-production-shape.ps1"
+    production_shape_script = (
+        production_shape
         + "\n$line = "
         + _ps_quote(image_path)
-        + "\ntry {\n"
-        + "  $tokens = @(Tokenize-CommandLine $line)\n"
-        + "  [ordered]@{ decision='TOKENIZED'; tokens=@($tokens | ForEach-Object { [string]$_ }) } | ConvertTo-Json -Compress -Depth 4\n"
-        + "} catch {\n"
-        + "  [ordered]@{ decision='TOKENIZE_ERROR'; error_code=[string]$_.Exception.Message; input_length=$line.Length } | ConvertTo-Json -Compress\n"
-        + "  exit 1\n"
-        + "}\n"
+        + "\n"
     )
-    tokenizer_path.write_text(tokenizer_script, encoding="utf-8")
+    production_shape_path.write_text(production_shape_script, encoding="utf-8")
     ps_exe = powershell()
-    _parse_powershell(tokenizer_path, ps_exe)
-    diagnostic = subprocess.run(
+    _parse_powershell(production_shape_path, ps_exe)
+    production_shape_result = subprocess.run(
         [ps_exe, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-         "-File", str(tokenizer_path)],
+         "-File", str(production_shape_path)],
         text=True, capture_output=True, check=False,
     )
-    diagnostic_lines = [
-        line for line in diagnostic.stdout.splitlines()
-        if line.strip().startswith("{")
-    ]
-    if not diagnostic_lines:
+    shape_lines = [line for line in production_shape_result.stdout.splitlines()
+                   if line.strip().startswith("{")]
+    if production_shape_result.returncode != 0 or not shape_lines:
         raise AssertionError(
-            "PowerShell tokenizer diagnostic emitted no JSON.\\n"
-            + diagnostic.stdout + diagnostic.stderr
+            "PowerShell production-shape diagnostic failed.\\n"
+            + production_shape_result.stdout + production_shape_result.stderr
         )
-    tokenizer_result = json.loads(diagnostic_lines[-1])
-    if diagnostic.returncode != 0 or tokenizer_result.get("decision") != "TOKENIZED":
+    shape = json.loads(shape_lines[-1])
+    if shape.get("tokens") != expected_argv:
         raise AssertionError(
-            "PowerShell tokenizer rejected the Windows API ImagePath: "
-            + json.dumps(tokenizer_result, ensure_ascii=False)
-            + "\\nINPUT=" + repr(image_path)
-        )
-    if tokenizer_result.get("tokens") != expected_argv:
-        raise AssertionError(
-            "PowerShell tokenizer argv mismatch.\\n"
+            "Inspector exact return/call shape does not reproduce Windows argv.\\n"
             + "EXPECTED=" + json.dumps(expected_argv, ensure_ascii=False)
-            + "\\nACTUAL=" + json.dumps(tokenizer_result.get("tokens"), ensure_ascii=False)
+            + "\\nACTUAL=" + json.dumps(shape, ensure_ascii=False)
             + "\\nINPUT=" + repr(image_path)
         )
 
