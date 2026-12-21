@@ -300,9 +300,13 @@ def test_success_output_is_sanitized_and_contains_no_path_or_identity(
     assert "installation_id" not in rendered.lower()
     assert "activation" not in rendered.lower()
 
-def _real_git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+def _real_git(
+    git_executable: str,
+    repo: Path,
+    *args: str,
+) -> subprocess.CompletedProcess[str]:
     result = subprocess.run(
-        ["git", "-C", str(repo), *args],
+        [git_executable, "-C", str(repo), *args],
         text=True,
         capture_output=True,
         check=False,
@@ -333,18 +337,18 @@ def _real_git_candidate(
         capture_output=True,
         check=True,
     )
-    _real_git(repo, "config", "user.name", "Gateway Test")
-    _real_git(repo, "config", "user.email", "gateway-test@example.invalid")
-    _real_git(repo, "checkout", "-b", EXPECTED_BRANCH)
+    _real_git(git_executable, repo, "config", "user.name", "Gateway Test")
+    _real_git(git_executable, repo, "config", "user.email", "gateway-test@example.invalid")
+    _real_git(git_executable, repo, "checkout", "-b", EXPECTED_BRANCH)
     (repo / "candidate.txt").write_text("isolated candidate\n", encoding="utf-8")
-    _real_git(repo, "add", "candidate.txt")
-    _real_git(repo, "commit", "-m", "create isolated candidate")
-    head = _real_git(repo, "rev-parse", "--verify", "HEAD").stdout.strip()
+    _real_git(git_executable, repo, "add", "candidate.txt")
+    _real_git(git_executable, repo, "commit", "-m", "create isolated candidate")
+    head = _real_git(git_executable, repo, "rev-parse", "--verify", "HEAD").stdout.strip()
 
     if detached:
-        _real_git(repo, "checkout", "--detach", head)
+        _real_git(git_executable, repo, "checkout", "--detach", head)
         if remove_expected_branch:
-            _real_git(repo, "branch", "-D", EXPECTED_BRANCH)
+            _real_git(git_executable, repo, "branch", "-D", EXPECTED_BRANCH)
 
     command = [
         powershell_executable,
