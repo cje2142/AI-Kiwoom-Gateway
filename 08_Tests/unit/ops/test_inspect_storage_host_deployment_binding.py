@@ -75,7 +75,7 @@ def case(tmp_path: Path, *, scm_entry: str = ENTRYPOINT,
 
     source = SCRIPT.read_text(encoding="utf-8")
     # Replace the external Git-only child invocation by a deterministic result.
-    start = '$gitOutput=@(& powershell.exe'
+    start = '$gitOut=@(& powershell.exe'
     end = '$gitExit=$LASTEXITCODE'
     start_index, end_index = source.find(start), source.find(end)
     assert start_index >= 0 and end_index > start_index
@@ -84,7 +84,12 @@ def case(tmp_path: Path, *, scm_entry: str = ENTRYPOINT,
         if git_accept else
         '{"decision":"REJECTED","head_match":false,"clean":false,"git_checks_passed":false}'
     )
-    source = source[:start_index] + f"$gitOutput=@('{git_json}')\n  $gitExit=0" + source[end_index + len(end):]
+    git_stub = (
+        f"$gitOut=@('{git_json}'); $gitExit=0"
+        if git_accept else
+        f"$gitOut=@('{git_json}'); $gitExit=1"
+    )
+    source = source[:start_index] + git_stub + source[end_index + len(end):]
 
     # Redirect only the candidate EntryPoint file hash read to a tmp_path fixture.
     source = source.replace(
@@ -93,7 +98,6 @@ def case(tmp_path: Path, *, scm_entry: str = ENTRYPOINT,
     ).replace("__ENTRY_FIXTURE__", str(entry_file).replace("'", "''"))
 
     harness = f"""
-$ErrorActionPreference='Stop'
 function global:Get-CimInstance {{
   if ({service_count} -ne 1) {{ return @() }}
   return [pscustomobject]@{{ PathName = '{image_path.replace("'", "''")}' }}
@@ -105,8 +109,12 @@ function global:Test-Path {{
   return $true
 }}
 """
+    # Insert mocks after the complete production parameter block, never before it.
+    anchor = "$ErrorActionPreference='Stop'\nSet-StrictMode -Version Latest"
+    assert source.count(anchor) == 1
+    source = source.replace(anchor, harness + "\n" + anchor, 1)
     ps_file = tmp_path / "deployment-binding-test.ps1"
-    ps_file.write_text(harness + source, encoding="utf-8")
+    ps_file.write_text(source, encoding="utf-8")
     return subprocess.run(
         [
             powershell(), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
@@ -197,7 +205,7 @@ def test_production_tokenizer_returns_flat_string_tokens(tmp_path: Path) -> None
     """The exact production function and call form must return individual argv tokens."""
     image_path, expected_argv = _make_image_path(
         scm_entry=ENTRYPOINT,
-        activation_arg=str(tmp_path / "activation.json"),
+        activation_arg=r"C:\\AIKG-Test\\activation.json",
         activation_pin="a" * 64,
         scm_root=CANDIDATE,
     )
@@ -212,10 +220,14 @@ def test_production_tokenizer_returns_flat_string_tokens(tmp_path: Path) -> None
         tokenizer_function
         + "\n$line = " + _ps_quote(image_path)
         + "\n$tokens = @(Tokenize-CommandLine ([string]$line))"
-        + "\n[ordered]@{ count=$tokens.Count; "
-        + "element_types=@($tokens | ForEach-Object { $_.GetType().FullName }); "
-        + "tokens=@($tokens | ForEach-Object { [string]$_ }) } "
-        + "| ConvertTo-Json -Compress -Depth 5\n"
+        + "\nWrite-Output ('DIAG_IMAGEPATH=' + $line)"
+        + "\nWrite-Output ('DIAG_TOKEN_COUNT=' + $tokens.Count)"
+        + "\nfor ($diagIndex = 0; $diagIndex -lt $tokens.Count; $diagIndex++) {"
+        + "\n  Write-Output ('DIAG_TOKEN[' + $diagIndex + ']=' + [string]$tokens[$diagIndex])"
+        + "\n}"
+        + "\n$entrypointTokens=@($tokens | Where-Object { [IO.Path]::GetFileName([string]$_) -ieq 'storage_host_service_entrypoint.py' })"
+        + "\nWrite-Output ('DIAG_ENTRYPOINT_MATCH_COUNT=' + $entrypointTokens.Count)"
+        + "\n[ordered]@{ count=$tokens.Count; element_types=@($tokens | ForEach-Object { $_.GetType().FullName }); tokens=@($tokens | ForEach-Object { [string]$_ }) } | ConvertTo-Json -Compress -Depth 5\n"
     )
     diagnostic_path = tmp_path / "production-tokenizer-regression.ps1"
     diagnostic_path.write_text(script, encoding="utf-8")
@@ -314,43 +326,3 @@ def _parse_powershell(script_path: Path, executable: str) -> None:
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def test_production_tokenizer_returns_flat_string_tokens(tmp_path: Path) -> None:
-    """Exercise the exact production Tokenize-CommandLine function and caller."""
-    image_path, expected_argv = _make_image_path(
-        scm_entry=ENTRYPOINT,
-        activation_arg=str(tmp_path / "activation.json"),
-        activation_pin="a" * 64,
-        scm_root=CANDIDATE,
-    )
-    assert _command_line_to_argv_windows(image_path) == expected_argv
-
-    production = SCRIPT.read_text(encoding="utf-8")
-    start = production.index("function Tokenize-CommandLine([string]$Line) {")
-    end = production.index("\\nfunction One-Arg(", start)
-    function_source = production[start:end]
-    diagnostic = (
-        function_source
-        + "\\n$line = " + _ps_quote(image_path)
-        + "\\n$tokens = @(Tokenize-CommandLine ([string]$line))"
-        + "\\n[ordered]@{ count=$tokens.Count; "
-        + "types=@($tokens | ForEach-Object { $_.GetType().FullName }); "
-        + "tokens=@($tokens | ForEach-Object { [string]$_ }) } "
-        + "| ConvertTo-Json -Compress -Depth 5\\n"
-    )
-    diagnostic_path = tmp_path / "production-tokenizer-diagnostic.ps1"
-    diagnostic_path.write_text(diagnostic, encoding="utf-8")
-    ps = powershell()
-    _parse_powershell(diagnostic_path, ps)
-    result = subprocess.run(
-        [ps, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-         "-File", str(diagnostic_path)],
-        text=True, capture_output=True, check=False,
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
-    rows = [line for line in result.stdout.splitlines()
-            if line.strip().startswith("{")]
-    assert rows, result.stdout + result.stderr
-    payload = json.loads(rows[-1])
-    assert payload["count"] == len(expected_argv), payload
-    assert payload["tokens"] == expected_argv, payload
-    assert all(value == "System.String" for value in payload["types"]), payload
