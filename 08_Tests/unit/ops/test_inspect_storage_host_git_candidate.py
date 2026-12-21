@@ -152,22 +152,30 @@ $script:headCalls = 0
     for token, value in substitutions.items():
         prelude = prelude.replace(token, value)
 
-    # Inject command-specific failure after constructing the mocked Git function.
-    if command_failure == "top":
-        prelude = prelude.replace(
-            "if ($GitArgs -contains '--show-toplevel') {\n                return '__TOP_LEVEL__'",
-            "if ($GitArgs -contains '--show-toplevel') {\n                $global:LASTEXITCODE = 128; return"
-        )
-    elif command_failure == "head":
-        prelude = prelude.replace(
+    # Inject command-specific failure into the parsed subcommand dispatch.
+    failure_injections = {
+        "top": (
+            "if ($commandArgs -contains '--show-toplevel') {\n"
+            "                $global:LASTEXITCODE = 0",
+            "if ($commandArgs -contains '--show-toplevel') {\n"
+            "                $global:LASTEXITCODE = 128",
+        ),
+        "head": (
             "$global:LASTEXITCODE = __INITIAL_HEAD_EXIT__",
-            "$global:LASTEXITCODE = 128"
-        )
-    elif command_failure == "branch_ref":
-        prelude = prelude.replace(
+            "$global:LASTEXITCODE = 128",
+        ),
+        "branch_ref": (
             "$global:LASTEXITCODE = __BRANCH_REF_EXIT__",
-            "$global:LASTEXITCODE = 128"
-        )
+            "$global:LASTEXITCODE = 128",
+        ),
+    }
+    if command_failure:
+        if command_failure not in failure_injections:
+            raise ValueError(f"Unsupported command failure case: {command_failure}")
+        old_fragment, new_fragment = failure_injections[command_failure]
+        if old_fragment not in prelude:
+            raise ValueError(f"Failure injection target not found: {command_failure}")
+        prelude = prelude.replace(old_fragment, new_fragment, 1)
 
     ps_script = prelude + "\n" + script_body + "\n"
     script_path = tmp_path / "inspector-test.ps1"
