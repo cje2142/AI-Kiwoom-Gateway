@@ -61,7 +61,8 @@ $ExpectedHead = '__EXPECTED_HEAD__'
 $ExpectedBranch = '__EXPECTED_BRANCH__'
 function global:Test-Path {
     param([string]$LiteralPath, [string]$PathType)
-    return __ROOT_EXISTS__
+    if ($LiteralPath -eq $RepositoryRoot) { return __ROOT_EXISTS__ }
+    return $true
 }
 function global:git {
     param(
@@ -195,6 +196,8 @@ def _assert_rejected(result: subprocess.CompletedProcess[str]) -> None:
     payload = _payload(result)
     assert payload["decision"] == "REJECTED"
     assert payload["git_checks_passed"] is False
+    assert "error_code" in payload
+    assert "error" not in payload
 
 
 def test_exact_attached_branch_and_branch_ref_are_accepted(tmp_path: Path) -> None:
