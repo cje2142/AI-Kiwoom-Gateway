@@ -191,3 +191,46 @@ def test_git_candidate_rejected_fail_closed(tmp_path: Path) -> None:
 
 def test_python_executable_missing_reject(tmp_path: Path) -> None:
     expect(case(tmp_path, python_exists=False), "REJECTED")
+
+
+def test_production_tokenizer_returns_flat_string_tokens(tmp_path: Path) -> None:
+    """The exact production function and call form must return individual argv tokens."""
+    image_path, expected_argv = _make_image_path(
+        scm_entry=ENTRYPOINT,
+        activation_arg=str(tmp_path / "activation.json"),
+        activation_pin="a" * 64,
+        scm_root=CANDIDATE,
+    )
+    # The Windows API provides the independent expected argv for this fixture.
+    assert _command_line_to_argv_windows(image_path) == expected_argv
+
+    source = SCRIPT.read_text(encoding="utf-8")
+    tokenizer_start = source.index("function Tokenize-CommandLine([string]$Line) {")
+    tokenizer_end = source.index("\nfunction One-Arg(", tokenizer_start)
+    tokenizer_function = source[tokenizer_start:tokenizer_end]
+    script = (
+        tokenizer_function
+        + "\n$line = " + _ps_quote(image_path)
+        + "\n$tokens = @(Tokenize-CommandLine ([string]$line))"
+        + "\n[ordered]@{ count=$tokens.Count; "
+        + "element_types=@($tokens | ForEach-Object { $_.GetType().FullName }); "
+        + "tokens=@($tokens | ForEach-Object { [string]$_ }) } "
+        + "| ConvertTo-Json -Compress -Depth 5\n"
+    )
+    diagnostic_path = tmp_path / "production-tokenizer-regression.ps1"
+    diagnostic_path.write_text(script, encoding="utf-8")
+    ps_exe = powershell()
+    _parse_powershell(diagnostic_path, ps_exe)
+    result = subprocess.run(
+        [ps_exe, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+         "-File", str(diagnostic_path)],
+        text=True, capture_output=True, check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    json_lines = [line for line in result.stdout.splitlines()
+                  if line.strip().startswith("{")]
+    assert json_lines, result.stdout + result.stderr
+    payload = json.loads(json_lines[-1])
+    assert payload["count"] == len(expected_argv), payload
+    assert payload["tokens"] == expected_argv, payload
+    assert all(kind == "System.String" for kind in payload["element_types"]), payload
