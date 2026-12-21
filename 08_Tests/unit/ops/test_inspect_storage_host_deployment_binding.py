@@ -205,7 +205,7 @@ def test_production_tokenizer_returns_flat_string_tokens(tmp_path: Path) -> None
     """The exact production function and call form must return individual argv tokens."""
     image_path, expected_argv = _make_image_path(
         scm_entry=ENTRYPOINT,
-        activation_arg=r"C:\\AIKG-Test\\activation.json",
+        activation_arg=r"C:\AIKG-Test\activation.json",
         activation_pin="a" * 64,
         scm_root=CANDIDATE,
     )
