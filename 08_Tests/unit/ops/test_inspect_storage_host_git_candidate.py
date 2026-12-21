@@ -276,7 +276,15 @@ def test_missing_repository_root_is_rejected(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("command", ["top", "head", "branch_ref"])
 def test_git_command_failures_are_rejected(tmp_path: Path, command: str) -> None:
-    _assert_rejected(_run_inspector(tmp_path, command_failure=command))
+    # The branch-ref lookup is only reached for an attached expected branch.
+    symbolic_exit = 0 if command == "branch_ref" else 1
+    _assert_rejected(
+        _run_inspector(
+            tmp_path,
+            command_failure=command,
+            symbolic_exit=symbolic_exit,
+        )
+    )
 
 
 def test_success_output_is_sanitized_and_contains_no_path_or_identity(
