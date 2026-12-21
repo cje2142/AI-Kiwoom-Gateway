@@ -51,8 +51,10 @@ def _run_guard(
     expected_head = "a" * 40
     attached = mode == "ATTACHED"
     symbolic_exit = (0 if attached else 1) if symbolic_exit is None else symbolic_exit
-    head_results = head_results or [(0, head)]
-    branch_ref_result = branch_ref_result or (0, branch_head if branch_head is not None else head)
+    head_results = head_results if head_results is not None else [(0, head)]
+    branch_ref_result = branch_ref_result or (
+        0, branch_head if branch_head is not None else head
+    )
 
     prelude = r"""
 $ErrorActionPreference = 'Stop'
@@ -96,20 +98,17 @@ function global:git {
                 }
                 return '__BRANCH_REF_SHA__'
             }
-            if ($script:headCalls -ge __HEAD_RESULT_COUNT__) {
-                $global:LASTEXITCODE = 128
-                [Console]::Error.WriteLine('unexpected extra rev-parse call')
-                return
-            }
-            $resultIndex = $script:headCalls
+
+            $headIndex = $script:headCalls
             $script:headCalls++
-            $result = @(__HEAD_RESULTS__)[ $resultIndex ]
-            $global:LASTEXITCODE = [int]$result.Exit
-            if ($global:LASTEXITCODE -ne 0) {
-                [Console]::Error.WriteLine('synthetic HEAD lookup failure')
-                return
+            switch ($headIndex) {
+__HEAD_CASES__
+                default {
+                    $global:LASTEXITCODE = 128
+                    [Console]::Error.WriteLine('unexpected extra rev-parse call')
+                    return
+                }
             }
-            return [string]$result.Value
         }
         'symbolic-ref' {
             $global:LASTEXITCODE = __SYMBOLIC_EXIT__
@@ -135,25 +134,43 @@ function global:git {
     }
 }
 """
-    head_json = json.dumps([{"Exit": rc, "Value": value} for rc, value in head_results])
+    cases = []
+    for index, (exit_code, value) in enumerate(head_results):
+        escaped = value.replace("'", "''")
+        cases.append(
+            f"""                {index} {{
+                    $global:LASTEXITCODE = {exit_code}
+                    if ($global:LASTEXITCODE -ne 0) {{
+                        [Console]::Error.WriteLine('synthetic HEAD lookup failure')
+                        return
+                    }}
+                    return '{escaped}'
+                }}"""
+        )
+
     substitutions = {
         "__EXPECTED_HEAD__": expected_head,
         "__EXPECTED_BRANCH__": expected_branch,
-        "__BRANCH_NAME__": branch or expected_branch,
+        "__BRANCH_NAME__": (branch or expected_branch).replace("'", "''"),
         "__SYMBOLIC_EXIT__": str(symbolic_exit),
         "__BRANCH_REF_EXIT__": str(branch_ref_result[0]),
-        "__BRANCH_REF_SHA__": branch_ref_result[1],
-        "__HEAD_RESULTS__": head_json,
-        "__HEAD_RESULT_COUNT__": str(len(head_results)),
+        "__BRANCH_REF_SHA__": branch_ref_result[1].replace("'", "''"),
+        "__HEAD_CASES__": "\n".join(cases),
         "__STATUS_EXIT__": str(status_exit),
         "__DIRTY_TEXT__": dirty.replace("'", "''"),
     }
     for token, value in substitutions.items():
         prelude = prelude.replace(token, value)
-    # Run only the extracted Git guard; no Manager runtime, Adapter, SCM, or DB code.
-    ps_script = prelude + "\n" + guard + "\nWrite-Output ('GUARD_PASS:' + $branchMode)\n"
+
+    ps_script = (
+        prelude
+        + "\n"
+        + guard
+        + "\nWrite-Output ('GUARD_PASS:' + $branchMode)\n"
+    )
     script_path = tmp_path / "guard-test.ps1"
     script_path.write_text(ps_script, encoding="utf-8")
+
     return subprocess.run(
         [
             _powershell_executable(),
@@ -168,6 +185,7 @@ function global:git {
         capture_output=True,
         check=False,
     )
+
 
 def _assert_pass(result: subprocess.CompletedProcess[str], expected_mode: str) -> None:
     assert result.returncode == 0, result.stdout + result.stderr
