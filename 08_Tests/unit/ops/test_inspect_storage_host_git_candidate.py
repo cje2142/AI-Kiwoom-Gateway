@@ -73,25 +73,31 @@ function global:git {
         [Parameter(ValueFromRemainingArguments = $true)]
         [string[]]$GitArgs
     )
-    $command = $null
+    # Resolve the Git subcommand only after the wrapper's -c and -C arguments.
+    $commandIndex = -1
     for ($i = 0; $i -lt $GitArgs.Count; $i++) {
         if (@('rev-parse', 'symbolic-ref', 'status') -ccontains [string]$GitArgs[$i]) {
-            $command = [string]$GitArgs[$i]
+            $commandIndex = $i
             break
         }
     }
-    if ($null -eq $command) {
+    if ($commandIndex -lt 0) {
         $global:LASTEXITCODE = 128
         return
+    }
+    $command = [string]$GitArgs[$commandIndex]
+    $commandArgs = @()
+    if ($commandIndex + 1 -lt $GitArgs.Count) {
+        $commandArgs = @($GitArgs[($commandIndex + 1)..($GitArgs.Count - 1)])
     }
     $global:LASTEXITCODE = 0
     switch ($command) {
         'rev-parse' {
-            if ($GitArgs -contains '--show-toplevel') {
+            if ($commandArgs -contains '--show-toplevel') {
                 $global:LASTEXITCODE = 0
                 return '__TOP_LEVEL__'
             }
-            if ($GitArgs -contains 'refs/heads/__EXPECTED_BRANCH__') {
+            if ($commandArgs -contains 'refs/heads/__EXPECTED_BRANCH__') {
                 $global:LASTEXITCODE = __BRANCH_REF_EXIT__
                 if ($global:LASTEXITCODE -ne 0) { return }
                 return '__BRANCH_REF_SHA__'
