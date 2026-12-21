@@ -31,8 +31,12 @@ def _extract_script() -> str:
     source = SCRIPT.read_text(encoding="utf-8")
     marker = "try {"
     start = source.index(marker)
-    end = source.index("\ncatch {", start)
-    return source[start:end].rstrip()
+    # Preserve the complete try/catch pair. Cutting at the catch clause
+    # produces an invalid PowerShell script and masks every behavior test.
+    script_body = source[start:].rstrip()
+    if "\ncatch {" not in script_body:
+        raise ValueError("Inspector try/catch block is incomplete.")
+    return script_body
 
 
 def _run_inspector(
