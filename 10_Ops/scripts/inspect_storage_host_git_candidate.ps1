@@ -65,7 +65,7 @@ try {
         }
         $branchMode = 'DETACHED_EXACT_SHA'
     } else {
-        throw "Git symbolic-ref failed ambiguously (exit=$symbolicExit)."
+        throw 'SYMBOLIC_REF_ERROR'
     }
 
     $statusOutput = @(& git -c "safe.directory=$requestedRoot" -C $requestedRoot status --porcelain --untracked-files=all 2>$null)
