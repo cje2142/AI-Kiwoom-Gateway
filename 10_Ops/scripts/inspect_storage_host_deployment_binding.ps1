@@ -59,14 +59,14 @@ function Tokenize-CommandLine([string]$Line) {
  if($buf.Length -gt 0){[void]$list.Add($buf.ToString())}
  $list.ToArray()
 }
-function One-Arg([string[]]$Args,[string]$Key) {
+function One-Arg([string[]]$ArgumentItems,[string]$Key) {
  $values=New-Object 'System.Collections.Generic.List[string]'
- for($i=0;$i -lt $Args.Length;$i++){
-  if($Args[$i] -ceq $Key){
-   if(($i+1)-ge $Args.Length -or $Args[$i+1].StartsWith('--')){throw 'SCM_ARGUMENT_INVALID'}
-   [void]$values.Add($Args[$i+1])
-  } elseif($Args[$i].StartsWith($Key+'=',[StringComparison]::Ordinal)){
-   [void]$values.Add($Args[$i].Substring($Key.Length+1))
+ for($i=0;$i -lt $ArgumentItems.Length;$i++){
+  if($ArgumentItems[$i] -ceq $Key){
+   if(($i+1)-ge $ArgumentItems.Length -or $ArgumentItems[$i+1].StartsWith('--')){throw 'SCM_ARGUMENT_INVALID'}
+   [void]$values.Add($ArgumentItems[$i+1])
+  } elseif($ArgumentItems[$i].StartsWith($Key+'=',[StringComparison]::Ordinal)){
+   [void]$values.Add($ArgumentItems[$i].Substring($Key.Length+1))
   }
  }
  if($values.Count -ne 1 -or [string]::IsNullOrWhiteSpace($values[0])){throw 'SCM_ARGUMENT_INVALID'}
@@ -109,7 +109,7 @@ try {
  $state.scm_service_found=$true
  $tokens=@(Tokenize-CommandLine ([string]$services[0].PathName))
  if($tokens.Count -lt 2){throw 'SCM_IMAGEPATH_INVALID'}
- $entryTokens=@($tokens|Where-Object{$_ -match '(^|[\/])storage_host_service_entrypoint\.py$'})
+$entryTokens=@($tokens|Where-Object{[IO.Path]::GetFileName([string]$_) -ieq 'storage_host_service_entrypoint.py'})
  if($entryTokens.Count -ne 1){throw 'SCM_ENTRYPOINT_INVALID'}
  $entryIndex=[Array]::IndexOf($tokens,[string]$entryTokens[0])
  if($entryIndex -lt 1){throw 'SCM_IMAGEPATH_INVALID'}

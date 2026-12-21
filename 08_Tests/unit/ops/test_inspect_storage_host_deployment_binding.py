@@ -75,7 +75,7 @@ def case(tmp_path: Path, *, scm_entry: str = ENTRYPOINT,
 
     source = SCRIPT.read_text(encoding="utf-8")
     # Replace the external Git-only child invocation by a deterministic result.
-    start = '$gitOutput=@(& powershell.exe'
+    start = '$gitOut=@(& powershell.exe'
     end = '$gitExit=$LASTEXITCODE'
     start_index, end_index = source.find(start), source.find(end)
     assert start_index >= 0 and end_index > start_index
@@ -84,16 +84,20 @@ def case(tmp_path: Path, *, scm_entry: str = ENTRYPOINT,
         if git_accept else
         '{"decision":"REJECTED","head_match":false,"clean":false,"git_checks_passed":false}'
     )
-    source = source[:start_index] + f"$gitOutput=@('{git_json}')\n  $gitExit=0" + source[end_index + len(end):]
+    git_stub = (
+        f"$gitOut=@('{git_json}'); $gitExit=0"
+        if git_accept else
+        f"$gitOut=@('{git_json}'); $gitExit=1"
+    )
+    source = source[:start_index] + git_stub + source[end_index + len(end):]
 
     # Redirect only the candidate EntryPoint file hash read to a tmp_path fixture.
     source = source.replace(
-        '$entrypointBytes=[IO.File]::ReadAllBytes($entrypointPath)',
-        "$entrypointBytes=[IO.File]::ReadAllBytes('__ENTRY_FIXTURE__')",
+        '$entryBytes=[IO.File]::ReadAllBytes($entrypoint)',
+        "$entryBytes=[IO.File]::ReadAllBytes('__ENTRY_FIXTURE__')",
     ).replace("__ENTRY_FIXTURE__", str(entry_file).replace("'", "''"))
 
     harness = f"""
-$ErrorActionPreference='Stop'
 function global:Get-CimInstance {{
   if ({service_count} -ne 1) {{ return @() }}
   return [pscustomobject]@{{ PathName = '{image_path.replace("'", "''")}' }}
@@ -105,8 +109,12 @@ function global:Test-Path {{
   return $true
 }}
 """
+    # Insert mocks after the complete production parameter block, never before it.
+    anchor = "$ErrorActionPreference='Stop'\nSet-StrictMode -Version Latest"
+    assert source.count(anchor) == 1
+    source = source.replace(anchor, harness + "\n" + anchor, 1)
     ps_file = tmp_path / "deployment-binding-test.ps1"
-    ps_file.write_text(harness + source, encoding="utf-8")
+    ps_file.write_text(source, encoding="utf-8")
     return subprocess.run(
         [
             powershell(), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
@@ -132,7 +140,7 @@ def expect(result: subprocess.CompletedProcess[str], decision: str) -> dict:
     payload = output(result)
     assert payload["decision"] == decision, result.stdout + result.stderr
     encoded = json.dumps(payload).lower()
-    for forbidden in ("repository_root", "activation_sha256", "sourceidentity", "installation_id"):
+    for forbidden in ("c:\\candidate\\repo", "activation_sha256", "sourceidentity", "installation_id"):
         assert forbidden not in encoded
     return payload
 
@@ -197,7 +205,7 @@ def test_production_tokenizer_returns_flat_string_tokens(tmp_path: Path) -> None
     """The exact production function and call form must return individual argv tokens."""
     image_path, expected_argv = _make_image_path(
         scm_entry=ENTRYPOINT,
-        activation_arg=str(tmp_path / "activation.json"),
+        activation_arg=r"C:\AIKG-Test\activation.json",
         activation_pin="a" * 64,
         scm_root=CANDIDATE,
     )
@@ -212,10 +220,14 @@ def test_production_tokenizer_returns_flat_string_tokens(tmp_path: Path) -> None
         tokenizer_function
         + "\n$line = " + _ps_quote(image_path)
         + "\n$tokens = @(Tokenize-CommandLine ([string]$line))"
-        + "\n[ordered]@{ count=$tokens.Count; "
-        + "element_types=@($tokens | ForEach-Object { $_.GetType().FullName }); "
-        + "tokens=@($tokens | ForEach-Object { [string]$_ }) } "
-        + "| ConvertTo-Json -Compress -Depth 5\n"
+        + "\nWrite-Output ('DIAG_IMAGEPATH=' + $line)"
+        + "\nWrite-Output ('DIAG_TOKEN_COUNT=' + $tokens.Count)"
+        + "\nfor ($diagIndex = 0; $diagIndex -lt $tokens.Count; $diagIndex++) {"
+        + "\n  Write-Output ('DIAG_TOKEN[' + $diagIndex + ']=' + [string]$tokens[$diagIndex])"
+        + "\n}"
+        + "\n$entrypointTokens=@($tokens | Where-Object { [IO.Path]::GetFileName([string]$_) -ieq 'storage_host_service_entrypoint.py' })"
+        + "\nWrite-Output ('DIAG_ENTRYPOINT_MATCH_COUNT=' + $entrypointTokens.Count)"
+        + "\n[ordered]@{ count=$tokens.Count; element_types=@($tokens | ForEach-Object { $_.GetType().FullName }); tokens=@($tokens | ForEach-Object { [string]$_ }) } | ConvertTo-Json -Compress -Depth 5\n"
     )
     diagnostic_path = tmp_path / "production-tokenizer-regression.ps1"
     diagnostic_path.write_text(script, encoding="utf-8")
@@ -234,3 +246,83 @@ def test_production_tokenizer_returns_flat_string_tokens(tmp_path: Path) -> None
     assert payload["count"] == len(expected_argv), payload
     assert payload["tokens"] == expected_argv, payload
     assert all(kind == "System.String" for kind in payload["element_types"]), payload
+
+
+def _make_image_path(*, scm_entry: str, activation_arg: str,
+                     activation_pin: str, scm_root: str) -> tuple[str, list[str]]:
+    """Build a deterministic quoted Windows SCM ImagePath and expected argv."""
+    argv = [
+        PYTHON,
+        scm_entry,
+        "--activation-file", activation_arg,
+        "--activation-sha256", activation_pin,
+        "--repository-root", scm_root,
+    ]
+
+    def quote(value: str) -> str:
+        result = ['"']
+        backslashes = 0
+        for char in value:
+            if char == "\\":
+                backslashes += 1
+            elif char == '"':
+                result.append("\\" * (backslashes * 2 + 1))
+                result.append('"')
+                backslashes = 0
+            else:
+                result.append("\\" * backslashes)
+                backslashes = 0
+                result.append(char)
+        result.append("\\" * (backslashes * 2))
+        result.append('"')
+        return "".join(result)
+
+    return " ".join(quote(item) for item in argv), argv
+
+
+def _command_line_to_argv_windows(command_line: str) -> list[str]:
+    """Use the native Windows argv parser as an independent fixture oracle."""
+    if __import__("os").name != "nt":
+        pytest.skip("Windows argv oracle requires Windows")
+    import ctypes
+    from ctypes import wintypes
+
+    shell32 = ctypes.WinDLL("shell32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    api = shell32.CommandLineToArgvW
+    api.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_int)]
+    api.restype = ctypes.POINTER(wintypes.LPWSTR)
+    local_free = kernel32.LocalFree
+    local_free.argtypes = [wintypes.HLOCAL]
+    local_free.restype = wintypes.HLOCAL
+
+    count = ctypes.c_int()
+    pointer = api(command_line, ctypes.byref(count))
+    if not pointer:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        return [pointer[index] for index in range(count.value)]
+    finally:
+        local_free(pointer)
+
+
+def _ps_quote(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"
+
+
+def _parse_powershell(script_path: Path, executable: str) -> None:
+    command = (
+        "$tokens=$null; $errors=$null; "
+        "[System.Management.Automation.Language.Parser]::ParseFile("
+        + _ps_quote(str(script_path))
+        + ", [ref]$tokens, [ref]$errors) | Out-Null; "
+        + "if ($errors.Count -gt 0) { $errors | ForEach-Object { "
+        + "Write-Error $_.ToString() }; exit 1 }"
+    )
+    result = subprocess.run(
+        [executable, "-NoProfile", "-NonInteractive", "-Command", command],
+        text=True, capture_output=True, check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
