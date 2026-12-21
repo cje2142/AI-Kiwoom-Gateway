@@ -75,7 +75,7 @@ def case(tmp_path: Path, *, scm_entry: str = ENTRYPOINT,
 
     source = SCRIPT.read_text(encoding="utf-8")
     # Replace the external Git-only child invocation by a deterministic result.
-    start = '$gitOutput=@(& powershell.exe'
+    start = '$gitOut=@(& powershell.exe'
     end = '$gitExit=$LASTEXITCODE'
     start_index, end_index = source.find(start), source.find(end)
     assert start_index >= 0 and end_index > start_index
