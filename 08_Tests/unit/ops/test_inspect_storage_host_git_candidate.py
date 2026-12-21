@@ -98,17 +98,18 @@ function global:git {
     switch ($command) {
         'rev-parse' {
             if ($commandArgs -contains '--show-toplevel') {
-                $global:LASTEXITCODE = 0
+                $global:LASTEXITCODE = if ($script:commandFailure -eq 'top') { 128 } else { 0 }
+                if ($global:LASTEXITCODE -ne 0) { return }
                 return '__TOP_LEVEL__'
             }
             if ($commandArgs -contains 'refs/heads/__EXPECTED_BRANCH__') {
-                $global:LASTEXITCODE = __BRANCH_REF_EXIT__
+                $global:LASTEXITCODE = if ($script:commandFailure -eq 'branch_ref') { 128 } else { __BRANCH_REF_EXIT__ }
                 if ($global:LASTEXITCODE -ne 0) { return }
                 return '__BRANCH_REF_SHA__'
             }
             if ($script:headCalls -eq 0) {
                 $script:headCalls++
-                $global:LASTEXITCODE = __INITIAL_HEAD_EXIT__
+                $global:LASTEXITCODE = if ($script:commandFailure -eq 'head') { 128 } else { __INITIAL_HEAD_EXIT__ }
                 if ($global:LASTEXITCODE -ne 0) { return }
                 return '__INITIAL_HEAD__'
             }
@@ -152,36 +153,13 @@ $script:headCalls = 0
     for token, value in substitutions.items():
         prelude = prelude.replace(token, value)
 
-    # Inject command-specific failure into the parsed subcommand dispatch.
-    failure_injections = {
-        "top": (
-            "if ($commandArgs -contains '--show-toplevel') {\n"
-            "                $global:LASTEXITCODE = 0",
-            "if ($commandArgs -contains '--show-toplevel') {\n"
-            "                $global:LASTEXITCODE = 128",
-        ),
-        "head": (
-            "if ($script:headCalls -eq 0) {\n"
-            "                $script:headCalls++\n"
-            "                $global:LASTEXITCODE = __INITIAL_HEAD_EXIT__",
-            "if ($script:headCalls -eq 0) {\n"
-            "                $script:headCalls++\n"
-            "                $global:LASTEXITCODE = 128",
-        ),
-        "branch_ref": (
-            "if ($commandArgs -contains 'refs/heads/__EXPECTED_BRANCH__') {\n"
-            "                $global:LASTEXITCODE = __BRANCH_REF_EXIT__",
-            "if ($commandArgs -contains 'refs/heads/__EXPECTED_BRANCH__') {\n"
-            "                $global:LASTEXITCODE = 128",
-        ),
-    }
-    if command_failure:
-        if command_failure not in failure_injections:
-            raise ValueError(f"Unsupported command failure case: {command_failure}")
-        old_fragment, new_fragment = failure_injections[command_failure]
-        if old_fragment not in prelude:
-            raise ValueError(f"Failure injection target not found: {command_failure}")
-        prelude = prelude.replace(old_fragment, new_fragment, 1)
+    if command_failure not in {"", "top", "head", "branch_ref"}:
+        raise ValueError(f"Unsupported command failure case: {command_failure}")
+    prelude = prelude.replace(
+        "$script:headCalls = 0",
+        f"$script:headCalls = 0\\n$script:commandFailure = '{command_failure}'",
+        1,
+    )
 
     ps_script = prelude + "\n" + script_body + "\n"
     script_path = tmp_path / "inspector-test.ps1"
