@@ -307,8 +307,8 @@ def expect(result: subprocess.CompletedProcess[str], decision: str) -> dict:
         ["plain"],
         [r"C:\Program Files\Python313\python.exe", ENTRYPOINT, "--flag", "value"],
         [r"C:\path with spaces\entry.py", "--name", 'a"b'],
-        ["", r"C:\ends\with\", "--empty", ""],
-        [r"C:\ends\with\", "--activation-file", r"D:\folder with spaces\activation.json"],
+        ["", "C:\\ends\\with\\\\", "--empty", ""],
+        ["C:\\ends\\with\\\\", "--activation-file", r"D:\folder with spaces\activation.json"],
     ],
 )
 def test_windows_argv_quote_round_trip(arguments: list[str]) -> None:
