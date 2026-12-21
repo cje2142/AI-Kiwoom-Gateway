@@ -87,13 +87,22 @@ try {
     exit 0
 }
 catch {
+    $message = [string]$_.Exception.Message
+    $errorCode = if ($message -like '*absolute path*' -or $message -like '*existing directory*') { 'INVALID_REPOSITORY_ROOT' } `
+        elseif ($message -like '*top-level*') { 'REPOSITORY_ROOT_MISMATCH' } `
+        elseif ($message -like '*HEAD*') { 'HEAD_MISMATCH' } `
+        elseif ($message -like '*Attached branch*' -or $message -like '*branch ref*') { 'BRANCH_MISMATCH' } `
+        elseif ($message -like '*symbolic-ref*') { 'SYMBOLIC_REF_ERROR' } `
+        elseif ($message -like '*status*' -or $message -like '*clean*') { 'WORKTREE_NOT_CLEAN' } `
+        elseif ($message -like '*Git command failed*') { 'GIT_COMMAND_ERROR' } `
+        else { 'CANDIDATE_REJECTED' }
     [ordered]@{
         decision = 'REJECTED'
         head_match = $false
         branch_mode = 'UNDETERMINED'
         clean = $false
         git_checks_passed = $false
-        error = $_.Exception.Message
+        error_code = $errorCode
     } | ConvertTo-Json -Compress
     exit 1
 }
