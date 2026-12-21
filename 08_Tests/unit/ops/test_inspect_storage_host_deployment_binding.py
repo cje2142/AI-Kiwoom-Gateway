@@ -105,8 +105,17 @@ function global:Test-Path {{
   return $true
 }}
 """
+    # A PowerShell script's CmdletBinding/param block must precede executable
+    # statements. Place the mock prelude after the inspector's parameter block.
+    param_marker = ")\n$ErrorActionPreference='Stop'"
+    param_end = source.find(param_marker)
+    if not source.startswith("[CmdletBinding()]") or param_end < 0:
+        raise AssertionError("Inspector parameter block anchor not found.")
+    param_end += 2
+    source = source[:param_end] + harness + source[param_end:]
+
     ps_file = tmp_path / "deployment-binding-test.ps1"
-    ps_file.write_text(harness + source, encoding="utf-8")
+    ps_file.write_text(source, encoding="utf-8")
     return subprocess.run(
         [
             powershell(), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
