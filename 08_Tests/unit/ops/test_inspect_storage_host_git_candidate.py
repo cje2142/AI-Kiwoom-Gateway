@@ -161,12 +161,18 @@ $script:headCalls = 0
             "                $global:LASTEXITCODE = 128",
         ),
         "head": (
-            "$global:LASTEXITCODE = __INITIAL_HEAD_EXIT__",
-            "$global:LASTEXITCODE = 128",
+            "if ($script:headCalls -eq 0) {\n"
+            "                $script:headCalls++\n"
+            "                $global:LASTEXITCODE = __INITIAL_HEAD_EXIT__",
+            "if ($script:headCalls -eq 0) {\n"
+            "                $script:headCalls++\n"
+            "                $global:LASTEXITCODE = 128",
         ),
         "branch_ref": (
-            "$global:LASTEXITCODE = __BRANCH_REF_EXIT__",
-            "$global:LASTEXITCODE = 128",
+            "if ($commandArgs -contains 'refs/heads/__EXPECTED_BRANCH__') {\n"
+            "                $global:LASTEXITCODE = __BRANCH_REF_EXIT__",
+            "if ($commandArgs -contains 'refs/heads/__EXPECTED_BRANCH__') {\n"
+            "                $global:LASTEXITCODE = 128",
         ),
     }
     if command_failure:
