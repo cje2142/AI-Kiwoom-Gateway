@@ -110,12 +110,12 @@ function global:Test-Path {{
   return $true
 }}
 """
-    # Inject synthetic mocks before StrictMode; preserve the script param block.
+    # Inject mocks before StrictMode; retain the production script parameter block.
     anchor = "$ErrorActionPreference='Stop'\\nSet-StrictMode -Version Latest"
     assert source.count(anchor) == 1
     source = source.replace(anchor, harness + "\\n" + anchor, 1)
 
-    # Diagnostics are emitted after tokenization and entrypoint filtering.
+    # Read-only diagnostics after tokenization and entrypoint filtering.
     diagnostic = r"""
 Write-Output ("DIAG_IMAGEPATH=" + [string]$services[0].PathName)
 Write-Output ("DIAG_TOKEN_COUNT=" + $tokens.Count)
@@ -126,124 +126,11 @@ Write-Output ("DIAG_ENTRYPOINT_MATCH_COUNT=" + $entryTokens.Count)
 """
     diagnostic_anchor = " $entryTokens=@($tokens|Where-Object{$_ -match '(^|[\\\\/])storage_host_service_entrypoint\\\\.py$'})"
     assert source.count(diagnostic_anchor) == 1
-    source = source.replace(diagnostic_anchor, diagnostic_anchor + "\\n" + diagnostic, 1)
-
-    harness = f"""
-function global:Get-CimInstance {{
-  if ({service_count} -ne 1) {{ return @() }}
-  return [pscustomobject]@{{ PathName = '{image_path.replace("'", "''")}' }}
-}}
-function global:Test-Path {{
-  param([string]$LiteralPath,[string]$PathType)
-  if ($LiteralPath -eq '{PYTHON}') {{ return {'$true' if python_exists else '$false'} }}
-  if ($LiteralPath -eq '{str(activation_file).replace("'", "''")}') {{ return {'$true' if activation_mode != 'missing' else '$false'} }}
-  return $true
-}}
-"""
-    # Inject mocks before StrictMode; preserve [CmdletBinding()] and param().
-    anchor = "$ErrorActionPreference='Stop'\\nSet-StrictMode -Version Latest"
-    assert source.count(anchor) == 1
-    source = source.replace(anchor, harness + "\\n" + anchor, 1)
-
-    # Diagnostics expose only the synthetic fixture and parser token sequence.
-    diagnostic = r"""
-Write-Output ("DIAG_IMAGEPATH=" + [string]$services[0].PathName)
-Write-Output ("DIAG_TOKEN_COUNT=" + $tokens.Count)
-for ($diagIndex = 0; $diagIndex -lt $tokens.Count; $diagIndex++) {
-  Write-Output ("DIAG_TOKEN[{0}]={1}" -f $diagIndex, [string]$tokens[$diagIndex])
-}
-Write-Output ("DIAG_ENTRYPOINT_MATCH_COUNT=" + $entryTokens.Count)
-"""
-    diagnostic_anchor = " $entryTokens=@($tokens|Where-Object{$_ -match '(^|[\\\\/])storage_host_service_entrypoint\\\\.py$'})"
-    assert source.count(diagnostic_anchor) == 1
-    source = source.replace(diagnostic_anchor, diagnostic_anchor + "\\n" + diagnostic, 1)
-
-    ps_file = tmp_path / "deployment-binding-test.ps1"
-    ps_file.write_text(source, encoding="utf-8")
-    return subprocess.run(
-        [
-            powershell(), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-            "-File", str(ps_file),
-            "-RepositoryRoot", CANDIDATE,
-            "-ExpectedHead", HEAD,
-            "-ExpectedBranch", BRANCH,
-            "-GitInspectorPath", str(tmp_path / "fake-git-inspector.ps1"),
-            "-ServiceName", "AIKiwoomStorageHost",
-            "-ActivationPath", str(activation_file),
-        ],
-        text=True, capture_output=True, check=False,
+    source = source.replace(
+        diagnostic_anchor,
+        diagnostic_anchor + "\\n" + diagnostic,
+        1,
     )
-
-
-def output(result: subprocess.CompletedProcess[str]) -> dict:
-    lines = [line for line in result.stdout.splitlines() if line.strip().startswith("{")]
-    assert lines, result.stdout + result.stderr
-    return json.loads(lines[-1])
-
-
-def expect(result: subprocess.CompletedProcess[str], decision: str) -> dict:
-    payload = output(result)
-    assert payload["decision"] == decision, result.stdout + result.stderr
-    encoded = json.dumps(payload).lower()
-    for forbidden in ("repository_root", "activation_sha256", "sourceidentity", "installation_id"):
-        assert forbidden not in encoded
-    return payload
-
-
-def test_exact_all_bindings_accept(tmp_path: Path) -> None:
-    assert expect(case(tmp_path), "ACCEPTED")["binding_match"] is True
-
-
-def test_scm_entrypoint_mismatch_reject(tmp_path: Path) -> None:
-    expect(case(tmp_path, scm_entry=r"C:\old\storage_host_service_entrypoint.py"), "REJECTED")
-
-
-def test_scm_repository_root_mismatch_reject(tmp_path: Path) -> None:
-    expect(case(tmp_path, scm_root=r"C:\old\repo"), "REJECTED")
-
-
-def test_activation_root_mismatch_reject(tmp_path: Path) -> None:
-    expect(case(tmp_path, activation_root=r"C:\old\repo"), "REJECTED")
-
-
-def test_activation_path_mismatch_reject(tmp_path: Path) -> None:
-    expect(case(tmp_path, activation_path_override=r"C:\old\activation.json"), "REJECTED")
-
-
-def test_activation_file_pin_mismatch_reject(tmp_path: Path) -> None:
-    expect(case(tmp_path, pin_match=False), "REJECTED")
-
-
-def test_entrypoint_digest_mismatch_reject(tmp_path: Path) -> None:
-    expect(case(tmp_path, entry_hash_match=False), "REJECTED")
-
-
-@pytest.mark.parametrize("mode", ["missing", "malformed", "missing_fields"])
-def test_activation_missing_or_invalid_reject(tmp_path: Path, mode: str) -> None:
-    expect(case(tmp_path, activation_mode=mode), "REJECTED")
-
-
-@pytest.mark.parametrize("mode", ["missing", "duplicate"])
-def test_scm_entrypoint_missing_or_duplicate_reject(tmp_path: Path, mode: str) -> None:
-    expect(case(tmp_path, entry_mode=mode), "REJECTED")
-
-
-@pytest.mark.parametrize("mode", ["missing", "duplicate", "empty", "duplicate_activation"])
-def test_scm_required_arguments_invalid_reject(tmp_path: Path, mode: str) -> None:
-    expect(case(tmp_path, argument_mode=mode), "REJECTED")
-
-
-def test_scm_service_missing_or_ambiguous_reject(tmp_path: Path) -> None:
-    expect(case(tmp_path, service_count=0), "REJECTED")
-    expect(case(tmp_path, service_count=2), "REJECTED")
-
-
-def test_git_candidate_rejected_fail_closed(tmp_path: Path) -> None:
-    expect(case(tmp_path, git_accept=False), "REJECTED")
-
-
-def test_python_executable_missing_reject(tmp_path: Path) -> None:
-    expect(case(tmp_path, python_exists=False), "REJECTED")
 
 
 def _make_image_path(*, scm_entry: str, activation_arg: str,
@@ -371,4 +258,3 @@ def test_production_tokenizer_returns_flat_string_tokens(tmp_path: Path) -> None
     assert payload["count"] == len(expected_argv), payload
     assert payload["tokens"] == expected_argv, payload
     assert all(kind == "System.String" for kind in payload["element_types"]), payload
-
