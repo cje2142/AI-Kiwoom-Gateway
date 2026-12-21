@@ -1,8 +1,9 @@
 """Isolated tests for the standalone Git-only Storage Host candidate inspector.
 
-The extracted PowerShell script receives a mocked Git function. The tests never
-invoke a real Git executable, Manager, Adapter, SCM service, Python runtime,
-database, Activation or IdentityFile.
+Mocked tests execute the extracted PowerShell guard with a fake Git function.
+Two Windows-only integration tests invoke the real Inspector and Git against
+temporary repositories created under pytest's tmp_path. No Manager, Adapter,
+SCM service, production runtime, database, Activation or IdentityFile is used.
 """
 from __future__ import annotations
 
