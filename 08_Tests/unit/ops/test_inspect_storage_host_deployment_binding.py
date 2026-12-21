@@ -93,8 +93,8 @@ def case(tmp_path: Path, *, scm_entry: str = ENTRYPOINT,
 
     # Redirect only the candidate EntryPoint file hash read to a tmp_path fixture.
     source = source.replace(
-        '$entrypointBytes=[IO.File]::ReadAllBytes($entrypointPath)',
-        "$entrypointBytes=[IO.File]::ReadAllBytes('__ENTRY_FIXTURE__')",
+        '$entryBytes=[IO.File]::ReadAllBytes($entrypoint)',
+        "$entryBytes=[IO.File]::ReadAllBytes('__ENTRY_FIXTURE__')",
     ).replace("__ENTRY_FIXTURE__", str(entry_file).replace("'", "''"))
 
     harness = f"""
