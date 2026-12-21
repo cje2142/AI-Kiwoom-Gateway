@@ -225,7 +225,7 @@ function Tokenize-CommandLine([string]$Line) {
  }
  if($quoted){throw 'SCM_IMAGEPATH_INVALID'}
  if($buf.Length -gt 0){[void]$list.Add($buf.ToString())}
- return ,$list.ToArray()
+ return $list.ToArray()
 }
 """
     # The diagnostic PowerShell receives the exact ImagePath string. It
