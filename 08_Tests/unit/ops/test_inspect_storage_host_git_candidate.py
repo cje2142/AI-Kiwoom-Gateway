@@ -88,6 +88,7 @@ function global:git {
     switch ($command) {
         'rev-parse' {
             if ($GitArgs -contains '--show-toplevel') {
+                $global:LASTEXITCODE = 0
                 return '__TOP_LEVEL__'
             }
             if ($GitArgs -contains 'refs/heads/__EXPECTED_BRANCH__') {
