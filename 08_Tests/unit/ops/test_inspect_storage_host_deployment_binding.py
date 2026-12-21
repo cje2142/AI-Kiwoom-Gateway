@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -131,19 +130,30 @@ def case(
     source = SCRIPT.read_text(encoding="utf-8")
     git_start = "$gitOut=@(& powershell.exe"
     git_end = "$gitExit=$LASTEXITCODE"
-    if source.count(git_start) != 1 or source.count(git_end) != 1:
-        raise AssertionError("Inspector Git invocation anchor is missing or ambiguous.")
 
     git_json = (
         '{"decision":"ACCEPTED","head_match":true,"clean":true,"git_checks_passed":true}'
         if git_accept
         else '{"decision":"REJECTED","head_match":false,"clean":false,"git_checks_passed":false}'
     )
-    source = source.replace(
-        git_start,
-        f"$gitOut=@('{git_json}')",
-        1,
-    ).replace(git_end, "$gitExit=0", 1)
+    source_lines = source.splitlines()
+    git_call_indexes = [
+        index for index, line in enumerate(source_lines) if git_start in line
+    ]
+    git_exit_indexes = [
+        index for index, line in enumerate(source_lines) if line.strip() == git_end
+    ]
+    if len(git_call_indexes) != 1 or len(git_exit_indexes) != 1:
+        raise AssertionError("Inspector Git invocation boundary is missing or ambiguous.")
+    git_call_index = git_call_indexes[0]
+    git_exit_index = git_exit_indexes[0]
+    if git_exit_index != git_call_index + 1:
+        raise AssertionError("Inspector Git call and exit-code read are no longer adjacent.")
+    call_indent = source_lines[git_call_index][:len(source_lines[git_call_index]) - len(source_lines[git_call_index].lstrip())]
+    exit_indent = source_lines[git_exit_index][:len(source_lines[git_exit_index]) - len(source_lines[git_exit_index].lstrip())]
+    source_lines[git_call_index] = call_indent + f"$gitOut=@('{git_json}')"
+    source_lines[git_exit_index] = exit_indent + "$gitExit=0"
+    source = "\n".join(source_lines) + "\n"
 
     entry_hash_anchor = "$entryBytes=[IO.File]::ReadAllBytes($entrypoint)"
     if source.count(entry_hash_anchor) != 1:
