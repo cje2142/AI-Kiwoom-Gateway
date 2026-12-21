@@ -34,7 +34,8 @@ def _extract_guard() -> str:
 
 
 def _run_guard(tmp_path: Path, *, mode: str, head: str, branch: str | None = None,
-               dirty: str = "", fail: str | None = None) -> subprocess.CompletedProcess[str]:
+               branch_head: str | None = None, dirty: str = "",
+               fail: str | None = None) -> subprocess.CompletedProcess[str]:
     guard = _extract_guard()
     # Replace only the Git argument vector with a local deterministic shim.
     prelude = r"""
@@ -109,7 +110,7 @@ function global:git {
         "__EXPECTED_HEAD__": "a" * 40,
         "__HEAD__": head,
         "__BRANCH__": branch or "feat/g1-scm-storage-host-20261208",
-        "__BRANCH_HEAD__": head,
+        "__BRANCH_HEAD__": branch_head or head,
         "__MODE__": mode,
         "__DIRTY__": dirty,
         "__SYMBOLIC_FAIL__": "yes" if fail == "symbolic" else "no",
@@ -193,5 +194,16 @@ def test_attached_branch_ref_must_point_to_expected_head(tmp_path: Path) -> None
         mode="ATTACHED",
         head="a" * 40,
         fail="branch-ref",
+    )
+    _assert_fail(result)
+
+
+def test_attached_branch_ref_mismatch_is_rejected(tmp_path: Path) -> None:
+    """A successful branch-ref lookup returning a different SHA must fail closed."""
+    result = _run_guard(
+        tmp_path,
+        mode="ATTACHED",
+        head="a" * 40,
+        branch_head="b" * 40,
     )
     _assert_fail(result)
