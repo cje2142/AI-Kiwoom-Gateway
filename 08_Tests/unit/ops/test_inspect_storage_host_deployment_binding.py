@@ -105,8 +105,12 @@ function global:Test-Path {{
   return $true
 }}
 """
+    # Keep the script's [CmdletBinding()] and param() block first.
+    # Insert mocked commands only after the parameter block.
+    param_end = source.index("\\n$ErrorActionPreference=")
+    source = source[:param_end] + "\\n" + harness + source[param_end:]
     ps_file = tmp_path / "deployment-binding-test.ps1"
-    ps_file.write_text(harness + source, encoding="utf-8")
+    ps_file.write_text(source, encoding="utf-8")
     return subprocess.run(
         [
             powershell(), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
