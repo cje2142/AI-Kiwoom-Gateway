@@ -192,59 +192,26 @@ def case(
     actual_argv = _command_line_to_argv_windows(image_path)
     assert actual_argv == expected_argv
 
-    # Reproduce the Inspector's exact return/call shape (unary-comma return
-    # plus @(...) assignment) without running the Inspector or touching SCM.
-    production_shape = r"""
-
-function Tokenize-CommandLine([string]$Line) {
- $list=New-Object 'System.Collections.Generic.List[string]'
- $buf=New-Object System.Text.StringBuilder
- $quoted=$false
- $i=0
- while($i -lt $Line.Length) {
-  if(-not $quoted -and [char]::IsWhiteSpace($Line[$i])) {
-   if($buf.Length -gt 0){[void]$list.Add($buf.ToString());[void]$buf.Clear()}
-   $i++;continue
-  }
-  if($Line[$i] -eq [char]92) {
-   $start=$i
-   while($i -lt $Line.Length -and $Line[$i] -eq [char]92){$i++}
-   $n=$i-$start
-   if($i -lt $Line.Length -and $Line[$i] -eq '"') {
-    if(($n%2)-eq 1) {
-     if($n -gt 1){[void]$buf.Append(('\' * [int][Math]::Floor($n/2)))}
-     [void]$buf.Append('"');$i++
-    } else {
-     if($n -gt 0){[void]$buf.Append(('\' * [int]($n/2)))}
-     $quoted=-not $quoted;$i++
-    }
-   } else {if($n -gt 0){[void]$buf.Append(('\' * $n))}}
-   continue
-  }
-  if($Line[$i] -eq '"'){$quoted=-not $quoted;$i++;continue}
-  [void]$buf.Append($Line[$i]);$i++
- }
- if($quoted){throw 'SCM_IMAGEPATH_INVALID'}
- if($buf.Length -gt 0){[void]$list.Add($buf.ToString())}
- return $list.ToArray()
-}
-
-$tokens = @(Tokenize-CommandLine $line)
+    # Execute the exact production function text and its exact caller form.
+    # This catches both quote parsing and PowerShell array/pipeline semantics.
+    source = SCRIPT.read_text(encoding="utf-8")
+    tokenizer_start = source.index("function Tokenize-CommandLine([string]$Line) {")
+    tokenizer_end = source.index("\nfunction One-Arg(", tokenizer_start)
+    tokenizer_function = source[tokenizer_start:tokenizer_end]
+    tokenizer_function = tokenizer_function.replace("\r\n", "\n")
+    production_shape = tokenizer_function + r"""
+$line = __IMAGE_PATH__
+$tokens = @(Tokenize-CommandLine ([string]$line))
 [ordered]@{
-  decision = 'TOKENIZED'
-  count = $tokens.Count
-  element_types = @($tokens | ForEach-Object { if ($null -eq $_) { '<null>' } else { $_.GetType().FullName } })
-  tokens = @($tokens | ForEach-Object { [string]$_ })
+ decision='TOKENIZED'
+ count=$tokens.Count
+ types=@($tokens | ForEach-Object { if ($null -eq $_) { '<null>' } else { $_.GetType().FullName } })
+ tokens=@($tokens | ForEach-Object { [string]$_ })
 } | ConvertTo-Json -Compress -Depth 5
 """
+    production_shape = production_shape.replace("__IMAGE_PATH__", _ps_quote(image_path))
     production_shape_path = tmp_path / "tokenizer-production-shape.ps1"
-    production_shape_script = (
-        production_shape
-        + "\n$line = "
-        + _ps_quote(image_path)
-        + "\n"
-    )
-    production_shape_path.write_text(production_shape_script, encoding="utf-8")
+    production_shape_path.write_text(production_shape, encoding="utf-8")
     ps_exe = powershell()
     _parse_powershell(production_shape_path, ps_exe)
     production_shape_result = subprocess.run(
@@ -256,16 +223,16 @@ $tokens = @(Tokenize-CommandLine $line)
                    if line.strip().startswith("{")]
     if production_shape_result.returncode != 0 or not shape_lines:
         raise AssertionError(
-            "PowerShell production-shape diagnostic failed.\\n"
+            "Inspector production-shape diagnostic failed.\n"
             + production_shape_result.stdout + production_shape_result.stderr
         )
     shape = json.loads(shape_lines[-1])
     if shape.get("tokens") != expected_argv:
         raise AssertionError(
-            "Inspector exact return/call shape does not reproduce Windows argv.\\n"
+            "Inspector exact tokenizer function/call shape differs from Windows argv.\n"
             + "EXPECTED=" + json.dumps(expected_argv, ensure_ascii=False)
-            + "\\nACTUAL=" + json.dumps(shape, ensure_ascii=False)
-            + "\\nINPUT=" + repr(image_path)
+            + "\nACTUAL=" + json.dumps(shape, ensure_ascii=False)
+            + "\nINPUT=" + repr(image_path)
         )
 
     source = SCRIPT.read_text(encoding="utf-8")
