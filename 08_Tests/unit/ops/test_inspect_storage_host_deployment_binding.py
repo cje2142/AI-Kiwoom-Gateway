@@ -1,11 +1,14 @@
 """Isolated tests for the read-only SCM/Activation deployment-binding inspector."""
 from __future__ import annotations
 
+import ctypes
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
+from typing import Sequence
 
 import pytest
 
@@ -15,7 +18,7 @@ CANDIDATE = r"C:\candidate\repo"
 ENTRYPOINT = CANDIDATE + r"\04_Core\src\ai_kiwoom_gateway\runtime\storage_host_service_entrypoint.py"
 HEAD = "a" * 40
 BRANCH = "feat/g1-scm-storage-host-20261208"
-PYTHON = r"C:\Python313\python.exe"
+PYTHON = r"C:\Program Files\Python313\python.exe"
 
 
 def powershell() -> str:
@@ -25,24 +28,145 @@ def powershell() -> str:
     return exe
 
 
-def case(tmp_path: Path, *, scm_entry: str = ENTRYPOINT,
-         scm_root: str = CANDIDATE, activation_root: str = CANDIDATE,
-         activation_path_override: str | None = None,
-         pin_match: bool = True, entry_hash_match: bool = True,
-         service_count: int = 1, git_accept: bool = True,
-         activation_mode: str = "valid", argument_mode: str = "normal",
-         entry_mode: str = "normal", python_exists: bool = True) -> subprocess.CompletedProcess[str]:
+def _quote_windows_argv_argument(argument: str) -> str:
+    """Quote one argv item using CommandLineToArgvW/MS CRT backslash rules."""
+    if not argument or any(char in argument for char in ' \t\n\v"'):
+        result = ['"']
+        backslashes = 0
+        for char in argument:
+            if char == "\\":
+                backslashes += 1
+            elif char == '"':
+                result.append("\\" * (backslashes * 2 + 1))
+                result.append('"')
+                backslashes = 0
+            else:
+                result.append("\\" * backslashes)
+                result.append(char)
+                backslashes = 0
+        result.append("\\" * (backslashes * 2))
+        result.append('"')
+        return "".join(result)
+    return argument
+
+
+def _windows_command_line(arguments: Sequence[str]) -> str:
+    return " ".join(_quote_windows_argv_argument(argument) for argument in arguments)
+
+
+def _command_line_to_argv_windows(command_line: str) -> list[str]:
+    """Use the Windows API as an independent oracle for SCM ImagePath argv."""
+    if os.name != "nt":
+        pytest.skip("CommandLineToArgvW oracle requires Windows")
+    shell32 = ctypes.WinDLL("shell32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    shell32.CommandLineToArgvW.argtypes = [
+        ctypes.c_wchar_p,
+        ctypes.POINTER(ctypes.c_int),
+    ]
+    shell32.CommandLineToArgvW.restype = ctypes.POINTER(ctypes.c_wchar_p)
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel32.LocalFree.restype = ctypes.c_void_p
+    argc = ctypes.c_int()
+    argv_ptr = shell32.CommandLineToArgvW(command_line, ctypes.byref(argc))
+    if not argv_ptr:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        return [argv_ptr[index] for index in range(argc.value)]
+    finally:
+        kernel32.LocalFree(ctypes.cast(argv_ptr, ctypes.c_void_p))
+
+
+def _ps_quote(value: str | Path) -> str:
+    return "'" + str(value).replace("'", "''") + "'"
+
+
+def _parse_powershell(path: Path, executable: str) -> None:
+    command = (
+        "$tokens=$null; $errors=$null; "
+        "[System.Management.Automation.Language.Parser]::ParseFile("
+        + _ps_quote(path)
+        + ",[ref]$tokens,[ref]$errors) | Out-Null; "
+        "if ($errors.Count -gt 0) { "
+        "$errors | Format-List | Out-String | Write-Output; exit 1 }"
+    )
+    result = subprocess.run(
+        [executable, "-NoProfile", "-NonInteractive", "-Command", command],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        raise AssertionError(
+            f"PowerShell syntax error in {path.name}:\n"
+            f"{result.stdout}\n{result.stderr}"
+        )
+
+
+def _make_image_path(
+    *,
+    scm_entry: str,
+    activation_arg: str,
+    activation_pin: str,
+    scm_root: str,
+    python_executable: str = PYTHON,
+    entry_mode: str = "normal",
+    argument_mode: str = "normal",
+) -> tuple[str, list[str]]:
+    entries = [] if entry_mode == "missing" else [scm_entry]
+    if entry_mode == "duplicate":
+        entries.append(scm_entry)
+    arguments = [
+        "--activation-file",
+        activation_arg,
+        "--activation-sha256",
+        activation_pin,
+        "--repository-root",
+        scm_root,
+    ]
+    if argument_mode == "missing":
+        arguments = arguments[:-2]
+    elif argument_mode == "duplicate":
+        arguments.extend(["--repository-root", scm_root])
+    elif argument_mode == "empty":
+        arguments[-1] = ""
+    elif argument_mode == "duplicate_activation":
+        arguments.extend(["--activation-file", activation_arg])
+    argv = [python_executable, *entries, *arguments]
+    return _windows_command_line(argv), argv
+
+
+def case(
+    tmp_path: Path,
+    *,
+    scm_entry: str = ENTRYPOINT,
+    scm_root: str = CANDIDATE,
+    activation_root: str = CANDIDATE,
+    activation_path_override: str | None = None,
+    pin_match: bool = True,
+    entry_hash_match: bool = True,
+    service_count: int = 1,
+    git_accept: bool = True,
+    activation_mode: str = "valid",
+    argument_mode: str = "normal",
+    entry_mode: str = "normal",
+    python_exists: bool = True,
+) -> subprocess.CompletedProcess[str]:
+    """Run an instrumented Inspector copy with child-process-only fakes."""
     activation_file = tmp_path / "activation.json"
     entry_file = tmp_path / "entrypoint.py"
+    fake_git_file = tmp_path / "fake-git-inspector.ps1"
+
     entry_file.write_bytes(b"isolated candidate entrypoint")
     entry_hash = hashlib.sha256(entry_file.read_bytes()).hexdigest()
     activation_obj = {
         "repository_root": activation_root,
         "entrypoint_sha256": entry_hash if entry_hash_match else "0" * 64,
     }
-    base_bytes = json.dumps(activation_obj, separators=(",", ":")).encode("utf-8")
-    actual_activation_hash = hashlib.sha256(base_bytes).hexdigest()
-    activation_file.write_bytes(base_bytes)
+    activation_bytes = json.dumps(
+        activation_obj, separators=(",", ":")
+    ).encode("utf-8")
+    activation_file.write_bytes(activation_bytes)
     if activation_mode == "missing":
         activation_file.unlink()
     elif activation_mode == "malformed":
@@ -50,75 +174,159 @@ def case(tmp_path: Path, *, scm_entry: str = ENTRYPOINT,
     elif activation_mode == "missing_fields":
         activation_file.write_text('{"repository_root":"x"}', encoding="utf-8")
 
-    pin = actual_activation_hash if pin_match else "f" * 64
+    activation_pin = (
+        hashlib.sha256(activation_bytes).hexdigest()
+        if pin_match
+        else "f" * 64
+    )
     activation_arg = activation_path_override or str(activation_file)
-    if entry_mode == "missing":
-        entries = []
-    elif entry_mode == "duplicate":
-        entries = [f'"{scm_entry}"', f'"{scm_entry}"']
-    else:
-        entries = [f'"{scm_entry}"']
-    args = [
-        f'--activation-file "{activation_arg}"',
-        f'--activation-sha256 "{pin}"',
-        f'--repository-root "{scm_root}"',
-    ]
-    if argument_mode == "missing":
-        args = args[:-1]
-    elif argument_mode == "duplicate":
-        args.append(f'--repository-root "{scm_root}"')
-    elif argument_mode == "empty":
-        args[-1] = '--repository-root ""'
-    elif argument_mode == "duplicate_activation":
-        args.append(f'--activation-file "{activation_arg}"')
-    image_path = f'"{PYTHON}" ' + " ".join(entries + args)
+    image_path, expected_argv = _make_image_path(
+        scm_entry=scm_entry,
+        activation_arg=activation_arg,
+        activation_pin=activation_pin,
+        scm_root=scm_root,
+        entry_mode=entry_mode,
+        argument_mode=argument_mode,
+    )
+    # The Windows API is the oracle for SCM ImagePath's actual argv.
+    actual_argv = _command_line_to_argv_windows(image_path)
+    assert actual_argv == expected_argv
+
+    # Execute the exact production function text and its exact caller form.
+    # This catches both quote parsing and PowerShell array/pipeline semantics.
+    source = SCRIPT.read_text(encoding="utf-8")
+    tokenizer_start = source.index("function Tokenize-CommandLine([string]$Line) {")
+    tokenizer_end = source.index("\nfunction One-Arg(", tokenizer_start)
+    tokenizer_function = source[tokenizer_start:tokenizer_end]
+    tokenizer_function = tokenizer_function.replace("\r\n", "\n")
+    production_shape = tokenizer_function + r"""
+$line = __IMAGE_PATH__
+$tokens = @(Tokenize-CommandLine ([string]$line))
+[ordered]@{
+ decision='TOKENIZED'
+ count=$tokens.Count
+ types=@($tokens | ForEach-Object { if ($null -eq $_) { '<null>' } else { $_.GetType().FullName } })
+ tokens=@($tokens | ForEach-Object { [string]$_ })
+} | ConvertTo-Json -Compress -Depth 5
+"""
+    production_shape = production_shape.replace("__IMAGE_PATH__", _ps_quote(image_path))
+    production_shape_path = tmp_path / "tokenizer-production-shape.ps1"
+    production_shape_path.write_text(production_shape, encoding="utf-8")
+    ps_exe = powershell()
+    _parse_powershell(production_shape_path, ps_exe)
+    production_shape_result = subprocess.run(
+        [ps_exe, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+         "-File", str(production_shape_path)],
+        text=True, capture_output=True, check=False,
+    )
+    shape_lines = [line for line in production_shape_result.stdout.splitlines()
+                   if line.strip().startswith("{")]
+    if production_shape_result.returncode != 0 or not shape_lines:
+        raise AssertionError(
+            "Inspector production-shape diagnostic failed.\n"
+            + production_shape_result.stdout + production_shape_result.stderr
+        )
+    shape = json.loads(shape_lines[-1])
+    if shape.get("tokens") != expected_argv:
+        raise AssertionError(
+            "Inspector exact tokenizer function/call shape differs from Windows argv.\n"
+            + "EXPECTED=" + json.dumps(expected_argv, ensure_ascii=False)
+            + "\nACTUAL=" + json.dumps(shape, ensure_ascii=False)
+            + "\nINPUT=" + repr(image_path)
+        )
 
     source = SCRIPT.read_text(encoding="utf-8")
-    # Replace the external Git-only child invocation by a deterministic result.
-    start = '$gitOutput=@(& powershell.exe'
-    end = '$gitExit=$LASTEXITCODE'
-    start_index, end_index = source.find(start), source.find(end)
-    assert start_index >= 0 and end_index > start_index
+    git_start = "$gitOut=@(& powershell.exe"
+    git_end = "$gitExit=$LASTEXITCODE"
     git_json = (
         '{"decision":"ACCEPTED","head_match":true,"clean":true,"git_checks_passed":true}'
-        if git_accept else
-        '{"decision":"REJECTED","head_match":false,"clean":false,"git_checks_passed":false}'
+        if git_accept
+        else '{"decision":"REJECTED","head_match":false,"clean":false,"git_checks_passed":false}'
     )
-    source = source[:start_index] + f"$gitOutput=@('{git_json}')\n  $gitExit=0" + source[end_index + len(end):]
+    source_lines = source.splitlines()
+    git_call_indexes = [
+        index for index, line in enumerate(source_lines) if git_start in line
+    ]
+    git_exit_indexes = [
+        index for index, line in enumerate(source_lines) if line.strip() == git_end
+    ]
+    if len(git_call_indexes) != 1 or len(git_exit_indexes) != 1:
+        raise AssertionError("Inspector Git invocation boundary is missing or ambiguous.")
+    git_call_index = git_call_indexes[0]
+    git_exit_index = git_exit_indexes[0]
+    if git_exit_index != git_call_index + 1:
+        raise AssertionError("Inspector Git call and exit-code read are no longer adjacent.")
+    call_indent = source_lines[git_call_index][:len(source_lines[git_call_index]) - len(source_lines[git_call_index].lstrip())]
+    exit_indent = source_lines[git_exit_index][:len(source_lines[git_exit_index]) - len(source_lines[git_exit_index].lstrip())]
+    source_lines[git_call_index] = call_indent + f"$gitOut=@('{git_json}')"
+    source_lines[git_exit_index] = exit_indent + "$gitExit=0"
+    source = "\n".join(source_lines) + "\n"
 
-    # Redirect only the candidate EntryPoint file hash read to a tmp_path fixture.
-    source = source.replace(
-        '$entrypointBytes=[IO.File]::ReadAllBytes($entrypointPath)',
-        "$entrypointBytes=[IO.File]::ReadAllBytes('__ENTRY_FIXTURE__')",
-    ).replace("__ENTRY_FIXTURE__", str(entry_file).replace("'", "''"))
+    entry_hash_anchor = "$entryBytes=[IO.File]::ReadAllBytes($entrypoint)"
+    if source.count(entry_hash_anchor) != 1:
+        raise AssertionError("Inspector EntryPoint hash-read anchor is missing or ambiguous.")
+    entry_hash_replacement = (
+        "$entryBytes=[IO.File]::ReadAllBytes("
+        + _ps_quote(entry_file)
+        + ")"
+    )
+    source = source.replace(entry_hash_anchor, entry_hash_replacement, 1)
 
-    harness = f"""
-$ErrorActionPreference='Stop'
-function global:Get-CimInstance {{
-  if ({service_count} -ne 1) {{ return @() }}
-  return [pscustomobject]@{{ PathName = '{image_path.replace("'", "''")}' }}
+    isolated_script = tmp_path / "inspector-isolated.ps1"
+    isolated_script.write_text(source, encoding="utf-8")
+    fake_git_file.write_text("# synthetic placeholder; never executed\n", encoding="utf-8")
+
+    python_exists_literal = "$true" if python_exists else "$false"
+    activation_exists_literal = "$true" if activation_mode != "missing" else "$false"
+    harness = f"""$ErrorActionPreference = 'Stop'
+
+function Get-CimInstance {{
+    [CmdletBinding()]
+    param([string]$ClassName, [string]$Filter)
+    if ($ClassName -cne 'Win32_Service') {{ throw 'UNEXPECTED_CIM_CLASS' }}
+    if ($Filter -cne "Name='AIKiwoomStorageHost'") {{ throw 'UNEXPECTED_CIM_FILTER' }}
+    if ({service_count} -eq 0) {{ return @() }}
+    if ({service_count} -eq 2) {{
+        return @(
+            [pscustomobject]@{{ PathName = {_ps_quote(image_path)} }},
+            [pscustomobject]@{{ PathName = {_ps_quote(image_path)} }}
+        )
+    }}
+    return [pscustomobject]@{{ PathName = {_ps_quote(image_path)} }}
 }}
-function global:Test-Path {{
-  param([string]$LiteralPath,[string]$PathType)
-  if ($LiteralPath -eq '{PYTHON}') {{ return {'$true' if python_exists else '$false'} }}
-  if ($LiteralPath -eq '{str(activation_file).replace("'", "''")}') {{ return {'$true' if activation_mode != 'missing' else '$false'} }}
-  return $true
+
+function Test-Path {{
+    [CmdletBinding()]
+    param([string]$LiteralPath, [string]$PathType)
+    if ($LiteralPath -ceq {_ps_quote(fake_git_file)}) {{ return $true }}
+    if ($LiteralPath -ceq {_ps_quote(PYTHON)}) {{ return {python_exists_literal} }}
+    if ($LiteralPath -ceq {_ps_quote(activation_file)}) {{
+        return {activation_exists_literal}
+    }}
+    throw 'UNEXPECTED_PATH_CHECK'
 }}
+
+& {_ps_quote(isolated_script)} -RepositoryRoot {_ps_quote(CANDIDATE)} -ExpectedHead {_ps_quote(HEAD)} -ExpectedBranch {_ps_quote(BRANCH)} -GitInspectorPath {_ps_quote(fake_git_file)} -ServiceName 'AIKiwoomStorageHost' -ActivationPath {_ps_quote(activation_file)}
 """
-    ps_file = tmp_path / "deployment-binding-test.ps1"
-    ps_file.write_text(harness + source, encoding="utf-8")
+    harness_path = tmp_path / "deployment-binding-test.ps1"
+    harness_path.write_text(harness, encoding="utf-8")
+
+    ps_exe = powershell()
+    _parse_powershell(isolated_script, ps_exe)
+    _parse_powershell(harness_path, ps_exe)
     return subprocess.run(
         [
-            powershell(), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-            "-File", str(ps_file),
-            "-RepositoryRoot", CANDIDATE,
-            "-ExpectedHead", HEAD,
-            "-ExpectedBranch", BRANCH,
-            "-GitInspectorPath", str(tmp_path / "fake-git-inspector.ps1"),
-            "-ServiceName", "AIKiwoomStorageHost",
-            "-ActivationPath", str(activation_file),
+            ps_exe,
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(harness_path),
         ],
-        text=True, capture_output=True, check=False,
+        text=True,
+        capture_output=True,
+        check=False,
     )
 
 
@@ -135,6 +343,21 @@ def expect(result: subprocess.CompletedProcess[str], decision: str) -> dict:
     for forbidden in ("repository_root", "activation_sha256", "sourceidentity", "installation_id"):
         assert forbidden not in encoded
     return payload
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["plain"],
+        [r"C:\Program Files\Python313\python.exe", ENTRYPOINT, "--flag", "value"],
+        [r"C:\path with spaces\entry.py", "--name", 'a"b'],
+        ["", "C:\\ends\\with\\\\", "--empty", ""],
+        ["C:\\ends\\with\\\\", "--activation-file", r"D:\folder with spaces\activation.json"],
+    ],
+)
+def test_windows_argv_quote_round_trip(arguments: list[str]) -> None:
+    command_line = _windows_command_line(arguments)
+    assert _command_line_to_argv_windows(command_line) == arguments
 
 
 def test_exact_all_bindings_accept(tmp_path: Path) -> None:
