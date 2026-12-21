@@ -109,7 +109,7 @@ try {
  $state.scm_service_found=$true
  $tokens=@(Tokenize-CommandLine ([string]$services[0].PathName))
  if($tokens.Count -lt 2){throw 'SCM_IMAGEPATH_INVALID'}
- $entryTokens=@($tokens|Where-Object{$_ -match '(^|[\/])storage_host_service_entrypoint\.py$'})
+$entryTokens=@($tokens|Where-Object{[IO.Path]::GetFileName([string]$_) -ieq 'storage_host_service_entrypoint.py'})
  if($entryTokens.Count -ne 1){throw 'SCM_ENTRYPOINT_INVALID'}
  $entryIndex=[Array]::IndexOf($tokens,[string]$entryTokens[0])
  if($entryIndex -lt 1){throw 'SCM_IMAGEPATH_INVALID'}
