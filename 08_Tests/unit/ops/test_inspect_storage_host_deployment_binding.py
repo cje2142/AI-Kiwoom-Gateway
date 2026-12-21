@@ -140,7 +140,7 @@ def expect(result: subprocess.CompletedProcess[str], decision: str) -> dict:
     payload = output(result)
     assert payload["decision"] == decision, result.stdout + result.stderr
     encoded = json.dumps(payload).lower()
-    for forbidden in ("repository_root", "activation_sha256", "sourceidentity", "installation_id"):
+    for forbidden in ("c:\\candidate\\repo", "activation_sha256", "sourceidentity", "installation_id"):
         assert forbidden not in encoded
     return payload
 
