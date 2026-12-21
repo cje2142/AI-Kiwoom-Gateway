@@ -57,7 +57,7 @@ function Tokenize-CommandLine([string]$Line) {
  }
  if($quoted){throw 'SCM_IMAGEPATH_INVALID'}
  if($buf.Length -gt 0){[void]$list.Add($buf.ToString())}
- return ,$list.ToArray()
+ $list.ToArray()
 }
 function One-Arg([string[]]$Args,[string]$Key) {
  $values=New-Object 'System.Collections.Generic.List[string]'
