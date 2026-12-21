@@ -101,14 +101,21 @@ function global:git {
 
             $headIndex = $script:headCalls
             $script:headCalls++
-            switch ($headIndex) {
-__HEAD_CASES__
-                default {
-                    $global:LASTEXITCODE = 128
-                    [Console]::Error.WriteLine('unexpected extra rev-parse call')
+            if ($headIndex -eq 0) {
+                $global:LASTEXITCODE = 0
+                return '__INITIAL_HEAD__'
+            }
+            if ($headIndex -eq 1) {
+                $global:LASTEXITCODE = __RECHECK_EXIT__
+                if ($global:LASTEXITCODE -ne 0) {
+                    [Console]::Error.WriteLine('synthetic HEAD recheck failure')
                     return
                 }
+                return '__RECHECK_HEAD__'
             }
+            $global:LASTEXITCODE = 128
+            [Console]::Error.WriteLine('unexpected extra rev-parse call')
+            return
         }
         'symbolic-ref' {
             $global:LASTEXITCODE = __SYMBOLIC_EXIT__
@@ -134,20 +141,6 @@ __HEAD_CASES__
     }
 }
 """
-    cases = []
-    for index, (exit_code, value) in enumerate(head_results):
-        escaped = value.replace("'", "''")
-        cases.append(
-            f"""                {index} {{
-                    $global:LASTEXITCODE = {exit_code}
-                    if ($global:LASTEXITCODE -ne 0) {{
-                        [Console]::Error.WriteLine('synthetic HEAD lookup failure')
-                        return
-                    }}
-                    return '{escaped}'
-                }}"""
-        )
-
     substitutions = {
         "__EXPECTED_HEAD__": expected_head,
         "__EXPECTED_BRANCH__": expected_branch,
@@ -155,7 +148,9 @@ __HEAD_CASES__
         "__SYMBOLIC_EXIT__": str(symbolic_exit),
         "__BRANCH_REF_EXIT__": str(branch_ref_result[0]),
         "__BRANCH_REF_SHA__": branch_ref_result[1].replace("'", "''"),
-        "__HEAD_CASES__": "\n".join(cases),
+        "__INITIAL_HEAD__": (head_results[0][1] if head_results else head).replace("'", "''"),
+        "__RECHECK_EXIT__": str(head_results[1][0] if len(head_results) > 1 else 0),
+        "__RECHECK_HEAD__": (head_results[1][1] if len(head_results) > 1 else head).replace("'", "''"),
         "__STATUS_EXIT__": str(status_exit),
         "__DIRTY_TEXT__": dirty.replace("'", "''"),
     }
