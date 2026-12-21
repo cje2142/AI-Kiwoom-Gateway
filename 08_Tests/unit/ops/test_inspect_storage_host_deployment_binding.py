@@ -110,22 +110,12 @@ function global:Test-Path {{
   return $true
 }}
 """
-    # Add read-only diagnostics immediately before the production decision checks.
-    diagnostic = r"""
-Write-Output ("DIAG_IMAGEPATH=" + [string]$services[0].PathName)
-Write-Output ("DIAG_TOKEN_COUNT=" + $tokens.Count)
-for ($diagIndex = 0; $diagIndex -lt $tokens.Count; $diagIndex++) {
-  $diagToken = [string]$tokens[$diagIndex]
-  Write-Output ("DIAG_TOKEN[{0}]={1}" -f $diagIndex, $diagToken)
-}
-Write-Output ("DIAG_ENTRYPOINT_MATCH_COUNT=" + $entryTokens.Count)
-"""
-    # Inject mocks before StrictMode; command-line parameters remain at file start.
+    # Inject synthetic mocks before StrictMode; preserve the script param block.
     anchor = "$ErrorActionPreference='Stop'\\nSet-StrictMode -Version Latest"
     assert source.count(anchor) == 1
     source = source.replace(anchor, harness + "\\n" + anchor, 1)
 
-    # Diagnostic output only inspects synthetic fixture values and parser tokens.
+    # Diagnostics are emitted after tokenization and entrypoint filtering.
     diagnostic = r"""
 Write-Output ("DIAG_IMAGEPATH=" + [string]$services[0].PathName)
 Write-Output ("DIAG_TOKEN_COUNT=" + $tokens.Count)
