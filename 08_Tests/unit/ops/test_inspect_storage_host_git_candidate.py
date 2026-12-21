@@ -7,6 +7,7 @@ database, Activation or IdentityFile.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -298,3 +299,106 @@ def test_success_output_is_sanitized_and_contains_no_path_or_identity(
     assert "source_identity" not in rendered.lower()
     assert "installation_id" not in rendered.lower()
     assert "activation" not in rendered.lower()
+
+def _real_git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    result = subprocess.run(
+        ["git", "-C", str(repo), *args],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    return result
+
+
+def _real_git_candidate(
+    tmp_path: Path,
+    *,
+    detached: bool,
+    remove_expected_branch: bool = False,
+) -> tuple[subprocess.CompletedProcess[str], str]:
+    git_executable = shutil.which("git")
+    powershell_executable = shutil.which("pwsh") or shutil.which("powershell")
+    if os.name != "nt":
+        pytest.skip("The Inspector is explicitly Windows-only.")
+    if not git_executable or not powershell_executable:
+        pytest.skip("Git and Windows PowerShell are required for the integration test.")
+
+    repo = tmp_path / "real-git-repository"
+    repo.mkdir()
+    subprocess.run(
+        [git_executable, "init"],
+        cwd=repo,
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    _real_git(repo, "config", "user.name", "Gateway Test")
+    _real_git(repo, "config", "user.email", "gateway-test@example.invalid")
+    _real_git(repo, "checkout", "-b", EXPECTED_BRANCH)
+    (repo / "candidate.txt").write_text("isolated candidate\n", encoding="utf-8")
+    _real_git(repo, "add", "candidate.txt")
+    _real_git(repo, "commit", "-m", "create isolated candidate")
+    head = _real_git(repo, "rev-parse", "--verify", "HEAD").stdout.strip()
+
+    if detached:
+        _real_git(repo, "checkout", "--detach", head)
+        if remove_expected_branch:
+            _real_git(repo, "branch", "-D", EXPECTED_BRANCH)
+
+    command = [
+        powershell_executable,
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        str(SCRIPT),
+        "-RepositoryRoot",
+        str(repo),
+        "-ExpectedHead",
+        head,
+        "-ExpectedBranch",
+        EXPECTED_BRANCH,
+    ]
+    result = subprocess.run(
+        command,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    return result, head
+
+
+@pytest.mark.skipif(os.name != "nt", reason="The Inspector is Windows-only.")
+def test_real_git_attached_candidate_is_accepted(tmp_path: Path) -> None:
+    result, _ = _real_git_candidate(tmp_path, detached=False)
+    assert result.returncode == 0, result.stdout + result.stderr
+    payload = json.loads(result.stdout.strip().splitlines()[-1])
+    assert payload == {
+        "decision": "ACCEPTED",
+        "head_match": True,
+        "branch_mode": "ATTACHED_EXPECTED",
+        "clean": True,
+        "git_checks_passed": True,
+    }
+
+
+@pytest.mark.skipif(os.name != "nt", reason="The Inspector is Windows-only.")
+def test_real_git_detached_candidate_is_accepted_without_expected_branch_ref(
+    tmp_path: Path,
+) -> None:
+    result, _ = _real_git_candidate(
+        tmp_path,
+        detached=True,
+        remove_expected_branch=True,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    payload = json.loads(result.stdout.strip().splitlines()[-1])
+    assert payload == {
+        "decision": "ACCEPTED",
+        "head_match": True,
+        "branch_mode": "DETACHED_EXACT_SHA",
+        "clean": True,
+        "git_checks_passed": True,
+    }
