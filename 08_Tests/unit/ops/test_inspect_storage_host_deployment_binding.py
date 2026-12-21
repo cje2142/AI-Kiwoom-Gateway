@@ -26,24 +26,71 @@ def powershell() -> str:
     return exe
 
 
-def case(tmp_path: Path, *, scm_entry: str = ENTRYPOINT,
-         scm_root: str = CANDIDATE, activation_root: str = CANDIDATE,
-         activation_path_override: str | None = None,
-         pin_match: bool = True, entry_hash_match: bool = True,
-         service_count: int = 1, git_accept: bool = True,
-         activation_mode: str = "valid", argument_mode: str = "normal",
-         entry_mode: str = "normal", python_exists: bool = True) -> subprocess.CompletedProcess[str]:
+def _ps_quote(value: str | Path) -> str:
+    """Return a single-quoted PowerShell string literal."""
+    return "'" + str(value).replace("'", "''") + "'"
+
+
+def _parse_powershell(path: Path, executable: str) -> None:
+    """Parse one generated PowerShell file without executing it."""
+    command = (
+        "$tokens=$null; $errors=$null; "
+        "[System.Management.Automation.Language.Parser]::ParseFile("
+        + _ps_quote(path)
+        + ",[ref]$tokens,[ref]$errors) | Out-Null; "
+        "if ($errors.Count -gt 0) { "
+        "$errors | Format-List | Out-String | Write-Output; exit 1 }"
+    )
+    result = subprocess.run(
+        [executable, "-NoProfile", "-NonInteractive", "-Command", command],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        raise AssertionError(
+            f"PowerShell syntax error in {path.name}:\n"
+            f"{result.stdout}\n{result.stderr}"
+        )
+
+
+def case(
+    tmp_path: Path,
+    *,
+    scm_entry: str = ENTRYPOINT,
+    scm_root: str = CANDIDATE,
+    activation_root: str = CANDIDATE,
+    activation_path_override: str | None = None,
+    pin_match: bool = True,
+    entry_hash_match: bool = True,
+    service_count: int = 1,
+    git_accept: bool = True,
+    activation_mode: str = "valid",
+    argument_mode: str = "normal",
+    entry_mode: str = "normal",
+    python_exists: bool = True,
+) -> subprocess.CompletedProcess[str]:
+    """Run an instrumented Inspector copy with child-process-only fakes.
+
+    The checked-in Inspector is never edited. The temporary copy uses a canned
+    Git-only result and a synthetic EntryPoint file. CIM and Test-Path fakes
+    exist only inside the child PowerShell process; no host SCM query or
+    production Activation path can be reached by this harness.
+    """
     activation_file = tmp_path / "activation.json"
     entry_file = tmp_path / "entrypoint.py"
+    fake_git_file = tmp_path / "fake-git-inspector.ps1"
+
     entry_file.write_bytes(b"isolated candidate entrypoint")
     entry_hash = hashlib.sha256(entry_file.read_bytes()).hexdigest()
     activation_obj = {
         "repository_root": activation_root,
         "entrypoint_sha256": entry_hash if entry_hash_match else "0" * 64,
     }
-    base_bytes = json.dumps(activation_obj, separators=(",", ":")).encode("utf-8")
-    actual_activation_hash = hashlib.sha256(base_bytes).hexdigest()
-    activation_file.write_bytes(base_bytes)
+    activation_bytes = json.dumps(
+        activation_obj, separators=(",", ":")
+    ).encode("utf-8")
+    activation_file.write_bytes(activation_bytes)
     if activation_mode == "missing":
         activation_file.unlink()
     elif activation_mode == "malformed":
@@ -51,17 +98,23 @@ def case(tmp_path: Path, *, scm_entry: str = ENTRYPOINT,
     elif activation_mode == "missing_fields":
         activation_file.write_text('{"repository_root":"x"}', encoding="utf-8")
 
-    pin = actual_activation_hash if pin_match else "f" * 64
+    activation_pin = (
+        hashlib.sha256(activation_bytes).hexdigest()
+        if pin_match
+        else "f" * 64
+    )
     activation_arg = activation_path_override or str(activation_file)
+
     if entry_mode == "missing":
-        entries = []
+        entries: list[str] = []
     elif entry_mode == "duplicate":
         entries = [f'"{scm_entry}"', f'"{scm_entry}"']
     else:
         entries = [f'"{scm_entry}"']
+
     args = [
         f'--activation-file "{activation_arg}"',
-        f'--activation-sha256 "{pin}"',
+        f'--activation-sha256 "{activation_pin}"',
         f'--repository-root "{scm_root}"',
     ]
     if argument_mode == "missing":
@@ -74,95 +127,92 @@ def case(tmp_path: Path, *, scm_entry: str = ENTRYPOINT,
         args.append(f'--activation-file "{activation_arg}"')
     image_path = f'"{PYTHON}" ' + " ".join(entries + args)
 
+    # Instrument a temporary copy only. Each production anchor must be unique.
     source = SCRIPT.read_text(encoding="utf-8")
-    # Replace the external Git-only child invocation by a deterministic result.
-    start = '$gitOut=@(& powershell.exe'
-    end = '$gitExit=$LASTEXITCODE'
-    start_index, end_index = source.find(start), source.find(end)
-    assert start_index >= 0 and end_index > start_index
+    git_start = "$gitOut=@(& powershell.exe"
+    git_end = "$gitExit=$LASTEXITCODE"
+    if source.count(git_start) != 1 or source.count(git_end) != 1:
+        raise AssertionError("Inspector Git invocation anchor is missing or ambiguous.")
+
     git_json = (
         '{"decision":"ACCEPTED","head_match":true,"clean":true,"git_checks_passed":true}'
-        if git_accept else
-        '{"decision":"REJECTED","head_match":false,"clean":false,"git_checks_passed":false}'
+        if git_accept
+        else '{"decision":"REJECTED","head_match":false,"clean":false,"git_checks_passed":false}'
     )
-    source = source[:start_index] + f"$gitOutput=@('{git_json}')\n  $gitExit=0" + source[end_index + len(end):]
-
-    # Redirect only the candidate EntryPoint file hash read to a tmp_path fixture.
     source = source.replace(
-        '$entrypointBytes=[IO.File]::ReadAllBytes($entrypointPath)',
-        "$entrypointBytes=[IO.File]::ReadAllBytes('__ENTRY_FIXTURE__')",
-    ).replace("__ENTRY_FIXTURE__", str(entry_file).replace("'", "''"))
+        git_start,
+        f"$gitOut=@('{git_json}')",
+        1,
+    ).replace(git_end, "$gitExit=0", 1)
 
-    harness = f"""
-$ErrorActionPreference='Stop'
-function global:Get-CimInstance {{
-  if ({service_count} -ne 1) {{ return @() }}
-  return [pscustomobject]@{{ PathName = '{image_path.replace("'", "''")}' }}
+    entry_hash_anchor = "$entryBytes=[IO.File]::ReadAllBytes($entrypoint)"
+    if source.count(entry_hash_anchor) != 1:
+        raise AssertionError("Inspector EntryPoint hash-read anchor is missing or ambiguous.")
+    entry_hash_replacement = (
+        "$entryBytes=[IO.File]::ReadAllBytes("
+        + _ps_quote(entry_file)
+        + ")"
+    )
+    source = source.replace(entry_hash_anchor, entry_hash_replacement, 1)
+
+    isolated_script = tmp_path / "inspector-isolated.ps1"
+    isolated_script.write_text(source, encoding="utf-8")
+    fake_git_file.write_text("# synthetic placeholder; never executed\n", encoding="utf-8")
+
+    # All fakes live in a child PowerShell process. The Test-Path override
+    # rejects every path except the explicitly enumerated synthetic fixtures.
+    harness = f"""$ErrorActionPreference = 'Stop'
+
+function Get-CimInstance {{
+    [CmdletBinding()]
+    param([string]$ClassName, [string]$Filter)
+    if ($ClassName -cne 'Win32_Service') {{ throw 'UNEXPECTED_CIM_CLASS' }}
+    if ($Filter -cne "Name='AIKiwoomStorageHost'") {{ throw 'UNEXPECTED_CIM_FILTER' }}
+    if ({service_count} -eq 0) {{ return @() }}
+    if ({service_count} -eq 2) {{
+        return @(
+            [pscustomobject]@{{ PathName = {_ps_quote(image_path)} }},
+            [pscustomobject]@{{ PathName = {_ps_quote(image_path)} }}
+        )
+    }}
+    return [pscustomobject]@{{ PathName = {_ps_quote(image_path)} }}
 }}
-function global:Test-Path {{
-  param([string]$LiteralPath,[string]$PathType)
-  if ($LiteralPath -eq '{PYTHON}') {{ return {'$true' if python_exists else '$false'} }}
-  if ($LiteralPath -eq '{str(activation_file).replace("'", "''")}') {{ return {'$true' if activation_mode != 'missing' else '$false'} }}
-  return $true
+
+function Test-Path {{
+    [CmdletBinding()]
+    param([string]$LiteralPath, [string]$PathType)
+    if ($LiteralPath -ceq {_ps_quote(fake_git_file)}) {{ return $true }}
+    if ($LiteralPath -ceq {_ps_quote(PYTHON)}) {{ return {str(python_exists).lower()} }}
+    if ($LiteralPath -ceq {_ps_quote(activation_file)}) {{
+        return {str(activation_mode != "missing").lower()}
+    }}
+    throw 'UNEXPECTED_PATH_CHECK'
 }}
+
+& {_ps_quote(isolated_script)} -RepositoryRoot {_ps_quote(CANDIDATE)} -ExpectedHead {_ps_quote(HEAD)} -ExpectedBranch {_ps_quote(BRANCH)} -GitInspectorPath {_ps_quote(fake_git_file)} -ServiceName 'AIKiwoomStorageHost' -ActivationPath {_ps_quote(activation_file)}
 """
-    # Locate the closing parenthesis of the script-level param(...) block.
-    # Parentheses are counted outside single/double quoted strings; this avoids
-    # depending on the exact newline or whitespace after the block.
-    param_match = re.search(r"(?m)^\s*param\s*\(", source)
-    if not source.startswith("#requires -Version 5.1") or "[CmdletBinding()]" not in source:
-        raise AssertionError("Inspector script header not found.")
-    if param_match is None:
-        raise AssertionError("Inspector param block not found.")
-    depth = 0
-    quote = None
-    escaped = False
-    param_end = None
-    for index in range(param_match.end() - 1, len(source)):
-        char = source[index]
-        if quote == '"':
-            if char == "`" and not escaped:
-                escaped = True
-                continue
-            if char == '"' and not escaped:
-                quote = None
-            escaped = False
-            continue
-        if quote == "'":
-            if char == "'" and index + 1 < len(source) and source[index + 1] == "'":
-                continue
-            if char == "'":
-                quote = None
-            continue
-        if char in ("'", '"'):
-            quote = char
-        elif char == "(":
-            depth += 1
-        elif char == ")":
-            depth -= 1
-            if depth == 0:
-                param_end = index + 1
-                break
-    if param_end is None:
-        raise AssertionError("Inspector param block is unbalanced.")
-    source = source[:param_end] + "\\n" + harness + source[param_end:]
+    harness_path = tmp_path / "deployment-binding-test.ps1"
+    harness_path.write_text(harness, encoding="utf-8")
 
-    ps_file = tmp_path / "deployment-binding-test.ps1"
-    ps_file.write_text(source, encoding="utf-8")
+    ps_exe = powershell()
+    # Syntax-check the copied Inspector and wrapper before executing either.
+    _parse_powershell(isolated_script, ps_exe)
+    _parse_powershell(harness_path, ps_exe)
+
     return subprocess.run(
         [
-            powershell(), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-            "-File", str(ps_file),
-            "-RepositoryRoot", CANDIDATE,
-            "-ExpectedHead", HEAD,
-            "-ExpectedBranch", BRANCH,
-            "-GitInspectorPath", str(tmp_path / "fake-git-inspector.ps1"),
-            "-ServiceName", "AIKiwoomStorageHost",
-            "-ActivationPath", str(activation_file),
+            ps_exe,
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(harness_path),
         ],
-        text=True, capture_output=True, check=False,
+        text=True,
+        capture_output=True,
+        check=False,
     )
-
 
 def output(result: subprocess.CompletedProcess[str]) -> dict:
     lines = [line for line in result.stdout.splitlines() if line.strip().startswith("{")]
