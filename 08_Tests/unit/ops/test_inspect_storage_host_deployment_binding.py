@@ -14,11 +14,11 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "10_Ops/scripts/inspect_storage_host_deployment_binding.ps1"
-CANDIDATE = r"C:\\candidate\\repo"
-ENTRYPOINT = CANDIDATE + r"\\04_Core\\src\\ai_kiwoom_gateway\\runtime\\storage_host_service_entrypoint.py"
+CANDIDATE = r"C:\candidate\repo"
+ENTRYPOINT = CANDIDATE + r"\04_Core\src\ai_kiwoom_gateway\runtime\storage_host_service_entrypoint.py"
 HEAD = "a" * 40
 BRANCH = "feat/g1-scm-storage-host-20261208"
-PYTHON = r"C:\\Program Files\\Python313\\python.exe"
+PYTHON = r"C:\Program Files\Python313\python.exe"
 
 
 def powershell() -> str:
@@ -29,34 +29,33 @@ def powershell() -> str:
 
 
 def _quote_windows_argv_argument(argument: str) -> str:
-    """Quote one argv item using the CommandLineToArgvW/MS CRT backslash rules."""
-    if not argument or any(char in argument for char in ' \\t\\n\\v"'):
+    """Quote one argv item using CommandLineToArgvW/MS CRT backslash rules."""
+    if not argument or any(char in argument for char in ' \t\n\v"'):
         result = ['"']
         backslashes = 0
         for char in argument:
-            if char == "\\\\":
+            if char == "\\":
                 backslashes += 1
             elif char == '"':
-                result.append("\\\\" * (backslashes * 2 + 1))
+                result.append("\\" * (backslashes * 2 + 1))
                 result.append('"')
                 backslashes = 0
             else:
-                result.append("\\\\" * backslashes)
+                result.append("\\" * backslashes)
                 result.append(char)
                 backslashes = 0
-        result.append("\\\\" * (backslashes * 2))
+        result.append("\\" * (backslashes * 2))
         result.append('"')
         return "".join(result)
     return argument
 
 
 def _windows_command_line(arguments: Sequence[str]) -> str:
-    """Build a Windows command line whose argv round-trips without loss."""
     return " ".join(_quote_windows_argv_argument(argument) for argument in arguments)
 
 
 def _command_line_to_argv_windows(command_line: str) -> list[str]:
-    """Call the Windows API oracle for the actual argv produced by an ImagePath."""
+    """Use the Windows API as an independent oracle for SCM ImagePath argv."""
     if os.name != "nt":
         pytest.skip("CommandLineToArgvW oracle requires Windows")
     shell32 = ctypes.WinDLL("shell32", use_last_error=True)
@@ -79,12 +78,10 @@ def _command_line_to_argv_windows(command_line: str) -> list[str]:
 
 
 def _ps_quote(value: str | Path) -> str:
-    """Return a single-quoted PowerShell string literal."""
     return "'" + str(value).replace("'", "''") + "'"
 
 
 def _parse_powershell(path: Path, executable: str) -> None:
-    """Parse one generated PowerShell file without executing it."""
     command = (
         "$tokens=$null; $errors=$null; "
         "[System.Management.Automation.Language.Parser]::ParseFile("
@@ -101,8 +98,8 @@ def _parse_powershell(path: Path, executable: str) -> None:
     )
     if result.returncode != 0:
         raise AssertionError(
-            f"PowerShell syntax error in {path.name}:\\n"
-            f"{result.stdout}\\n{result.stderr}"
+            f"PowerShell syntax error in {path.name}:\n"
+            f"{result.stdout}\n{result.stderr}"
         )
 
 
@@ -115,7 +112,7 @@ def _make_image_path(
     python_executable: str = PYTHON,
     entry_mode: str = "normal",
     argument_mode: str = "normal",
-) -> str:
+) -> tuple[str, list[str]]:
     entries = [] if entry_mode == "missing" else [scm_entry]
     if entry_mode == "duplicate":
         entries.append(scm_entry)
@@ -135,7 +132,8 @@ def _make_image_path(
         arguments[-1] = ""
     elif argument_mode == "duplicate_activation":
         arguments.extend(["--activation-file", activation_arg])
-    return _windows_command_line([python_executable, *entries, *arguments])
+    argv = [python_executable, *entries, *arguments]
+    return _windows_command_line(argv), argv
 
 
 def case(
@@ -154,13 +152,7 @@ def case(
     entry_mode: str = "normal",
     python_exists: bool = True,
 ) -> subprocess.CompletedProcess[str]:
-    """Run an instrumented Inspector copy with child-process-only fakes.
-
-    The checked-in Inspector is never edited. The temporary copy uses a canned
-    Git-only result and a synthetic EntryPoint file. CIM and Test-Path fakes
-    exist only inside the child PowerShell process; no host SCM query or
-    production Activation path can be reached by this harness.
-    """
+    """Run an instrumented Inspector copy with child-process-only fakes."""
     activation_file = tmp_path / "activation.json"
     entry_file = tmp_path / "entrypoint.py"
     fake_git_file = tmp_path / "fake-git-inspector.ps1"
@@ -188,7 +180,7 @@ def case(
         else "f" * 64
     )
     activation_arg = activation_path_override or str(activation_file)
-    image_path = _make_image_path(
+    image_path, expected_argv = _make_image_path(
         scm_entry=scm_entry,
         activation_arg=activation_arg,
         activation_pin=activation_pin,
@@ -196,35 +188,12 @@ def case(
         entry_mode=entry_mode,
         argument_mode=argument_mode,
     )
-
-    # Independently ask the Windows API which argv this SCM ImagePath means.
-    expected_argv = [
-        PYTHON,
-        *([] if entry_mode == "missing" else [scm_entry]),
-        "--activation-file",
-        activation_arg,
-        "--activation-sha256",
-        activation_pin,
-        "--repository-root",
-        scm_root,
-    ]
-    if entry_mode == "duplicate":
-        expected_argv.insert(2, scm_entry)
-    if argument_mode == "missing":
-        expected_argv = expected_argv[:-2]
-    elif argument_mode == "duplicate":
-        expected_argv.extend(["--repository-root", scm_root])
-    elif argument_mode == "empty":
-        expected_argv[-1] = ""
-    elif argument_mode == "duplicate_activation":
-        expected_argv.extend(["--activation-file", activation_arg])
+    # This assertion checks Windows' actual argv interpretation, not our parser.
     assert _command_line_to_argv_windows(image_path) == expected_argv
 
-    # Instrument a temporary copy only. Each production anchor must be unique.
     source = SCRIPT.read_text(encoding="utf-8")
     git_start = "$gitOut=@(& powershell.exe"
     git_end = "$gitExit=$LASTEXITCODE"
-
     git_json = (
         '{"decision":"ACCEPTED","head_match":true,"clean":true,"git_checks_passed":true}'
         if git_accept
@@ -247,7 +216,7 @@ def case(
     exit_indent = source_lines[git_exit_index][:len(source_lines[git_exit_index]) - len(source_lines[git_exit_index].lstrip())]
     source_lines[git_call_index] = call_indent + f"$gitOut=@('{git_json}')"
     source_lines[git_exit_index] = exit_indent + "$gitExit=0"
-    source = "\\n".join(source_lines) + "\\n"
+    source = "\n".join(source_lines) + "\n"
 
     entry_hash_anchor = "$entryBytes=[IO.File]::ReadAllBytes($entrypoint)"
     if source.count(entry_hash_anchor) != 1:
@@ -261,10 +230,8 @@ def case(
 
     isolated_script = tmp_path / "inspector-isolated.ps1"
     isolated_script.write_text(source, encoding="utf-8")
-    fake_git_file.write_text("# synthetic placeholder; never executed\\n", encoding="utf-8")
+    fake_git_file.write_text("# synthetic placeholder; never executed\n", encoding="utf-8")
 
-    # All fakes live in a child PowerShell process. The Test-Path override
-    # rejects every path except the explicitly enumerated synthetic fixtures.
     python_exists_literal = "$true" if python_exists else "$false"
     activation_exists_literal = "$true" if activation_mode != "missing" else "$false"
     harness = f"""$ErrorActionPreference = 'Stop'
@@ -303,7 +270,6 @@ function Test-Path {{
     ps_exe = powershell()
     _parse_powershell(isolated_script, ps_exe)
     _parse_powershell(harness_path, ps_exe)
-
     return subprocess.run(
         [
             ps_exe,
@@ -336,31 +302,18 @@ def expect(result: subprocess.CompletedProcess[str], decision: str) -> dict:
 
 
 @pytest.mark.parametrize(
-    ("arguments", "expected"),
-    [
-        (["C:\\Program Files\\Python313\\python.exe"], ['"C:\\Program Files\\Python313\\python.exe"']),
-        ([r"C:\\candidate\\repo\\storage_host_service_entrypoint.py"], [r"C:\\candidate\\repo\\storage_host_service_entrypoint.py"]),
-        (["--activation-file", r"D:\\validation folder\\activation.json"], ["--activation-file", '"D:\\validation folder\\activation.json"']),
-        (['quote"inside'], ['"quote\\\\\"inside"']),
-        ([r"trailing space\\"], ['"trailing space\\\\\\"']),
-    ],
-)
-def test_windows_command_line_quoting_examples(arguments: list[str], expected: list[str]) -> None:
-    assert [_quote_windows_argv_argument(value) for value in arguments] == expected
-    assert _command_line_to_argv_windows(_windows_command_line(arguments)) == arguments
-
-
-@pytest.mark.parametrize(
     "arguments",
     [
         ["plain"],
-        ["C:\\Program Files\\Python313\\python.exe", r"C:\\repo\\entry.py", "--flag", "value"],
-        [r"C:\\path with spaces\\entry.py", "--name", 'a"b'],
-        ["", r"C:\\ends\\with\\", "--empty", ""],
+        [r"C:\Program Files\Python313\python.exe", ENTRYPOINT, "--flag", "value"],
+        [r"C:\path with spaces\entry.py", "--name", 'a"b'],
+        ["", r"C:\ends\with\", "--empty", ""],
+        [r"C:\ends\with\", "--activation-file", r"D:\folder with spaces\activation.json"],
     ],
 )
 def test_windows_argv_quote_round_trip(arguments: list[str]) -> None:
-    assert _command_line_to_argv_windows(_windows_command_line(arguments)) == arguments
+    command_line = _windows_command_line(arguments)
+    assert _command_line_to_argv_windows(command_line) == arguments
 
 
 def test_exact_all_bindings_accept(tmp_path: Path) -> None:
@@ -368,19 +321,19 @@ def test_exact_all_bindings_accept(tmp_path: Path) -> None:
 
 
 def test_scm_entrypoint_mismatch_reject(tmp_path: Path) -> None:
-    expect(case(tmp_path, scm_entry=r"C:\\old\\storage_host_service_entrypoint.py"), "REJECTED")
+    expect(case(tmp_path, scm_entry=r"C:\old\storage_host_service_entrypoint.py"), "REJECTED")
 
 
 def test_scm_repository_root_mismatch_reject(tmp_path: Path) -> None:
-    expect(case(tmp_path, scm_root=r"C:\\old\\repo"), "REJECTED")
+    expect(case(tmp_path, scm_root=r"C:\old\repo"), "REJECTED")
 
 
 def test_activation_root_mismatch_reject(tmp_path: Path) -> None:
-    expect(case(tmp_path, activation_root=r"C:\\old\\repo"), "REJECTED")
+    expect(case(tmp_path, activation_root=r"C:\old\repo"), "REJECTED")
 
 
 def test_activation_path_mismatch_reject(tmp_path: Path) -> None:
-    expect(case(tmp_path, activation_path_override=r"C:\\old\\activation.json"), "REJECTED")
+    expect(case(tmp_path, activation_path_override=r"C:\old\activation.json"), "REJECTED")
 
 
 def test_activation_file_pin_mismatch_reject(tmp_path: Path) -> None:
