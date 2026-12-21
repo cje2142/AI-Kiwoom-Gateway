@@ -74,7 +74,8 @@ def case(tmp_path: Path, *, scm_entry: str = ENTRYPOINT,
     image_path = f'"{PYTHON}" ' + " ".join(entries + args)
 
     source = SCRIPT.read_text(encoding="utf-8")
-    # Replace the external Git-only child invocation by a deterministic result.
+    # The Inspector invokes the Git-only child before querying SCM.
+    # Stub the external child invocation while preserving the native checks.
     start = '$gitOut=@(& powershell.exe'
     end = '$gitExit=$LASTEXITCODE'
     start_index, end_index = source.find(start), source.find(end)
@@ -84,7 +85,12 @@ def case(tmp_path: Path, *, scm_entry: str = ENTRYPOINT,
         if git_accept else
         '{"decision":"REJECTED","head_match":false,"clean":false,"git_checks_passed":false}'
     )
-    source = source[:start_index] + f"$gitOutput=@('{git_json}')\n  $gitExit=0" + source[end_index + len(end):]
+    git_stub = (
+        f"$gitOut=@('{git_json}'); $gitExit=0"
+        if git_accept else
+        f"$gitOut=@('{git_json}'); $gitExit=1"
+    )
+    source = source[:start_index] + git_stub + source[end_index + len(end):]
 
     # Redirect only the candidate EntryPoint file hash read to a tmp_path fixture.
     source = source.replace(
@@ -93,7 +99,6 @@ def case(tmp_path: Path, *, scm_entry: str = ENTRYPOINT,
     ).replace("__ENTRY_FIXTURE__", str(entry_file).replace("'", "''"))
 
     harness = f"""
-$ErrorActionPreference='Stop'
 function global:Get-CimInstance {{
   if ({service_count} -ne 1) {{ return @() }}
   return [pscustomobject]@{{ PathName = '{image_path.replace("'", "''")}' }}
@@ -105,11 +110,10 @@ function global:Test-Path {{
   return $true
 }}
 """
-    # Preserve the original script's [CmdletBinding()] and param() block.
-    # Inject mocked commands immediately after its first ErrorActionPreference assignment.
-    anchor = "$ErrorActionPreference='Stop'"
-    anchor_index = source.index(anchor) + len(anchor)
-    source = source[:anchor_index] + "\n" + harness + source[anchor_index:]
+    # Keep [CmdletBinding()] and param() at the top; inject mocks after param().
+    anchor = "Set-StrictMode -Version Latest"
+    anchor_index = source.index(anchor)
+    source = source[:anchor_index] + harness + "\n" + source[anchor_index:]
     ps_file = tmp_path / "deployment-binding-test.ps1"
     ps_file.write_text(source, encoding="utf-8")
     return subprocess.run(
