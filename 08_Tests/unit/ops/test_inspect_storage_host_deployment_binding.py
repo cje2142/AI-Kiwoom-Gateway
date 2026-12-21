@@ -193,6 +193,91 @@ def test_python_executable_missing_reject(tmp_path: Path) -> None:
     expect(case(tmp_path, python_exists=False), "REJECTED")
 
 
+
+def _make_image_path(*, scm_entry: str, activation_arg: str,
+                     activation_pin: str, scm_root: str) -> tuple[str, list[str]]:
+    """Build a synthetic SCM ImagePath and its independently expected argv."""
+    executable = PYTHON
+    expected = [
+        executable,
+        scm_entry,
+        "--activation-file",
+        activation_arg,
+        "--activation-sha256",
+        activation_pin,
+        "--repository-root",
+        scm_root,
+    ]
+    # Windows command-line quoting: quote every argument and escape embedded
+    # quotes/backslashes according to the CRT CommandLineToArgvW convention.
+    def quote(value: str) -> str:
+        result = ['"']
+        slashes = 0
+        for char in value:
+            if char == "\\\\":
+                slashes += 1
+            elif char == '"':
+                result.append("\\\\" * (slashes * 2 + 1))
+                result.append('"')
+                slashes = 0
+            else:
+                result.append("\\\\" * slashes)
+                slashes = 0
+                result.append(char)
+        result.append("\\\\" * (slashes * 2))
+        result.append('"')
+        return "".join(result)
+
+    return " ".join(quote(item) for item in expected), expected
+
+
+def _command_line_to_argv_windows(command_line: str) -> list[str]:
+    """Use the Windows API as an argv oracle; release the allocated argv block."""
+    if __import__("os").name != "nt":
+        pytest.skip("CommandLineToArgvW regression oracle requires Windows")
+    import ctypes
+    from ctypes import wintypes
+
+    shell32 = ctypes.WinDLL("shell32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    command_line_to_argv = shell32.CommandLineToArgvW
+    command_line_to_argv.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_int)]
+    command_line_to_argv.restype = ctypes.POINTER(wintypes.LPWSTR)
+    local_free = kernel32.LocalFree
+    local_free.argtypes = [wintypes.HLOCAL]
+    local_free.restype = wintypes.HLOCAL
+
+    argc = ctypes.c_int()
+    argv = command_line_to_argv(command_line, ctypes.byref(argc))
+    if not argv:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        return [argv[index] for index in range(argc.value)]
+    finally:
+        local_free(argv)
+
+
+def _ps_quote(value: str) -> str:
+    """Return a single-quoted PowerShell string literal."""
+    return "'" + value.replace("'", "''") + "'"
+
+
+def _parse_powershell(script_path: Path, executable: str) -> None:
+    """Parse a synthetic script without executing it."""
+    command = (
+        "$tokens=$null; $errors=$null; "
+        "[System.Management.Automation.Language.Parser]::ParseFile("
+        + _ps_quote(str(script_path))
+        + ", [ref]$tokens, [ref]$errors) | Out-Null; "
+        + "if ($errors.Count -gt 0) { $errors | ForEach-Object { "
+        + "Write-Error $_.ToString() }; exit 1 }"
+    )
+    result = subprocess.run(
+        [executable, "-NoProfile", "-NonInteractive", "-Command", command],
+        text=True, capture_output=True, check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
 def test_production_tokenizer_returns_flat_string_tokens(tmp_path: Path) -> None:
     """The exact production function and call form must return individual argv tokens."""
     image_path, expected_argv = _make_image_path(
