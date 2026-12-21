@@ -188,8 +188,92 @@ def case(
         entry_mode=entry_mode,
         argument_mode=argument_mode,
     )
-    # This assertion checks Windows' actual argv interpretation, not our parser.
-    assert _command_line_to_argv_windows(image_path) == expected_argv
+    # The Windows API is the oracle for SCM ImagePath's actual argv.
+    actual_argv = _command_line_to_argv_windows(image_path)
+    assert actual_argv == expected_argv
+
+    # Isolate the PowerShell tokenizer from the Inspector's Git/CIM/Activation
+    # flow so a tokenization defect is reported with the exact argv values.
+    tokenizer = r"""
+function Tokenize-CommandLine([string]$Line) {
+ $list=New-Object 'System.Collections.Generic.List[string]'
+ $buf=New-Object System.Text.StringBuilder
+ $quoted=$false
+ $i=0
+ while($i -lt $Line.Length) {
+  if(-not $quoted -and [char]::IsWhiteSpace($Line[$i])) {
+   if($buf.Length -gt 0){[void]$list.Add($buf.ToString());[void]$buf.Clear()}
+   $i++;continue
+  }
+  if($Line[$i] -eq [char]92) {
+   $start=$i
+   while($i -lt $Line.Length -and $Line[$i] -eq [char]92){$i++}
+   $n=$i-$start
+   if($i -lt $Line.Length -and $Line[$i] -eq '"') {
+    if(($n%2)-eq 1) {
+     if($n -gt 1){[void]$buf.Append(('\' * [int][Math]::Floor($n/2)))}
+     [void]$buf.Append('"');$i++
+    } else {
+     if($n -gt 0){[void]$buf.Append(('\' * [int]($n/2)))}
+     $quoted=-not $quoted;$i++
+    }
+   } else {if($n -gt 0){[void]$buf.Append(('\' * $n))}}
+   continue
+  }
+  if($Line[$i] -eq '"'){$quoted=-not $quoted;$i++;continue}
+  [void]$buf.Append($Line[$i]);$i++
+ }
+ if($quoted){throw 'SCM_IMAGEPATH_INVALID'}
+ if($buf.Length -gt 0){[void]$list.Add($buf.ToString())}
+ return ,$list.ToArray()
+}
+"""
+    # The diagnostic PowerShell receives the exact ImagePath string. It
+    # executes no SCM/CIM, filesystem, Git, service, or Activation operations.
+    tokenizer_path = tmp_path / "tokenizer-diagnostic.ps1"
+    tokenizer_script = (
+        tokenizer
+        + "\n$line = "
+        + _ps_quote(image_path)
+        + "\ntry {\n"
+        + "  $tokens = @(Tokenize-CommandLine $line)\n"
+        + "  [ordered]@{ decision='TOKENIZED'; tokens=@($tokens) } | ConvertTo-Json -Compress -Depth 4\n"
+        + "} catch {\n"
+        + "  [ordered]@{ decision='TOKENIZE_ERROR'; error_code=[string]$_.Exception.Message; input_length=$line.Length } | ConvertTo-Json -Compress\n"
+        + "  exit 1\n"
+        + "}\n"
+    )
+    tokenizer_path.write_text(tokenizer_script, encoding="utf-8")
+    ps_exe = powershell()
+    _parse_powershell(tokenizer_path, ps_exe)
+    diagnostic = subprocess.run(
+        [ps_exe, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+         "-File", str(tokenizer_path)],
+        text=True, capture_output=True, check=False,
+    )
+    diagnostic_lines = [
+        line for line in diagnostic.stdout.splitlines()
+        if line.strip().startswith("{")
+    ]
+    if not diagnostic_lines:
+        raise AssertionError(
+            "PowerShell tokenizer diagnostic emitted no JSON.\\n"
+            + diagnostic.stdout + diagnostic.stderr
+        )
+    tokenizer_result = json.loads(diagnostic_lines[-1])
+    if diagnostic.returncode != 0 or tokenizer_result.get("decision") != "TOKENIZED":
+        raise AssertionError(
+            "PowerShell tokenizer rejected the Windows API ImagePath: "
+            + json.dumps(tokenizer_result, ensure_ascii=False)
+            + "\\nINPUT=" + repr(image_path)
+        )
+    if tokenizer_result.get("tokens") != expected_argv:
+        raise AssertionError(
+            "PowerShell tokenizer argv mismatch.\\n"
+            + "EXPECTED=" + json.dumps(expected_argv, ensure_ascii=False)
+            + "\\nACTUAL=" + json.dumps(tokenizer_result.get("tokens"), ensure_ascii=False)
+            + "\\nINPUT=" + repr(image_path)
+        )
 
     source = SCRIPT.read_text(encoding="utf-8")
     git_start = "$gitOut=@(& powershell.exe"
