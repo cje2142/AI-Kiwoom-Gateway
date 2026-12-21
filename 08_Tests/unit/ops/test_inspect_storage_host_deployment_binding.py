@@ -120,7 +120,25 @@ for ($diagIndex = 0; $diagIndex -lt $tokens.Count; $diagIndex++) {
 }
 Write-Output ("DIAG_ENTRYPOINT_MATCH_COUNT=" + $entryTokens.Count)
 """
-    diagnostic_anchor = " $entryTokens=@($tokens|Where-Object{$_ -match '(^|[\\\\/])storage_host_service_entrypoint\\\\.py    ps_file = tmp_path / "deployment-binding-test.ps1"
+    # Inject mocks before StrictMode; command-line parameters remain at file start.
+    anchor = "$ErrorActionPreference='Stop'\\nSet-StrictMode -Version Latest"
+    assert source.count(anchor) == 1
+    source = source.replace(anchor, harness + "\\n" + anchor, 1)
+
+    # Diagnostic output only inspects synthetic fixture values and parser tokens.
+    diagnostic = r"""
+Write-Output ("DIAG_IMAGEPATH=" + [string]$services[0].PathName)
+Write-Output ("DIAG_TOKEN_COUNT=" + $tokens.Count)
+for ($diagIndex = 0; $diagIndex -lt $tokens.Count; $diagIndex++) {
+  Write-Output ("DIAG_TOKEN[{0}]={1}" -f $diagIndex, [string]$tokens[$diagIndex])
+}
+Write-Output ("DIAG_ENTRYPOINT_MATCH_COUNT=" + $entryTokens.Count)
+"""
+    diagnostic_anchor = " $entryTokens=@($tokens|Where-Object{$_ -match '(^|[\\\\/])storage_host_service_entrypoint\\\\.py$'})"
+    assert source.count(diagnostic_anchor) == 1
+    source = source.replace(diagnostic_anchor, diagnostic_anchor + "\\n" + diagnostic, 1)
+
+    ps_file = tmp_path / "deployment-binding-test.ps1"
     ps_file.write_text(source, encoding="utf-8")
     return subprocess.run(
         [
