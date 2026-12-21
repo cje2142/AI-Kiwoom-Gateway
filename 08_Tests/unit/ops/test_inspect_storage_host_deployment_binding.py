@@ -171,6 +171,8 @@ def case(
 
     # All fakes live in a child PowerShell process. The Test-Path override
     # rejects every path except the explicitly enumerated synthetic fixtures.
+    python_exists_literal = "$true" if python_exists else "$false"
+    activation_exists_literal = "$true" if activation_mode != "missing" else "$false"
     harness = f"""$ErrorActionPreference = 'Stop'
 
 function Get-CimInstance {{
@@ -192,9 +194,9 @@ function Test-Path {{
     [CmdletBinding()]
     param([string]$LiteralPath, [string]$PathType)
     if ($LiteralPath -ceq {_ps_quote(fake_git_file)}) {{ return $true }}
-    if ($LiteralPath -ceq {_ps_quote(PYTHON)}) {{ return {str(python_exists).lower()} }}
+    if ($LiteralPath -ceq {_ps_quote(PYTHON)}) {{ return {python_exists_literal} }}
     if ($LiteralPath -ceq {_ps_quote(activation_file)}) {{
-        return {str(activation_mode != "missing").lower()}
+        return {activation_exists_literal}
     }}
     throw 'UNEXPECTED_PATH_CHECK'
 }}
