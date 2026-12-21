@@ -29,13 +29,17 @@ def _powershell_executable() -> str:
 
 def _extract_script() -> str:
     source = SCRIPT.read_text(encoding="utf-8")
-    marker = "try {"
-    start = source.index(marker)
-    # Preserve the complete try/catch pair. Cutting at the catch clause
-    # produces an invalid PowerShell script and masks every behavior test.
-    script_body = source[start:].rstrip()
+    # Include the helper function as well as the complete try/catch body.
+    # The helper invokes the mocked global:git function in the harness.
+    helper_marker = "function Invoke-GitReadOnly {"
+    try_marker = "\ntry {"
+    helper_start = source.index(helper_marker)
+    try_start = source.index(try_marker, helper_start)
+    script_body = source[helper_start:].rstrip()
     if "\ncatch {" not in script_body:
         raise ValueError("Inspector try/catch block is incomplete.")
+    if try_start <= helper_start:
+        raise ValueError("Inspector helper/try structure is invalid.")
     return script_body
 
 
