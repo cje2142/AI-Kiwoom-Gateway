@@ -76,6 +76,7 @@ def _harness(
         image = image_override
 
     lines = [
+        "Add-Type -AssemblyName System.ServiceProcess",
         "$global:MockCalls = [System.Collections.Generic.List[string]]::new()",
         "$env:ProgramData = " + _q(str(pd)),
         "function Get-Service { param($Name,$ErrorAction) $global:MockCalls.Add('Get-Service'); if (" + ("$true" if missing else "$false") + ") { return $null }; return $global:MockService }",
