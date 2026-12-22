@@ -24,6 +24,30 @@ if ($null -ne $service) {
     if (-not $serviceDetails -or [string]$serviceDetails.StartName -ne 'NT AUTHORITY\LocalService') {
         throw 'Storage Host stop refused: SCM service account must be NT AUTHORITY\LocalService.'
     }
+    $imagePath = [string]$serviceDetails.PathName
+    if ($imagePath -notmatch '(?i)storage_host_service_entrypoint\.py') {
+        throw 'Storage Host stop refused: SCM ImagePath is not the reviewed Storage Host entrypoint.'
+    }
+    $activationMatch = [regex]::Match(
+        $imagePath,
+        '(?i)--activation-file\s+(?:"(?<activation>[^"]+)"|(?<activation>\S+))\s+--activation-sha256\s+(?<sha>[0-9a-f]{64})(?:\s|$)'
+    )
+    if (-not $activationMatch.Success) {
+        throw 'Storage Host stop refused: SCM ImagePath must pin an activation file by SHA-256.'
+    }
+    $activationPath = [IO.Path]::GetFullPath($activationMatch.Groups['activation'].Value)
+    if (-not (Test-Path -LiteralPath $activationPath -PathType Leaf)) {
+        throw 'Storage Host stop refused: pinned activation file is missing.'
+    }
+    $activationItem = Get-Item -LiteralPath $activationPath -Force
+    if (($activationItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw 'Storage Host stop refused: activation file cannot be a reparse point.'
+    }
+    $expectedHash = $activationMatch.Groups['sha'].Value.ToLowerInvariant()
+    $actualHash = (Get-FileHash -LiteralPath $activationPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actualHash -cne $expectedHash) {
+        throw 'Storage Host stop refused: activation file SHA-256 does not match the SCM pin.'
+    }
     if ($DescribeOnly) {
         $decision = 'DESCRIBE_ONLY'
     } elseif ($service.Status -ne [System.ServiceProcess.ServiceControllerStatus]::Stopped) {
