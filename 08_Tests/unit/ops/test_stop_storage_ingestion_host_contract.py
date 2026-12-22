@@ -118,7 +118,7 @@ def test_stop_script_has_no_powershell_parse_errors() -> None:
 
 def test_stop_script_uses_strict_contract_and_all_guards_before_stop_service() -> None:
     source = _source()
-    body = source[source.index("    try:\n        Assert-StorageHostServiceAccount"):]
+    body = source[source.index("Assert-StorageHostServiceAccount -StartName ([string]$serviceDetails.StartName)"): ]
     assert ". $contractModule" in source
     assert "function Get-StorageHostScmImagePathContract" not in source
     assert "function Assert-StorageHostServiceAccount" not in source
