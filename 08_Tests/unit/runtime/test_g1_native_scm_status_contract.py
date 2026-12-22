@@ -103,12 +103,13 @@ def _run_native(monkeypatch, *, app_factory, failure_reporter=None):
             self._event.set()
 
         def wait(self, timeout=None):
-            # The fake SCM dispatcher raises a normal STOP control after the
-            # application reports RUNNING; wait then returns as it would for
-            # a signalled Windows Event.
+            # asyncio.to_thread runs this in a worker thread. The callback is
+            # deliberately invoked only when the service runtime has entered
+            # its stop wait, so RUNNING is reported before STOP_PENDING.
             if fake.control_handler is not None:
                 fake.control_handler(1, 0, None, None)
-            return True
+            self._event.set()
+            return self._event.wait(0.05)
 
     monkeypatch.setattr(service.os, "name", "nt")
     monkeypatch.setattr(ctypes, "WinDLL", lambda *_args, **_kwargs: fake, raising=False)
