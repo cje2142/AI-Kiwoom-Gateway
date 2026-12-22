@@ -23,12 +23,9 @@ def _invoke_contract(image_path: str) -> subprocess.CompletedProcess[str]:
     executable = _powershell()
     if executable is None:
         pytest.skip("PowerShell is not installed on this test host")
-    # Dot-source only the function definitions; the script body is guarded by
-    # the caller's explicit extraction below, so no SCM or service cmdlet runs.
     source = _source()
-    marker = "$ErrorActionPreference = 'Stop'"
     function_start = source.index("function Get-StorageHostScmImagePathContract")
-    function_end = source.index("\n$repo =", function_start)
+    function_end = source.index("\n$repo = [IO.Path]::GetFullPath($RepositoryRoot)", function_start)
     function_text = source[function_start:function_end]
     escaped = image_path.replace("'", "''")
     command = (
