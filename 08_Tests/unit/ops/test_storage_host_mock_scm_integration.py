@@ -136,7 +136,7 @@ def _harness(
             "[System.ServiceProcess.ServiceControllerStatus]::Stopped }"
         ),
         (
-            "function Get-Content { param($LiteralPath,$Raw,$Encoding) "
+            "function Get-Content { param($LiteralPath,[switch]$Raw,$Encoding) "
             f"if ($LiteralPath -like {_ps_quote(config_path_pattern)}) "
             f"{{ return {_ps_quote(config_json)} }} "
             "return [IO.File]::ReadAllText($LiteralPath) }"
@@ -251,7 +251,7 @@ def _payload(result: subprocess.CompletedProcess[str]) -> dict[str, object]:
         if line.strip() and not line.startswith("MOCK_CALLS=")
     ]
     assert payload_lines, result.stdout
-    return json.loads(payload_lines[-1])
+    return json.loads("\n".join(payload_lines))
 
 
 def _calls(result: subprocess.CompletedProcess[str]) -> list[str]:
