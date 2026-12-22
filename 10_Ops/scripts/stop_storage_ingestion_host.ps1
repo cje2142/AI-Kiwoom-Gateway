@@ -9,10 +9,15 @@ Set-StrictMode -Version Latest
 
 function Get-StorageHostScmImagePathContract {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$ImagePath)
+    param(
+        [Parameter(Mandatory)][string]$ImagePath,
+        [Parameter(Mandatory)][string]$RepositoryRoot,
+        [string]$ExpectedPythonPath = 'D:\chatgpr\GatewayRuntime\AI-Kiwoom-Gateway\v0.1\python313\python.exe',
+        [string]$ExpectedActivationPath = (Join-Path $env:ProgramData 'AIKG-StorageHost-v0.1\activation.json')
+    )
 
-    # Accept only the reviewed Python + entrypoint + activation-pin grammar.
-    # Parse quoted Windows executable/path tokens without invoking a shell.
+    # Tokenize the SCM command line without invoking a shell. Only the exact
+    # command emitted by manage_storage_ingestion_host.ps1 is accepted.
     $tokens = [System.Collections.Generic.List[string]]::new()
     $i = 0
     while ($i -lt $ImagePath.Length) {
@@ -46,11 +51,54 @@ function Get-StorageHostScmImagePathContract {
         $tokens.Add($builder.ToString())
     }
 
-    # Do not accept shell wrappers, batch files, command interpreters, or arbitrary executables.
-    if ($tokens.Count -lt 4) { throw 'SCM ImagePath is incomplete.' }
-    $pythonPath = $tokens[0]
-    if ([IO.Path]::GetExtension($pythonPath) -ine '.exe' -or
-        [IO.Path]::GetFileName($pythonPath) -notmatch '^(?i:python(?:3(?:\.\d+)?)?)\.exe
+    if ($tokens.Count -ne 8) {
+        throw 'SCM ImagePath must contain exactly the eight reviewed command-line tokens.'
+    }
+    $expectedPython = [IO.Path]::GetFullPath($ExpectedPythonPath)
+    $actualPython = [IO.Path]::GetFullPath($tokens[0])
+    if (-not [string]::Equals($actualPython, $expectedPython, [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'SCM ImagePath Python executable does not match the approved runtime path.'
+    }
+
+    $expectedRepository = [IO.Path]::GetFullPath($RepositoryRoot)
+    $expectedEntrypoint = [IO.Path]::GetFullPath(
+        (Join-Path $expectedRepository '04_Core\src\ai_kiwoom_gateway\runtime\storage_host_service_entrypoint.py')
+    )
+    $actualEntrypoint = [IO.Path]::GetFullPath($tokens[1])
+    if (-not [string]::Equals($actualEntrypoint, $expectedEntrypoint, [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'SCM ImagePath EntryPoint does not match the exact repository-root source file.'
+    }
+
+    if ($tokens[2] -cne '--activation-file') {
+        throw 'SCM ImagePath token 3 must be --activation-file.'
+    }
+    $expectedActivation = [IO.Path]::GetFullPath($ExpectedActivationPath)
+    $actualActivation = [IO.Path]::GetFullPath($tokens[3])
+    if (-not [string]::Equals($actualActivation, $expectedActivation, [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'SCM ImagePath activation file does not match the approved ProgramData path.'
+    }
+
+    if ($tokens[4] -cne '--activation-sha256' -or $tokens[5] -cnotmatch '^[0-9a-fA-F]{64}$') {
+        throw 'SCM ImagePath must contain one --activation-sha256 switch and a 64-character hexadecimal pin.'
+    }
+    if ($tokens[6] -cne '--repository-root') {
+        throw 'SCM ImagePath token 7 must be --repository-root.'
+    }
+    $actualRepository = [IO.Path]::GetFullPath($tokens[7])
+    if (-not [string]::Equals($actualRepository, $expectedRepository, [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'SCM ImagePath repository-root argument does not match the requested repository root.'
+    }
+
+    [PSCustomObject]@{
+        PythonPath = $actualPython
+        EntrypointPath = $actualEntrypoint
+        ActivationPath = $actualActivation
+        ActivationSha256 = $tokens[5].ToLowerInvariant()
+        RepositoryRoot = $actualRepository
+        TokenCount = $tokens.Count
+    }
+}
+
 $repo = [IO.Path]::GetFullPath($RepositoryRoot)
 $configPath = Join-Path $repo '10_Ops\config\storage_ingestion_host_v0.1.json'
 if (-not (Test-Path -LiteralPath $configPath -PathType Leaf)) {
@@ -70,7 +118,7 @@ if ($null -ne $service) {
     }
     $imagePath = [string]$serviceDetails.PathName
     try {
-        $imageContract = Get-StorageHostScmImagePathContract -ImagePath $imagePath
+        $imageContract = Get-StorageHostScmImagePathContract -ImagePath $imagePath -RepositoryRoot $repo
     } catch {
         throw "Storage Host stop refused: $($_.Exception.Message)"
     }
