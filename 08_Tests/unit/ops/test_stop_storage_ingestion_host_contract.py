@@ -123,6 +123,7 @@ def test_stop_script_uses_strict_contract_and_all_guards_before_stop_service() -
     assert "function Get-StorageHostScmImagePathContract" not in source
     assert "function Assert-StorageHostServiceAccount" not in source
     assert "function Get-StorageHostActivationPin" not in source
+    assert "Activation file SHA-256 does not match the SCM pin." in MODULE.read_text(encoding="utf-8-sig")
     assert "Assert-StorageHostServiceAccount -StartName ([string]$serviceDetails.StartName)" in body
     assert "Get-StorageHostScmImagePathContract -ImagePath $imagePath -RepositoryRoot $repo" in body
     assert "Get-StorageHostActivationPin -ActivationPath $imageContract.ActivationPath" in body
