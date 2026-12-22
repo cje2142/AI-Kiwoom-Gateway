@@ -348,3 +348,77 @@ def test_openapi_windows_client_disables_environment_proxy(monkeypatch):
 
     asyncio.run(exercise())
     assert captured["trust_env"] is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("sequence", "message"),
+    [
+        (13129, "4096-event retention window"),
+        (True, "valid integer"),
+        (-1, "behind the approved durable cursor"),
+    ],
+)
+async def test_adapter_status_verification_rejects_sequence_outside_cursor_window(
+    monkeypatch, sequence, message
+):
+    import ai_kiwoom_gateway.runtime.storage_host_service_entrypoint as entrypoint
+
+    class FakeAdapterClient:
+        def __init__(self, **kwargs):
+            pass
+
+        async def status(self):
+            return {
+                "State": "READY",
+                "Connected": True,
+                "RealtimeRegistered": True,
+                "ExecutionEnabled": False,
+                "SourceIdentity": IDENTITY,
+                "AdapterSequence": sequence,
+            }
+
+        async def aclose(self):
+            pass
+
+    monkeypatch.setattr(
+        "ai_kiwoom_gateway.openapi_windows.client.OpenApiWindowsClient",
+        FakeAdapterClient,
+    )
+
+    with pytest.raises(StorageHostActivationError, match=message):
+        await entrypoint._verify_adapter_status({
+            "source_identity": IDENTITY,
+            "initial_cursor": 9000,
+        })
+
+
+@pytest.mark.asyncio
+async def test_adapter_status_verification_accepts_exact_4096_event_boundary(monkeypatch):
+    import ai_kiwoom_gateway.runtime.storage_host_service_entrypoint as entrypoint
+
+    class FakeAdapterClient:
+        def __init__(self, **kwargs):
+            pass
+
+        async def status(self):
+            return {
+                "State": "READY",
+                "Connected": True,
+                "RealtimeRegistered": True,
+                "ExecutionEnabled": False,
+                "SourceIdentity": IDENTITY,
+                "AdapterSequence": 13128,
+            }
+
+        async def aclose(self):
+            pass
+
+    monkeypatch.setattr(
+        "ai_kiwoom_gateway.openapi_windows.client.OpenApiWindowsClient",
+        FakeAdapterClient,
+    )
+    await entrypoint._verify_adapter_status({
+        "source_identity": IDENTITY,
+        "initial_cursor": 9000,
+    })
