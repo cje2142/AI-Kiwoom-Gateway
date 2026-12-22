@@ -135,17 +135,23 @@ def test_strict_imagepath_contract_accepts_exact_reviewed_command() -> None:
         _valid_image_path().replace("--activation-sha256 " + "a" * 64, "--activation-sha256"),
         _valid_image_path().replace("--activation-sha256", "--activation-sha256 --activation-sha256"),
         _valid_image_path().replace("--repository-root", "--activation-file"),
+        _valid_image_path().replace(' --repository-root "' + TEST_REPOSITORY + '"', ""),
+        _valid_image_path().replace(' --repository-root "' + TEST_REPOSITORY + '"', ' --repository-root "' + TEST_REPOSITORY + '" --repository-root "' + TEST_REPOSITORY + '"'),
         # Additional arguments must not be silently accepted.
         _valid_image_path() + " --apply",
         # Wrong Activation path, hash, or repository binding.
         _valid_image_path().replace(TEST_ACTIVATION, r"D:\Other\activation.json"),
         _valid_image_path().replace("a" * 64, "z" * 64),
+        _valid_image_path().replace("a" * 64, "A" * 64),
         _valid_image_path().replace(
             '--repository-root "' + TEST_REPOSITORY + '"',
             '--repository-root "D:\WrongRoot"',
         ),
         # SCM builder always quotes path arguments; reject unquoted forms.
         _valid_image_path().replace('"' + TEST_PYTHON + '"', TEST_PYTHON),
+        _valid_image_path().replace('"' + TEST_ENTRYPOINT + '"', TEST_ENTRYPOINT),
+        _valid_image_path().replace('"' + TEST_ACTIVATION + '"', TEST_ACTIVATION),
+        _valid_image_path().replace('"' + TEST_REPOSITORY + '"', TEST_REPOSITORY),
         # Malformed quoting.
         _valid_image_path().replace('"' + TEST_PYTHON + '"', '"' + TEST_PYTHON),
     ],
