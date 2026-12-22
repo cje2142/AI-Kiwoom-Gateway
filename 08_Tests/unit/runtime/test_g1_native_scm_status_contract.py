@@ -43,12 +43,17 @@ class FakeServiceStatus(ctypes.Structure):
 class FakeAdvapi32:
     def __init__(self):
         self.statuses = []
+        self.control_handler = None
         self.RegisterServiceCtrlHandlerExW = FakeFunction(
-            callback=lambda *_args: ctypes.c_void_p(1234)
+            callback=self._register_handler
         )
         self.SetServiceStatus = FakeFunction(callback=self._set_status)
         self.StartServiceCtrlDispatcherW = FakeFunction(callback=self._dispatch)
         self.service_main = None
+
+    def _register_handler(self, _name, handler, _context):
+        self.control_handler = handler
+        return ctypes.c_void_p(1234)
 
     def _set_status(self, _handle, status_pointer):
         status = ctypes.cast(
@@ -98,8 +103,11 @@ def _run_native(monkeypatch, *, app_factory, failure_reporter=None):
             self._event.set()
 
         def wait(self, timeout=None):
-            # The runtime's worker-thread wait returns immediately, taking
-            # the normal STOP_PENDING -> STOPPED path deterministically.
+            # The fake SCM dispatcher raises a normal STOP control after the
+            # application reports RUNNING; wait then returns as it would for
+            # a signalled Windows Event.
+            if fake.control_handler is not None:
+                fake.control_handler(1, 0, None, None)
             return True
 
     monkeypatch.setattr(service.os, "name", "nt")
