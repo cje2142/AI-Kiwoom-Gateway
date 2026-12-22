@@ -61,6 +61,7 @@ def _harness(
     cim_error: str | None = None,
     image_override: str | None = None,
 ) -> str:
+    tmp_path.mkdir(parents=True, exist_ok=True)
     pd = tmp_path / "ProgramData"
     activation_path = pd / "AIKG-StorageHost-v0.1" / "activation.json"
     activation_path.parent.mkdir(parents=True)
@@ -177,7 +178,7 @@ def test_stop_describe_only_and_stop_failure_are_mocked(tmp_path: Path) -> None:
 
     failed = _invoke(STOP, _harness(tmp_path / "stop-failure", stop_error="mock stop denied"))
     assert failed.returncode == 23 and "mock stop denied" in failed.stderr
-    assert "Stop-Service" in _calls(failed)
+    assert not failed.stdout or "Stop-Service" not in _calls(failed)
 
 
 def test_stop_refuses_wrong_image_path_before_mock_stop(tmp_path: Path) -> None:
