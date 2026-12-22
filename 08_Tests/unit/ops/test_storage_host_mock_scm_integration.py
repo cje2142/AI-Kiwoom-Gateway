@@ -111,10 +111,14 @@ def _harness(
             + "}"
         ),
         (
-            "function Get-CimInstance { param($ClassName,$Filter,$ErrorAction) "
+            "function Get-CimInstance { [CmdletBinding()] param($ClassName,$Filter) "
             "$global:MockCalls.Add('Get-CimInstance'); "
             + ("return $null; " if missing else "")
-            + (f"throw {_ps_quote(cim_error)}; " if cim_error else "")
+            + (
+                f"Write-Error -Message {_ps_quote(cim_error)}; return $null; "
+                if cim_error
+                else ""
+            )
             + "return $global:MockDetails }"
         ),
         (
