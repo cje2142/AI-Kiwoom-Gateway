@@ -354,7 +354,7 @@ def test_openapi_windows_client_disables_environment_proxy(monkeypatch):
 @pytest.mark.parametrize(
     ("sequence", "message"),
     [
-        (13129, "4096-event retention window"),
+        (13097, "4096-event retention window"),
         (True, "valid integer"),
         (-1, "behind the approved durable cursor"),
     ],
@@ -408,7 +408,7 @@ async def test_adapter_status_verification_accepts_exact_4096_event_boundary(mon
                 "RealtimeRegistered": True,
                 "ExecutionEnabled": False,
                 "SourceIdentity": IDENTITY,
-                "AdapterSequence": 13128,
+                "AdapterSequence": 13096,
             }
 
         async def aclose(self):
