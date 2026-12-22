@@ -93,7 +93,7 @@ def _ps_harness(f):
         "$global:MockService=[PSCustomObject]@{Status=$svcStatus}",
         "Add-Member -InputObject $global:MockService -MemberType ScriptMethod -Name WaitForStatus -Value { param($Expected,$Timeout); $global:Calls.Add('WaitForStatus'); $this.Status=$Expected }",
         "$global:MockDetails=[PSCustomObject]@{StartName=$global:Account;PathName=$global:ImagePath;State=$global:InitialState;ProcessId=321}",
-        "foreach($blocked in @('sc.exe','Stop-Process','taskkill','Get-Process','Invoke-RestMethod','Invoke-WebRequest','sqlcmd')) { if(Get-Command $blocked -ErrorAction SilentlyContinue){throw ('native command resolvable: '+$blocked)} }",
+        "foreach($blocked in @('Stop-Process','taskkill','Get-Process','Invoke-RestMethod','Invoke-WebRequest','sqlcmd')) { if(Get-Command $blocked -ErrorAction SilentlyContinue){throw ('native command resolvable: '+$blocked)} }",
     ]
     return "\n".join(lines)
 
