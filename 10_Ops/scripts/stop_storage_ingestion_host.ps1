@@ -113,6 +113,41 @@ function Get-StorageHostScmImagePathContract {
     }
 }
 
+
+function Assert-StorageHostServiceAccount {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$StartName)
+
+    if ($StartName -cne 'NT AUTHORITY\LocalService') {
+        throw 'Storage Host service account must be NT AUTHORITY\LocalService.'
+    }
+}
+
+function Get-StorageHostActivationPin {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$ActivationPath,
+        [Parameter(Mandatory)][string]$ExpectedSha256
+    )
+
+    $path = [IO.Path]::GetFullPath($ActivationPath)
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+        throw 'Pinned activation file is missing.'
+    }
+    $item = Get-Item -LiteralPath $path -Force -ErrorAction Stop
+    if ($item.PSIsContainer -or (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+        throw 'Activation file cannot be a reparse point.'
+    }
+    $actualHash = (Get-FileHash -LiteralPath $path -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
+    if ($ExpectedSha256 -cnotmatch '^[0-9a-f]{64}$' -or $actualHash -cne $ExpectedSha256) {
+        throw 'Activation file SHA-256 does not match the SCM pin.'
+    }
+    [PSCustomObject]@{
+        Path = $path
+        Sha256 = $actualHash
+    }
+}
+
 $repo = [IO.Path]::GetFullPath($RepositoryRoot)
 $configPath = Join-Path $repo '10_Ops\config\storage_ingestion_host_v0.1.json'
 if (-not (Test-Path -LiteralPath $configPath -PathType Leaf)) {
@@ -127,8 +162,13 @@ $decision = 'NOT_INSTALLED'
 $stopped = $false
 if ($null -ne $service) {
     $serviceDetails = Get-CimInstance -ClassName Win32_Service -Filter "Name='$serviceName'" -ErrorAction Stop
-    if (-not $serviceDetails -or [string]$serviceDetails.StartName -ne 'NT AUTHORITY\LocalService') {
-        throw 'Storage Host stop refused: SCM service account must be NT AUTHORITY\LocalService.'
+    if (-not $serviceDetails) {
+        throw 'Storage Host stop refused: SCM service details are unavailable.'
+    }
+    try {
+        Assert-StorageHostServiceAccount -StartName ([string]$serviceDetails.StartName)
+    } catch {
+        throw "Storage Host stop refused: $($_.Exception.Message)"
     }
 
     $imagePath = [string]$serviceDetails.PathName
@@ -147,19 +187,7 @@ if ($null -ne $service) {
         throw 'Storage Host stop refused: reviewed EntryPoint must be a regular non-reparse file.'
     }
 
-    $activationPath = $imageContract.ActivationPath
-    if (-not (Test-Path -LiteralPath $activationPath -PathType Leaf)) {
-        throw 'Storage Host stop refused: pinned activation file is missing.'
-    }
-    $activationItem = Get-Item -LiteralPath $activationPath -Force
-    if (($activationItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
-        throw 'Storage Host stop refused: activation file cannot be a reparse point.'
-    }
-    $expectedHash = $imageContract.ActivationSha256
-    $actualHash = (Get-FileHash -LiteralPath $activationPath -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($actualHash -cne $expectedHash) {
-        throw 'Storage Host stop refused: activation file SHA-256 does not match the SCM pin.'
-    }
+    $activationPin = Get-StorageHostActivationPin -ActivationPath $imageContract.ActivationPath -ExpectedSha256 $imageContract.ActivationSha256
 
     if ($DescribeOnly) {
         $decision = 'DESCRIBE_ONLY'
