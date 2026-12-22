@@ -9,7 +9,11 @@ import pytest
 
 
 ROOT = Path(__file__).resolve().parents[3]
-SCRIPT = ROOT / "10_Ops" / "scripts" / "stop_storage_ingestion_host.ps1"
+SCRIPTS = ROOT / "10_Ops" / "scripts"
+SCRIPT = SCRIPTS / "stop_storage_ingestion_host.ps1"
+MODULE = SCRIPTS / "storage_host_scm_contract.ps1"
+START_SCRIPT = SCRIPTS / "start_storage_ingestion_host.ps1"
+STATUS_SCRIPT = SCRIPTS / "status_storage_ingestion_host.ps1"
 
 TEST_PYTHON = r"C:\Python312\python.exe"
 TEST_REPOSITORY = r"D:\Gateway"
@@ -43,10 +47,7 @@ def _invoke_powershell_helpers(statements: str) -> subprocess.CompletedProcess[s
     executable = _powershell()
     if executable is None:
         pytest.skip("PowerShell is not installed on this test host")
-    source = _source()
-    function_start = source.index("function Get-StorageHostScmImagePathContract")
-    function_end = source.index("\n$repo = [IO.Path]::GetFullPath($RepositoryRoot)", function_start)
-    function_text = source[function_start:function_end]
+    function_text = MODULE.read_text(encoding="utf-8-sig")
     command = (
         "$ErrorActionPreference='Stop'; "
         + function_text
@@ -94,37 +95,38 @@ def test_stop_script_has_no_powershell_parse_errors() -> None:
     executable = _powershell()
     if executable is None:
         pytest.skip("PowerShell is not installed on this test host")
-    script_path = str(SCRIPT).replace("'", "''")
-    command = (
-        "$tokens=$null; $errors=$null; "
-        + "[System.Management.Automation.Language.Parser]::ParseFile('"
-        + script_path
-        + "',[ref]$tokens,[ref]$errors) | Out-Null; "
-        + "if($errors.Count -gt 0){ "
-        + "$errors | ForEach-Object { [Console]::Error.WriteLine($_.Message) }; exit 18 }"
-    )
-    result = subprocess.run(
-        [executable, "-NoProfile", "-NonInteractive", "-Command", command],
-        check=False,
-        capture_output=True,
-        text=True,
-        timeout=15,
-    )
-    assert result.returncode == 0, result.stderr
+    script_paths = [SCRIPT, START_SCRIPT, STATUS_SCRIPT, MODULE]
+    for script in script_paths:
+        script_path = str(script).replace("'", "''")
+        command = (
+            "$tokens=$null; $errors=$null; "
+            + "[System.Management.Automation.Language.Parser]::ParseFile('"
+            + script_path
+            + "',[ref]$tokens,[ref]$errors) | Out-Null; "
+            + "if($errors.Count -gt 0){ "
+            + "$errors | ForEach-Object { [Console]::Error.WriteLine($_.Message) }; exit 18 }"
+        )
+        result = subprocess.run(
+            [executable, "-NoProfile", "-NonInteractive", "-Command", command],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        assert result.returncode == 0, f"{script.name}: {result.stderr}"
 
 
 def test_stop_script_uses_strict_contract_and_all_guards_before_stop_service() -> None:
     source = _source()
-    body_start = source.index("        Assert-StorageHostServiceAccount -StartName ([string]$serviceDetails.StartName)")
-    body = source[body_start:]
-    assert "function Get-StorageHostScmImagePathContract" in source
-    assert "function Assert-StorageHostServiceAccount" in source
-    assert "function Get-StorageHostActivationPin" in source
+    body = source[source.index("    try:\n        Assert-StorageHostServiceAccount"):]
+    assert ". $contractModule" in source
+    assert "function Get-StorageHostScmImagePathContract" not in source
+    assert "function Assert-StorageHostServiceAccount" not in source
+    assert "function Get-StorageHostActivationPin" not in source
     assert "Assert-StorageHostServiceAccount -StartName ([string]$serviceDetails.StartName)" in body
     assert "Get-StorageHostScmImagePathContract -ImagePath $imagePath -RepositoryRoot $repo" in body
     assert "Get-StorageHostActivationPin -ActivationPath $imageContract.ActivationPath" in body
     assert "$activationMatch" not in source
-    assert "Activation file SHA-256 does not match the SCM pin." in source
     assert "approved Python runtime must be a regular non-reparse file." in body
     assert "reviewed EntryPoint must be a regular non-reparse file." in body
     assert body.index("Assert-StorageHostServiceAccount") < body.index("Stop-Service")
@@ -234,4 +236,81 @@ def test_strict_imagepath_contract_accepts_exact_reviewed_command() -> None:
 )
 def test_strict_imagepath_contract_rejects_malformed_or_unapproved_arguments(image_path: str) -> None:
     result = _invoke_contract(image_path)
+    assert result.returncode == 17
+
+
+def test_start_and_status_use_shared_contract_without_private_regex_parsers() -> None:
+    start = START_SCRIPT.read_text(encoding="utf-8-sig")
+    status = STATUS_SCRIPT.read_text(encoding="utf-8-sig")
+    for source in (start, status):
+        assert ". $contractModule" in source
+        assert "Get-StorageHostScmImagePathContract" in source
+        assert "Get-StorageHostActivationPin" in source
+        assert "Assert-StorageHostActivationContract" in source
+        assert "[regex]::Match" not in source
+    assert "Start-Service -InputObject $service" in start
+    assert "Stop-Service" not in start
+    assert "Start-Service" not in status
+    assert "activationValid = $true" in status
+
+
+def _valid_activation() -> dict[str, object]:
+    return {
+        "enabled": True,
+        "activation_authorized": True,
+        "mode": "OPENAPI_FUTURES_READ_ONLY",
+        "repository_root": TEST_REPOSITORY,
+        "service_name": "AIKiwoomStorageHost",
+        "service_identity": "NT AUTHORITY\\LOCAL SERVICE",
+        "source_identity": "installation-id/stream-epoch-id",
+        "read_only": True,
+        "network_start_allowed": True,
+        "live_subscription_allowed": True,
+        "execution_enabled": False,
+        "orders_authorized": False,
+        "market_capture_enabled": False,
+        "auto_start": False,
+    }
+
+
+def _invoke_activation_contract(activation: dict[str, object]) -> subprocess.CompletedProcess[str]:
+    import json
+
+    statement = (
+        "$a = ConvertFrom-Json -InputObject "
+        + _ps_quote(json.dumps(activation))
+        + "; Assert-StorageHostActivationContract -Activation $a -RepositoryRoot "
+        + _ps_quote(TEST_REPOSITORY)
+        + " -ServiceName 'AIKiwoomStorageHost'"
+    )
+    return _invoke_powershell_helpers(statement)
+
+
+def test_shared_activation_contract_accepts_exact_read_only_record() -> None:
+    result = _invoke_activation_contract(_valid_activation())
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        lambda data: data.pop("enabled"),
+        lambda data: data.pop("source_identity"),
+        lambda data: data.update(enabled="true"),
+        lambda data: data.update(execution_enabled=0),
+        lambda data: data.update(orders_authorized=True),
+        lambda data: data.update(market_capture_enabled=True),
+        lambda data: data.update(auto_start=True),
+        lambda data: data.update(read_only=False),
+        lambda data: data.update(network_start_allowed=False),
+        lambda data: data.update(mode="OPENAPI_STOCK"),
+        lambda data: data.update(repository_root=r"D:\\WrongRoot"),
+        lambda data: data.update(service_identity="NT AUTHORITY\\LocalSystem"),
+        lambda data: data.update(source_identity=""),
+    ],
+)
+def test_shared_activation_contract_rejects_missing_wrongly_typed_or_unsafe_values(mutation) -> None:
+    activation = _valid_activation()
+    mutation(activation)
+    result = _invoke_activation_contract(activation)
     assert result.returncode == 17
