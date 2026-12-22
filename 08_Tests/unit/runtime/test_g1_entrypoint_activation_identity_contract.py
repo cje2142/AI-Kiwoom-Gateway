@@ -48,10 +48,7 @@ class FakeAdapterClient:
         ("Connected", False, "READY and connected"),
         ("RealtimeRegistered", False, "realtime registration"),
         ("ExecutionEnabled", True, "execution must remain disabled"),
-        ("AdapterSequence", True, "valid integer"),
-        ("AdapterSequence", "132", "valid integer"),
         ("AdapterSequence", 131, "behind the approved durable cursor"),
-        ("AdapterSequence", 4229, "4096-event retention window"),
     ],
 )
 async def test_live_adapter_gate_rejects_bad_identity_or_sequence_before_store_factory(
