@@ -237,8 +237,15 @@ async def _verify_adapter_status(record: dict[str, Any]) -> None:
     if status.get("SourceIdentity") != record["source_identity"]:
         raise StorageHostActivationError("current Adapter SourceIdentity changed")
     sequence = status.get("AdapterSequence")
-    if not isinstance(sequence, int) or sequence < record["initial_cursor"]:
+    initial_cursor = record["initial_cursor"]
+    if not isinstance(sequence, int) or isinstance(sequence, bool):
+        raise StorageHostActivationError("Adapter sequence is not a valid integer")
+    if sequence < initial_cursor:
         raise StorageHostActivationError("Adapter sequence is behind the approved durable cursor")
+    if sequence - initial_cursor > 4096:
+        raise StorageHostActivationError(
+            "Adapter sequence is outside the approved 4096-event retention window"
+        )
 
 
 def _verify_database_metadata(record: dict[str, Any], database_path: str) -> None:
