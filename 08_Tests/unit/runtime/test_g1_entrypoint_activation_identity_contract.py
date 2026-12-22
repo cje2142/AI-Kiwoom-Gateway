@@ -122,7 +122,7 @@ def test_entrypoint_has_no_activation_self_identity_fallback() -> None:
         / "storage_host_service_entrypoint.py"
     )
     source = source_path.read_text(encoding="utf-8")
-    assert "adapter_identity = current_identity or record.get(\"source_identity\")" in source
+    assert "adapter_identity = current_identity or record.get(\"source_identity\")" not in source
 
 
 def test_failed_live_identity_gate_never_constructs_store_factory(monkeypatch, tmp_path):
