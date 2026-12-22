@@ -37,7 +37,7 @@ def _powershell() -> str | None:
 
 
 def _ps_quote(value: str) -> str:
-    """Return a single-quoted PowerShell literal, escaping embedded apostrophes."""
+    """Quote one value as a PowerShell single-quoted literal."""
     return "'" + value.replace("'", "''") + "'"
 
 
@@ -73,29 +73,28 @@ def _harness(
     cim_error: str | None = None,
     image_override: str | None = None,
 ) -> str:
-    """Build an isolated PowerShell harness with SCM cmdlets shadowed by mocks."""
-    tmp_path.mkdir(parents=True, exist_ok=True)
+    """Create a PowerShell harness whose SCM commands are shadowed by mocks."""
     program_data = tmp_path / "ProgramData"
     activation_path = (
         program_data / "AIKG-StorageHost-v0.1" / "activation.json"
     )
-    activation_path.parent.mkdir(parents=True)
+    activation_path.parent.mkdir(parents=True, exist_ok=True)
     activation_path.write_text(
-        json.dumps(activation or _activation()),
+        json.dumps(activation if activation is not None else _activation()),
         encoding="utf-8",
     )
-    digest = hashlib.sha256(activation_path.read_bytes()).hexdigest()
+    activation_hash = hashlib.sha256(activation_path.read_bytes()).hexdigest()
 
     image_path = (
         f'"{PYTHON}" "{ENTRYPOINT}" '
         f'--activation-file "{activation_path}" '
-        f'--activation-sha256 {digest} '
+        f'--activation-sha256 {activation_hash} '
         f'--repository-root "{REPOSITORY}"'
     )
     if image_override is not None:
         image_path = image_override
 
-    config_pattern = "*storage_ingestion_host_v0.1.json"
+    config_path_pattern = "*storage_ingestion_host_v0.1.json"
     config_json = json.dumps(
         {"enabled": False, "activation_authorized": False},
         separators=(",", ":"),
@@ -114,6 +113,7 @@ def _harness(
         (
             "function Get-CimInstance { param($ClassName,$Filter,$ErrorAction) "
             "$global:MockCalls.Add('Get-CimInstance'); "
+            + ("return $null; " if missing else "")
             + (f"throw {_ps_quote(cim_error)}; " if cim_error else "")
             + "return $global:MockDetails }"
         ),
@@ -133,9 +133,15 @@ def _harness(
         ),
         (
             "function Get-Content { param($LiteralPath,$Raw,$Encoding) "
-            f"if ($LiteralPath -like {_ps_quote(config_pattern)}) "
+            f"if ($LiteralPath -like {_ps_quote(config_path_pattern)}) "
             f"{{ return {_ps_quote(config_json)} }} "
             "return [IO.File]::ReadAllText($LiteralPath) }"
+        ),
+        (
+            "function Test-Path { param($LiteralPath,$PathType) "
+            f"if ($LiteralPath -like {_ps_quote(config_path_pattern)}) "
+            "{ return $true }; "
+            "return [IO.File]::Exists($LiteralPath) }"
         ),
         (
             "function Get-Item { param($LiteralPath,[switch]$Force,$ErrorAction) "
@@ -147,12 +153,6 @@ def _harness(
             "throw 'mock file missing' }; "
             "return [PSCustomObject]@{PSIsContainer=$false;"
             "Attributes=[IO.FileAttributes]::Normal} }"
-        ),
-        (
-            "function Test-Path { param($LiteralPath,$PathType) "
-            f"if ($LiteralPath -like {_ps_quote(config_pattern)}) "
-            "{ return $true }; "
-            "return [IO.File]::Exists($LiteralPath) }"
         ),
         (
             "function Get-FileHash { param($LiteralPath,$Algorithm,$ErrorAction) "
@@ -197,14 +197,13 @@ def _invoke(
     tmp_path: Path,
     extra: str = "",
 ) -> subprocess.CompletedProcess[str]:
-    exe = _powershell()
-    if exe is None:
+    """Run an isolated .ps1 wrapper, not a concatenated PowerShell -Command."""
+    executable = _powershell()
+    if executable is None:
         pytest.skip("PowerShell is not installed on this test host")
 
-    # Use a temporary .ps1 instead of -Command concatenation. This avoids an
-    # additional PowerShell command-line quoting layer around the harness.
+    tmp_path.mkdir(parents=True, exist_ok=True)
     wrapper = tmp_path / "mock_scm_invocation.ps1"
-    wrapper.parent.mkdir(parents=True, exist_ok=True)
     invocation = (
         "$ErrorActionPreference = 'Stop'\n"
         + harness
@@ -222,9 +221,10 @@ def _invoke(
         + "}\n"
     )
     wrapper.write_text(invocation, encoding="utf-8-sig")
+
     return subprocess.run(
         [
-            exe,
+            executable,
             "-NoProfile",
             "-NonInteractive",
             "-ExecutionPolicy",
@@ -241,13 +241,13 @@ def _invoke(
 
 def _payload(result: subprocess.CompletedProcess[str]) -> dict[str, object]:
     assert result.returncode == 0, result.stderr
-    lines = [
+    payload_lines = [
         line
         for line in result.stdout.splitlines()
         if line.strip() and not line.startswith("MOCK_CALLS=")
     ]
-    assert lines, result.stdout
-    return json.loads(lines[-1])
+    assert payload_lines, result.stdout
+    return json.loads(payload_lines[-1])
 
 
 def _calls(result: subprocess.CompletedProcess[str]) -> list[str]:
@@ -259,8 +259,8 @@ def _calls(result: subprocess.CompletedProcess[str]) -> list[str]:
         ),
         "",
     )
-    payload = line.removeprefix("MOCK_CALLS=")
-    return payload.split(",") if payload else []
+    value = line.removeprefix("MOCK_CALLS=")
+    return value.split(",") if value else []
 
 
 def test_python_source_parses() -> None:
@@ -268,8 +268,10 @@ def test_python_source_parses() -> None:
     ast.parse(source, filename=str(__file__))
 
 
-def test_start_mock_success_and_already_running(tmp_path: Path) -> None:
-    started = _invoke(START, _harness(tmp_path / "started"), tmp_path / "start-ok")
+def test_start_success_and_already_running_are_mocked(tmp_path: Path) -> None:
+    started = _invoke(
+        START, _harness(tmp_path / "started"), tmp_path / "start-success"
+    )
     assert _payload(started)["decision"] == "STARTED_READY"
     assert "Start-Service" in _calls(started)
 
@@ -282,36 +284,34 @@ def test_start_mock_success_and_already_running(tmp_path: Path) -> None:
     assert "Start-Service" not in _calls(already)
 
 
-def test_start_mock_rejects_wrong_account_and_invalid_activation(
+def test_start_rejects_wrong_account_and_invalid_activation(
     tmp_path: Path,
 ) -> None:
     wrong_account = _invoke(
         START,
-        _harness(tmp_path / "account", account="LocalSystem"),
-        tmp_path / "start-account",
+        _harness(tmp_path / "wrong-account", account="LocalSystem"),
+        tmp_path / "start-wrong-account",
     )
     assert wrong_account.returncode == 23
     assert "LocalService" in wrong_account.stderr
     assert "Start-Service" not in _calls(wrong_account)
 
-    invalid_activation = _activation()
-    invalid_activation["source_identity"] = ""
+    bad_activation = _activation()
+    bad_activation["source_identity"] = ""
     invalid = _invoke(
         START,
         _harness(
-            tmp_path / "activation",
-            activation=invalid_activation,
+            tmp_path / "bad-activation",
+            activation=bad_activation,
         ),
-        tmp_path / "start-activation",
+        tmp_path / "start-bad-activation",
     )
     assert invalid.returncode == 23
     assert "Activation" in invalid.stderr
     assert "Start-Service" not in _calls(invalid)
 
 
-def test_start_mock_start_failure_and_wait_timeout_propagate(
-    tmp_path: Path,
-) -> None:
+def test_start_and_wait_failures_propagate_from_mocks(tmp_path: Path) -> None:
     start_failure = _invoke(
         START,
         _harness(tmp_path / "start-failure", start_error="mock start denied"),
@@ -321,49 +321,47 @@ def test_start_mock_start_failure_and_wait_timeout_propagate(
     assert "mock start denied" in start_failure.stderr
     assert "Start-Service" in _calls(start_failure)
 
-    wait_timeout = _invoke(
+    wait_failure = _invoke(
         START,
-        _harness(tmp_path / "wait-timeout", wait_error="mock wait timeout"),
+        _harness(tmp_path / "wait-failure", wait_error="mock wait timeout"),
         tmp_path / "wait-error",
     )
-    assert wait_timeout.returncode == 23
-    assert "mock wait timeout" in wait_timeout.stderr
-    assert "WaitForStatus" in _calls(wait_timeout)
+    assert wait_failure.returncode == 23
+    assert "mock wait timeout" in wait_failure.stderr
+    assert "WaitForStatus" in _calls(wait_failure)
 
 
-def test_status_mock_ready_not_installed_and_invalid_activation(
-    tmp_path: Path,
-) -> None:
+def test_status_ready_missing_and_invalid_are_mocked(tmp_path: Path) -> None:
     ready = _invoke(
         STATUS,
-        _harness(tmp_path / "ready", state="Running"),
-        tmp_path / "status-ready",
+        _harness(tmp_path / "status-ready", state="Running"),
+        tmp_path / "status-ready-run",
     )
     assert _payload(ready)["reported_state"] == "READY"
 
     absent = _invoke(
         STATUS,
-        _harness(tmp_path / "absent", missing=True),
-        tmp_path / "status-absent",
+        _harness(tmp_path / "status-absent", missing=True),
+        tmp_path / "status-absent-run",
     )
     assert _payload(absent)["reported_state"] == "NOT_INSTALLED"
 
     invalid = _invoke(
         STATUS,
-        _harness(tmp_path / "invalid", account="LocalSystem"),
-        tmp_path / "status-invalid",
+        _harness(tmp_path / "status-invalid", account="LocalSystem"),
+        tmp_path / "status-invalid-run",
     )
     assert _payload(invalid)["reported_state"] == "ACTIVATION_INVALID"
 
 
-def test_status_mock_cim_failure_never_reports_ready(tmp_path: Path) -> None:
+def test_status_cim_failure_never_reports_ready(tmp_path: Path) -> None:
     failed = _invoke(
         STATUS,
-        _harness(tmp_path / "cim", cim_error="mock CIM unavailable"),
-        tmp_path / "status-cim",
+        _harness(tmp_path / "status-cim", cim_error="mock CIM unavailable"),
+        tmp_path / "status-cim-run",
     )
-    assert failed.returncode != 0
-    assert _payload(failed)["reported_state"] != "READY" if failed.returncode == 0 else True
+    assert failed.returncode == 0, failed.stderr
+    assert _payload(failed)["reported_state"] != "READY"
 
 
 def test_stop_describe_only_and_stop_failure_are_mocked(
@@ -371,8 +369,8 @@ def test_stop_describe_only_and_stop_failure_are_mocked(
 ) -> None:
     described = _invoke(
         STOP,
-        _harness(tmp_path / "describe"),
-        tmp_path / "stop-describe",
+        _harness(tmp_path / "stop-describe"),
+        tmp_path / "stop-describe-run",
         "-DescribeOnly",
     )
     assert _payload(described)["decision"] == "DESCRIBE_ONLY"
@@ -385,17 +383,17 @@ def test_stop_describe_only_and_stop_failure_are_mocked(
             state="Running",
             stop_error="mock stop denied",
         ),
-        tmp_path / "stop-error",
+        tmp_path / "stop-failure-run",
     )
     assert failed.returncode == 23
     assert "mock stop denied" in failed.stderr
     assert "Stop-Service" in _calls(failed)
 
 
-def test_stop_refuses_wrong_image_path_before_mock_stop(
+def test_stop_rejects_wrong_image_path_before_mock_stop(
     tmp_path: Path,
 ) -> None:
-    bad_image = (
+    invalid_image_path = (
         '"C:\\Other\\python.exe" "D:\\Other\\entry.py" '
         '--activation-file "D:\\bad.json" '
         "--activation-sha256 "
@@ -404,17 +402,20 @@ def test_stop_refuses_wrong_image_path_before_mock_stop(
     )
     result = _invoke(
         STOP,
-        _harness(tmp_path / "bad-image", image_override=bad_image),
-        tmp_path / "stop-bad-image",
+        _harness(
+            tmp_path / "stop-wrong-image",
+            image_override=invalid_image_path,
+        ),
+        tmp_path / "stop-wrong-image-run",
         "-DescribeOnly",
     )
     assert result.returncode == 23
     assert "Stop-Service" not in _calls(result)
 
 
-def test_scripts_and_module_parse_without_invoking_them() -> None:
-    exe = _powershell()
-    if exe is None:
+def test_scripts_and_contract_module_parse_without_execution() -> None:
+    executable = _powershell()
+    if executable is None:
         pytest.skip("PowerShell is not installed on this test host")
 
     for script in (START, STATUS, STOP, MODULE):
@@ -427,7 +428,7 @@ def test_scripts_and_module_parse_without_invoking_them() -> None:
         )
         result = subprocess.run(
             [
-                exe,
+                executable,
                 "-NoProfile",
                 "-NonInteractive",
                 "-ExecutionPolicy",
