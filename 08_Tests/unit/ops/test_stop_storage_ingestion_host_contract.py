@@ -67,6 +67,29 @@ def _invoke_contract(image_path: str) -> subprocess.CompletedProcess[str]:
     )
 
 
+def test_stop_script_has_no_powershell_parse_errors() -> None:
+    executable = _powershell()
+    if executable is None:
+        pytest.skip("PowerShell is not installed on this test host")
+    script_path = str(SCRIPT).replace("'", "''")
+    command = (
+        "$tokens=$null; $errors=$null; "
+        + "[System.Management.Automation.Language.Parser]::ParseFile('"
+        + script_path
+        + "',[ref]$tokens,[ref]$errors) | Out-Null; "
+        + "if($errors.Count -gt 0){ "
+        + "$errors | ForEach-Object { [Console]::Error.WriteLine($_.Message) }; exit 18 }"
+    )
+    result = subprocess.run(
+        [executable, "-NoProfile", "-NonInteractive", "-Command", command],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    assert result.returncode == 0, result.stderr
+
+
 def test_stop_script_uses_strict_imagepath_contract_before_stop_service() -> None:
     source = _source()
     body_start = source.index("    $imagePath = [string]$serviceDetails.PathName")
