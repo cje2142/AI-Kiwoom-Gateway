@@ -9,6 +9,8 @@ No real Win32 DLL, SCM, service, process, Adapter or database is used.
 import ctypes
 import threading
 
+import pytest
+
 import ai_kiwoom_gateway.runtime.storage_host_service as service
 
 
@@ -25,23 +27,45 @@ class FakeFunction:
         return self.return_value
 
 
+class FakeServiceStatus(ctypes.Structure):
+    # Windows SERVICE_STATUS is exactly seven DWORD fields.
+    _fields_ = [
+        ("dwServiceType", ctypes.c_uint32),
+        ("dwCurrentState", ctypes.c_uint32),
+        ("dwControlsAccepted", ctypes.c_uint32),
+        ("dwWin32ExitCode", ctypes.c_uint32),
+        ("dwServiceSpecificExitCode", ctypes.c_uint32),
+        ("dwCheckPoint", ctypes.c_uint32),
+        ("dwWaitHint", ctypes.c_uint32),
+    ]
+
+
 class FakeAdvapi32:
     def __init__(self):
         self.statuses = []
-        self.service_main = None
         self.RegisterServiceCtrlHandlerExW = FakeFunction(
             callback=lambda *_args: ctypes.c_void_p(1234)
         )
         self.SetServiceStatus = FakeFunction(callback=self._set_status)
         self.StartServiceCtrlDispatcherW = FakeFunction(callback=self._dispatch)
+        self.service_main = None
 
     def _set_status(self, _handle, status_pointer):
-        status = ctypes.cast(status_pointer, ctypes.POINTER(service.run_windows_storage_host_service.__globals__["_unused"])).contents
+        status = ctypes.cast(
+            status_pointer, ctypes.POINTER(FakeServiceStatus)
+        ).contents
+        self.statuses.append({
+            "state": int(status.dwCurrentState),
+            "win32_exit": int(status.dwWin32ExitCode),
+            "service_exit": int(status.dwServiceSpecificExitCode),
+            "controls": int(status.dwControlsAccepted),
+            "checkpoint": int(status.dwCheckPoint),
+            "wait_hint": int(status.dwWaitHint),
+        })
         return 1
 
     def _dispatch(self, table_pointer):
-        entry = table_pointer[0]
-        self.service_main = entry.lpServiceProc
+        self.service_main = table_pointer[0].lpServiceProc
         self.service_main(0, None)
         return 1
 
@@ -62,50 +86,33 @@ class FakeApplication:
             raise self.stop_error
 
 
-def _run_native(monkeypatch, *, app_factory, stop_after_running, failure_reporter=None):
+def _run_native(monkeypatch, *, app_factory, failure_reporter=None):
     fake = FakeAdvapi32()
-    monkeypatch.setattr(service.os, "name", "nt")
-    monkeypatch.setattr(ctypes, "WinDLL", lambda *_args, **_kwargs: fake, raising=True)
-    monkeypatch.setattr(ctypes, "WinError", lambda code=0: OSError(f"fake WinError {code}"))
-
-    # Patch the ctypes status constructor's native writer boundary by wrapping
-    # SetServiceStatus. The pointer layout is asserted against the module's
-    # private native structure, captured from the call's pointee type.
-    native_status_type = None
-    original_winfunc = ctypes.WINFUNCTYPE if hasattr(ctypes, "WINFUNCTYPE") else None
-    monkeypatch.setattr(ctypes, "WINFUNCTYPE", lambda *_args, **_kwargs: FakeFunction)
-    
-    def read_status(_handle, pointer):
-        nonlocal native_status_type
-        pointee_type = ctypes.cast(pointer, ctypes.POINTER(ctypes.Structure))._type_
-        native_status_type = pointee_type
-        status = ctypes.cast(pointer, ctypes.POINTER(pointee_type)).contents
-        fake.statuses.append({
-            "state": int(status.dwCurrentState),
-            "win32_exit": int(status.dwWin32ExitCode),
-            "service_exit": int(status.dwServiceSpecificExitCode),
-            "controls": int(status.dwControlsAccepted),
-            "checkpoint": int(status.dwCheckPoint),
-            "wait_hint": int(status.dwWaitHint),
-        })
-        if stop_after_running and int(status.dwCurrentState) == 4:
-            # The runtime waits on this Event on a worker thread. Signalling
-            # from the SetServiceStatus call makes the test deterministic.
-            stop_event.set()
-        return 1
-
-    fake.SetServiceStatus = FakeFunction(callback=read_status)
     real_event = threading.Event
-    stop_event = real_event()
 
     class ControlledEvent:
+        def __init__(self):
+            self._event = real_event()
+
         def set(self):
-            stop_event.set()
+            self._event.set()
 
         def wait(self, timeout=None):
-            return stop_event.wait(timeout)
+            # The runtime's worker-thread wait returns immediately, taking
+            # the normal STOP_PENDING -> STOPPED path deterministically.
+            return True
 
+    monkeypatch.setattr(service.os, "name", "nt")
+    monkeypatch.setattr(ctypes, "WinDLL", lambda *_args, **_kwargs: fake, raising=False)
+    monkeypatch.setattr(ctypes, "WinError", lambda code=0: OSError(f"fake WinError {code}"), raising=False)
+    monkeypatch.setattr(
+        ctypes,
+        "WINFUNCTYPE",
+        lambda restype, *argtypes: ctypes.CFUNCTYPE(restype, *argtypes),
+        raising=False,
+    )
     monkeypatch.setattr(service.threading, "Event", ControlledEvent)
+
     service.run_windows_storage_host_service(
         service_name="AIKiwoomStorageHost",
         application_factory=app_factory,
@@ -120,7 +127,6 @@ def test_native_scm_success_reports_clean_stopped_exit(monkeypatch):
     fake = _run_native(
         monkeypatch,
         app_factory=lambda: FakeApplication(),
-        stop_after_running=True,
     )
     assert [item["state"] for item in fake.statuses] == [2, 4, 3, 1]
     assert fake.statuses[-1]["win32_exit"] == 0
@@ -132,7 +138,6 @@ def test_native_scm_stop_failure_reports_service_specific_nonzero_exit(monkeypat
     fake = _run_native(
         monkeypatch,
         app_factory=lambda: FakeApplication(stop_error=RuntimeError("stop failed")),
-        stop_after_running=True,
         failure_reporter=failures.append,
     )
     assert [item["state"] for item in fake.statuses] == [2, 4, 3, 1]
@@ -147,7 +152,6 @@ def test_native_scm_start_failure_reports_service_specific_nonzero_exit(monkeypa
     fake = _run_native(
         monkeypatch,
         app_factory=lambda: (_ for _ in ()).throw(RuntimeError("factory failed")),
-        stop_after_running=False,
         failure_reporter=failures.append,
     )
     assert fake.statuses[0]["state"] == 2
