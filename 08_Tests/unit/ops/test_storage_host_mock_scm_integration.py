@@ -111,7 +111,7 @@ def _invoke(script: Path, harness: str, extra: str = "") -> subprocess.Completed
         + " } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 23 }"
     )
     return subprocess.run(
-        [exe, "-NoProfile", "-NonInteractive", "-Command", command],
+        [exe, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", command],
         capture_output=True,
         text=True,
         check=False,
