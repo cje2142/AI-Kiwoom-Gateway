@@ -6,6 +6,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+
+$contractModule = Join-Path $PSScriptRoot 'storage_host_scm_contract.ps1'
+if (-not (Test-Path -LiteralPath $contractModule -PathType Leaf)) { throw 'Storage Host SCM contract module is missing.' }
+. $contractModule
 $repo = [IO.Path]::GetFullPath($RepositoryRoot)
 if ($ServiceName -cne 'AIKiwoomStorageHost') {
     throw 'Storage Host status refused: service name must match the reviewed SCM identity.'
@@ -33,47 +37,17 @@ $activationError = $null
 $activation = $null
 
 if ($service) {
-    $match = [regex]::Match(
-        [string]$service.PathName,
-        '(?i)--activation-file\s+(?:"(?<activation>[^"]+)"|(?<activation>\S+))\s+--activation-sha256\s+(?<sha>[0-9a-f]{64})(?:\s|$)'
-    )
-    if (-not $match.Success -or [string]$service.PathName -notmatch '(?i)storage_host_service_entrypoint\.py') {
-        $activationError = 'SCM ImagePath is not the SHA-256-pinned Storage Host activation entrypoint.'
-    } elseif ([string]$service.StartName -ne 'NT AUTHORITY\LocalService') {
-        $activationError = 'SCM service account is not NT AUTHORITY\LocalService.'
-    } else {
-        $activationPath = [IO.Path]::GetFullPath($match.Groups['activation'].Value)
-        $activationHash = $match.Groups['sha'].Value.ToLowerInvariant()
-        try {
-            if (-not (Test-Path -LiteralPath $activationPath -PathType Leaf)) {
-                throw 'Pinned activation file is missing.'
-            }
-            $item = Get-Item -LiteralPath $activationPath -Force
-            if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
-                throw 'Pinned activation file is a reparse point.'
-            }
-            $actualHash = (Get-FileHash -LiteralPath $activationPath -Algorithm SHA256).Hash.ToLowerInvariant()
-            if ($actualHash -cne $activationHash) { throw 'Pinned activation file SHA-256 mismatch.' }
-            $activation = Get-Content -LiteralPath $activationPath -Raw -Encoding UTF8 | ConvertFrom-Json
-            $activationValid = (
-                $activation.enabled -eq $true -and
-                $activation.activation_authorized -eq $true -and
-                [string]$activation.mode -ceq 'OPENAPI_FUTURES_READ_ONLY' -and
-                [string]$activation.repository_root -ceq $repo -and
-                [string]$activation.service_name -ceq $ServiceName -and
-                [string]$activation.service_identity -ceq 'NT AUTHORITY\LOCAL SERVICE' -and
-                $activation.read_only -eq $true -and
-                $activation.network_start_allowed -eq $true -and
-                $activation.live_subscription_allowed -eq $true -and
-                $activation.execution_enabled -eq $false -and
-                $activation.orders_authorized -eq $false -and
-                $activation.market_capture_enabled -eq $false -and
-                $activation.auto_start -eq $false
-            )
-            if (-not $activationValid) { throw 'Activation record does not satisfy the read-only contract.' }
-        } catch {
-            $activationError = $_.Exception.Message
-        }
+    try {
+        Assert-StorageHostServiceAccount -StartName ([string]$service.StartName)
+        $imageContract = Get-StorageHostScmImagePathContract -ImagePath ([string]$service.PathName) -RepositoryRoot $repo
+        $activationPin = Get-StorageHostActivationPin -ActivationPath $imageContract.ActivationPath -ExpectedSha256 $imageContract.ActivationSha256
+        $activationPath = $activationPin.Path
+        $activationHash = $activationPin.Sha256
+        $activation = Get-Content -LiteralPath $activationPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        Assert-StorageHostActivationContract -Activation $activation -RepositoryRoot $repo -ServiceName $ServiceName
+        $activationValid = $true
+    } catch {
+        $activationError = $_.Exception.Message
     }
 }
 
