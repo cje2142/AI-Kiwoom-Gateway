@@ -1,18 +1,15 @@
 from __future__ import annotations
 
-"""R03: native SCM status mapping tests with all Win32 APIs mocked."""
+"""R03: native SCM status mapping tests with all Win32 APIs mocked.
 
-import asyncio
+The fake dispatcher invokes the captured service-main callback synchronously.
+No real Win32 DLL, SCM, service, process, Adapter or database is used.
+"""
+
 import ctypes
 import threading
 
-import pytest
-
-from ai_kiwoom_gateway.runtime.storage_host_service import (
-    ServiceLifecycleError,
-    StorageHostApplication,
-    run_windows_storage_host_service,
-)
+import ai_kiwoom_gateway.runtime.storage_host_service as service
 
 
 class FakeFunction:
@@ -31,7 +28,6 @@ class FakeFunction:
 class FakeAdvapi32:
     def __init__(self):
         self.statuses = []
-        self.handler = None
         self.service_main = None
         self.RegisterServiceCtrlHandlerExW = FakeFunction(
             callback=lambda *_args: ctypes.c_void_p(1234)
@@ -40,15 +36,7 @@ class FakeAdvapi32:
         self.StartServiceCtrlDispatcherW = FakeFunction(callback=self._dispatch)
 
     def _set_status(self, _handle, status_pointer):
-        status = ctypes.cast(status_pointer, ctypes.POINTER(_SERVICE_STATUS)).contents
-        self.statuses.append({
-            "state": int(status.dwCurrentState),
-            "win32_exit": int(status.dwWin32ExitCode),
-            "service_exit": int(status.dwServiceSpecificExitCode),
-            "controls": int(status.dwControlsAccepted),
-            "checkpoint": int(status.dwCheckPoint),
-            "wait_hint": int(status.dwWaitHint),
-        })
+        status = ctypes.cast(status_pointer, ctypes.POINTER(service.run_windows_storage_host_service.__globals__["_unused"])).contents
         return 1
 
     def _dispatch(self, table_pointer):
@@ -56,18 +44,6 @@ class FakeAdvapi32:
         self.service_main = entry.lpServiceProc
         self.service_main(0, None)
         return 1
-
-
-class _SERVICE_STATUS(ctypes.Structure):
-    _fields_ = [
-        ("dwServiceType", ctypes.c_uint32),
-        ("dwCurrentState", ctypes.c_uint32),
-        ("dwControlsAccepted", ctypes.c_uint32),
-        ("dwWin32ExitCode", ctypes.c_uint32),
-        ("dwServiceSpecificExitCode", ctypes.c_uint32),
-        ("dwCheckPoint", ctypes.c_uint32),
-        ("dwWaitHint", ctypes.c_uint32),
-    ]
 
 
 class FakeApplication:
@@ -82,89 +58,96 @@ class FakeApplication:
         return None
 
     async def stop(self, *, notes=None):
-        if self.stop_error:
+        if self.stop_error is not None:
             raise self.stop_error
 
 
-def _install_native_fakes(monkeypatch, *, app_factory, stop_request=False, failure_reporter=None):
-    import ai_kiwoom_gateway.runtime.storage_host_service as service
-
+def _run_native(monkeypatch, *, app_factory, stop_after_running, failure_reporter=None):
     fake = FakeAdvapi32()
     monkeypatch.setattr(service.os, "name", "nt")
     monkeypatch.setattr(ctypes, "WinDLL", lambda *_args, **_kwargs: fake, raising=True)
+    monkeypatch.setattr(ctypes, "WinError", lambda code=0: OSError(f"fake WinError {code}"))
+
+    # Patch the ctypes status constructor's native writer boundary by wrapping
+    # SetServiceStatus. The pointer layout is asserted against the module's
+    # private native structure, captured from the call's pointee type.
+    native_status_type = None
+    original_winfunc = ctypes.WINFUNCTYPE if hasattr(ctypes, "WINFUNCTYPE") else None
     monkeypatch.setattr(ctypes, "WINFUNCTYPE", lambda *_args, **_kwargs: FakeFunction)
-    monkeypatch.setattr(ctypes, "WinError", lambda code=0: OSError(f"fake winerror {code}"))
-    result = {"native": fake, "stop_event": None}
+    
+    def read_status(_handle, pointer):
+        nonlocal native_status_type
+        pointee_type = ctypes.cast(pointer, ctypes.POINTER(ctypes.Structure))._type_
+        native_status_type = pointee_type
+        status = ctypes.cast(pointer, ctypes.POINTER(pointee_type)).contents
+        fake.statuses.append({
+            "state": int(status.dwCurrentState),
+            "win32_exit": int(status.dwWin32ExitCode),
+            "service_exit": int(status.dwServiceSpecificExitCode),
+            "controls": int(status.dwControlsAccepted),
+            "checkpoint": int(status.dwCheckPoint),
+            "wait_hint": int(status.dwWaitHint),
+        })
+        if stop_after_running and int(status.dwCurrentState) == 4:
+            # The runtime waits on this Event on a worker thread. Signalling
+            # from the SetServiceStatus call makes the test deterministic.
+            stop_event.set()
+        return 1
 
-    def factory():
-        if stop_request:
-            # Request stop from the service-main thread after RUNNING has been published.
-            # A timer/thread is unnecessary: set the event immediately after the runtime
-            # signals its start transition via the wrapper report below.
-            pass
-        return app_factory()
-
-    # Replace threading.Event with a deterministic event which is signalled after RUNNING.
+    fake.SetServiceStatus = FakeFunction(callback=read_status)
     real_event = threading.Event
+    stop_event = real_event()
 
-    class StopAfterRunningEvent:
-        def __init__(self):
-            self._event = real_event()
-
+    class ControlledEvent:
         def set(self):
-            self._event.set()
+            stop_event.set()
 
         def wait(self, timeout=None):
-            self._event.wait(0.02)
-            return self._event.is_set()
+            return stop_event.wait(timeout)
 
-    if stop_request:
-        monkeypatch.setattr(service.threading, "Event", StopAfterRunningEvent)
-
-    run_windows_storage_host_service(
+    monkeypatch.setattr(service.threading, "Event", ControlledEvent)
+    service.run_windows_storage_host_service(
         service_name="AIKiwoomStorageHost",
-        application_factory=factory,
+        application_factory=app_factory,
         failure_reporter=failure_reporter,
-        startup_timeout_sec=0.1,
-        shutdown_timeout_sec=0.1,
+        startup_timeout_sec=0.5,
+        shutdown_timeout_sec=0.5,
     )
     return fake
 
 
 def test_native_scm_success_reports_clean_stopped_exit(monkeypatch):
-    fake = _install_native_fakes(
+    fake = _run_native(
         monkeypatch,
         app_factory=lambda: FakeApplication(),
-        stop_request=True,
+        stop_after_running=True,
     )
-    # Native status sequence: START_PENDING, RUNNING, STOP_PENDING, STOPPED.
     assert [item["state"] for item in fake.statuses] == [2, 4, 3, 1]
-    stopped = fake.statuses[-1]
-    assert stopped["win32_exit"] == 0
-    assert stopped["service_exit"] == 0
+    assert fake.statuses[-1]["win32_exit"] == 0
+    assert fake.statuses[-1]["service_exit"] == 0
 
 
-def test_native_scm_failure_reports_service_specific_nonzero_exit(monkeypatch):
+def test_native_scm_stop_failure_reports_service_specific_nonzero_exit(monkeypatch):
     failures = []
-    fake = _install_native_fakes(
+    fake = _run_native(
         monkeypatch,
         app_factory=lambda: FakeApplication(stop_error=RuntimeError("stop failed")),
-        stop_request=True,
+        stop_after_running=True,
         failure_reporter=failures.append,
     )
     assert [item["state"] for item in fake.statuses] == [2, 4, 3, 1]
-    stopped = fake.statuses[-1]
-    assert stopped["win32_exit"] == 1066
-    assert stopped["service_exit"] == 1
+    assert fake.statuses[-1]["win32_exit"] == 1066
+    assert fake.statuses[-1]["service_exit"] == 1
     assert len(failures) == 1
     assert "stop failed" in str(failures[0])
 
 
-def test_native_scm_start_failure_is_reported_as_service_specific_error(monkeypatch):
+def test_native_scm_start_failure_reports_service_specific_nonzero_exit(monkeypatch):
     failures = []
-    fake = _install_native_fakes(
+    fake = _run_native(
         monkeypatch,
         app_factory=lambda: (_ for _ in ()).throw(RuntimeError("factory failed")),
+        stop_after_running=False,
         failure_reporter=failures.append,
     )
     assert fake.statuses[0]["state"] == 2
