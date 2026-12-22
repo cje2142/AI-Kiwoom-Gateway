@@ -90,7 +90,11 @@ def _harness(
         "$global:MockService = [PSCustomObject]@{Status=[System.ServiceProcess.ServiceControllerStatus]::" + state + "}",
         "Add-Member -InputObject $global:MockService -MemberType ScriptMethod -Name WaitForStatus -Value { param($Expected,$Timeout) $global:MockCalls.Add('WaitForStatus'); " + (f"throw {_q(wait_error)}; " if wait_error else "") + "$this.Status=$Expected }",
         "$global:MockDetails = [PSCustomObject]@{StartName=" + _q(account) + ";PathName=" + _q(image) + ";State='" + state + "';ProcessId=1234}",
-        ". " + _q(str(MODULE)),
+        "function Get-Content { param($LiteralPath,$Raw,$Encoding) if ($LiteralPath -like '*storage_ingestion_host_v0.1.json') { return (@{enabled=$false;activation_authorized=$false} | ConvertTo-Json -Compress) }; return [IO.File]::ReadAllText($LiteralPath) }",
+        "function Get-Item { param($LiteralPath,[switch]$Force,$ErrorAction) if (-not [IO.File]::Exists($LiteralPath)) { if ($LiteralPath -like '*python.exe' -or $LiteralPath -like '*storage_host_service_entrypoint.py') { return [PSCustomObject]@{PSIsContainer=$false;Attributes=[IO.FileAttributes]::Normal} }; throw 'mock file missing' }; return [PSCustomObject]@{PSIsContainer=$false;Attributes=[IO.FileAttributes]::Normal} }",
+        "function Test-Path { param($LiteralPath,$PathType) if ($LiteralPath -like '*storage_ingestion_host_v0.1.json') { return $true }; return [IO.File]::Exists($LiteralPath) }",
+        "function Get-FileHash { param($LiteralPath,$Algorithm,$ErrorAction) $sha=[Security.Cryptography.SHA256]::Create(); try { $b=[IO.File]::ReadAllBytes($LiteralPath); return [PSCustomObject]@{Hash=([BitConverter]::ToString($sha.ComputeHash($b)).Replace('-', '').ToLowerInvariant())} } finally {$sha.Dispose()} }",
+        marker
     ]
     return "\n".join(lines)
 
