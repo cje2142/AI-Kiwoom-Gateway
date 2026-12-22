@@ -8,6 +8,10 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+$contractModule = Join-Path $PSScriptRoot 'storage_host_scm_contract.ps1'
+if (-not (Test-Path -LiteralPath $contractModule -PathType Leaf)) { throw 'Storage Host SCM contract module is missing.' }
+. $contractModule
+
 $repo = [IO.Path]::GetFullPath($RepositoryRoot)
 if ($ServiceName -cne 'AIKiwoomStorageHost') {
     throw 'Storage Host start refused: service name must match the reviewed SCM identity.'
@@ -18,58 +22,23 @@ if (-not $details -or [string]$details.StartName -ne 'NT AUTHORITY\LocalService'
     throw 'Storage Host start refused: SCM service account must be NT AUTHORITY\LocalService.'
 }
 
-# Start only an SCM service pinned to the reviewed activation-file entrypoint.
-# The Python entrypoint independently validates all DB, source, schema and
-# evidence pins before it opens the existing database.
+# All SCM ImagePath consumers use the same exact eight-token contract.
 $imagePath = [string]$details.PathName
-if ($imagePath -notmatch '(?i)storage_host_service_entrypoint\.py') {
-    throw 'Storage Host start refused: SCM ImagePath is not the reviewed Storage Host entrypoint.'
-}
-$match = [regex]::Match(
-    $imagePath,
-    '(?i)--activation-file\s+(?:"(?<activation>[^"]+)"|(?<activation>\S+))\s+--activation-sha256\s+(?<sha>[0-9a-f]{64})(?:\s|$)'
-)
-if (-not $match.Success) {
-    throw 'Storage Host start refused: SCM ImagePath must pin an activation file by SHA-256.'
-}
-
-$activationPath = [IO.Path]::GetFullPath($match.Groups['activation'].Value)
-$expectedHash = $match.Groups['sha'].Value.ToLowerInvariant()
-if (-not (Test-Path -LiteralPath $activationPath -PathType Leaf)) {
-    throw 'Storage Host start refused: pinned activation file is missing.'
-}
-$activationItem = Get-Item -LiteralPath $activationPath -Force
-if (($activationItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
-    throw 'Storage Host start refused: activation file cannot be a reparse point.'
-}
-$actualHash = (Get-FileHash -LiteralPath $activationPath -Algorithm SHA256).Hash.ToLowerInvariant()
-if ($actualHash -cne $expectedHash) {
-    throw 'Storage Host start refused: activation file does not match the SCM SHA-256 pin.'
+try {
+    Assert-StorageHostServiceAccount -StartName ([string]$details.StartName)
+    $imageContract = Get-StorageHostScmImagePathContract -ImagePath $imagePath -RepositoryRoot $repo
+    $activationPin = Get-StorageHostActivationPin -ActivationPath $imageContract.ActivationPath -ExpectedSha256 $imageContract.ActivationSha256
+} catch {
+    throw "Storage Host start refused: $($_.Exception.Message)"
 }
 try {
-    $activation = Get-Content -LiteralPath $activationPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $activation = Get-Content -LiteralPath $activationPin.Path -Raw -Encoding UTF8 | ConvertFrom-Json
+    Assert-StorageHostActivationContract -Activation $activation -RepositoryRoot $repo -ServiceName $ServiceName
 } catch {
-    throw 'Storage Host start refused: activation file is not valid JSON.'
+    throw "Storage Host start refused: $($_.Exception.Message)"
 }
-
-$contractOk = (
-    $activation.enabled -eq $true -and
-    $activation.activation_authorized -eq $true -and
-    [string]$activation.mode -ceq 'OPENAPI_FUTURES_READ_ONLY' -and
-    [string]$activation.repository_root -ceq $repo -and
-    [string]$activation.service_name -ceq $ServiceName -and
-    [string]$activation.service_identity -ceq 'NT AUTHORITY\LOCAL SERVICE' -and
-    $activation.read_only -eq $true -and
-    $activation.network_start_allowed -eq $true -and
-    $activation.live_subscription_allowed -eq $true -and
-    $activation.execution_enabled -eq $false -and
-    $activation.orders_authorized -eq $false -and
-    $activation.market_capture_enabled -eq $false -and
-    $activation.auto_start -eq $false
-)
-if (-not $contractOk) {
-    throw 'Storage Host start refused: activation record does not satisfy the read-only contract.'
-}
+$activationPath = $activationPin.Path
+$actualHash = $activationPin.Sha256
 
 if ($service.Status -eq [System.ServiceProcess.ServiceControllerStatus]::Running) {
     [ordered]@{
