@@ -83,9 +83,9 @@ def _harness(
         "function Get-CimInstance { param($ClassName,$Filter,$ErrorAction) $global:MockCalls.Add('Get-CimInstance'); " + (f"throw {_q(cim_error)}; " if cim_error else "") + "return $global:MockDetails }",
         "function Start-Service { param($InputObject) $global:MockCalls.Add('Start-Service'); " + (f"throw {_q(start_error)}; " if start_error else "") + "$global:MockService.Status = [System.ServiceProcess.ServiceControllerStatus]::Running }",
         "function Stop-Service { param($InputObject,$ErrorAction) $global:MockCalls.Add('Stop-Service'); " + (f"throw {_q(stop_error)}; " if stop_error else "") + "$global:MockService.Status = [System.ServiceProcess.ServiceControllerStatus]::Stopped }",
-        "function Get-Content { param($LiteralPath,$Raw,$Encoding) if ($LiteralPath -like '*storage_ingestion_host_v0.1.json') { return '{""enabled"":false,""activation_authorized"":false}' }; return [IO.File]::ReadAllText($LiteralPath) }",
-        "function Get-Item { param($LiteralPath,$Force,$ErrorAction) if (-not [IO.File]::Exists($LiteralPath)) { throw 'mock file missing' }; return [PSCustomObject]@{PSIsContainer=$false;Attributes=[IO.FileAttributes]::Normal} }",
-        "function Test-Path { param($LiteralPath,$PathType) return [IO.File]::Exists($LiteralPath) }",
+        "function Get-Content { param($LiteralPath,$Raw,$Encoding) if ($LiteralPath -like '*storage_ingestion_host_v0.1.json') { return '{"enabled":false,"activation_authorized":false}' }; return [IO.File]::ReadAllText($LiteralPath) }",
+        "function Get-Item { param($LiteralPath,[switch]$Force,$ErrorAction) if (-not [IO.File]::Exists($LiteralPath)) { throw 'mock file missing' }; return [PSCustomObject]@{PSIsContainer=$false;Attributes=[IO.FileAttributes]::Normal} }",
+        "function Test-Path { param($LiteralPath,$PathType) if ($LiteralPath -like '*storage_ingestion_host_v0.1.json') { return $true }; return [IO.File]::Exists($LiteralPath) }",
         "function Get-FileHash { param($LiteralPath,$Algorithm,$ErrorAction) $sha=[Security.Cryptography.SHA256]::Create(); try { $b=[IO.File]::ReadAllBytes($LiteralPath); return [PSCustomObject]@{Hash=([Convert]::ToHexString($sha.ComputeHash($b)))} } finally {$sha.Dispose()} }",
         "$global:MockService = [PSCustomObject]@{Status=[System.ServiceProcess.ServiceControllerStatus]::" + state + "}",
         "Add-Member -InputObject $global:MockService -MemberType ScriptMethod -Name WaitForStatus -Value { param($Expected,$Timeout) $global:MockCalls.Add('WaitForStatus'); " + (f"throw {_q(wait_error)}; " if wait_error else "") + "$this.Status=$Expected }",
@@ -177,7 +177,7 @@ def test_stop_describe_only_and_stop_failure_are_mocked(tmp_path: Path) -> None:
     assert _payload(described)["decision"] == "DESCRIBE_ONLY"
     assert "Stop-Service" not in _calls(described)
 
-    failed = _invoke(STOP, _harness(tmp_path / "stop-failure", stop_error="mock stop denied"))
+    failed = _invoke(STOP, _harness(tmp_path / "stop-failure", state="Running", stop_error="mock stop denied"))
     assert failed.returncode == 23 and "mock stop denied" in failed.stderr
     assert not failed.stdout or "Stop-Service" not in _calls(failed)
 
