@@ -3,7 +3,7 @@ param(
     [Parameter(Mandatory = $true)]
     [ValidatePattern('^[0-9a-f]{40}$')]
     [string]$ExpectedHead,
-    [switch]$Apply,
+    [switch]$Apply
 )
 
 $ErrorActionPreference = 'Stop'
@@ -20,7 +20,6 @@ $database = 'D:\chatgpr\GatewayStorage\AI-Kiwoom-Gateway\v0.1\storage_raw.sqlite
 $metadataHelper = Join-Path $PSScriptRoot 'g5_readonly_db_metadata.py'
 
 $collectorId = 'kiwoom-openapi-windows-futures'
-$maxRetainedWindow = [int64]4096
 $identityPath = Join-Path $env:LOCALAPPDATA 'AI-Kiwoom-Gateway\operator-identity\source-installation-id.json'
 $serviceName = 'AIKiwoomStorageHost'
 $maxRetainedWindow = [int64]4096
