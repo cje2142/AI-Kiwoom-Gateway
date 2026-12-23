@@ -106,25 +106,6 @@ if ($Apply) {
     }
     }
 
-$service = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
-$serviceDetails = Get-CimInstance -ClassName Win32_Service -Filter "Name='$serviceName'" -ErrorAction SilentlyContinue
-if ($service -and $service.Status -eq [System.ServiceProcess.ServiceControllerStatus]::Running) {
-    if (-not $StopExisting) { throw 'Storage Host is running. Use -StopExisting to request a graceful stop before refreshing its DB baseline.' }
-    if (-not $Apply) { throw 'Stopping an existing service requires -Apply.' }
-}
-if ($serviceDetails -and [string]$serviceDetails.StartName -ne $serviceIdentity) {
-    throw 'Existing SCM service account differs from the reviewed LocalService identity.'
-}
-if ($serviceDetails -and [string]$serviceDetails.PathName -notmatch '(?i)storage_host_service_entrypoint\.py') {
-    throw 'Existing SCM service does not use the reviewed Storage Host entrypoint; refusing to replace it.'
-}
-if ($serviceDetails -and [string]$serviceDetails.StartMode -cne 'Manual') {
-    throw 'Existing SCM service must be demand-start; automatic startup is forbidden.'
-}
-if ($Apply -and $service -and $service.Status -ne [System.ServiceProcess.ServiceControllerStatus]::Stopped) {
-    throw "SCM service must be stopped before refreshing activation (state=$($service.Status))."
-}
-
 # A new epoch without an existing exact cursor is never bootstrapped here.
 $adapter = Invoke-RestMethod -Method Get -Uri 'http://127.0.0.1:18765/status' -TimeoutSec 5
 if ($adapter.State -cne 'READY' -or $adapter.Connected -ne $true -or
@@ -202,6 +183,26 @@ if ([int]$metadata.cursor_count -eq 0) {
         next_step='Run bootstrap_storage_source_cursor.ps1 in Preflight mode; after Owner review, execute its -Apply separately, then rerun this Manager Preflight.'
     } | ConvertTo-Json -Depth 5
     return
+
+$service = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+$serviceDetails = Get-CimInstance -ClassName Win32_Service -Filter "Name='$serviceName'" -ErrorAction SilentlyContinue
+if ($service -and $service.Status -eq [System.ServiceProcess.ServiceControllerStatus]::Running) {
+    if (-not $StopExisting) { throw 'Storage Host is running. Use -StopExisting to request a graceful stop before refreshing its DB baseline.' }
+    if (-not $Apply) { throw 'Stopping an existing service requires -Apply.' }
+}
+if ($serviceDetails -and [string]$serviceDetails.StartName -ne $serviceIdentity) {
+    throw 'Existing SCM service account differs from the reviewed LocalService identity.'
+}
+if ($serviceDetails -and [string]$serviceDetails.PathName -notmatch '(?i)storage_host_service_entrypoint\.py') {
+    throw 'Existing SCM service does not use the reviewed Storage Host entrypoint; refusing to replace it.'
+}
+if ($serviceDetails -and [string]$serviceDetails.StartMode -cne 'Manual') {
+    throw 'Existing SCM service must be demand-start; automatic startup is forbidden.'
+}
+if ($Apply -and $service -and $service.Status -ne [System.ServiceProcess.ServiceControllerStatus]::Stopped) {
+    throw "SCM service must be stopped before refreshing activation (state=$($service.Status))."
+}
+
 } elseif ($null -eq $metadata.cursor) {
     throw 'Exact SourceIdentity cursor value is missing.'
 }
