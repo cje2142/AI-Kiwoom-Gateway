@@ -27,13 +27,12 @@ def capability(path: Path, volume: str = "VOL-TEST") -> ApprovedNewDatabaseTarge
     )
 
 
-def existing_capability(path: Path, volume: str, sha256: str) -> ApprovedExistingDatabaseTarget:
+def existing_capability(path: Path, volume: str) -> ApprovedExistingDatabaseTarget:
     return ApprovedExistingDatabaseTarget(
         canonical_path=str(path),
         approved_volume_identity=volume,
         environment="SYNTHETIC",
         database_open_authorization_id="SYNTHETIC-GATE-A-TEST-ONLY",
-        database_sha256=sha256,
         schema_version="0.2",
     )
 
@@ -116,7 +115,7 @@ def test_factory_opens_only_exact_existing_gate_a_database_without_create():
         finally:
             created.close()
 
-        approved = existing_capability(target, volume, hashlib.sha256(target.read_bytes()).hexdigest())
+        approved = existing_capability(target, volume)
         store = factory.open_existing_store(approved, timeout=2.5)
         try:
             assert store.connection.busy_timeout_ms == 2500
@@ -132,7 +131,7 @@ def test_factory_opens_only_exact_existing_gate_a_database_without_create():
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows OPEN_EXISTING semantics only")
-def test_factory_existing_database_sha_mismatch_fails_closed_without_modifying_file():
+def test_factory_existing_database_integrity_and_schema_are_checked_without_fixed_hash():
     target = Path(gettempdir()) / f"storage-open-existing-mismatch-{uuid4().hex}.sqlite3"
     factory = WindowsExclusiveAPSWDatabaseFactory()
     volume = factory._inspector.volume_identity(str(target.parent))

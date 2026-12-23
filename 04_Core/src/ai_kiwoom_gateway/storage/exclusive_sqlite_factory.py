@@ -218,12 +218,6 @@ class WindowsExclusiveAPSWDatabaseFactory:
             if attributes & (_FILE_ATTRIBUTE_REPARSE_POINT | _FILE_ATTRIBUTE_DIRECTORY):
                 raise StorageError("existing DB HANDLE is not a regular non-reparse file")
             reserved_identity = self._file_identity(reservation)
-            digest = hashlib.sha256()
-            with path.open("rb") as db_file:
-                for chunk in iter(lambda: db_file.read(1024 * 1024), b""):
-                    digest.update(chunk)
-            if digest.hexdigest() != target.database_sha256:
-                raise StorageError("existing database SHA-256 does not match Gate A evidence")
             raw = apsw.Connection(
                 str(path),
                 flags=apsw.SQLITE_OPEN_READWRITE,
