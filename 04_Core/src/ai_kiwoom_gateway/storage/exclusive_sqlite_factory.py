@@ -72,13 +72,12 @@ class ApprovedNewDatabaseTarget:
 
 @dataclass(frozen=True)
 class ApprovedExistingDatabaseTarget:
-    """Exact existing DB plus independently verified Gate A references."""
+    """Exact existing DB path and independent Gate A identity evidence."""
 
     canonical_path: str
     approved_volume_identity: str
     environment: str
     database_open_authorization_id: str
-    database_sha256: str
     schema_version: str
 
     def __post_init__(self) -> None:
@@ -86,15 +85,10 @@ class ApprovedExistingDatabaseTarget:
             self.canonical_path,
             self.approved_volume_identity,
             self.database_open_authorization_id,
-            self.database_sha256,
         )):
             raise ValueError("existing DB Gate A fields are required")
         if self.environment not in {"SYNTHETIC", "VALIDATION", "PRODUCTION"}:
             raise ValueError("environment must be explicit")
-        if len(self.database_sha256) != 64 or any(
-            ch not in "0123456789abcdef" for ch in self.database_sha256
-        ):
-            raise ValueError("database_sha256 must be lowercase SHA-256 hex")
         if self.schema_version != "0.2":
             raise ValueError("existing DB schema version must be 0.2")
 
