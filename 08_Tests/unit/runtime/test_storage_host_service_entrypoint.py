@@ -275,9 +275,6 @@ def test_storage_host_accepts_zero_cursor_for_new_epoch_with_existing_raw(tmp_pa
     connection.close()
 
     record = {
-        "database_sha256": hashlib.sha256(database.read_bytes()).hexdigest(),
-        "database_wal_sha256": None,
-        "database_shm_sha256": None,
         "source_identity": "new-epoch",
         "collector_id": "collector",
         "initial_cursor": 0,
