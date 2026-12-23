@@ -181,8 +181,24 @@ if ([int]$metadata.cursor_count -gt 1) {
 if ([int]$metadata.cursor_count -eq 0) {
     if ($metadata.cursor -ne $null) { throw 'Cursor metadata is inconsistent.' }
     if ([long]$adapter.AdapterSequence -gt 4096) {
-        throw 'New Epoch has exceeded the retained event window; Bootstrap is required but no automatic cursor reset is allowed.'
+        throw 'New Epoch has exceeded the retained event window; Bootstrap is required.'
     }
+    [ordered]@{
+        decision='BOOTSTRAP_REQUIRED_NO_CHANGE'
+        head=$head
+        source_identity=$sourceIdentity
+        adapter_sequence=[long]$adapter.AdapterSequence
+        cursor_required=0
+        integrity=$metadata.integrity
+        schema=$metadata.schema
+        raw_count=[int]$metadata.raw_count
+        database_read_only_metadata_only=$true
+        raw_payload_read=$false
+        writes_performed=$false
+        scm_action_performed=$false
+        next_step='Run bootstrap_storage_source_cursor.ps1 in Preflight mode; after Owner review, execute its -Apply separately, then rerun this Manager Preflight.'
+    } | ConvertTo-Json -Depth 5
+    return
 } elseif ($null -eq $metadata.cursor) {
     throw 'Exact SourceIdentity cursor value is missing.'
 }
