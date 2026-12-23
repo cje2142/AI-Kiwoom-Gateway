@@ -84,11 +84,25 @@ def test_activation_manifest_accepts_exact_read_only_gate_record():
     validate_activation_record(record, current_identity=IDENTITY)
 
 
-def test_activation_manifest_accepts_bounded_g5_only_with_bounded_approval():
+def test_activation_manifest_accepts_personal_owner_policy_reference():
     record = activation_record()
-    record["owner_approval_reference"] = "issue-229-comment-7546845784"
-    record["realtime_max_events"] = 500
+    record["owner_approval_reference"] = "issue-229-comment-7980958244"
+    record["realtime_max_events"] = None
     validate_activation_record(record, current_identity=IDENTITY)
+
+
+def test_activation_manifest_rejects_historical_owner_reference():
+    record = activation_record()
+    record["owner_approval_reference"] = "issue-229-comment-7574725907"
+    with pytest.raises(StorageHostActivationError, match="persistent activation requires"):
+        validate_activation_record(record, current_identity=IDENTITY)
+
+
+def test_activation_manifest_rejects_bounded_g5_scope_for_personal_baseline():
+    record = activation_record()
+    record["realtime_max_events"] = 500
+    with pytest.raises(StorageHostActivationError, match="bounded G5 activation requires"):
+        validate_activation_record(record, current_identity=IDENTITY)
 
 
 def test_activation_manifest_rejects_g5_approval_for_persistent_ingestion():
