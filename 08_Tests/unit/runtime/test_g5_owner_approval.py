@@ -67,6 +67,19 @@ class G5ApprovalEnvelopeTests(unittest.TestCase):
         with self.assertRaises(ApprovalRejected):
             self.check(dict(self.envelope, approval_class="PERSISTENT"))
 
+    def test_approval_id_format_rejected(self):
+        for invalid_id in ("tiny", "contains space", ""):
+            with self.subTest(approval_id=invalid_id), self.assertRaises(ApprovalRejected):
+                self.check(dict(self.envelope, approval_id=invalid_id))
+
+    def test_unapproved_database_target_rejected(self):
+        with self.assertRaises(ApprovalRejected):
+            self.check(dict(self.envelope, database_path_id="latest-db"))
+
+    def test_approval_validity_over_15_minutes_rejected(self):
+        with self.assertRaises(ApprovalRejected):
+            self.check(dict(self.envelope, expires_at=(self.now + timedelta(minutes=15, seconds=1)).isoformat()))
+
     def test_missing_and_unknown_fields_rejected(self):
         missing = dict(self.envelope); missing.pop("database_sha256")
         unknown = dict(self.envelope, floating="latest")

@@ -16,6 +16,8 @@ network, Adapter, database, Activation, SCM, or service operations.
 - Detached signature-verifier protocol. A concrete Ed25519 key-loading and
   trust-store implementation is intentionally deferred pending owner key
   provisioning and key-rotation/revocation rules.
+- Approval IDs are constrained to unique-token syntax; only the reviewed
+  dedicated G2 target ID is accepted; approval validity is capped at 15 minutes.
 - Test-only in-memory consumed-ID store. It is process-local, non-durable and
   non-atomic; it is not an anti-replay authority.
 

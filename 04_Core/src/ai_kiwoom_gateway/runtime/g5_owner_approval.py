@@ -14,6 +14,9 @@ import re
 from typing import Any, Mapping, Protocol
 
 APPROVAL_CLASS = "G5_BOUNDED_READ_ONLY"
+APPROVED_DATABASE_PATH_IDS = frozenset({"g2-dedicated-db-2026-12-09"})
+MAX_APPROVAL_LIFETIME_SECONDS = 15 * 60
+APPROVAL_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$")
 MAX_REALTIME_EVENTS = 500
 FALSE_FLAGS = ("execution_enabled", "orders_authorized", "market_capture_enabled", "auto_start")
 REQUIRED_FIELDS = frozenset({
@@ -104,6 +107,10 @@ def validate_envelope(
                   "metadata_evidence_reference", "service_name", "service_identity",
                   "session_id", "schema_version"):
         _text(envelope[field], field)
+    if not APPROVAL_ID.fullmatch(envelope["approval_id"]):
+        raise ApprovalRejected("approval_id must be a unique 8-128 character token")
+    if envelope["database_path_id"] not in APPROVED_DATABASE_PATH_IDS:
+        raise ApprovalRejected("database_path_id is not the reviewed dedicated G2 target")
     if envelope["approval_class"] != APPROVAL_CLASS:
         raise ApprovalRejected("approval_class must be G5_BOUNDED_READ_ONLY")
     ref = envelope["issue_reference"]
@@ -137,6 +144,9 @@ def validate_envelope(
     instant = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     if expires <= issued:
         raise ApprovalRejected("expires_at must be later than issued_at")
+    lifetime = (expires - issued).total_seconds()
+    if lifetime > MAX_APPROVAL_LIFETIME_SECONDS:
+        raise ApprovalRejected("approval validity window cannot exceed 15 minutes")
     if instant < issued:
         raise ApprovalRejected("approval is not yet valid")
     if instant >= expires:
