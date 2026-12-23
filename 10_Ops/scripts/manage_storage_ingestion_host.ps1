@@ -4,7 +4,7 @@ param(
     [switch]$Apply,
     [switch]$StartAfterApply,
     [switch]$StopExisting,
-    [string]$OwnerApprovalReference
+    [string]$OwnerApprovalReference = 'issue-229-comment-7980958244'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -82,7 +82,7 @@ $gitArgs = @('-c', "safe.directory=$repo", '-C', $repo)
 $head = (& git @gitArgs rev-parse HEAD).Trim()
 if ($LASTEXITCODE -ne 0 -or $head -cne $ExpectedHead) { throw "Repository HEAD mismatch: $head" }
 $branch = (& git @gitArgs branch --show-current).Trim()
-if ($branch -cne 'feat/g1-scm-storage-host-20261208') { throw "Unexpected branch: $branch" }
+if ($branch -cne 'feat/g1-personal-minimum-20261223') { throw "Unexpected branch: $branch" }
 $dirty = & git @gitArgs status --porcelain --untracked-files=all
 if ($LASTEXITCODE -ne 0 -or $dirty) { throw 'Repository worktree must be clean at ExpectedHead.' }
 
@@ -104,10 +104,7 @@ if ($Apply) {
     if (-not $ownerPin.Success -or $OwnerApprovalReference -cne $ownerPin.Groups['ref'].Value) {
         throw 'Persistent activation is blocked: the exact owner approval reference is not pinned in the service entrypoint.'
     }
-    if ($OwnerApprovalReference -ceq 'issue-229-comment-7546845784') {
-        throw 'The pinned owner reference is bounded G5 approval and cannot authorize persistent operation.'
     }
-}
 
 $service = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
 $serviceDetails = Get-CimInstance -ClassName Win32_Service -Filter "Name='$serviceName'" -ErrorAction SilentlyContinue

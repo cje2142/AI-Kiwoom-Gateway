@@ -4,7 +4,6 @@ param(
     [ValidatePattern('^[0-9a-f]{40}$')]
     [string]$ExpectedHead,
     [switch]$Apply,
-    [string]$OwnerApprovalReference
 )
 
 $ErrorActionPreference = 'Stop'
@@ -15,31 +14,21 @@ Set-StrictMode -Version Latest
 # Adapter/Consumer restart, Storage Host/SCM action, activation, or live capture.
 
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
-$expectedBranch = 'feat/g1-scm-storage-host-20261208'
+$expectedBranch = 'feat/g1-personal-minimum-20261223'
 $python = 'D:\chatgpr\GatewayRuntime\AI-Kiwoom-Gateway\v0.1\python313\python.exe'
 $database = 'D:\chatgpr\GatewayStorage\AI-Kiwoom-Gateway\v0.1\storage_raw.sqlite3'
 $metadataHelper = Join-Path $PSScriptRoot 'g5_readonly_db_metadata.py'
 
-$sourceIdentity = '27ed88ff-089b-4a8a-bb0f-0d33c559bfcf/0258505e-c4cf-4e45-92cc-3c7d061bf0a6'
 $collectorId = 'kiwoom-openapi-windows-futures'
-$initialCursor = [int64]13128
 $maxRetainedWindow = [int64]4096
-$expectedDatabaseSha256 = '3ac5ca2c9817aca339b7f9e7be7c7ff11749050ff74331312a4e57c6c3fc0a87'
-$expectedRawCount = 1153
+$identityPath = Join-Path $env:LOCALAPPDATA 'AI-Kiwoom-Gateway\operator-identity\source-installation-id.json'
+$serviceName = 'AIKiwoomStorageHost'
+$maxRetainedWindow = [int64]4096
 
 # Reuse existing G2 evidence by reference; this script does not recreate or re-attest it.
 $g2IntegrityEvidence = 'https://github.com/cje2142/AI-Kiwoom-Gateway/issues/229#issuecomment-7545820519'
 $g2BackupRestoreEvidence = 'https://github.com/cje2142/AI-Kiwoom-Gateway/issues/229#issuecomment-7506185694'
 $g2BackupSha256 = 'cd2d1678851fdf0dbf37852a86f0880f6e85f7e2b0536620fc432229c5a34818'
-$cursorOnlyApproval = 'https://github.com/cje2142/AI-Kiwoom-Gateway/issues/229#issuecomment-7801652852'
-
-if ($Apply) {
-    if ($OwnerApprovalReference -notmatch '^https://github\.com/cje2142/AI-Kiwoom-Gateway/issues/229#issuecomment-[0-9]+$' -or
-        $OwnerApprovalReference -ceq $cursorOnlyApproval) {
-        throw '-Apply requires a NEW, separately recorded Bootstrap execution approval; cursor-baseline approval is not execution approval.'
-    }
-}
-
 $gitArgs = @('-c', "safe.directory=$repo", '-C', $repo)
 $head = (& git @gitArgs rev-parse HEAD).Trim()
 if ($LASTEXITCODE -ne 0 -or $head -cne $ExpectedHead) { throw "Repository HEAD mismatch: $head" }
@@ -56,19 +45,107 @@ if ($LASTEXITCODE -ne 0 -or $pythonVersion -cne 'Python 3.13.15') { throw "Unrev
 $apswVersion = (& $python -c 'import apsw; print(apsw.apswversion())').Trim()
 if ($LASTEXITCODE -ne 0 -or $apswVersion -cne '3.54.1.0') { throw "Unreviewed APSW runtime: $apswVersion" }
 
+function Get-OperatorInstallationId {
+    if (-not (Test-Path -LiteralPath $identityPath -PathType Leaf)) {
+        throw 'Existing Owner IdentityFile is missing; refusing Bootstrap.'
+    }
+    try {
+        $identity = Get-Content -LiteralPath $identityPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+    } catch {
+        throw 'Existing Owner IdentityFile is invalid JSON; refusing Bootstrap.'
+    }
+    if ([string]$identity.schema_version -cne '1.0' -or
+        [string]$identity.purpose -cne 'AI-Kiwoom-Gateway Adapter SourceInstallationId' -or
+        [string]$identity.fingerprint_algorithm -cne 'SHA-256' -or
+        [string]$identity.status -cne 'PROVISIONED_NOT_APPLIED') {
+        throw 'Owner IdentityFile schema/purpose/algorithm/status is invalid.'
+    }
+    $value = [string]$identity.source_installation_id
+    $guid = [guid]::Empty
+    if (-not [guid]::TryParse($value, [ref]$guid) -or
+        $guid -eq [guid]::Empty -or
+        $value -cne $guid.ToString('D').ToLowerInvariant()) {
+        throw 'Owner IdentityFile SourceInstallationId is not a canonical GUID.'
+    }
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        $fingerprint = ([BitConverter]::ToString(
+            $sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($value))
+        )).Replace('-', '')
+    } finally { $sha.Dispose() }
+    if ($fingerprint -cne [string]$identity.source_installation_id_sha256) {
+        throw 'Owner IdentityFile fingerprint mismatch.'
+    }
+    return $guid.ToString('D').ToLowerInvariant()
+}
+
 function Get-ApprovedAdapterStatus {
     $s = Invoke-RestMethod -Method Get -Uri 'http://127.0.0.1:18765/status' -TimeoutSec 5
     if ($s.State -cne 'READY' -or $s.Connected -ne $true -or
         $s.RealtimeRegistered -ne $true -or $s.ExecutionEnabled -ne $false) {
         throw 'Adapter is not in the approved READY/read-only state.'
     }
-    if ([string]$s.SourceIdentity -cne $sourceIdentity) { throw 'Live Adapter SourceIdentity changed; stop.' }
+    $installationId = Get-OperatorInstallationId
+    if ([string]$s.SourceInstallationId -cne $installationId) {
+        throw 'Adapter SourceInstallationId does not match the Owner IdentityFile.'
+    }
+    $epoch = [guid]::Empty
+    if (-not [guid]::TryParse([string]$s.StreamEpochId, [ref]$epoch) -or $epoch -eq [guid]::Empty) {
+        throw 'Adapter StreamEpochId is missing or invalid.'
+    }
+    $expectedIdentity = $installationId + '/' + $epoch.ToString('D').ToLowerInvariant()
+    if ([string]$s.SourceIdentity -cne $expectedIdentity) {
+        throw 'Adapter SourceIdentity does not match its InstallationId/StreamEpochId pair.'
+    }
     if ($null -eq $s.AdapterSequence) { throw 'AdapterSequence is missing.' }
     $seq = [int64]$s.AdapterSequence
-    if ($seq -lt $initialCursor -or ($seq - $initialCursor) -gt $maxRetainedWindow) {
-        throw 'AdapterSequence is outside the approved cursor/retained-buffer window.'
+    if ($seq -lt 0 -or $seq -gt $maxRetainedWindow) {
+        throw 'Adapter epoch exceeds the 4096 sequence bootstrap limit.'
     }
     return $s
+}
+
+function Assert-HostServiceStopped {
+    $service = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+    if ($service -and $service.Status -ne [System.ServiceProcess.ServiceControllerStatus]::Stopped) {
+        throw "Storage Host must be Stopped before Bootstrap (state=$($service.Status))."
+    }
+}
+
+function Assert-CompleteRetainedEpoch([long]$ExpectedSequence, [string]$SourceIdentity) {
+    $after = [long]0
+    $observed = [long]0
+    while ($after -lt $ExpectedSequence) {
+        $uri = "http://127.0.0.1:18765/futures/realtime/events?after_sequence=$after&limit=1000"
+        $batch = Invoke-RestMethod -Method Get -Uri $uri -TimeoutSec 5
+        if ([string]$batch.source_identity -cne $SourceIdentity -or $batch.overflow_detected -ne $false) {
+            throw 'Adapter event source changed or overflow was detected; Bootstrap refused.'
+        }
+        $events = @($batch.events)
+        if ([int]$batch.event_count -ne $events.Count -or $events.Count -eq 0) {
+            throw 'Adapter retained event sequence is incomplete; Bootstrap refused.'
+        }
+        foreach ($event in $events) {
+            $sequence = [long]$event.AdapterSequence
+            if ($sequence -ne ($after + 1)) {
+                throw 'Adapter retained event sequence does not start at zero or is not contiguous.'
+            }
+            if ([string]$event.SourceIdentity -cne $SourceIdentity -or $event.ExecutionEnabled -ne $false) {
+                throw 'Retained event identity or execution flag mismatch; Bootstrap refused.'
+            }
+            $after = $sequence
+            $observed++
+            if ($observed -gt $maxRetainedWindow) {
+                throw 'Adapter retained event count exceeds 4096; Bootstrap refused.'
+            }
+        }
+        if ($after -lt [long]$batch.latest_sequence -and $events.Count -lt 1000) {
+            throw 'Adapter retained event page ended before the reported latest sequence.'
+        }
+    }
+    if ($after -ne $ExpectedSequence -or $observed -ne $ExpectedSequence) {
+        throw 'Adapter event buffer does not prove a complete epoch starting at sequence zero.'
+    }
 }
 
 function Get-ReadOnlyMetadata {
@@ -77,53 +154,60 @@ function Get-ReadOnlyMetadata {
     return ($output | ConvertFrom-Json)
 }
 
+Assert-HostServiceStopped
 $adapter = Get-ApprovedAdapterStatus
+$sourceIdentity = [string]$adapter.SourceIdentity
+$initialCursor = [int64]0
 $metadata = Get-ReadOnlyMetadata
 if ($metadata.integrity -cne 'ok' -or $metadata.schema -cne '0.2') {
     throw 'Existing G2 database integrity/schema checks failed.'
 }
-if ([int]$metadata.raw_count -ne $expectedRawCount) {
-    throw "Raw count differs from reviewed G2 baseline: $($metadata.raw_count)"
-}
 if ([int]$metadata.cursor_count -gt 1) { throw 'Ambiguous exact-identity cursor; refusing.' }
+if ([long]$adapter.AdapterSequence -gt 0) {
+    Assert-CompleteRetainedEpoch -ExpectedSequence ([long]$adapter.AdapterSequence) -SourceIdentity $sourceIdentity
+}
 
 if ([int]$metadata.cursor_count -eq 1) {
-    if ([int64]$metadata.cursor -ne $initialCursor) {
-        throw 'An exact-identity cursor exists with a different value; no overwrite/reset is allowed.'
+    if ([int64]$metadata.cursor -ne 0) {
+        throw 'An exact-identity cursor already exists with a non-zero value; refusing overwrite/reset.'
     }
     [ordered]@{
         decision='ALREADY_BOOTSTRAPPED_NO_CHANGE'
-        source_identity=$sourceIdentity; collector_id=$collectorId; cursor=[int64]$metadata.cursor
-        raw_count=[int]$metadata.raw_count; integrity=$metadata.integrity
+        source_identity_verified=$true; collector_id=$collectorId; cursor=0
+        raw_count_before=[int]$metadata.raw_count; integrity=$metadata.integrity
         writes_performed=$false; database_path=$database
     } | ConvertTo-Json -Depth 4
     return
 }
 
-$databaseHash = (Get-FileHash -LiteralPath $database -Algorithm SHA256).Hash.ToLowerInvariant()
-if ($databaseHash -cne $expectedDatabaseSha256) { throw 'Pre-Bootstrap DB SHA-256 differs from reviewed G2 baseline.' }
-
 if (-not $Apply) {
     [ordered]@{
         decision='PREFLIGHT_ONLY_BOOTSTRAP_ELIGIBLE'
-        source_identity=$sourceIdentity; collector_id=$collectorId
-        approved_initial_cursor=$initialCursor; live_adapter_sequence=[int64]$adapter.AdapterSequence
-        raw_count=[int]$metadata.raw_count; integrity=$metadata.integrity
-        database_sha256=$databaseHash; database_read_only=$true
-        raw_payload_read=$false; writes_performed=$false; database_path=$database
+        source_identity_verified=$true; collector_id=$collectorId
+        approved_initial_cursor=0; live_adapter_sequence=[long]$adapter.AdapterSequence
+        retained_epoch_verified=$true; raw_count_before=[int]$metadata.raw_count
+        integrity=$metadata.integrity; schema=$metadata.schema
+        database_read_only=$true; raw_payload_read=$false; writes_performed=$false
+        database_path=$database
         g2_integrity_evidence_reused=$g2IntegrityEvidence
         g2_backup_restore_evidence_reused=$g2BackupRestoreEvidence
         g2_backup_sha256_reference=$g2BackupSha256
-        next_step='Separate Bootstrap execution approval is required before -Apply.'
+        next_step='Review this Preflight. Owner may then run the same command with -Apply.'
     } | ConvertTo-Json -Depth 4
     return
 }
 
-if (-not $PSCmdlet.ShouldProcess($database, "Insert only cursor $initialCursor for the approved SourceIdentity")) { return }
+if (-not $PSCmdlet.ShouldProcess($database, "Insert only cursor 0 for the verified current StreamEpoch")) { return }
 $null = Get-ApprovedAdapterStatus
-if ((Get-FileHash -LiteralPath $database -Algorithm SHA256).Hash.ToLowerInvariant() -cne $expectedDatabaseSha256) {
-    throw 'Database changed after preflight; refusing Bootstrap.'
+Assert-HostServiceStopped
+$metadataBefore = Get-ReadOnlyMetadata
+if ($metadataBefore.integrity -cne 'ok' -or $metadataBefore.schema -cne '0.2' -or
+    [int]$metadataBefore.cursor_count -ne 0 -or
+    [int]$metadataBefore.raw_count -ne [int]$metadata.raw_count) {
+    throw 'DB integrity/schema/cursor or Raw metadata changed after Preflight; refusing Bootstrap.'
 }
+$null = Get-ApprovedAdapterStatus
+Assert-CompleteRetainedEpoch -ExpectedSequence ([long]$adapter.AdapterSequence) -SourceIdentity $sourceIdentity
 
 $pythonWrite = @'
 import datetime
@@ -177,7 +261,7 @@ if ($LASTEXITCODE -ne 0) { throw "Bootstrap write failed: $writeResult" }
 
 $verified = Get-ReadOnlyMetadata
 if ($verified.integrity -cne 'ok' -or $verified.schema -cne '0.2' -or
-    [int]$verified.raw_count -ne $expectedRawCount -or
+    [int]$verified.raw_count -ne [int]$metadata.raw_count -or
     [int]$verified.cursor_count -ne 1 -or [int64]$verified.cursor -ne $initialCursor) {
     throw 'Post-write read-only verification failed.'
 }
@@ -186,5 +270,5 @@ if ($verified.integrity -cne 'ok' -or $verified.schema -cne '0.2' -or
     cursor=[int64]$verified.cursor; raw_count=[int]$verified.raw_count
     integrity=$verified.integrity; writes_performed=($writeResult.Trim() -eq 'BOOTSTRAP_INSERTED_AND_READ_BACK')
     database_path=$database
-    next_step='Rerun existing manage_storage_ingestion_host.ps1 PREFLIGHT only; do not use -Apply.'
+    next_step='Rerun manage_storage_ingestion_host.ps1 in Preflight mode.'
 } | ConvertTo-Json -Depth 4

@@ -60,7 +60,7 @@ def activation_record():
         "integrity_evidence_id": "issue-229-comment-7545820519",
         "backup_restore_evidence_id": "issue-229-comment-7506185694",
         "acl_write_probe_evidence_id": "issue-229-comment-7536194526",
-        "owner_approval_reference": "issue-229-comment-7574725907",
+        "owner_approval_reference": "issue-229-comment-7980958244",
         "g2_target_evidence_reference": "issue-229-comment-7536194526",
         "read_only": True,
         "execution_enabled": False,

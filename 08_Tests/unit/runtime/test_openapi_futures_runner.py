@@ -120,3 +120,31 @@ async def test_runner_close_cancels_inflight_poll():
     await runner.close()
     await asyncio.wait_for(task, 1)
     assert runner.state == "CLOSED"
+
+
+@pytest.mark.asyncio
+async def test_runner_immediately_polls_again_after_full_batch():
+    collector = FakeCollector(
+        [
+            _result(events=2, persisted=2, latest=2),
+            _result(events=0, persisted=0, latest=2),
+        ],
+        start=0,
+    )
+    collector.source_identity = "adapter-A"
+    runner = OpenApiFuturesPollingRunner(
+        collector, config=OpenApiFuturesPollingConfig(30, 2),
+    )
+    task = asyncio.create_task(runner.run())
+    try:
+        await asyncio.wait_for(_wait_for_calls(collector, 2), timeout=1)
+        assert collector.calls == 2
+    finally:
+        await runner.close()
+        await asyncio.wait_for(task, 1)
+    assert runner.state == "CLOSED"
+
+
+async def _wait_for_calls(collector, expected):
+    while collector.calls < expected:
+        await asyncio.sleep(0)

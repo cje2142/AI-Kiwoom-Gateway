@@ -119,6 +119,12 @@ class OpenApiFuturesPollingRunner:
                 # Cursor advancement is part of each Writer Raw transaction.
                 # Runner intentionally performs no post-ACK checkpoint write.
 
+                # A full batch means the Adapter may still have retained events.
+                # Poll again immediately; partial/empty batches keep the configured
+                # pacing while preserving the stop event's interruptible wait.
+                if result.event_count >= self._config.batch_limit:
+                    continue
+
                 try:
                     await asyncio.wait_for(
                         self._stop.wait(),
