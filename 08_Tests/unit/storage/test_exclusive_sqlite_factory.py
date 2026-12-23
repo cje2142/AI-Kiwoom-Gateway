@@ -132,17 +132,49 @@ def test_factory_opens_only_exact_existing_gate_a_database_without_create():
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows OPEN_EXISTING semantics only")
 def test_factory_existing_database_integrity_and_schema_are_checked_without_fixed_hash():
-    target = Path(gettempdir()) / f"storage-open-existing-mismatch-{uuid4().hex}.sqlite3"
+    target = Path(gettempdir()) / f"storage-open-existing-valid-{uuid4().hex}.sqlite3"
+    factory = WindowsExclusiveAPSWDatabaseFactory()
+    volume = factory._inspector.volume_identity(str(target.parent))
+    resources = factory.create_new_resources(capability(target, volume))
+    try:
+        resources.store.initialize_schema(
+            Path("04_Core/storage/schema_v0.2.sql"),
+            expected_version="0.2",
+        )
+    finally:
+        resources.close()
+    approved = existing_capability(target, volume)
+    try:
+        store = factory.open_existing_store(approved)
+        try:
+            assert store.connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+            assert store.connection.execute(
+                "SELECT value FROM schema_meta WHERE key='storage_schema_version'"
+            ).fetchone()[0] == "0.2"
+        finally:
+            store.connection.close()
+    finally:
+        target.unlink(missing_ok=True)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows OPEN_EXISTING semantics only")
+def test_factory_rejects_existing_database_with_wrong_schema_without_fixed_hash():
+    target = Path(gettempdir()) / f"storage-open-existing-wrong-schema-{uuid4().hex}.sqlite3"
     factory = WindowsExclusiveAPSWDatabaseFactory()
     volume = factory._inspector.volume_identity(str(target.parent))
     resources = factory.create_new_resources(capability(target, volume))
     resources.close()
-    original = target.read_bytes()
-    approved = existing_capability(target, volume, "0" * 64)
+    import apsw
+    connection = apsw.Connection(str(target))
     try:
-        with pytest.raises(StorageError, match="SHA-256"):
+        connection.execute("CREATE TABLE schema_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        connection.execute("INSERT INTO schema_meta VALUES('storage_schema_version','0.1')")
+    finally:
+        connection.close()
+    approved = existing_capability(target, volume)
+    try:
+        with pytest.raises(StorageError, match="schema version"):
             factory.open_existing_store(approved)
-        assert target.read_bytes() == original
     finally:
         target.unlink(missing_ok=True)
 
