@@ -143,7 +143,7 @@ class ExistingDatabaseOpenEvidence:
     """Owner-provided Gate A evidence for one existing database open.
 
     Values are references, not attestations. The Ops activation verifier must
-    independently verify the referenced approval, DB hash, schema/integrity,
+    independently verify the referenced approval, DB identity, schema/integrity,
     backup/restore, ACL probe, and service identity before constructing a
     capability. This value object performs no I/O.
     """
@@ -152,7 +152,6 @@ class ExistingDatabaseOpenEvidence:
     storage_target_id: str
     volume_identity: str
     store_factory_capability_id: str
-    database_sha256: str
     schema_version: str
     schema_git_blob_sha: str
     integrity_evidence_id: str
@@ -172,10 +171,6 @@ class ExistingDatabaseOpenEvidence:
             "service_identity",
         ):
             _required_text(getattr(self, field_name), field_name)
-        if len(self.database_sha256) != 64 or any(
-            ch not in "0123456789abcdef" for ch in self.database_sha256
-        ):
-            raise OpenApiFuturesConfigError("database_sha256 must be lowercase SHA-256 hex")
         if self.schema_version != "0.2":
             raise OpenApiFuturesConfigError("existing Storage DB schema version must be 0.2")
         if not _is_sha(self.schema_git_blob_sha):
