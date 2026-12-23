@@ -178,6 +178,9 @@ if ($metadata.integrity -cne 'ok' -or $metadata.schema -cne '0.2') {
 if ([int]$metadata.cursor_count -gt 1) {
     throw 'Ambiguous exact SourceIdentity cursor; refusing.'
 }
+# Service-state inspection is deferred until an exact durable cursor exists.
+# A new Epoch must first pass Bootstrap Preflight/Owner Apply; this branch exits
+# before any SCM query, activation write, service stop, or service start.
 if ([int]$metadata.cursor_count -eq 0) {
     if ($metadata.cursor -ne $null) { throw 'Cursor metadata is inconsistent.' }
     if ([long]$adapter.AdapterSequence -gt 4096) {
