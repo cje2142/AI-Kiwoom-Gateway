@@ -463,7 +463,6 @@ def run_from_activation_file(
             database_open_authorization_id=record[
                 "database_open_authorization_id"
             ],
-            database_sha256=record["database_sha256"],
             schema_version="0.2",
         )
         db_factory = WindowsExclusiveAPSWDatabaseFactory(inspector=inspector)
