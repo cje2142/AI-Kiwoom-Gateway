@@ -151,6 +151,38 @@ if (-not [guid]::TryParse($installationId, [ref]$installationGuid) -or
 }
 $epochGuid = [guid]::Empty
 if (-not [guid]::TryParse([string]$adapter.StreamEpochId, [ref]$epochGuid) -or
+    $adapter.SourceIdentity -cne ($installationId + '/' + $epochGuid.ToString('D').ToLowerInvariant())) {
+    throw 'Adapter SourceIdentity does not match its InstallationId/StreamEpochId pair.'
+}
+$identityHash = [Security.Cryptography.SHA256]::Create()
+try {
+    $identityFingerprint = ([BitConverter]::ToString(
+        $identityHash.ComputeHash([Text.Encoding]::UTF8.GetBytes($installationId))
+    )).Replace('-', '')
+} finally { $identityHash.Dispose() }
+if ($identityFingerprint -cne [string]$ownerIdentity.source_installation_id_sha256) {
+    throw 'Owner IdentityFile fingerprint mismatch.'
+}
+$identityPath = Join-Path $env:LOCALAPPDATA 'AI-Kiwoom-Gateway\operator-identity\source-installation-id.json'
+if (-not (Test-Path -LiteralPath $identityPath -PathType Leaf)) {
+    throw 'Existing Owner IdentityFile is missing; Storage Host admission is refused.'
+}
+$ownerIdentity = Get-Content -LiteralPath $identityPath -Raw | ConvertFrom-Json
+if ([string]$ownerIdentity.schema_version -cne '1.0' -or
+    [string]$ownerIdentity.purpose -cne 'AI-Kiwoom-Gateway Adapter SourceInstallationId' -or
+    [string]$ownerIdentity.fingerprint_algorithm -cne 'SHA-256' -or
+    [string]$ownerIdentity.status -cne 'PROVISIONED_NOT_APPLIED') {
+    throw 'Owner IdentityFile schema/purpose/algorithm/status is invalid.'
+}
+$installationId = [string]$ownerIdentity.source_installation_id
+$installationGuid = [guid]::Empty
+if (-not [guid]::TryParse($installationId, [ref]$installationGuid) -or
+    $installationId -cne $installationGuid.ToString('D').ToLowerInvariant() -or
+    [string]$adapter.SourceInstallationId -cne $installationId) {
+    throw 'Adapter SourceInstallationId does not match the existing Owner IdentityFile.'
+}
+$epochGuid = [guid]::Empty
+if (-not [guid]::TryParse([string]$adapter.StreamEpochId, [ref]$epochGuid) -or
     [string]$adapter.SourceIdentity -cne ($installationId + '/' + $epochGuid.ToString('D').ToLowerInvariant())) {
     throw 'Adapter SourceIdentity does not match its InstallationId/StreamEpochId pair.'
 }
