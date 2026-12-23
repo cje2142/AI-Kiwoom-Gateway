@@ -1,10 +1,10 @@
 """Fail-closed Windows exclusive creation of a new APSW-backed Store.
 
 New database creation and existing database attachment use separate explicit
-targets. Existing attachment is available only with Gate A evidence, a
-an existing-only SQLite open (no CREATE flag), integrity/schema validation, and a
-SQLite-main-DB HANDLE identity match. Mutable DB bytes are not pinned. The Runtime remains the sole owner of the
-returned Store connection.
+targets. Existing attachment is available only with explicit Gate A evidence,
+an existing-only SQLite open (no CREATE flag), integrity/schema validation,
+and a SQLite-main-DB HANDLE identity match. Mutable DB bytes are not pinned.
+The Runtime remains the sole owner of the returned Store connection.
 """
 from __future__ import annotations
 
