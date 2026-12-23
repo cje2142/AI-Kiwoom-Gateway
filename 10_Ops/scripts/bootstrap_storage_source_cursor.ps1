@@ -115,18 +115,22 @@ function Assert-CompleteRetainedEpoch([long]$ExpectedSequence, [string]$SourceId
     $after = [long]0
     $observed = [long]0
     while ($after -lt $ExpectedSequence) {
-        $uri = "http://127.0.0.1:18765/futures/realtime/events?after_sequence=$after&limit=1000"
+        $remaining = $ExpectedSequence - $after
+        $limit = [int][Math]::Min([long]1000, $remaining)
+        $uri = "http://127.0.0.1:18765/futures/realtime/events?after_sequence=$after&limit=$limit"
         $batch = Invoke-RestMethod -Method Get -Uri $uri -TimeoutSec 5
         if ([string]$batch.source_identity -cne $SourceIdentity -or $batch.overflow_detected -ne $false) {
             throw 'Adapter event source changed or overflow was detected; Bootstrap refused.'
         }
         $events = @($batch.events)
-        if ([int]$batch.event_count -ne $events.Count -or $events.Count -eq 0) {
-            throw 'Adapter retained event sequence is incomplete; Bootstrap refused.'
+        if ([int]$batch.after_sequence -ne $after -or
+            [int]$batch.event_count -ne $events.Count -or
+            $events.Count -eq 0 -or $events.Count -gt $limit) {
+            throw 'Adapter retained event page is inconsistent; Bootstrap refused.'
         }
         foreach ($event in $events) {
             $sequence = [long]$event.AdapterSequence
-            if ($sequence -ne ($after + 1)) {
+            if ($sequence -ne ($after + 1) -or $sequence -gt $ExpectedSequence) {
                 throw 'Adapter retained event sequence does not start at zero or is not contiguous.'
             }
             if ([string]$event.SourceIdentity -cne $SourceIdentity -or $event.ExecutionEnabled -ne $false) {
@@ -138,9 +142,6 @@ function Assert-CompleteRetainedEpoch([long]$ExpectedSequence, [string]$SourceId
                 throw 'Adapter retained event count exceeds 4096; Bootstrap refused.'
             }
         }
-        if ($after -lt [long]$batch.latest_sequence -and $events.Count -lt 1000) {
-            throw 'Adapter retained event page ended before the reported latest sequence.'
-        }
     }
     if ($after -ne $ExpectedSequence -or $observed -ne $ExpectedSequence) {
         throw 'Adapter event buffer does not prove a complete epoch starting at sequence zero.'
@@ -151,6 +152,17 @@ function Get-ReadOnlyMetadata {
     $output = & $python $metadataHelper $database $sourceIdentity $collectorId
     if ($LASTEXITCODE -ne 0) { throw "Read-only metadata inspection failed: $LASTEXITCODE" }
     return ($output | ConvertFrom-Json)
+}
+
+function Assert-AdapterEpochCurrent([string]$ExpectedSourceIdentity) {
+    $current = Get-ApprovedAdapterStatus
+    if ([string]$current.SourceIdentity -cne $ExpectedSourceIdentity) {
+        throw 'Adapter StreamEpoch changed during Bootstrap; refusing to continue.'
+    }
+    if ([long]$current.AdapterSequence -gt $maxRetainedWindow) {
+        throw 'Adapter sequence exceeded the 4096 retained-event limit; refusing Bootstrap.'
+    }
+    return $current
 }
 
 Assert-HostServiceStopped
@@ -197,16 +209,19 @@ if (-not $Apply) {
 }
 
 if (-not $PSCmdlet.ShouldProcess($database, "Insert only cursor 0 for the verified current StreamEpoch")) { return }
-$null = Get-ApprovedAdapterStatus
 Assert-HostServiceStopped
+$adapterBeforeWrite = Assert-AdapterEpochCurrent -ExpectedSourceIdentity $sourceIdentity
+Assert-CompleteRetainedEpoch -ExpectedSequence ([long]$adapterBeforeWrite.AdapterSequence) -SourceIdentity $sourceIdentity
 $metadataBefore = Get-ReadOnlyMetadata
 if ($metadataBefore.integrity -cne 'ok' -or $metadataBefore.schema -cne '0.2' -or
     [int]$metadataBefore.cursor_count -ne 0 -or
     [int]$metadataBefore.raw_count -ne [int]$metadata.raw_count) {
     throw 'DB integrity/schema/cursor or Raw metadata changed after Preflight; refusing Bootstrap.'
 }
-$null = Get-ApprovedAdapterStatus
-Assert-CompleteRetainedEpoch -ExpectedSequence ([long]$adapter.AdapterSequence) -SourceIdentity $sourceIdentity
+$adapterImmediatelyBeforeWrite = Assert-AdapterEpochCurrent -ExpectedSourceIdentity $sourceIdentity
+if ([long]$adapterImmediatelyBeforeWrite.AdapterSequence -gt [long]$adapterBeforeWrite.AdapterSequence) {
+    Assert-CompleteRetainedEpoch -ExpectedSequence ([long]$adapterImmediatelyBeforeWrite.AdapterSequence) -SourceIdentity $sourceIdentity
+}
 
 $pythonWrite = @'
 import datetime
