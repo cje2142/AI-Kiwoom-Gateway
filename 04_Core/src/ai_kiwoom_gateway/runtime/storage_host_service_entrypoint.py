@@ -463,7 +463,6 @@ def run_from_activation_file(
             storage_target_id=record["storage_target_id"],
             volume_identity=target.volume_identity,
             store_factory_capability_id=record["store_factory_capability_id"],
-            database_sha256=record["database_sha256"],
             schema_version="0.2",
             schema_git_blob_sha=record["schema_git_blob_sha"],
             integrity_evidence_id=record["integrity_evidence_id"],
