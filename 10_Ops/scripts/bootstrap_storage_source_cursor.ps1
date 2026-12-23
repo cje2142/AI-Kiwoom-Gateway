@@ -255,7 +255,7 @@ finally:
     connection.close()
 '@
 
-$writeResult = & $python -c $pythonWrite $database $sourceIdentity $collectorId ([string]$initialCursor)
+$writeResult = & $python -c $pythonWrite $database $sourceIdentity $collectorId '0'
 if ($LASTEXITCODE -ne 0) { throw "Bootstrap write failed: $writeResult" }
 
 $verified = Get-ReadOnlyMetadata
