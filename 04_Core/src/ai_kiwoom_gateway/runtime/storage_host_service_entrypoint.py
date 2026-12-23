@@ -76,7 +76,7 @@ def _write_service_diagnostic(
 _REQUIRED = {
     "version", "enabled", "activation_authorized", "mode", "service_name",
     "service_identity", "repository_root", "storage_root", "volume_identity",
-    "database_sha256", "database_wal_sha256", "database_shm_sha256", "entrypoint_sha256", "schema_relative_path", "schema_version",
+    "entrypoint_sha256", "schema_relative_path", "schema_version",
     "schema_git_blob_sha", "source_identity", "collector_id", "host_instance_id",
     "session_id", "config_hash", "storage_target_id", "store_factory_capability_id", "release_evidence_id",
     "database_open_authorization_id", "integrity_evidence_id",
@@ -194,24 +194,13 @@ def validate_activation_record(record: dict[str, Any], *, current_identity: str)
     if record["batch_limit"] > 500:
         raise StorageHostActivationError("batch_limit exceeds the approved bounded batch size")
     for field in (
-        "repository_root", "storage_root", "volume_identity", "database_sha256",
+        "repository_root", "storage_root", "volume_identity",
         "schema_relative_path", "host_instance_id", "session_id", "config_hash",
         "storage_target_id", "store_factory_capability_id", "release_evidence_id", "database_open_authorization_id",
         "integrity_evidence_id", "backup_restore_evidence_id", "acl_write_probe_evidence_id",
         "owner_approval_reference", "g2_target_evidence_reference",
     ):
         _require_text(record, field)
-    digest = record["database_sha256"]
-    if len(digest) != 64 or any(ch not in "0123456789abcdef" for ch in digest):
-        raise StorageHostActivationError("database_sha256 must be lowercase SHA-256 hex")
-    for field in ("database_wal_sha256", "database_shm_sha256"):
-        sidecar_digest = record[field]
-        if sidecar_digest is not None and (
-            not isinstance(sidecar_digest, str)
-            or len(sidecar_digest) != 64
-            or any(ch not in "0123456789abcdef" for ch in sidecar_digest)
-        ):
-            raise StorageHostActivationError(f"{field} must be null or lowercase SHA-256 hex")
     entrypoint_digest = record["entrypoint_sha256"]
     if len(entrypoint_digest) != 64 or any(ch not in "0123456789abcdef" for ch in entrypoint_digest):
         raise StorageHostActivationError("entrypoint_sha256 must be lowercase SHA-256 hex")
