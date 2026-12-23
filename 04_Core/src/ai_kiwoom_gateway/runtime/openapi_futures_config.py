@@ -143,9 +143,10 @@ class ExistingDatabaseOpenEvidence:
     """Owner-provided Gate A evidence for one existing database open.
 
     Values are references, not attestations. The Ops activation verifier must
-    independently verify the referenced approval, DB identity, schema/integrity,
-    backup/restore, ACL probe, and service identity before constructing a
-    capability. This value object performs no I/O.
+    independently verify the referenced approval, path/volume identity,
+    schema/integrity, backup/restore, ACL probe, and service identity before
+    constructing a capability. Mutable DB bytes are not pinned. This value
+    object performs no I/O.
     """
 
     database_open_authorization_id: str
