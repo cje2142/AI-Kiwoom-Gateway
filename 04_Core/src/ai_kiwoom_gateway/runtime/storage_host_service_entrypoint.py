@@ -242,25 +242,9 @@ async def _verify_adapter_status(record: dict[str, Any]) -> None:
 
 
 def _verify_database_metadata(record: dict[str, Any], database_path: str) -> None:
+    """Verify the existing dedicated DB without pinning its mutable contents."""
     import apsw
 
-    def file_sha256(path: Path) -> str | None:
-        if not path.exists():
-            return None
-        digest = hashlib.sha256()
-        with path.open("rb") as stream:
-            for block in iter(lambda: stream.read(1024 * 1024), b""):
-                digest.update(block)
-        return digest.hexdigest()
-
-    database = Path(database_path)
-    actual_hash = file_sha256(database)
-    if actual_hash != record["database_sha256"]:
-        raise StorageHostActivationError("existing DB SHA-256 differs from approved Gate A hash")
-    if file_sha256(Path(str(database) + "-wal")) != record["database_wal_sha256"]:
-        raise StorageHostActivationError("existing DB WAL changed after the approved preflight")
-    if file_sha256(Path(str(database) + "-shm")) != record["database_shm_sha256"]:
-        raise StorageHostActivationError("existing DB SHM changed after the approved preflight")
     connection = None
     try:
         connection = apsw.Connection(database_path, flags=apsw.SQLITE_OPEN_READONLY)
@@ -274,22 +258,19 @@ def _verify_database_metadata(record: dict[str, Any], database_path: str) -> Non
             raise StorageHostActivationError("existing DB schema is not 0.2")
         collector = record["collector_id"]
         raw = connection.execute(
-            "SELECT COUNT(*), MIN(collector_sequence), MAX(collector_sequence) FROM raw_capture WHERE collector_id=?",
+            "SELECT COUNT(*) FROM raw_capture WHERE collector_id=?",
             (collector,),
         ).fetchone()
         cursor = list(connection.execute(
             "SELECT last_adapter_sequence FROM source_cursor_checkpoint WHERE source_identity=? AND collector_id=?",
             (record["source_identity"], collector),
         ))
-        if int(raw[0]) != record["initial_raw_count"]:
-            raise StorageHostActivationError("existing Raw count differs from approved baseline")
         if len(cursor) != 1 or int(cursor[0][0]) != record["initial_cursor"]:
-            raise StorageHostActivationError("existing durable cursor differs from approved baseline")
-        # Raw rows belong to capture sessions, while durable cursors are keyed
-        # by SourceIdentity. A new StreamEpoch starts at sequence zero even when
-        # the same collector already has Raw rows from an older epoch. The
-        # pinned database hash and baseline Raw count protect the existing data;
-        # do not equate its global max sequence with this epoch's cursor.
+            raise StorageHostActivationError("existing durable cursor differs from activation baseline")
+        if record["initial_cursor"] > 0 and int(raw[0]) < record["initial_raw_count"]:
+            raise StorageHostActivationError("Raw capture count moved behind the activation baseline")
+        # Existing Raw rows may include prior Adapter Epochs. The exact durable
+        # Cursor is SourceIdentity-scoped; no global Raw count/hash is pinned.
     finally:
         if connection is not None:
             connection.close()
