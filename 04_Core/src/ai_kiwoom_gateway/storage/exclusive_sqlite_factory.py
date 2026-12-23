@@ -2,8 +2,8 @@
 
 New database creation and existing database attachment use separate explicit
 targets. Existing attachment is available only with Gate A evidence, a
-matching SHA-256, an existing-only SQLite open (no CREATE flag), and a
-SQLite-main-DB HANDLE identity match. The Runtime remains the sole owner of the
+an existing-only SQLite open (no CREATE flag), integrity/schema validation, and a
+SQLite-main-DB HANDLE identity match. Mutable DB bytes are not pinned. The Runtime remains the sole owner of the
 returned Store connection.
 """
 from __future__ import annotations
@@ -72,7 +72,7 @@ class ApprovedNewDatabaseTarget:
 
 @dataclass(frozen=True)
 class ApprovedExistingDatabaseTarget:
-    """Exact existing DB path and independent Gate A identity evidence."""
+    """Exact existing DB path, volume and schema with explicit Gate A evidence."""
 
     canonical_path: str
     approved_volume_identity: str
