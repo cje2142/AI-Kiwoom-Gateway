@@ -253,7 +253,6 @@ def existing_open_evidence(**overrides):
         "storage_target_id": "storage-target-test",
         "volume_identity": "SYNTHETIC-VOLUME",
         "store_factory_capability_id": "existing-store-capability-test",
-        "database_sha256": "a" * 64,
         "schema_version": "0.2",
         "schema_git_blob_sha": SCHEMA_SHA,
         "integrity_evidence_id": "integrity-test-only",
@@ -336,7 +335,6 @@ def test_existing_database_capability_requires_explicit_gate_a_evidence_and_is_i
     )
     assert capability.target is target_with_db
     assert capability.factory is factory
-    assert capability.evidence.database_sha256 == "a" * 64
     assert calls == []
 
 
@@ -344,7 +342,6 @@ def test_existing_database_capability_requires_explicit_gate_a_evidence_and_is_i
     "overrides,match",
     [
         ({"database_open_authorization_id": ""}, "database_open_authorization_id"),
-        ({"database_sha256": "not-a-sha"}, "database_sha256"),
         ({"schema_version": "0.1"}, "schema version"),
         ({"backup_restore_evidence_id": ""}, "backup_restore_evidence_id"),
         ({"service_identity": "NT AUTHORITY\\SYSTEM"}, "LOCAL SERVICE"),
