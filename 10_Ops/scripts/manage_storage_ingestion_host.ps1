@@ -165,12 +165,26 @@ if ($identityFingerprint -cne [string]$ownerIdentity.source_installation_id_sha2
 }
 $sourceIdentity = [string]$adapter.SourceIdentity
 if ($sourceIdentity -notmatch '^[0-9a-fA-F-]{36}/[0-9a-fA-F-]{36}$') { throw 'Adapter SourceIdentity is not an exact InstallationId/StreamEpochId pair.' }
-$metadataText = & $python $metadataHelper $database $sourceIdentity $collectorId
-if ($LASTEXITCODE -ne 0) { throw "Read-only DB metadata inspection failed: $LASTEXITCODE" }
-$metadata = $metadataText | ConvertFrom-Json
-if ($metadata.integrity -cne 'ok' -or $metadata.schema -cne '0.2' -or
-    [int]$metadata.cursor_count -ne 1 -or $null -eq $metadata.cursor) {
-    throw 'DB integrity/schema or exact SourceIdentity cursor is not proven; no bootstrap or cursor reset is performed.'
+function Get-ReadOnlyDatabaseMetadata([string]$Identity) {
+    $output = & $python $metadataHelper $database $Identity $collectorId
+    if ($LASTEXITCODE -ne 0) { throw "Read-only DB metadata inspection failed: $LASTEXITCODE" }
+    return ($output | ConvertFrom-Json)
+}
+
+$metadata = Get-ReadOnlyDatabaseMetadata -Identity $sourceIdentity
+if ($metadata.integrity -cne 'ok' -or $metadata.schema -cne '0.2') {
+    throw 'DB integrity/schema is not proven; no bootstrap or cursor reset is performed.'
+}
+if ([int]$metadata.cursor_count -gt 1) {
+    throw 'Ambiguous exact SourceIdentity cursor; refusing.'
+}
+if ([int]$metadata.cursor_count -eq 0) {
+    if ($metadata.cursor -ne $null) { throw 'Cursor metadata is inconsistent.' }
+    if ([long]$adapter.AdapterSequence -gt 4096) {
+        throw 'New Epoch has exceeded the retained event window; Bootstrap is required but no automatic cursor reset is allowed.'
+    }
+} elseif ($null -eq $metadata.cursor) {
+    throw 'Exact SourceIdentity cursor value is missing.'
 }
 
 # Do all non-mutating admission checks before stopping an existing writer.
@@ -203,9 +217,7 @@ if ($service -and $service.Status -eq [System.ServiceProcess.ServiceControllerSt
         [string]$adapterAfterStop.SourceIdentity -cne $sourceIdentity) {
         throw 'Adapter identity/read-only state changed while Storage Host was being stopped; activation was not refreshed.'
     }
-    $metadataText = & $python $metadataHelper $database $sourceIdentity $collectorId
-    if ($LASTEXITCODE -ne 0) { throw "Stopped DB metadata inspection failed: $LASTEXITCODE" }
-    $metadata = $metadataText | ConvertFrom-Json
+    $metadata = Get-ReadOnlyDatabaseMetadata -Identity $sourceIdentity
     if ($metadata.integrity -cne 'ok' -or $metadata.schema -cne '0.2' -or
         [int]$metadata.cursor_count -ne 1 -or $null -eq $metadata.cursor) {
         throw 'Stopped DB no longer has the validated schema/cursor; activation was not refreshed.'
