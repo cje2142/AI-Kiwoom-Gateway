@@ -182,6 +182,54 @@ def test_activation_manifest_rejects_malformed_pinned_file_hashes(field):
         validate_activation_record(record, current_identity=IDENTITY)
 
 
+def test_verify_database_metadata_accepts_new_epoch_zero_with_existing_raw(tmp_path):
+    import apsw
+
+    database = tmp_path / "existing-raw-new-epoch.sqlite3"
+    connection = apsw.Connection(str(database))
+    connection.execute("CREATE TABLE schema_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+    connection.execute("INSERT INTO schema_meta VALUES('storage_schema_version','0.2')")
+    connection.execute("CREATE TABLE raw_capture(collector_id TEXT, collector_sequence INTEGER, payload BLOB)")
+    connection.execute("INSERT INTO raw_capture VALUES('kiwoom-openapi-windows-futures',1,X'CAFE')")
+    connection.execute("CREATE TABLE source_cursor_checkpoint(source_identity TEXT, collector_id TEXT, last_adapter_sequence INTEGER)")
+    connection.execute(
+        "INSERT INTO source_cursor_checkpoint VALUES(?,?,?)",
+        (IDENTITY, "kiwoom-openapi-windows-futures", 0),
+    )
+    connection.close()
+
+    record = activation_record()
+    record["source_identity"] = IDENTITY
+    record["initial_cursor"] = 0
+    record["initial_raw_count"] = 0
+
+    _verify_database_metadata(record, str(database))
+
+
+def test_verify_database_metadata_rejects_cursor_mismatch(tmp_path):
+    import apsw
+
+    database = tmp_path / "cursor-mismatch.sqlite3"
+    connection = apsw.Connection(str(database))
+    connection.execute("CREATE TABLE schema_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+    connection.execute("INSERT INTO schema_meta VALUES('storage_schema_version','0.2')")
+    connection.execute("CREATE TABLE raw_capture(collector_id TEXT, collector_sequence INTEGER, payload BLOB)")
+    connection.execute("CREATE TABLE source_cursor_checkpoint(source_identity TEXT, collector_id TEXT, last_adapter_sequence INTEGER)")
+    connection.execute(
+        "INSERT INTO source_cursor_checkpoint VALUES(?,?,?)",
+        (IDENTITY, "kiwoom-openapi-windows-futures", 1),
+    )
+    connection.close()
+
+    record = activation_record()
+    record["source_identity"] = IDENTITY
+    record["initial_cursor"] = 0
+    record["initial_raw_count"] = 0
+
+    with pytest.raises(StorageHostActivationError, match="durable cursor"):
+        _verify_database_metadata(record, str(database))
+
+
 def test_g5_metadata_helper_is_read_only_and_does_not_query_raw_payload(tmp_path):
     import apsw
 
