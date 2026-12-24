@@ -159,9 +159,8 @@ if ($metadata.integrity -cne 'ok' -or $metadata.schema -cne '0.2') {
 if ([int]$metadata.cursor_count -gt 1) {
     throw 'Ambiguous exact SourceIdentity cursor; refusing.'
 }
-# Service-state inspection is deferred until an exact durable cursor exists.
-# A new Epoch must first pass Bootstrap Preflight/Owner Apply; this branch exits
-# before any SCM query, activation write, service stop, or service start.
+# A new Epoch is routed to the dedicated Bootstrap procedure and exits before
+# any SCM query or service action. The exact existing Cursor is never changed.
 if ([int]$metadata.cursor_count -eq 0) {
     if ($metadata.cursor -ne $null) { throw 'Cursor metadata is inconsistent.' }
     if ([long]$adapter.AdapterSequence -gt 4096) {
@@ -183,6 +182,10 @@ if ([int]$metadata.cursor_count -eq 0) {
         next_step='Run bootstrap_storage_source_cursor.ps1 in Preflight mode; after Owner review, execute its -Apply separately, then rerun this Manager Preflight.'
     } | ConvertTo-Json -Depth 5
     return
+}
+if ($null -eq $metadata.cursor) {
+    throw 'Exact SourceIdentity cursor value is missing.'
+}
 
 $service = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
 $serviceDetails = Get-CimInstance -ClassName Win32_Service -Filter "Name='$serviceName'" -ErrorAction SilentlyContinue
@@ -198,13 +201,6 @@ if ($serviceDetails -and [string]$serviceDetails.PathName -notmatch '(?i)storage
 }
 if ($serviceDetails -and [string]$serviceDetails.StartMode -cne 'Manual') {
     throw 'Existing SCM service must be demand-start; automatic startup is forbidden.'
-}
-if ($Apply -and $service -and $service.Status -ne [System.ServiceProcess.ServiceControllerStatus]::Stopped) {
-    throw "SCM service must be stopped before refreshing activation (state=$($service.Status))."
-}
-
-} elseif ($null -eq $metadata.cursor) {
-    throw 'Exact SourceIdentity cursor value is missing.'
 }
 
 # Do all non-mutating admission checks before stopping an existing writer.
