@@ -98,8 +98,8 @@ function Get-ApprovedAdapterStatus {
     }
     if ($null -eq $s.AdapterSequence) { throw 'AdapterSequence is missing.' }
     $seq = [int64]$s.AdapterSequence
-    if ($seq -lt 0 -or $seq -gt $maxRetainedWindow) {
-        throw 'Adapter epoch exceeds the 4096 sequence bootstrap limit.'
+    if ($seq -lt 0) {
+        throw 'AdapterSequence must be non-negative.'
     }
     return $s
 }
@@ -174,21 +174,30 @@ if ($metadata.integrity -cne 'ok' -or $metadata.schema -cne '0.2') {
     throw 'Existing G2 database integrity/schema checks failed.'
 }
 if ([int]$metadata.cursor_count -gt 1) { throw 'Ambiguous exact-identity cursor; refusing.' }
-if ([long]$adapter.AdapterSequence -gt 0) {
-    Assert-CompleteRetainedEpoch -ExpectedSequence ([long]$adapter.AdapterSequence) -SourceIdentity $sourceIdentity
-}
 
+# An exact SourceIdentity/CollectorId cursor is authoritative, whatever its
+# current non-negative value. Preserve it and do not require the old epoch
+# event buffer to remain available once durable progress already exists.
 if ([int]$metadata.cursor_count -eq 1) {
-    if ([int64]$metadata.cursor -ne 0) {
-        throw 'An exact-identity cursor already exists with a non-zero value; refusing overwrite/reset.'
+    if ($null -eq $metadata.cursor -or [int64]$metadata.cursor -lt 0) {
+        throw 'Existing exact-identity cursor is missing or invalid; refusing.'
     }
     [ordered]@{
         decision='ALREADY_BOOTSTRAPPED_NO_CHANGE'
-        source_identity_verified=$true; collector_id=$collectorId; cursor=0
+        source_identity_verified=$true; collector_id=$collectorId
+        cursor=[int64]$metadata.cursor
+        live_adapter_sequence=[long]$adapter.AdapterSequence
         raw_count_before=[int]$metadata.raw_count; integrity=$metadata.integrity
         writes_performed=$false; database_path=$database
     } | ConvertTo-Json -Depth 4
     return
+}
+
+if ([long]$adapter.AdapterSequence -gt $maxRetainedWindow) {
+    throw 'New Epoch has exceeded the 4096 retained event window; Bootstrap refused.'
+}
+if ([long]$adapter.AdapterSequence -gt 0) {
+    Assert-CompleteRetainedEpoch -ExpectedSequence ([long]$adapter.AdapterSequence) -SourceIdentity $sourceIdentity
 }
 
 if (-not $Apply) {
