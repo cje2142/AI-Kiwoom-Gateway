@@ -182,6 +182,9 @@ if ([int]$metadata.cursor_count -eq 1) {
     if ($null -eq $metadata.cursor -or [int64]$metadata.cursor -lt 0) {
         throw 'Existing exact-identity cursor is missing or invalid; refusing.'
     }
+    if ([long]$adapter.AdapterSequence -lt [int64]$metadata.cursor) {
+        throw 'AdapterSequence is behind the existing durable cursor; refusing Bootstrap.'
+    }
     [ordered]@{
         decision='ALREADY_BOOTSTRAPPED_NO_CHANGE'
         source_identity_verified=$true; collector_id=$collectorId
