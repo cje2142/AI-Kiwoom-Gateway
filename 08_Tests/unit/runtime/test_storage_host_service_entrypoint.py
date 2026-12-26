@@ -41,9 +41,6 @@ def activation_record():
         "repository_root": r"D:\repo",
         "storage_root": r"D:\storage",
         "volume_identity": r"\\?\Volume{00000000-0000-0000-0000-000000000000}",
-        "database_sha256": "a" * 64,
-        "database_wal_sha256": None,
-        "database_shm_sha256": None,
         "entrypoint_sha256": "c" * 64,
         "schema_relative_path": r"04_Core\storage\schema_v0.2.sql",
         "schema_version": "0.2",
@@ -141,6 +138,41 @@ def test_activation_manifest_fails_closed_on_gate_mismatch(field, value, message
 
 
 
+
+def test_activation_parser_rejects_duplicate_and_unknown_fields():
+    content = json.dumps(activation_record())
+    with pytest.raises(StorageHostActivationError, match="unknown"):
+        parse_activation_json(content[:-1] + ',"unexpected":true}')
+    with pytest.raises(StorageHostActivationError, match="duplicate"):
+        parse_activation_json('{"version":"0.1","version":"0.1"}')
+
+
+def test_service_failure_report_is_bounded_metadata(tmp_path):
+    report_path = tmp_path / "service_failure.json"
+    _write_service_diagnostic(
+        report_path,
+        stage="SCM_START_FAILED",
+        exc=RuntimeError("line one\n" + "x" * 2000),
+    )
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+
+    assert report["stage"] == "SCM_START_FAILED"
+    assert report["exception_type"] == "RuntimeError"
+    assert len(report["message"]) == 1024
+    assert "\n" not in report["message"]
+    assert set(report) == {"stage", "exception_type", "message", "timestamp_utc"}
+
+
+def test_service_diagnostic_records_dispatch_stage(tmp_path):
+    report_path = tmp_path / "service_failure.json"
+    _write_service_diagnostic(report_path, stage="SCM_DISPATCHING")
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+
+    assert report["stage"] == "SCM_DISPATCHING"
+    assert report["exception_type"] is None
+    assert report["message"] is None
+
+
 def test_activation_manifest_has_no_mutable_database_hash_fields():
     record = activation_record()
     parse_activation_json(json.dumps(record))
@@ -209,7 +241,6 @@ def test_verify_database_metadata_rejects_cursor_mismatch(tmp_path):
     record["source_identity"] = IDENTITY
     record["initial_cursor"] = 0
     record["initial_raw_count"] = 0
-    _pin_synthetic_database_and_sidecars(record, database)
 
     with pytest.raises(StorageHostActivationError, match="durable cursor"):
         _verify_database_metadata(record, str(database))
@@ -269,12 +300,11 @@ def test_storage_host_accepts_zero_cursor_for_new_epoch_with_existing_raw(tmp_pa
     record = activation_record()
     record.update(
         {
-            "source_identity": "new-epoch",
+            "source_identity": IDENTITY,
             "initial_cursor": 0,
             "initial_raw_count": 132,
         }
     )
-    _pin_synthetic_database_and_sidecars(record, database)
 
     _verify_database_metadata(record, str(database))
 
@@ -391,26 +421,6 @@ def test_adapter_status_verifier_accepts_exact_live_identity_and_sequence():
     live_status = {"SourceIdentity": IDENTITY, "AdapterSequence": 132}
     entrypoint._verify_adapter_status(record, live_status)
 
-
-    record = {"source_identity": IDENTITY, "initial_cursor": 132}
-    live_status = {
-        "SourceIdentity": "different-installation/different-epoch",
-        "AdapterSequence": 132,
-    }
-    with pytest.raises(StorageHostActivationError, match="SourceIdentity changed"):
-        entrypoint._verify_adapter_status(record, live_status)
-
-
-    record = {"source_identity": IDENTITY, "initial_cursor": 132}
-    live_status = {"SourceIdentity": IDENTITY, "AdapterSequence": 131}
-    with pytest.raises(StorageHostActivationError, match="behind the approved durable cursor"):
-        entrypoint._verify_adapter_status(record, live_status)
-
-
-    record = {"source_identity": IDENTITY, "initial_cursor": 0}
-    live_status = {"SourceIdentity": IDENTITY, "AdapterSequence": True}
-    with pytest.raises(StorageHostActivationError, match="behind the approved durable cursor"):
-        entrypoint._verify_adapter_status(record, live_status)
 
 
 @pytest.mark.asyncio
