@@ -376,44 +376,86 @@ def test_adapter_status_verifier_rejects_boolean_sequence():
         entrypoint._verify_adapter_status(record, live_status)
 
 
-def test_entrypoint_does_not_use_activation_identity_as_live_identity(monkeypatch, tmp_path):
+def test_entrypoint_does_not_fallback_to_activation_identity(monkeypatch, tmp_path):
+    import ai_kiwoom_gateway.runtime.storage_host_service_entrypoint as entrypoint
+
+    source = Path(entrypoint.__file__).read_text(encoding="utf-8")
+    assert "current_identity or record.get(\"source_identity\")" not in source
+    assert "adapter_status = await _read_current_adapter_status()" in source
+    assert "validate_activation_record(record, current_identity=adapter_identity)" in source
+    assert "_verify_adapter_status(record, adapter_status)" in source
+
+
+def test_adapter_status_verifier_accepts_exact_live_identity_and_sequence():
+    import ai_kiwoom_gateway.runtime.storage_host_service_entrypoint as entrypoint
+
+    record = {"source_identity": IDENTITY, "initial_cursor": 132}
+    live_status = {"SourceIdentity": IDENTITY, "AdapterSequence": 132}
+    entrypoint._verify_adapter_status(record, live_status)
+
+
+def test_adapter_status_verifier_rejects_identity_mismatch():
+    import ai_kiwoom_gateway.runtime.storage_host_service_entrypoint as entrypoint
+
+    record = {"source_identity": IDENTITY, "initial_cursor": 132}
+    live_status = {
+        "SourceIdentity": "different-installation/different-epoch",
+        "AdapterSequence": 132,
+    }
+    with pytest.raises(StorageHostActivationError, match="SourceIdentity changed"):
+        entrypoint._verify_adapter_status(record, live_status)
+
+
+def test_adapter_status_verifier_rejects_sequence_behind_cursor():
+    import ai_kiwoom_gateway.runtime.storage_host_service_entrypoint as entrypoint
+
+    record = {"source_identity": IDENTITY, "initial_cursor": 132}
+    live_status = {"SourceIdentity": IDENTITY, "AdapterSequence": 131}
+    with pytest.raises(StorageHostActivationError, match="behind the approved durable cursor"):
+        entrypoint._verify_adapter_status(record, live_status)
+
+
+def test_adapter_status_verifier_rejects_boolean_sequence():
+    import ai_kiwoom_gateway.runtime.storage_host_service_entrypoint as entrypoint
+
+    record = {"source_identity": IDENTITY, "initial_cursor": 0}
+    live_status = {"SourceIdentity": IDENTITY, "AdapterSequence": True}
+    with pytest.raises(StorageHostActivationError, match="behind the approved durable cursor"):
+        entrypoint._verify_adapter_status(record, live_status)
+
+
+@pytest.mark.asyncio
+async def test_read_current_adapter_status_requires_ready_read_only_identity(monkeypatch):
     import ai_kiwoom_gateway.runtime.storage_host_service_entrypoint as entrypoint
 
     calls = []
-    monkeypatch.setattr(entrypoint.os, "name", "nt")
-    monkeypatch.setattr(entrypoint, "_require_local_service_token", lambda: None)
 
-    def fake_dispatch(**kwargs):
-        calls.append("scm")
-        kwargs["application_factory"]()
+    class FakeAdapterClient:
+        def __init__(self, **kwargs):
+            calls.append("init")
 
-    monkeypatch.setattr(entrypoint, "run_windows_storage_host_service", fake_dispatch)
-    monkeypatch.setattr(entrypoint, "_read_current_adapter_status", lambda: asyncio.sleep(0, result={
-        "State": "READY",
-        "Connected": True,
-        "RealtimeRegistered": True,
-        "ExecutionEnabled": False,
-        "SourceIdentity": IDENTITY,
-        "AdapterSequence": 132,
-    }))
-    monkeypatch.setattr(entrypoint, "_verify_adapter_status", lambda record, status: calls.append("live-identity-verified"))
+        async def status(self):
+            calls.append("status")
+            return {
+                "State": "READY",
+                "Connected": True,
+                "RealtimeRegistered": True,
+                "ExecutionEnabled": False,
+                "SourceIdentity": IDENTITY,
+                "AdapterSequence": 132,
+            }
 
-    record = activation_record()
-    record["entrypoint_sha256"] = hashlib.sha256(Path(entrypoint.__file__).read_bytes()).hexdigest()
-    activation_path = tmp_path / "activation.json"
-    raw = json.dumps(record).encode("utf-8")
-    activation_path.write_bytes(raw)
-    expected_hash = hashlib.sha256(raw).hexdigest()
+        async def aclose(self):
+            calls.append("close")
 
-    class FakeTarget:
-        database_path = r"D:\\storage\\storage_raw.sqlite3"
-        volume_identity = record["volume_identity"]
+    monkeypatch.setattr(
+        "ai_kiwoom_gateway.openapi_windows.client.OpenApiWindowsClient",
+        FakeAdapterClient,
+    )
+    status = await entrypoint._read_current_adapter_status()
+    assert status["SourceIdentity"] == IDENTITY
+    assert calls == ["init", "status", "close"]
 
-    monkeypatch.setattr(entrypoint.Path, "resolve", lambda self: Path(r"D:\\repo") if str(self) == str(tmp_path) else self)
-    monkeypatch.setattr(entrypoint, "parse_activation_json", lambda value: record)
-    monkeypatch.setattr(entrypoint, "validate_activation_record", lambda rec, *, current_identity: calls.append(("validated", current_identity)))
-    monkeypatch.setattr(entrypoint, "_verify_database_metadata", lambda rec, db: calls.append("database-verified"))
-    monkeypatch.setattr(entrypoint, "create_windows_inspector", lambda: object()) if hasattr(entrypoint, "create_windows_inspector") else None
 
 @pytest.mark.asyncio
 async def test_adapter_status_verification_awaits_inside_running_event_loop(monkeypatch):
