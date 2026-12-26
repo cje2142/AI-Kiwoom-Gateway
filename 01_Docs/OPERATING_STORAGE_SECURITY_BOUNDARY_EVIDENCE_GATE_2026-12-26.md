@@ -50,3 +50,48 @@ G. After ACL and Writer inventory evidence is reviewed, bind Activation/manifest
 ## Explicit safety boundary
 
 No Production DB/WAL/SHM, Cursor/Raw, service lifecycle, SCM mutation, Adapter access/login/subscription, Actions, real order or live capture activity is authorized by this document. This is an evidence plan, not activation approval.
+
+
+## 2026-12-26 — Residual Writer Admission security review (exact source HEAD fd332c50)
+
+Review basis:
+- Branch: fix/g1-writer-admission-lease-20261226; exact source HEAD: fd332c50eb61ac7a508c686b72477ac9a447dd05.
+- Owner evidence: Issue #229 comments #8089271948 (Storage Root/DB ACL snapshot), #8089432332 (PowerShell Parser PASS), and #8089552671 (five-file Windows suite: 82 passed, 1 skipped).
+- Owner governance: one Owner / one Windows PC personal-use model. No ACL, service, production DB, Cursor/Raw or activation change was made by this review.
+
+### Confirmed interpretation
+
+1. **Trusted Owner/Admin exception.** The observed Root DACL grants SYSTEM FullControl, LocalService Modify, Administrators FullControl and the interactive Owner FullControl. The DB inherits these entries. Therefore the current DACL is not an exclusive LocalService-only writer boundary. For the approved one-Owner personal-use threat model, Owner and Administrators may be documented as trusted operator principals with direct administrative capability. This is an explicit exception, not an assertion that the lease can stop them. Direct Owner/Admin DB access bypasses the cooperative admission protocol and must not overlap Storage Host operation. No ACL narrowing is authorized or required by this review.
+2. **Admission Lease scope.** WindowsStorageWriterAdmissionLease uses a sibling .writer.lock opened with Win32 FILE_SHARE_NONE and retains that handle for the Store/Resources connection lifetime. It serializes only callers that honor the same lease protocol. It is not a kernel-enforced SQLite writer ACL and cannot prevent a process with direct Storage write permission from ignoring the protocol.
+3. **Production composition.** The Production Storage Host EntryPoint selects WindowsExclusiveAPSWDatabaseFactory.open_existing_store() as the runtime Store factory. The factory acquires the lease before its persistent SQLite READWRITE connection and transfers lease ownership to SQLiteStore. The new-database resource factory also retains the lease until the resources close. Owner focused Windows tests at exact HEAD fd332c50 passed 82 with 1 skip; Bootstrap PowerShell Parser also passed. The skip reason was not present in the Owner transcript and is intentionally not inferred.
+4. **Generic alternate API.** SQLiteStore.open() remains a direct sqlite3.connect() route, and generic Runtime construction may use it if no explicit factory is supplied. It is not selected by the inspected Production EntryPoint, but there is no global path-scoped prohibition in this review proving it cannot be pointed at the operational DB. The live Writer inventory is therefore PARTIAL. Keep this generic API for synthetic/test compatibility; do not remove it in this bounded security review. Operational code must continue to inject the reviewed Factory, and caller restrictions must be made explicit before claiming all writers are covered.
+5. **Preflight TOCTOU.** Production EntryPoint snapshots DB/WAL/SHM with short-lived no-sharing handles, performs APSW READONLY integrity/schema/cursor verification, snapshots again, then proceeds to construct the persistent Factory. The snapshot handles are released before the Store Factory later acquires its lifetime lease. The snapshot helper and Admission Lease have different scopes; source does not establish one atomic admission span from preflight snapshot through persistent Writer acquisition. Record this as a residual preflight-to-writer handoff race, not as proven absence of all concurrent Writers.
+6. **Owner/Admin and other ACL evidence.** The supplied icacls evidence observes Owner/Admin full control and LocalService Modify, but does not establish complete parent-chain ACL state, owner/inheritance protection, effective access or actual token behavior. The .writer.lock file is absent; do not create it during inspection.
+7. **Read-only collector limitation.** inspect_storage_writer_security_boundary.ps1 collects Root/DB/lock owner, DACL ACEs, inheritance/reparse facts, SCM configured identity and DriveInfo metadata. It always emits LocalService AccessCheck NOT_PERFORMED. Its ExpectedVolumeIdentity parameter is merely echoed in output; the current source does not independently obtain and compare the volume GUID/serial to the expected identity. Thus it is not a volume identity verifier. Do not run it with a guessed or placeholder expected identity or present its output as a volume-pin PASS.
+8. **LocalService token/access distinction.** Production EntryPoint verifies that its running process token SID is S-1-5-19; this verifies the service process identity. It does not, by itself, independently demonstrate effective create/write/delete rights on a disposable directory. Actual LocalService token effective-access behavior remains NOT PROVEN by the supplied evidence.
+
+### Minimal residual work — no broad R04/R05 expansion
+
+A. Preserve the trusted Owner/Admin exception in this document and the Owner operating record. Owner/Admin direct writes are administrative operations outside the cooperative Lease guarantee; they must not overlap an active Storage Host writer.
+
+B. Run the current read-only collector only after the expected volume identity input has been sourced from an authoritative local/G2 record or the collector is narrowly corrected to report actual volume identity and explicitly mark comparison status. Do not invent a value. Do not use the production DB as a content input; the script is metadata/ACL only. The current report remains evidence-only.
+
+C. On a disposable non-production directory, separately approve an Owner-run LocalService-token probe for create/write/flush/delete. The probe must verify the actual token SID and must not target the operational Storage Root or any DB/WAL/SHM/lock file. ACL display alone is not a substitute.
+
+D. Limit Writer inventory to the operational Production EntryPoint, the explicitly approved Bootstrap, and named DB maintenance/validation tools. Record each direct READWRITE/CREATE route and whether it acquires the shared Lease. Do not claim a repository-wide complete inventory unless it is actually completed. Keep generic SQLiteStore.open() available for non-operational callers, but do not route the operational target through it.
+
+E. Keep the preflight snapshot-to-lifetime-Lease handoff race visible. Any remediation must be synthetic-first, separately reviewed and tested; do not silently imply current atomic handoff.
+
+### Updated disposition
+
+- Owner/Admin trusted-operator exception: DOCUMENTED FOR THREAT-MODEL REVIEW; not an OS-level exclusion.
+- Cooperative Admission Lease implementation and selected Windows tests: PASS for exact HEAD fd332c50.
+- Storage Root ACL observed: PARTIAL; LocalService Modify and Owner/Admin FullControl observed.
+- Lease path ACL / replacement/deletion resistance: NOT PROVEN; lock file absent.
+- Collector volume identity comparison: NOT IMPLEMENTED.
+- Actual LocalService effective create/write/delete: NOT PROVEN.
+- Operational Writer inventory: PARTIAL; generic direct SQLite route remains available outside the Production EntryPoint composition.
+- Preflight-to-Writer atomic handoff: NOT PROVEN; residual TOCTOU noted.
+- Gate A / Production activation: BLOCKED.
+
+No ACL, service, SCM, Adapter, DB/WAL/SHM, Cursor/Raw, Activation, Actions, Main, PR state, or merge operation was performed or authorized by this review.
