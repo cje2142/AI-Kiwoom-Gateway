@@ -27,11 +27,6 @@ $volumeIdentity = '\\?\volume{3dd8b79b-0000-0000-0000-100000000000}'
 $collectorId = 'kiwoom-openapi-windows-futures'
 $script:createdService = $false
 
-function Get-OptionalSha256([string]$Path) {
-    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $null }
-    return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
-}
-
 function Test-Administrator {
     $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
     return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
