@@ -423,15 +423,19 @@ def test_storage_host_accepts_zero_cursor_for_new_epoch_with_existing_raw(tmp_pa
     connection = apsw.Connection(str(database))
     connection.execute("CREATE TABLE schema_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
     connection.execute("INSERT INTO schema_meta VALUES('storage_schema_version','0.2')")
+    collector_id = "kiwoom-openapi-windows-futures"
     connection.execute("CREATE TABLE raw_capture(collector_id TEXT, collector_sequence INTEGER)")
     connection.executemany(
-        "INSERT INTO raw_capture VALUES('collector', ?)",
-        ((sequence,) for sequence in range(1, 133)),
+        "INSERT INTO raw_capture VALUES(?, ?)",
+        ((collector_id, sequence) for sequence in range(1, 133)),
     )
     connection.execute(
         "CREATE TABLE source_cursor_checkpoint(source_identity TEXT, collector_id TEXT, last_adapter_sequence INTEGER)"
     )
-    connection.execute("INSERT INTO source_cursor_checkpoint VALUES('new-epoch','collector',0)")
+    connection.execute(
+        "INSERT INTO source_cursor_checkpoint VALUES(?,?,?)",
+        ("new-epoch", collector_id, 0),
+    )
     connection.close()
 
     record = activation_record()
