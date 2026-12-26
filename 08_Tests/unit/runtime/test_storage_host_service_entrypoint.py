@@ -10,6 +10,7 @@ import pytest
 from ai_kiwoom_gateway.openapi_windows.client import OpenApiWindowsClient
 from ai_kiwoom_gateway.runtime.storage_host_service_entrypoint import (
     StorageHostActivationError,
+    _REQUIRED as ACTIVATION_REQUIRED,
     _verify_database_metadata,
     _write_service_diagnostic,
     parse_activation_json,
@@ -41,6 +42,9 @@ def activation_record():
         "repository_root": r"D:\repo",
         "storage_root": r"D:\storage",
         "volume_identity": r"\\?\Volume{00000000-0000-0000-0000-000000000000}",
+        "database_sha256": "a" * 64,
+        "database_wal_sha256": None,
+        "database_shm_sha256": None,
         "entrypoint_sha256": "c" * 64,
         "schema_relative_path": r"04_Core\storage\schema_v0.2.sql",
         "schema_version": "0.2",
@@ -75,6 +79,30 @@ def activation_record():
         "batch_limit": 500,
     }
 
+
+def test_ops_manager_manifest_emits_all_required_database_hash_fields():
+    repository_root = _METADATA_HELPER.parents[2]
+    manager_path = repository_root / "10_Ops" / "scripts" / "manage_storage_ingestion_host.ps1"
+    manager = manager_path.read_text(encoding="utf-8-sig")
+    required_hash_fields = {
+        "database_sha256",
+        "database_wal_sha256",
+        "database_shm_sha256",
+        "entrypoint_sha256",
+    }
+    required_manifest_fields = {
+        field for field in ACTIVATION_REQUIRED
+        if field in required_hash_fields
+    }
+    assert required_manifest_fields == required_hash_fields
+    for field in required_hash_fields:
+        assert field in manager
+    assert "$databaseHash = (Get-FileHash -LiteralPath $database -Algorithm SHA256).Hash.ToLowerInvariant()" in manager
+    assert "$walHash = Get-OptionalSha256 ($database + '-wal')" in manager
+    assert "$shmHash = Get-OptionalSha256 ($database + '-shm')" in manager
+    assert "database_sha256=$databaseHash" in manager
+    assert "database_wal_sha256=$walHash" in manager
+    assert "database_shm_sha256=$shmHash" in manager
 
 def test_activation_manifest_accepts_exact_read_only_gate_record():
     record = parse_activation_json(json.dumps(activation_record()))
@@ -171,13 +199,115 @@ def test_service_diagnostic_records_dispatch_stage(tmp_path):
     assert report["message"] is None
 
 
-@pytest.mark.parametrize("field", ["database_wal_sha256", "database_shm_sha256", "entrypoint_sha256"])
-def test_activation_manifest_rejects_malformed_pinned_file_hashes(field):
+@pytest.mark.parametrize("field", ["database_sha256", "entrypoint_sha256"])
+def test_activation_manifest_rejects_malformed_required_hashes(field):
     record = activation_record()
     record[field] = "not-a-sha256"
-    with pytest.raises(StorageHostActivationError, match="SHA-256"):
+    with pytest.raises(StorageHostActivationError, match=f"{field}.*SHA-256"):
         validate_activation_record(record, current_identity=IDENTITY)
 
+
+@pytest.mark.parametrize("field", ["database_wal_sha256", "database_shm_sha256"])
+def test_activation_manifest_accepts_explicit_null_optional_sidecar_hashes(field):
+    record = activation_record()
+    assert record[field] is None
+    validate_activation_record(record, current_identity=IDENTITY)
+
+
+@pytest.mark.parametrize("field", ["database_wal_sha256", "database_shm_sha256"])
+def test_activation_manifest_rejects_malformed_sidecar_hashes(field):
+    record = activation_record()
+    record[field] = "not-a-sha256"
+    with pytest.raises(StorageHostActivationError, match=f"{field}.*SHA-256"):
+        validate_activation_record(record, current_identity=IDENTITY)
+
+
+@pytest.mark.parametrize("field", ["database_wal_sha256", "database_shm_sha256"])
+def test_activation_manifest_accepts_valid_sidecar_hashes(field):
+    record = activation_record()
+    record[field] = "a" * 64
+    validate_activation_record(record, current_identity=IDENTITY)
+
+
+@pytest.mark.parametrize("field", ["database_wal_sha256", "database_shm_sha256"])
+def test_activation_manifest_rejects_uppercase_sidecar_hashes(field):
+    record = activation_record()
+    record[field] = "A" * 64
+    with pytest.raises(StorageHostActivationError, match=f"{field}.*SHA-256"):
+        validate_activation_record(record, current_identity=IDENTITY)
+
+
+@pytest.mark.parametrize("field", ["database_sha256", "database_wal_sha256", "database_shm_sha256"])
+def test_activation_manifest_rejects_missing_required_hash_fields(field):
+    record = activation_record()
+    del record[field]
+    with pytest.raises(StorageHostActivationError, match="activation fields mismatch"):
+        parse_activation_json(json.dumps(record))
+
+
+def test_verify_database_metadata_accepts_matching_db_hash_and_null_sidecars(tmp_path):
+    import apsw
+
+    database = tmp_path / "manifest-contract.sqlite3"
+    connection = apsw.Connection(str(database))
+    connection.execute("CREATE TABLE schema_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+    connection.execute("INSERT INTO schema_meta VALUES('storage_schema_version','0.2')")
+    connection.execute("CREATE TABLE raw_capture(collector_id TEXT, collector_sequence INTEGER, payload BLOB)")
+    connection.execute("INSERT INTO raw_capture VALUES('kiwoom-openapi-windows-futures',1,X'CAFE')")
+    connection.execute("CREATE TABLE source_cursor_checkpoint(source_identity TEXT, collector_id TEXT, last_adapter_sequence INTEGER)")
+    connection.execute("INSERT INTO source_cursor_checkpoint VALUES(?,?,?)", (IDENTITY, "kiwoom-openapi-windows-futures", 132))
+    connection.close()
+
+    record = activation_record()
+    record["database_sha256"] = hashlib.sha256(database.read_bytes()).hexdigest()
+    record["database_wal_sha256"] = None
+    record["database_shm_sha256"] = None
+    record["initial_raw_count"] = 1
+    _verify_database_metadata(record, str(database))
+
+
+def test_verify_database_metadata_rejects_database_hash_mismatch(tmp_path):
+    import apsw
+
+    database = tmp_path / "manifest-contract-db-mismatch.sqlite3"
+    connection = apsw.Connection(str(database))
+    connection.execute("CREATE TABLE schema_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+    connection.execute("INSERT INTO schema_meta VALUES('storage_schema_version','0.2')")
+    connection.execute("CREATE TABLE raw_capture(collector_id TEXT, collector_sequence INTEGER, payload BLOB)")
+    connection.execute("CREATE TABLE source_cursor_checkpoint(source_identity TEXT, collector_id TEXT, last_adapter_sequence INTEGER)")
+    connection.execute("INSERT INTO source_cursor_checkpoint VALUES(?,?,?)", (IDENTITY, "kiwoom-openapi-windows-futures", 132))
+    connection.close()
+
+    record = activation_record()
+    record["database_sha256"] = "0" * 64
+    record["database_wal_sha256"] = None
+    record["database_shm_sha256"] = None
+    with pytest.raises(StorageHostActivationError, match="DB SHA-256"):
+        _verify_database_metadata(record, str(database))
+
+
+@pytest.mark.parametrize("sidecar_name,field", [("-wal", "database_wal_sha256"), ("-shm", "database_shm_sha256")])
+def test_verify_database_metadata_rejects_sidecar_hash_mismatch(tmp_path, sidecar_name, field):
+    import apsw
+
+    database = tmp_path / "manifest-contract-sidecar-mismatch.sqlite3"
+    connection = apsw.Connection(str(database))
+    connection.execute("CREATE TABLE schema_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+    connection.execute("INSERT INTO schema_meta VALUES('storage_schema_version','0.2')")
+    connection.execute("CREATE TABLE raw_capture(collector_id TEXT, collector_sequence INTEGER, payload BLOB)")
+    connection.execute("CREATE TABLE source_cursor_checkpoint(source_identity TEXT, collector_id TEXT, last_adapter_sequence INTEGER)")
+    connection.execute("INSERT INTO source_cursor_checkpoint VALUES(?,?,?)", (IDENTITY, "kiwoom-openapi-windows-futures", 132))
+    connection.close()
+
+    sidecar = Path(str(database) + sidecar_name)
+    sidecar.write_bytes(b"synthetic-sidecar")
+    record = activation_record()
+    record["database_sha256"] = hashlib.sha256(database.read_bytes()).hexdigest()
+    record["database_wal_sha256"] = None
+    record["database_shm_sha256"] = None
+    record[field] = hashlib.sha256(b"different-sidecar").hexdigest()
+    with pytest.raises(StorageHostActivationError, match="changed after the approved preflight"):
+        _verify_database_metadata(record, str(database))
 
 def test_verify_database_metadata_accepts_new_epoch_zero_with_existing_raw(tmp_path):
     import apsw
@@ -200,6 +330,9 @@ def test_verify_database_metadata_accepts_new_epoch_zero_with_existing_raw(tmp_p
     record["initial_cursor"] = 0
     record["initial_raw_count"] = 0
 
+    record["database_sha256"] = hashlib.sha256(database.read_bytes()).hexdigest()
+    record["database_wal_sha256"] = None
+    record["database_shm_sha256"] = None
     _verify_database_metadata(record, str(database))
 
 
@@ -222,6 +355,9 @@ def test_verify_database_metadata_rejects_cursor_mismatch(tmp_path):
     record["source_identity"] = IDENTITY
     record["initial_cursor"] = 0
     record["initial_raw_count"] = 0
+    record["database_sha256"] = hashlib.sha256(database.read_bytes()).hexdigest()
+    record["database_wal_sha256"] = None
+    record["database_shm_sha256"] = None
 
     with pytest.raises(StorageHostActivationError, match="durable cursor"):
         _verify_database_metadata(record, str(database))
@@ -274,12 +410,18 @@ def test_storage_host_accepts_zero_cursor_for_new_epoch_with_existing_raw(tmp_pa
     connection.execute("INSERT INTO source_cursor_checkpoint VALUES('new-epoch','collector',0)")
     connection.close()
 
-    record = {
-        "source_identity": "new-epoch",
-        "collector_id": "collector",
-        "initial_cursor": 0,
-        "initial_raw_count": 132,
-    }
+    record = activation_record()
+    record.update(
+        {
+            "source_identity": "new-epoch",
+            "collector_id": "collector",
+            "initial_cursor": 0,
+            "initial_raw_count": 132,
+            "database_sha256": hashlib.sha256(database.read_bytes()).hexdigest(),
+            "database_wal_sha256": None,
+            "database_shm_sha256": None,
+        }
+    )
 
     _verify_database_metadata(record, str(database))
 

@@ -195,3 +195,64 @@ def test_powershell_identity_and_running_adapter_fail_closed_in_isolation(tmp_pa
             "}\n"
         )
         run_ps(script, tmp_path)
+
+
+
+def test_manager_identity_fingerprint_accepts_canonical_uppercase_and_rejects_mismatch(tmp_path):
+    import hashlib
+    import shutil
+    import subprocess
+    import uuid
+
+    import pytest
+
+    powershell = shutil.which("powershell.exe")
+    if not powershell:
+        pytest.skip("Windows PowerShell is unavailable")
+
+    manager = (
+        ROOT / "10_Ops" / "scripts" / "manage_storage_ingestion_host.ps1"
+    ).read_text(encoding="utf-8-sig")
+    start = manager.index("$identityHash = [Security.Cryptography.SHA256]::Create()")
+    end = manager.index("$sourceIdentity = [string]$adapter.SourceIdentity", start)
+    validation_block = manager[start:end]
+
+    installation_id = str(uuid.uuid4())
+    canonical = hashlib.sha256(installation_id.encode("utf-8")).hexdigest().upper()
+    mismatch = ("0" if canonical[0] != "0" else "1") + canonical[1:]
+
+    def run_validation(expected_fingerprint):
+        script = (
+            "$ErrorActionPreference = 'Stop'\n"
+            f"$installationId = '{installation_id}'\n"
+            "$ownerIdentity = [pscustomobject]@{ "
+            f"source_installation_id_sha256 = '{expected_fingerprint}' "
+            "}\n"
+            + validation_block
+            + "Write-Output 'FINGERPRINT_ACCEPTED'\n"
+        )
+        return subprocess.run(
+            [
+                powershell,
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-Command",
+                script,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+
+    accepted = run_validation(canonical)
+    assert accepted.returncode == 0, (
+        f"Canonical uppercase fingerprint must be accepted.\n"
+        f"STDOUT:\n{accepted.stdout}\nSTDERR:\n{accepted.stderr}"
+    )
+    assert "FINGERPRINT_ACCEPTED" in accepted.stdout
+
+    rejected = run_validation(mismatch)
+    assert rejected.returncode != 0
+    assert "Owner IdentityFile fingerprint mismatch." in rejected.stderr
