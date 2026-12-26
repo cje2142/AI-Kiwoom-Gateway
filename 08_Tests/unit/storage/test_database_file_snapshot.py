@@ -126,3 +126,54 @@ def test_reparse_point_database_is_rejected_when_symlink_creation_is_available(t
 
     with pytest.raises(DatabaseFileSnapshotError, match="regular file"):
         capture_database_file_bundle(link)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows SQLite sharing semantics only")
+def test_stable_snapshot_releases_lock_for_existing_sqlite_store_factory(tmp_path):
+    import apsw
+
+    from ai_kiwoom_gateway.storage.exclusive_sqlite_factory import (
+        WindowsExclusiveAPSWDatabaseFactory,
+    )
+    from ai_kiwoom_gateway.runtime.storage_path_policy import (
+        StorageTargetState,
+        StorageTargetPaths,
+    )
+    from ai_kiwoom_gateway.runtime.openapi_futures_config import (
+        ExistingDatabaseOpenEvidence,
+        AuthorizedStoreFactoryCapability,
+        authorize_existing_storage_open,
+    )
+
+    database = tmp_path / "writer-handoff.sqlite3"
+    connection = apsw.Connection(str(database))
+    try:
+        connection.execute(
+            "CREATE TABLE schema_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)"
+        )
+        connection.execute(
+            "INSERT INTO schema_meta VALUES('storage_schema_version','0.2')"
+        )
+    finally:
+        connection.close()
+
+    # The exclusive snapshot must release every file handle on return, so the
+    # existing Store Factory's read/write open can proceed afterward.
+    bundle = capture_database_file_bundle(database)
+    assert bundle.database.present is True
+    factory = WindowsExclusiveAPSWDatabaseFactory()
+    volume = factory._inspector.volume_identity(str(tmp_path))
+    approved = ApprovedExistingDatabaseTarget(
+        canonical_path=str(database),
+        approved_volume_identity=volume,
+        environment="SYNTHETIC",
+        database_open_authorization_id="SYNTHETIC-ONLY",
+        schema_version="0.2",
+    )
+    store = factory.open_existing_store(approved)
+    try:
+        assert store.connection.execute(
+            "SELECT value FROM schema_meta WHERE key='storage_schema_version'"
+        ).fetchone()[0] == "0.2"
+    finally:
+        store.connection.close()
