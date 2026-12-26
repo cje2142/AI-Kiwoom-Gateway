@@ -44,7 +44,8 @@ def _open_row(
     db_path: Path,
     capture_id: str | None,
 ) -> sqlite3.Row:
-    conn = sqlite3.connect(str(db_path))
+    db_uri = f"{db_path.resolve().as_uri()}?mode=ro"
+    conn = sqlite3.connect(db_uri, uri=True)
     conn.row_factory = sqlite3.Row
     try:
         if capture_id:
