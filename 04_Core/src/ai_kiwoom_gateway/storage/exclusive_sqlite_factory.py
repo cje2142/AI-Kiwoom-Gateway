@@ -214,6 +214,7 @@ class WindowsExclusiveAPSWDatabaseFactory:
         admission_lease = WindowsStorageWriterAdmissionLease(path).acquire()
         reservation = None
         adapter = None
+        transfer_lease = False
         try:
             # This path reservation is short-lived and binds the SQLite VFS
             # HANDLE to the approved DB file. The separate admission lease
@@ -247,15 +248,31 @@ class WindowsExclusiveAPSWDatabaseFactory:
                 raise StorageError("existing database schema version does not match Gate A evidence")
             store = SQLiteStore(adapter, admission_lease=admission_lease)
             adapter = None
-            admission_lease = None
+            transfer_lease = True
             return store
         finally:
+            # Always attempt to release the short-lived path reservation.
+            # The lifetime admission lease is retained if SQLite close fails.
+            close_error = None
             if adapter is not None:
-                adapter.close()
+                try:
+                    adapter.close()
+                except Exception as exc:
+                    close_error = exc
             if reservation is not None:
-                self._close_reservation(reservation)
-            if admission_lease is not None:
+                try:
+                    self._close_reservation(reservation)
+                except Exception as exc:
+                    if close_error is None:
+                        close_error = exc
+            if not transfer_lease and close_error is None:
                 admission_lease.release()
+            elif close_error is not None:
+                # Do not release Writer admission if a SQLite/reservation
+                # close operation failed; fail closed for manual inspection.
+                raise StorageError(
+                    "existing DB Factory cleanup failed; admission lease retained"
+                ) from close_error
 
     def create_new_resources(
         self,
