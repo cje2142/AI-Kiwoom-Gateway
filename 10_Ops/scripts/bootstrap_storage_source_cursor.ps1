@@ -220,18 +220,11 @@ if (-not $Apply) {
     return
 }
 
-# Resolve the reviewed Core source package for the pinned embedded interpreter.
-$storageModuleRoot = Join-Path $repo '04_Core\src'
-$currentPythonPath = @()
-if (-not [string]::IsNullOrWhiteSpace($env:PYTHONPATH)) {
-    $currentPythonPath = @($env:PYTHONPATH -split ';')
-}
-if ($currentPythonPath -notcontains $storageModuleRoot) {
-    $env:PYTHONPATH = if ($currentPythonPath.Count -eq 0) {
-        $storageModuleRoot
-    } else {
-        (@($storageModuleRoot) + $currentPythonPath) -join ';'
-    }
+# Require the pinned interpreter to resolve the reviewed Core package without
+# mutating PYTHONPATH, site configuration, or the shared embedded runtime.
+$leaseImportCheck = & $python -c 'from ai_kiwoom_gateway.storage.writer_admission_lease import WindowsStorageWriterAdmissionLease; print("WRITER_LEASE_IMPORT_OK")' 2>&1
+if ($LASTEXITCODE -ne 0 -or ($leaseImportCheck | Out-String).Trim() -cne 'WRITER_LEASE_IMPORT_OK') {
+    throw 'Pinned Python runtime cannot import the reviewed Writer Admission Lease; refusing Bootstrap before any DB write.'
 }
 
 if (-not $PSCmdlet.ShouldProcess($database, "Insert only cursor 0 for the verified current StreamEpoch")) { return }
