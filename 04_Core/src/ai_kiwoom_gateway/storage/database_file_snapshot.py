@@ -323,7 +323,7 @@ class _DatabaseFileBundleLock:
                 raise DatabaseFileSnapshotError(
                     "snapshot failed and one or more exclusive handles could not be released"
                 ) from close_exc
-            raise exc
+            raise
 
     def _assert_sidecar_presence(self) -> None:
         expected_wal = self.wal is not None
