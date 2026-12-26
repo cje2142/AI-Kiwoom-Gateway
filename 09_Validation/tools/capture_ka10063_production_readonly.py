@@ -57,6 +57,41 @@ def validation_resolver(source_endpoint: str, execution_enabled: bool) -> Endpoi
     return replace(spec, enabled=True)
 
 
+_DEDICATED_PRODUCTION_DATABASE = Path(
+    r"D:\chatgpr\GatewayStorage\AI-Kiwoom-Gateway\v0.1\storage_raw.sqlite3"
+)
+
+
+def _reject_dedicated_production_database(db_path: Path) -> None:
+    """Reject the dedicated production DB before validation tools create/open it.
+
+    These one-shot validation captures own a disposable validation DB. They
+    must never be pointed at the Storage Host's dedicated production database.
+    """
+    candidate = Path(os.path.abspath(os.fspath(db_path)))
+    protected = _DEDICATED_PRODUCTION_DATABASE
+
+    if os.path.normcase(os.path.normpath(str(candidate))) == os.path.normcase(
+        os.path.normpath(str(protected))
+    ):
+        raise SystemExit(
+            "refusing dedicated production Storage DB; use a separate validation DB"
+        )
+
+    try:
+        if candidate.parent.exists():
+            resolved_candidate = candidate.parent.resolve(strict=True) / candidate.name
+            resolved_protected = protected.parent.resolve(strict=False) / protected.name
+            if os.path.normcase(os.path.normpath(str(resolved_candidate))) == os.path.normcase(
+                os.path.normpath(str(resolved_protected))
+            ):
+                raise SystemExit(
+                    "refusing dedicated production Storage DB through a resolved path alias"
+                )
+    except (OSError, RuntimeError):
+        raise SystemExit("cannot safely resolve validation DB path; refusing to continue")
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Capture one ka10063 production read-only Raw response."
@@ -83,6 +118,7 @@ async def run(args: argparse.Namespace) -> int:
     db_path = Path(args.db) if args.db else (
         Path("runtime_data") / "validation" / f"ka10063_production_readonly_{stamp}.sqlite3"
     )
+    _reject_dedicated_production_database(db_path)
     db_path.parent.mkdir(parents=True, exist_ok=True)
 
     transport = HttpxRestTransport()
