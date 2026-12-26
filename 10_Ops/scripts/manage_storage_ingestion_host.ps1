@@ -26,11 +26,6 @@ $volumeIdentity = '\\?\volume{3dd8b79b-0000-0000-0000-100000000000}'
 $collectorId = 'kiwoom-openapi-windows-futures'
 $script:createdService = $false
 
-function Get-OptionalSha256([string]$Path) {
-    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $null }
-    return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
-}
-
 function Test-Administrator {
     $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
     return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -251,9 +246,6 @@ if ($adapterSequence -lt $cursor -or ($adapterSequence - $cursor) -gt 4096) {
 $schemaGitBlob = (& git @gitArgs hash-object --path=04_Core/storage/schema_v0.2.sql -- $schema).Trim()
 if ($LASTEXITCODE -ne 0 -or $schemaGitBlob -cne $schemaBlob) { throw 'Reviewed schema Git blob pin mismatch.' }
 $entrypointHash = (Get-FileHash -LiteralPath $entrypoint -Algorithm SHA256).Hash.ToLowerInvariant()
-$databaseHash = (Get-FileHash -LiteralPath $database -Algorithm SHA256).Hash.ToLowerInvariant()
-$walHash = Get-OptionalSha256 ($database + '-wal')
-$shmHash = Get-OptionalSha256 ($database + '-shm')
 $volumeRoot = [IO.Path]::GetPathRoot($database)
 if (-not ([IO.DriveInfo]::new($volumeRoot)).IsReady) { throw 'Approved Storage volume is not ready.' }
 $driveLetter = $volumeRoot.TrimEnd('\')
@@ -267,9 +259,7 @@ $instanceId = [guid]::NewGuid().ToString('N')
 $manifest = [ordered]@{
     version='0.1'; enabled=$true; activation_authorized=$true; mode='OPENAPI_FUTURES_READ_ONLY'
     service_name=$serviceName; service_identity='NT AUTHORITY\LOCAL SERVICE'; repository_root=$repo
-    storage_root=$storageRoot; volume_identity=$volumeIdentity
-    database_sha256=$databaseHash; database_wal_sha256=$walHash; database_shm_sha256=$shmHash
-    entrypoint_sha256=$entrypointHash
+    storage_root=$storageRoot; volume_identity=$volumeIdentity; entrypoint_sha256=$entrypointHash
     schema_relative_path='04_Core/storage/schema_v0.2.sql'; schema_version='0.2'; schema_git_blob_sha=$schemaBlob
     source_identity=$sourceIdentity; collector_id=$collectorId
     host_instance_id="host-$instanceId"; session_id="session-$instanceId"; config_hash="config-$instanceId"

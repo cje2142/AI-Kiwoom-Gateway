@@ -76,7 +76,7 @@ def _write_service_diagnostic(
 _REQUIRED = {
     "version", "enabled", "activation_authorized", "mode", "service_name",
     "service_identity", "repository_root", "storage_root", "volume_identity",
-    "database_sha256", "database_wal_sha256", "database_shm_sha256", "entrypoint_sha256",
+    "entrypoint_sha256",
     "schema_relative_path", "schema_version",
     "schema_git_blob_sha", "source_identity", "collector_id", "host_instance_id",
     "session_id", "config_hash", "storage_target_id", "store_factory_capability_id", "release_evidence_id",
@@ -202,22 +202,13 @@ def validate_activation_record(record: dict[str, Any], *, current_identity: str)
         "owner_approval_reference", "g2_target_evidence_reference",
     ):
         _require_text(record, field)
-    for field in ("database_sha256", "entrypoint_sha256"):
-        digest = record[field]
-        if (
-            not isinstance(digest, str)
-            or len(digest) != 64
-            or any(ch not in "0123456789abcdef" for ch in digest)
-        ):
-            raise StorageHostActivationError(f"{field} must be lowercase SHA-256 hex")
-    for field in ("database_wal_sha256", "database_shm_sha256"):
-        digest = record[field]
-        if digest is not None and (
-            not isinstance(digest, str)
-            or len(digest) != 64
-            or any(ch not in "0123456789abcdef" for ch in digest)
-        ):
-            raise StorageHostActivationError(f"{field} must be null or lowercase SHA-256 hex")
+    entrypoint_digest = record["entrypoint_sha256"]
+    if (
+        not isinstance(entrypoint_digest, str)
+        or len(entrypoint_digest) != 64
+        or any(ch not in "0123456789abcdef" for ch in entrypoint_digest)
+    ):
+        raise StorageHostActivationError("entrypoint_sha256 must be lowercase SHA-256 hex")
 
 
 async def _read_current_adapter_status() -> dict[str, Any]:
@@ -257,30 +248,8 @@ def _verify_adapter_status(record: dict[str, Any], status: dict[str, Any]) -> No
 
 
 def _verify_database_metadata(record: dict[str, Any], database_path: str) -> None:
-    """Verify the existing DB and sidecar hash pins before read-only metadata checks.
-
-    These independent file hashes are admission pins, not proof of an atomic
-    SQLite snapshot. The caller must separately ensure the approved writer/
-    checkpoint exclusion contract before activation.
-    """
+    """Verify the existing dedicated DB without pinning its mutable contents."""
     import apsw
-
-    def file_sha256(path: Path) -> str | None:
-        if not path.exists():
-            return None
-        digest = hashlib.sha256()
-        with path.open("rb") as stream:
-            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-                digest.update(chunk)
-        return digest.hexdigest()
-
-    database = Path(database_path)
-    if file_sha256(database) != record["database_sha256"]:
-        raise StorageHostActivationError("existing DB SHA-256 differs from approved Gate A hash")
-    if file_sha256(Path(str(database) + "-wal")) != record["database_wal_sha256"]:
-        raise StorageHostActivationError("existing DB WAL changed after the approved preflight")
-    if file_sha256(Path(str(database) + "-shm")) != record["database_shm_sha256"]:
-        raise StorageHostActivationError("existing DB SHM changed after the approved preflight")
 
     connection = None
     try:
