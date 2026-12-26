@@ -72,6 +72,9 @@ def test_factory_creates_exclusive_apsw_store_and_allocator_on_one_connection():
         assert resources.connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
         assert target.is_file()
 
+        contender = WindowsStorageWriterAdmissionLease(target)
+        with pytest.raises(StorageError, match="another Storage Writer"):
+            contender.acquire()
         with pytest.raises(FileExistsError):
             factory.create_new_resources(approved)
         # range_size=3 reserves 1..3; the durable next range starts at 4.
@@ -305,3 +308,26 @@ def test_factory_failure_after_sqlite_open_releases_admission_lease(tmp_path, mo
     # failed SQLite-open path has closed its connection and reservation.
     with WindowsStorageWriterAdmissionLease(database):
         pass
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows new DB resource admission lifetime only")
+def test_new_database_resources_hold_admission_until_resources_close():
+    target = Path(gettempdir()) / f"storage-new-admission-{uuid4().hex}.sqlite3"
+    factory = WindowsExclusiveAPSWDatabaseFactory()
+    volume = factory._inspector.volume_identity(str(target.parent))
+    resources = factory.create_new_resources(capability(target, volume))
+    contender = WindowsStorageWriterAdmissionLease(target)
+    try:
+        assert resources.admission_lease is not None
+        with pytest.raises(StorageError, match="another Storage Writer"):
+            contender.acquire()
+        resources.store.initialize_schema(
+            Path("04_Core/storage/schema_v0.2.sql"),
+            expected_version="0.2",
+        )
+    finally:
+        resources.close()
+
+    with WindowsStorageWriterAdmissionLease(target):
+        pass
+    target.unlink(missing_ok=True)
