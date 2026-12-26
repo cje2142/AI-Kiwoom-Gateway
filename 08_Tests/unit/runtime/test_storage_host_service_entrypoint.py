@@ -79,6 +79,29 @@ def activation_record():
     }
 
 
+def test_ops_manager_manifest_emits_all_required_database_hash_fields():
+    manager_path = ROOT / "10_Ops" / "scripts" / "manage_storage_ingestion_host.ps1"
+    manager = manager_path.read_text(encoding="utf-8-sig")
+    required_hash_fields = {
+        "database_sha256",
+        "database_wal_sha256",
+        "database_shm_sha256",
+        "entrypoint_sha256",
+    }
+    required_manifest_fields = {
+        field for field in _HELPER._REQUIRED
+        if field in required_hash_fields
+    }
+    assert required_manifest_fields == required_hash_fields
+    for field in required_hash_fields:
+        assert field in manager
+    assert "$databaseHash = (Get-FileHash -LiteralPath $database -Algorithm SHA256).Hash.ToLowerInvariant()" in manager
+    assert "$walHash = Get-OptionalSha256 ($database + '-wal')" in manager
+    assert "$shmHash = Get-OptionalSha256 ($database + '-shm')" in manager
+    assert "database_sha256=$databaseHash" in manager
+    assert "database_wal_sha256=$walHash" in manager
+    assert "database_shm_sha256=$shmHash" in manager
+
 def test_activation_manifest_accepts_exact_read_only_gate_record():
     record = parse_activation_json(json.dumps(activation_record()))
     validate_activation_record(record, current_identity=IDENTITY)
