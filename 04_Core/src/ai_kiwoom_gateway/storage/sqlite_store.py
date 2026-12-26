@@ -28,10 +28,12 @@ class SQLiteStore:
         connection: sqlite3.Connection | StorageConnectionProtocol,
         *,
         metrics: RuntimeMetricsRecorder | None = None,
+        admission_lease: Any | None = None,
     ) -> None:
         self.connection = connection
         self._is_apsw = isinstance(connection, APSWConnectionAdapter)
         self._metrics = metrics or get_process_runtime_metrics()
+        self._admission_lease = admission_lease
 
     @classmethod
     def open(
@@ -520,4 +522,9 @@ class SQLiteStore:
             raise StorageError("failed to finalize capture session") from exc
 
     def close(self) -> None:
+        # Keep Writer admission closed if SQLite connection close fails.
         self.connection.close()
+        lease = self._admission_lease
+        if lease is not None:
+            lease.release()
+            self._admission_lease = None
