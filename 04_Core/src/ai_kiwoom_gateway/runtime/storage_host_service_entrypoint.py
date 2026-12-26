@@ -201,9 +201,16 @@ def validate_activation_record(record: dict[str, Any], *, current_identity: str)
         "owner_approval_reference", "g2_target_evidence_reference",
     ):
         _require_text(record, field)
-    entrypoint_digest = record["entrypoint_sha256"]
-    if len(entrypoint_digest) != 64 or any(ch not in "0123456789abcdef" for ch in entrypoint_digest):
-        raise StorageHostActivationError("entrypoint_sha256 must be lowercase SHA-256 hex")
+    for field in ("entrypoint_sha256", "database_wal_sha256", "database_shm_sha256"):
+        digest = record.get(field)
+        if digest is None and field != "entrypoint_sha256":
+            continue
+        if (
+            not isinstance(digest, str)
+            or len(digest) != 64
+            or any(ch not in "0123456789abcdef" for ch in digest)
+        ):
+            raise StorageHostActivationError(f"{field} must be lowercase SHA-256 hex")
 
 
 async def _verify_adapter_status(record: dict[str, Any]) -> None:
