@@ -8,6 +8,9 @@ from ai_kiwoom_gateway.storage.database_file_snapshot import (
     capture_database_file_bundle,
     locked_database_file_bundle,
 )
+from ai_kiwoom_gateway.storage.exclusive_sqlite_factory import (
+    ApprovedExistingDatabaseTarget,
+)
 
 
 pytestmark = pytest.mark.skipif(
@@ -128,21 +131,11 @@ def test_reparse_point_database_is_rejected_when_symlink_creation_is_available(t
         capture_database_file_bundle(link)
 
 
-@pytest.mark.skipif(os.name != "nt", reason="Windows SQLite sharing semantics only")
 def test_stable_snapshot_releases_lock_for_existing_sqlite_store_factory(tmp_path):
     import apsw
 
     from ai_kiwoom_gateway.storage.exclusive_sqlite_factory import (
         WindowsExclusiveAPSWDatabaseFactory,
-    )
-    from ai_kiwoom_gateway.runtime.storage_path_policy import (
-        StorageTargetState,
-        StorageTargetPaths,
-    )
-    from ai_kiwoom_gateway.runtime.openapi_futures_config import (
-        ExistingDatabaseOpenEvidence,
-        AuthorizedStoreFactoryCapability,
-        authorize_existing_storage_open,
     )
 
     database = tmp_path / "writer-handoff.sqlite3"
