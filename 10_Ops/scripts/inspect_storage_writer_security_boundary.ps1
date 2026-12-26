@@ -54,21 +54,29 @@ function Get-PathFacts {
     try {
         $item = Get-Item -LiteralPath $Path -Force
         $acl = Get-Acl -LiteralPath $Path
-        $rules = @($acl.Access | ForEach-Object {
-            [ordered]@{
-                identity = [string]$_.IdentityReference
-                sid = try {
-                    $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value
-                } catch {
-                    $null
-                }
-                access_control_type = [string]$_.AccessControlType
-                rights = [string]$_.FileSystemRights
-                inheritance = [string]$_.InheritanceFlags
-                propagation = [string]$_.PropagationFlags
-                is_inherited = [bool]$_.IsInherited
+        $ruleList = @()
+        foreach ($rule in $acl.Access) {
+            $sidValue = $null
+            try {
+                $sidValue = $rule.IdentityReference.Translate(
+                    [Security.Principal.SecurityIdentifier]
+                ).Value
+            } catch {
+                $sidValue = $null
             }
-        })
+
+            $ruleFacts = [ordered]@{
+                identity = [string]$rule.IdentityReference
+                sid = $sidValue
+                access_control_type = [string]$rule.AccessControlType
+                rights = [string]$rule.FileSystemRights
+                inheritance = [string]$rule.InheritanceFlags
+                propagation = [string]$rule.PropagationFlags
+                is_inherited = [bool]$rule.IsInherited
+            }
+            $ruleList += $ruleFacts
+        }
+        $rules = @($ruleList)
 
         return [ordered]@{
             path = $Path
