@@ -21,7 +21,7 @@ $ErrorActionPreference = 'Stop'
 
 # The legacy ExpectedVolumeIdentity argument is intentionally absent because
 # it did not distinguish the volume GUID path from the filesystem volume serial.
-$serviceSid = 'S-1-5-19'
+$serviceIdentity = 'NT AUTHORITY\LOCAL SERVICE'
 $serviceIdentity = 'NT AUTHORITY\\LOCAL SERVICE'
 if ([string]::IsNullOrWhiteSpace($StorageRoot)) {
     throw 'StorageRoot must not be blank.'
@@ -151,7 +151,7 @@ function Get-VolumeIdentityFacts {
     if (-not [string]::IsNullOrWhiteSpace($ExpectedGuidPath)) {
         $expectedGuid = $ExpectedGuidPath.Trim().TrimEnd([char]'\')
         if ($expectedGuid -notmatch '^\\\\\?\\Volume\{[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}$') {
-            throw 'ExpectedVolumeGuidPath must be a Win32 volume GUID path such as \\\\?\\Volume{GUID}\\.'
+            throw 'ExpectedVolumeGuidPath must be a Win32 volume GUID path such as \\?\Volume{GUID}\.'
         }
     }
 
