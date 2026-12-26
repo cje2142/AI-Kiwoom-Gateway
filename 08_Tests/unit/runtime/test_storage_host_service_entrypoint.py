@@ -80,7 +80,8 @@ def activation_record():
 
 
 def test_ops_manager_manifest_emits_all_required_database_hash_fields():
-    manager_path = ROOT / "10_Ops" / "scripts" / "manage_storage_ingestion_host.ps1"
+    repository_root = _METADATA_HELPER.parents[2]
+    manager_path = repository_root / "10_Ops" / "scripts" / "manage_storage_ingestion_host.ps1"
     manager = manager_path.read_text(encoding="utf-8-sig")
     required_hash_fields = {
         "database_sha256",
@@ -260,6 +261,7 @@ def test_verify_database_metadata_accepts_matching_db_hash_and_null_sidecars(tmp
     record["database_sha256"] = hashlib.sha256(database.read_bytes()).hexdigest()
     record["database_wal_sha256"] = None
     record["database_shm_sha256"] = None
+    record["initial_raw_count"] = 1
     _verify_database_metadata(record, str(database))
 
 
@@ -407,12 +409,18 @@ def test_storage_host_accepts_zero_cursor_for_new_epoch_with_existing_raw(tmp_pa
     connection.execute("INSERT INTO source_cursor_checkpoint VALUES('new-epoch','collector',0)")
     connection.close()
 
-    record = {
-        "source_identity": "new-epoch",
-        "collector_id": "collector",
-        "initial_cursor": 0,
-        "initial_raw_count": 132,
-    }
+    record = activation_record()
+    record.update(
+        {
+            "source_identity": "new-epoch",
+            "collector_id": "collector",
+            "initial_cursor": 0,
+            "initial_raw_count": 132,
+            "database_sha256": hashlib.sha256(database.read_bytes()).hexdigest(),
+            "database_wal_sha256": None,
+            "database_shm_sha256": None,
+        }
+    )
 
     _verify_database_metadata(record, str(database))
 
