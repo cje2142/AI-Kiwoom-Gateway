@@ -278,3 +278,30 @@ def test_sqlite_store_close_keeps_admission_lease_when_connection_close_fails():
         store.close()
     assert lease.released is False
     assert store._admission_lease is lease
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows Factory cleanup failure semantics only")
+def test_factory_failure_after_sqlite_open_releases_admission_lease(tmp_path, monkeypatch):
+    import apsw
+    import ai_kiwoom_gateway.storage.exclusive_sqlite_factory as factory_module
+
+    database = tmp_path / "factory-failure.sqlite3"
+    connection = apsw.Connection(str(database))
+    try:
+        connection.execute("CREATE TABLE schema_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        connection.execute("INSERT INTO schema_meta VALUES('storage_schema_version','0.1')")
+    finally:
+        connection.close()
+
+    factory = WindowsExclusiveAPSWDatabaseFactory()
+    target = existing_capability(
+        database,
+        factory._inspector.volume_identity(str(tmp_path)),
+    )
+    with pytest.raises(StorageError, match="schema version"):
+        factory.open_existing_store(target)
+
+    # A subsequent owner must be able to acquire the same lock after the
+    # failed SQLite-open path has closed its connection and reservation.
+    with WindowsStorageWriterAdmissionLease(database):
+        pass
