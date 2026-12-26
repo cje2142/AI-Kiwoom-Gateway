@@ -292,10 +292,18 @@ except Exception:
             pass
     raise
 finally:
+    close_succeeded = connection is None
     if connection is not None:
-        connection.close()
-        connection_closed = True
-    if connection_closed:
+        try:
+            connection.close()
+            close_succeeded = True
+        except Exception as close_error:
+            # Keep the admission handle alive until process exit. Never release
+            # it while a possibly-open SQLite connection remains.
+            raise RuntimeError(
+                "SQLite connection close failed; writer admission lease retained"
+            ) from close_error
+    if close_succeeded:
         lease.release()
 '@@
 
