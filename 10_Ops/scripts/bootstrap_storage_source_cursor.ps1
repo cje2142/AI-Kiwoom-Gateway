@@ -220,6 +220,29 @@ if (-not $Apply) {
     return
 }
 
+# Apply mode uses the same sibling admission lease as the Storage Host Factory.
+# Importing the module does not acquire a lease or open the database.
+$storageModuleRoot = Join-Path $repo '04_Core\src'
+if (-not ($env:PYTHONPATH -split ';' | Where-Object { $_ -ceq $storageModuleRoot })) {
+    $env:PYTHONPATH = if ([string]::IsNullOrWhiteSpace($env:PYTHONPATH)) {
+        $storageModuleRoot
+    } else {
+        "$storageModuleRoot;$env:PYTHONPATH"
+    }
+}
+$leasePython = @'
+import sys
+from ai_kiwoom_gateway.storage.writer_admission_lease import WindowsStorageWriterAdmissionLease
+database = sys.argv[1]
+lease = WindowsStorageWriterAdmissionLease(database).acquire()
+print("WRITER_ADMISSION_LEASE_ACQUIRED")
+'@
+$releaseLeasePython = @'
+import sys
+# The owning Python process retains this lease handle for the duration of its
+# process. This helper is only used by the bootstrap runner implementation.
+'@
+
 if (-not $PSCmdlet.ShouldProcess($database, "Insert only cursor 0 for the verified current StreamEpoch")) { return }
 Assert-HostServiceStopped
 $adapterBeforeWrite = Assert-AdapterEpochCurrent -ExpectedSourceIdentity $sourceIdentity
@@ -240,10 +263,15 @@ import datetime
 import sys
 import apsw
 
+from ai_kiwoom_gateway.storage.writer_admission_lease import WindowsStorageWriterAdmissionLease
+
 database, source_identity, collector_id, initial_text = sys.argv[1:]
 initial_sequence = int(initial_text)
-connection = apsw.Connection(database, flags=apsw.SQLITE_OPEN_READWRITE)
+lease = WindowsStorageWriterAdmissionLease(database).acquire()
+connection = None
+connection_closed = False
 try:
+    connection = apsw.Connection(database, flags=apsw.SQLITE_OPEN_READWRITE)
     connection.execute("BEGIN IMMEDIATE")
     rows = list(connection.execute(
         "SELECT last_adapter_sequence FROM source_cursor_checkpoint "
@@ -273,14 +301,19 @@ try:
         connection.execute("COMMIT")
         print("BOOTSTRAP_INSERTED_AND_READ_BACK")
 except Exception:
-    try:
-        connection.execute("ROLLBACK")
-    except Exception:
-        pass
+    if connection is not None:
+        try:
+            connection.execute("ROLLBACK")
+        except Exception:
+            pass
     raise
 finally:
-    connection.close()
-'@
+    if connection is not None:
+        connection.close()
+        connection_closed = True
+    if connection_closed:
+        lease.release()
+'@@
 
 $writeResult = & $python -c $pythonWrite $database $sourceIdentity $collectorId '0'
 if ($LASTEXITCODE -ne 0) { throw "Bootstrap write failed: $writeResult" }
