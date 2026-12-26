@@ -128,7 +128,7 @@ def test_factory_opens_only_exact_existing_gate_a_database_without_create():
             ).fetchone()[0] == "0.2"
             assert target.is_file()
         finally:
-            store.connection.close()
+            store.close()
     finally:
         target.unlink(missing_ok=True)
 
@@ -155,7 +155,7 @@ def test_factory_existing_database_integrity_and_schema_are_checked_without_fixe
                 "SELECT value FROM schema_meta WHERE key='storage_schema_version'"
             ).fetchone()[0] == "0.2"
         finally:
-            store.connection.close()
+            store.close()
     finally:
         target.unlink(missing_ok=True)
 
