@@ -457,3 +457,18 @@ Branch: `fix/storage-host-drain-accepted-work-20261203`, created from exact sour
 The public Host API `collect_rest()` now has no caller-supplied drain token/override and always uses ordinary Host intake. Only the callback returned by `rest_submitter_for()` reaches a dedicated internal method with the per-Host identity capability. That internal method allows normal RUNNING operations and accepts STOPPING operations only while the Host-owned Scheduler drain window is open. After the window closes, even that callback is rejected. Direct public calls cannot obtain drain admission by passing a boolean or arbitrary keyword.
 
 Validation state remains source-only until the owner runs this exact branch HEAD on Windows. The previous run at `30dee569198616128d4e539b0a5189e77ba83ecd` remains 3 failed / 23 passed for Host+Runtime+P5, Compileall PASS, Scheduler 7/7, Preflight 9/9. These prior results do not validate this branch. Consumer / Adapter separation, disabled Ops policy, and all production restrictions remain unchanged. No Actions, main, merge, PR #179, live endpoints, DB or credential changes.
+
+
+## Writer admission lease — G1/Gate A follow-up (2026-12-26)
+
+A source-level follow-up introduces a dedicated Windows admission lock file adjacent to the approved DB (<database>.writer.lock). It is intentionally separate from SQLite DB/WAL/SHM files so SQLite may continue to open and manage WAL sidecars while the lease is held.
+
+- WindowsStorageWriterAdmissionLease opens the lock file with CreateFileW(OPEN_ALWAYS, FILE_SHARE_NONE, FILE_FLAG_OPEN_REPARSE_POINT), rejects reparse points/directories and maps sharing violation to a fail-closed StorageError.
+- The existing-DB Factory acquires the lease before opening SQLite, then transfers ownership to SQLiteStore. Store close closes the SQLite connection first and releases the lease only after successful connection close. If SQLite close fails, the lease remains held and the failure propagates.
+- Synthetic Windows tests cover competing lease holders, Factory-to-Store lease lifetime, WAL use while the separate admission lease is held, and failed SQLite close retaining the lease.
+
+Security boundary: this is a cooperative admission protocol for processes using the reviewed Factory. It does not by itself block a process that has Storage directory write permission and ignores the lock file. Production Gate A still requires restrictive effective ACL proof for the Storage root, service identity, an inventory of every process/script with write access, and an explicit exclusion of legacy direct SQLiteStore.open() usage for this DB. No claim of machine-wide non-cooperative writer exclusion is made.
+
+Integration status: the production Storage Host EntryPoint has not yet been rewired to require this lease, pending exact-HEAD Windows validation and review of lock-file ACL/creation policy. The generic SQLiteStore.open() legacy path is unchanged. This branch must not be used for production activation until those gaps are closed.
+
+Validation: source-only until the Owner runs the exact Windows branch HEAD. No production DB, WAL/SHM, Cursor/Raw, services, SCM, Adapter, Actions, or orders were accessed.
