@@ -104,6 +104,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--manifest")
     p.add_argument("--ack-read-only-production", action="store_true")
     return p.parse_args()
+
+
 def _summary(
     endpoint: str,
     market: str,
