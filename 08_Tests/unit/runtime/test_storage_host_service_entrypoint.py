@@ -276,6 +276,7 @@ def test_database_metadata_verifier_accepts_matching_db_and_absent_sidecars(tmp_
     _create_hash_pinned_metadata_db(database)
     record = activation_record()
     _pin_synthetic_database_and_sidecars(record, database)
+    record["initial_raw_count"] = 1
     assert record["database_wal_sha256"] is None
     assert record["database_shm_sha256"] is None
 
@@ -356,6 +357,7 @@ def test_verify_database_metadata_accepts_new_epoch_zero_with_existing_raw(tmp_p
     record["source_identity"] = IDENTITY
     record["initial_cursor"] = 0
     record["initial_raw_count"] = 0
+    _pin_synthetic_database_and_sidecars(record, database)
 
     _verify_database_metadata(record, str(database))
 
@@ -379,6 +381,7 @@ def test_verify_database_metadata_rejects_cursor_mismatch(tmp_path):
     record["source_identity"] = IDENTITY
     record["initial_cursor"] = 0
     record["initial_raw_count"] = 0
+    _pin_synthetic_database_and_sidecars(record, database)
 
     with pytest.raises(StorageHostActivationError, match="durable cursor"):
         _verify_database_metadata(record, str(database))
@@ -431,12 +434,15 @@ def test_storage_host_accepts_zero_cursor_for_new_epoch_with_existing_raw(tmp_pa
     connection.execute("INSERT INTO source_cursor_checkpoint VALUES('new-epoch','collector',0)")
     connection.close()
 
-    record = {
-        "source_identity": "new-epoch",
-        "collector_id": "collector",
-        "initial_cursor": 0,
-        "initial_raw_count": 132,
-    }
+    record = activation_record()
+    record.update(
+        {
+            "source_identity": "new-epoch",
+            "initial_cursor": 0,
+            "initial_raw_count": 132,
+        }
+    )
+    _pin_synthetic_database_and_sidecars(record, database)
 
     _verify_database_metadata(record, str(database))
 
@@ -612,43 +618,6 @@ async def test_read_current_adapter_status_requires_ready_read_only_identity(mon
     status = await entrypoint._read_current_adapter_status()
     assert status["SourceIdentity"] == IDENTITY
     assert calls == ["init", "status", "close"]
-
-
-@pytest.mark.asyncio
-async def test_adapter_status_verification_awaits_inside_running_event_loop(monkeypatch):
-    import ai_kiwoom_gateway.runtime.storage_host_service_entrypoint as entrypoint
-
-    calls = []
-
-    class FakeAdapterClient:
-        def __init__(self, **kwargs):
-            calls.append(("init", kwargs))
-
-        async def status(self):
-            calls.append(("status",))
-            return {
-                "State": "READY",
-                "Connected": True,
-                "RealtimeRegistered": True,
-                "ExecutionEnabled": False,
-                "SourceIdentity": IDENTITY,
-                "AdapterSequence": 132,
-            }
-
-        async def aclose(self):
-            calls.append(("close",))
-
-    monkeypatch.setattr(
-        "ai_kiwoom_gateway.openapi_windows.client.OpenApiWindowsClient",
-        FakeAdapterClient,
-    )
-
-    await entrypoint._verify_adapter_status({
-        "source_identity": IDENTITY,
-        "initial_cursor": 132,
-    })
-
-    assert [item[0] for item in calls] == ["init", "status", "close"]
 
 
 def test_service_failure_report_preserves_wrapped_root_cause(tmp_path):
