@@ -41,6 +41,9 @@ def activation_record():
         "repository_root": r"D:\repo",
         "storage_root": r"D:\storage",
         "volume_identity": r"\\?\Volume{00000000-0000-0000-0000-000000000000}",
+        "database_sha256": "a" * 64,
+        "database_wal_sha256": None,
+        "database_shm_sha256": None,
         "entrypoint_sha256": "c" * 64,
         "schema_relative_path": r"04_Core\storage\schema_v0.2.sql",
         "schema_version": "0.2",
@@ -135,6 +138,65 @@ def test_activation_manifest_fails_closed_on_gate_mismatch(field, value, message
     record[field] = value
     with pytest.raises(StorageHostActivationError, match=message):
         validate_activation_record(record, current_identity=IDENTITY)
+
+
+@pytest.mark.parametrize("field", ["database_sha256", "entrypoint_sha256"])
+def test_activation_manifest_rejects_malformed_required_hashes(field):
+    record = activation_record()
+    record[field] = "not-a-sha256"
+    with pytest.raises(StorageHostActivationError, match=f"{field}.*SHA-256"):
+        validate_activation_record(record, current_identity=IDENTITY)
+
+
+@pytest.mark.parametrize("field", ["database_wal_sha256", "database_shm_sha256"])
+def test_activation_manifest_accepts_explicit_null_sidecar_hashes(field):
+    record = activation_record()
+    record[field] = None
+    validate_activation_record(record, current_identity=IDENTITY)
+
+
+@pytest.mark.parametrize("field", ["database_wal_sha256", "database_shm_sha256"])
+def test_activation_manifest_rejects_malformed_sidecar_hashes(field):
+    record = activation_record()
+    record[field] = "not-a-sha256"
+    with pytest.raises(StorageHostActivationError, match=f"{field}.*SHA-256"):
+        validate_activation_record(record, current_identity=IDENTITY)
+
+
+@pytest.mark.parametrize("field", ["database_wal_sha256", "database_shm_sha256"])
+def test_activation_manifest_rejects_uppercase_sidecar_hashes(field):
+    record = activation_record()
+    record[field] = "A" * 64
+    with pytest.raises(StorageHostActivationError, match=f"{field}.*SHA-256"):
+        validate_activation_record(record, current_identity=IDENTITY)
+
+
+@pytest.mark.parametrize("field", ["database_sha256", "database_wal_sha256", "database_shm_sha256"])
+def test_activation_manifest_parser_requires_all_database_hash_keys(field):
+    record = activation_record()
+    del record[field]
+    with pytest.raises(StorageHostActivationError, match="fields mismatch"):
+        parse_activation_json(json.dumps(record))
+
+
+def test_ops_manager_manifest_emits_all_required_database_hash_fields():
+    repository_root = Path(__file__).resolve().parents[3]
+    manager_path = repository_root / "10_Ops" / "scripts" / "manage_storage_ingestion_host.ps1"
+    manager = manager_path.read_text(encoding="utf-8-sig")
+    required = {
+        "database_sha256",
+        "database_wal_sha256",
+        "database_shm_sha256",
+        "entrypoint_sha256",
+    }
+    for field in required:
+        assert field in manager
+    assert "$databaseHash = (Get-FileHash -LiteralPath $database -Algorithm SHA256).Hash.ToLowerInvariant()" in manager
+    assert "$walHash = Get-OptionalSha256 ($database + '-wal')" in manager
+    assert "$shmHash = Get-OptionalSha256 ($database + '-shm')" in manager
+    assert "database_sha256=$databaseHash" in manager
+    assert "database_wal_sha256=$walHash" in manager
+    assert "database_shm_sha256=$shmHash" in manager
 
 
 def test_activation_parser_rejects_duplicate_and_unknown_fields():
