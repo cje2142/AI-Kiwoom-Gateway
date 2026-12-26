@@ -194,23 +194,29 @@ def validate_activation_record(record: dict[str, Any], *, current_identity: str)
     if record["batch_limit"] > 500:
         raise StorageHostActivationError("batch_limit exceeds the approved bounded batch size")
     for field in (
-        "repository_root", "storage_root", "volume_identity",
+        "repository_root", "storage_root", "volume_identity", "database_sha256",
         "schema_relative_path", "host_instance_id", "session_id", "config_hash",
         "storage_target_id", "store_factory_capability_id", "release_evidence_id", "database_open_authorization_id",
         "integrity_evidence_id", "backup_restore_evidence_id", "acl_write_probe_evidence_id",
         "owner_approval_reference", "g2_target_evidence_reference",
     ):
         _require_text(record, field)
-    for field in ("entrypoint_sha256", "database_wal_sha256", "database_shm_sha256"):
-        digest = record.get(field)
-        if digest is None and field != "entrypoint_sha256":
-            continue
+    for field in ("database_sha256", "entrypoint_sha256"):
+        digest = record[field]
         if (
             not isinstance(digest, str)
             or len(digest) != 64
             or any(ch not in "0123456789abcdef" for ch in digest)
         ):
             raise StorageHostActivationError(f"{field} must be lowercase SHA-256 hex")
+    for field in ("database_wal_sha256", "database_shm_sha256"):
+        sidecar_digest = record[field]
+        if sidecar_digest is not None and (
+            not isinstance(sidecar_digest, str)
+            or len(sidecar_digest) != 64
+            or any(ch not in "0123456789abcdef" for ch in sidecar_digest)
+        ):
+            raise StorageHostActivationError(f"{field} must be null or lowercase SHA-256 hex")
 
 
 async def _verify_adapter_status(record: dict[str, Any]) -> None:
@@ -238,8 +244,25 @@ async def _verify_adapter_status(record: dict[str, Any]) -> None:
 
 
 def _verify_database_metadata(record: dict[str, Any], database_path: str) -> None:
-    """Verify the existing dedicated DB without pinning its mutable contents."""
+    """Verify approved DB and nullable sidecar file hashes before SQLite checks."""
     import apsw
+
+    def file_sha256(path: Path) -> str | None:
+        if not path.exists():
+            return None
+        digest = hashlib.sha256()
+        with path.open("rb") as stream:
+            for block in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(block)
+        return digest.hexdigest()
+
+    database = Path(database_path)
+    if file_sha256(database) != record["database_sha256"]:
+        raise StorageHostActivationError("existing DB SHA-256 differs from approved Gate A hash")
+    if file_sha256(Path(str(database) + "-wal")) != record["database_wal_sha256"]:
+        raise StorageHostActivationError("existing DB WAL changed after the approved preflight")
+    if file_sha256(Path(str(database) + "-shm")) != record["database_shm_sha256"]:
+        raise StorageHostActivationError("existing DB SHM changed after the approved preflight")
 
     connection = None
     try:
