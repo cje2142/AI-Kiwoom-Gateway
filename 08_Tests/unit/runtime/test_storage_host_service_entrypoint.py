@@ -300,7 +300,7 @@ def test_storage_host_accepts_zero_cursor_for_new_epoch_with_existing_raw(tmp_pa
     record = activation_record()
     record.update(
         {
-            "source_identity": IDENTITY,
+            "source_identity": "new-epoch",
             "initial_cursor": 0,
             "initial_raw_count": 132,
         }
