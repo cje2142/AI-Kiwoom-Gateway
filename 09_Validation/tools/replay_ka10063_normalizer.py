@@ -35,7 +35,7 @@ def main() -> int:
     parser.add_argument("--capture-id", required=True)
     args = parser.parse_args()
 
-    conn = sqlite3.connect(f"{Path(str(Path(args.db))).resolve().as_uri()}?mode=ro", uri=True)
+    conn = sqlite3.connect(f"{Path(args.db).resolve().as_uri()}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     try:
         row = conn.execute(
