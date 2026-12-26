@@ -256,3 +256,25 @@ def test_sqlite_wal_files_remain_usable_while_writer_admission_lease_is_held(tmp
             assert connection.execute("SELECT value FROM sample").fetchall() == [(1,)]
     finally:
         connection.close()
+
+
+def test_sqlite_store_close_keeps_admission_lease_when_connection_close_fails():
+    from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
+
+    class FailingConnection:
+        def close(self):
+            raise RuntimeError("synthetic SQLite close failure")
+
+    class LeaseProbe:
+        def __init__(self):
+            self.released = False
+
+        def release(self):
+            self.released = True
+
+    lease = LeaseProbe()
+    store = SQLiteStore(FailingConnection(), admission_lease=lease)
+    with pytest.raises(RuntimeError, match="synthetic SQLite close failure"):
+        store.close()
+    assert lease.released is False
+    assert store._admission_lease is lease
