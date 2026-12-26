@@ -560,9 +560,6 @@ def test_adapter_status_verifier_accepts_exact_live_identity_and_sequence():
     entrypoint._verify_adapter_status(record, live_status)
 
 
-def test_adapter_status_verifier_rejects_identity_mismatch():
-    import ai_kiwoom_gateway.runtime.storage_host_service_entrypoint as entrypoint
-
     record = {"source_identity": IDENTITY, "initial_cursor": 132}
     live_status = {
         "SourceIdentity": "different-installation/different-epoch",
@@ -572,17 +569,11 @@ def test_adapter_status_verifier_rejects_identity_mismatch():
         entrypoint._verify_adapter_status(record, live_status)
 
 
-def test_adapter_status_verifier_rejects_sequence_behind_cursor():
-    import ai_kiwoom_gateway.runtime.storage_host_service_entrypoint as entrypoint
-
     record = {"source_identity": IDENTITY, "initial_cursor": 132}
     live_status = {"SourceIdentity": IDENTITY, "AdapterSequence": 131}
     with pytest.raises(StorageHostActivationError, match="behind the approved durable cursor"):
         entrypoint._verify_adapter_status(record, live_status)
 
-
-def test_adapter_status_verifier_rejects_boolean_sequence():
-    import ai_kiwoom_gateway.runtime.storage_host_service_entrypoint as entrypoint
 
     record = {"source_identity": IDENTITY, "initial_cursor": 0}
     live_status = {"SourceIdentity": IDENTITY, "AdapterSequence": True}
