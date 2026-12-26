@@ -220,28 +220,19 @@ if (-not $Apply) {
     return
 }
 
-# Apply mode uses the same sibling admission lease as the Storage Host Factory.
-# Importing the module does not acquire a lease or open the database.
+# Resolve the reviewed Core source package for the pinned embedded interpreter.
 $storageModuleRoot = Join-Path $repo '04_Core\src'
-if (-not ($env:PYTHONPATH -split ';' | Where-Object { $_ -ceq $storageModuleRoot })) {
-    $env:PYTHONPATH = if ([string]::IsNullOrWhiteSpace($env:PYTHONPATH)) {
+$currentPythonPath = @()
+if (-not [string]::IsNullOrWhiteSpace($env:PYTHONPATH)) {
+    $currentPythonPath = @($env:PYTHONPATH -split ';')
+}
+if ($currentPythonPath -notcontains $storageModuleRoot) {
+    $env:PYTHONPATH = if ($currentPythonPath.Count -eq 0) {
         $storageModuleRoot
     } else {
-        "$storageModuleRoot;$env:PYTHONPATH"
+        (@($storageModuleRoot) + $currentPythonPath) -join ';'
     }
 }
-$leasePython = @'
-import sys
-from ai_kiwoom_gateway.storage.writer_admission_lease import WindowsStorageWriterAdmissionLease
-database = sys.argv[1]
-lease = WindowsStorageWriterAdmissionLease(database).acquire()
-print("WRITER_ADMISSION_LEASE_ACQUIRED")
-'@
-$releaseLeasePython = @'
-import sys
-# The owning Python process retains this lease handle for the duration of its
-# process. This helper is only used by the bootstrap runner implementation.
-'@
 
 if (-not $PSCmdlet.ShouldProcess($database, "Insert only cursor 0 for the verified current StreamEpoch")) { return }
 Assert-HostServiceStopped
