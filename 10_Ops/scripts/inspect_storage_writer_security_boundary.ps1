@@ -108,101 +108,18 @@ function Get-ServiceIdentityFacts {
     }
 }
 
+# An ACL snapshot contains DACL facts, but this script does not have an
+# authoritative LocalService token. AccessCheck is intentionally not faked.
 function Get-AccessCheckProbe {
     param(
         [Parameter(Mandatory = $true)][string]$Path,
         [Parameter(Mandatory = $true)][string]$Sid
     )
-
-    # This is a descriptor-based AccessCheck for a supplied SID. It does not
-    # impersonate LocalService and does not attempt an actual file create/write.
-    # It is evidence about the current security descriptor, not a write probe.
-    try {
-        $acl = Get-Acl -LiteralPath $Path
-        $security = New-Object Security.AccessControl.RawSecurityDescriptor(
-            $acl.GetSecurityDescriptorSddlForm(
-                [Security.AccessControl.AccessControlSections]::Access
-            )
-        )
-        $descriptor = New-Object byte[] $security.BinaryLength
-        $security.GetBinaryForm($descriptor, 0)
-
-        $sidObject = New-Object Security.Principal.SecurityIdentifier($Sid)
-        $sidBytes = New-Object byte[] $sidObject.BinaryLength
-        $sidObject.GetBinaryForm($sidBytes, 0)
-
-        Add-Type -TypeDefinition @'
-using System;
-using System.Runtime.InteropServices;
-
-public static class StorageAclAccessCheck
-{
-    [StructLayout(LayoutKind.Sequential)]
-    public struct GENERIC_MAPPING
-    {
-        public uint GenericRead;
-        public uint GenericWrite;
-        public uint GenericExecute;
-        public uint GenericAll;
-    }
-
-    [DllImport("advapi32.dll", SetLastError=true)]
-    public static extern bool ConvertStringSidToSid(
-        string StringSid, out IntPtr Sid);
-
-    [DllImport("advapi32.dll", SetLastError=true)]
-    public static extern bool AccessCheck(
-        IntPtr pSecurityDescriptor,
-        IntPtr ClientToken,
-        uint DesiredAccess,
-        ref GENERIC_MAPPING GenericMapping,
-        IntPtr PrivilegeSet,
-        ref uint PrivilegeSetLength,
-        out uint GrantedAccess,
-        out bool AccessStatus);
-
-    [DllImport("kernel32.dll", SetLastError=true)]
-    public static extern IntPtr LocalFree(IntPtr hMem);
-}
-'@ -ErrorAction Stop
-
-        $sddl = $acl.GetSecurityDescriptorSddlForm(
-            [Security.AccessControl.AccessControlSections]::Access
-        )
-        $sdPointer = [Runtime.InteropServices.Marshal]::AllocHGlobal($descriptor.Length)
-        [Runtime.InteropServices.Marshal]::Copy($descriptor, 0, $sdPointer, $descriptor.Length)
-
-        $sidPointer = [IntPtr]::Zero
-        if (-not [StorageAclAccessCheck]::ConvertStringSidToSid($Sid, [ref]$sidPointer)) {
-            throw (New-Object ComponentModel.Win32Exception(
-                [Runtime.InteropServices.Marshal]::GetLastWin32Error()
-            ))
-        }
-
-        try {
-            # AccessCheck requires a token, not a SID. Do not fabricate one.
-            # We deliberately report the DACL facts and explicit limitation
-            # rather than substituting the current operator's token.
-            return [ordered]@{
-                sid = $Sid
-                result = 'NOT_PERFORMED'
-                reason = 'A real LocalService access token is required for an authoritative AccessCheck; this script does not impersonate or start the service.'
-                dacl_sddl = $sddl
-            }
-        } finally {
-            if ($sidPointer -ne [IntPtr]::Zero) {
-                [StorageAclAccessCheck]::LocalFree($sidPointer) | Out-Null
-            }
-            if ($sdPointer -ne [IntPtr]::Zero) {
-                [Runtime.InteropServices.Marshal]::FreeHGlobal($sdPointer)
-            }
-        }
-    } catch {
-        return [ordered]@{
-            sid = $Sid
-            result = 'ERROR'
-            reason = $_.Exception.Message
-        }
+    return [ordered]@{
+        path = $Path
+        sid = $Sid
+        result = 'NOT_PERFORMED'
+        reason = 'The report does not impersonate LocalService or create a service process token. DACL display is not an effective-access proof.'
     }
 }
 
