@@ -241,6 +241,101 @@ def test_activation_manifest_rejects_malformed_pinned_file_hashes(field):
         validate_activation_record(record, current_identity=IDENTITY)
 
 
+def _create_hash_pinned_metadata_db(path: Path, *, source_identity: str = IDENTITY, cursor: int = 132):
+    import apsw
+
+    connection = apsw.Connection(str(path))
+    connection.execute("CREATE TABLE schema_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+    connection.execute("INSERT INTO schema_meta VALUES('storage_schema_version','0.2')")
+    connection.execute(
+        "CREATE TABLE raw_capture(collector_id TEXT, collector_sequence INTEGER, payload BLOB)"
+    )
+    connection.execute(
+        "INSERT INTO raw_capture VALUES('kiwoom-openapi-windows-futures',1,X'CAFE')"
+    )
+    connection.execute(
+        "CREATE TABLE source_cursor_checkpoint(source_identity TEXT, collector_id TEXT, last_adapter_sequence INTEGER)"
+    )
+    connection.execute(
+        "INSERT INTO source_cursor_checkpoint VALUES(?,?,?)",
+        (source_identity, "kiwoom-openapi-windows-futures", cursor),
+    )
+    connection.close()
+
+
+def _pin_synthetic_database_and_sidecars(record: dict, database: Path):
+    record["database_sha256"] = hashlib.sha256(database.read_bytes()).hexdigest()
+    wal = Path(str(database) + "-wal")
+    shm = Path(str(database) + "-shm")
+    record["database_wal_sha256"] = hashlib.sha256(wal.read_bytes()).hexdigest() if wal.exists() else None
+    record["database_shm_sha256"] = hashlib.sha256(shm.read_bytes()).hexdigest() if shm.exists() else None
+
+
+def test_database_metadata_verifier_accepts_matching_db_and_absent_sidecars(tmp_path):
+    database = tmp_path / "matching-db.sqlite3"
+    _create_hash_pinned_metadata_db(database)
+    record = activation_record()
+    _pin_synthetic_database_and_sidecars(record, database)
+    assert record["database_wal_sha256"] is None
+    assert record["database_shm_sha256"] is None
+
+    _verify_database_metadata(record, str(database))
+
+
+def test_database_metadata_verifier_rejects_database_hash_mismatch(tmp_path):
+    database = tmp_path / "db-mismatch.sqlite3"
+    _create_hash_pinned_metadata_db(database)
+    record = activation_record()
+    _pin_synthetic_database_and_sidecars(record, database)
+    record["database_sha256"] = "0" * 64
+
+    with pytest.raises(StorageHostActivationError, match="DB SHA-256"):
+        _verify_database_metadata(record, str(database))
+
+
+@pytest.mark.parametrize(
+    ("sidecar_suffix", "field", "message"),
+    [
+        ("-wal", "database_wal_sha256", "WAL"),
+        ("-shm", "database_shm_sha256", "SHM"),
+    ],
+)
+def test_database_metadata_verifier_rejects_sidecar_hash_mismatch(
+    tmp_path, sidecar_suffix, field, message
+):
+    database = tmp_path / f"sidecar-{message.lower()}-mismatch.sqlite3"
+    _create_hash_pinned_metadata_db(database)
+    sidecar = Path(str(database) + sidecar_suffix)
+    sidecar.write_bytes(b"synthetic-sidecar")
+    record = activation_record()
+    _pin_synthetic_database_and_sidecars(record, database)
+    record[field] = "f" * 64
+
+    with pytest.raises(StorageHostActivationError, match=f"DB {message} changed"):
+        _verify_database_metadata(record, str(database))
+
+
+@pytest.mark.parametrize(
+    ("sidecar_suffix", "field", "message"),
+    [
+        ("-wal", "database_wal_sha256", "WAL"),
+        ("-shm", "database_shm_sha256", "SHM"),
+    ],
+)
+def test_database_metadata_verifier_rejects_sidecar_presence_change(
+    tmp_path, sidecar_suffix, field, message
+):
+    database = tmp_path / f"sidecar-{message.lower()}-presence.sqlite3"
+    _create_hash_pinned_metadata_db(database)
+    record = activation_record()
+    _pin_synthetic_database_and_sidecars(record, database)
+    sidecar = Path(str(database) + sidecar_suffix)
+    sidecar.write_bytes(b"new-sidecar")
+
+    with pytest.raises(StorageHostActivationError, match=f"DB {message} changed"):
+        _verify_database_metadata(record, str(database))
+
+
 def test_verify_database_metadata_accepts_new_epoch_zero_with_existing_raw(tmp_path):
     import apsw
 
