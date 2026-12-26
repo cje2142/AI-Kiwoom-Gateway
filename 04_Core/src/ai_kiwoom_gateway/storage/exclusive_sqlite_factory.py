@@ -23,6 +23,9 @@ from ai_kiwoom_gateway.storage.apsw_adapter import APSWConnectionAdapter
 from ai_kiwoom_gateway.storage.apsw_win32_handle import sqlite_main_db_handle
 from ai_kiwoom_gateway.storage.sequence_allocator import StoreSequenceAllocator
 from ai_kiwoom_gateway.storage.sqlite_store import SQLiteStore
+from ai_kiwoom_gateway.storage.writer_admission_lease import (
+    WindowsStorageWriterAdmissionLease,
+)
 
 _GENERIC_READ = 0x80000000
 _GENERIC_WRITE = 0x40000000
@@ -208,9 +211,13 @@ class WindowsExclusiveAPSWDatabaseFactory:
         if timeout < 0:
             raise ValueError("timeout must be non-negative")
         path = self._validate_existing_target(target)
+        admission_lease = WindowsStorageWriterAdmissionLease(path).acquire()
         reservation = None
         adapter = None
         try:
+            # This path reservation is short-lived and binds the SQLite VFS
+            # HANDLE to the approved DB file. The separate admission lease
+            # remains held for the entire Store lifetime.
             # OPEN_EXISTING and omission of FILE_SHARE_DELETE prevent path
             # replacement while the SQLite handle is opened and compared.
             reservation = self._open_existing_reservation(path)
@@ -238,14 +245,17 @@ class WindowsExclusiveAPSWDatabaseFactory:
                 raise StorageError("existing database has no compatible schema metadata") from exc
             if schema != (target.schema_version,):
                 raise StorageError("existing database schema version does not match Gate A evidence")
-            store = SQLiteStore(adapter)
+            store = SQLiteStore(adapter, admission_lease=admission_lease)
             adapter = None
+            admission_lease = None
             return store
         finally:
             if adapter is not None:
                 adapter.close()
             if reservation is not None:
                 self._close_reservation(reservation)
+            if admission_lease is not None:
+                admission_lease.release()
 
     def create_new_resources(
         self,
