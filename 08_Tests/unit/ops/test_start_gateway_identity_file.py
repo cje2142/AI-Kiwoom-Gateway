@@ -211,6 +211,7 @@ def test_manager_identity_fingerprint_accepts_canonical_uppercase_and_rejects_mi
     manager = (
         ROOT / "10_Ops" / "scripts" / "manage_storage_ingestion_host.ps1"
     ).read_text(encoding="utf-8-sig")
+    # The Manager accepts the canonical uppercase fingerprint and rejects a mismatched digest.
     start = manager.index("$identityHash = [Security.Cryptography.SHA256]::Create()")
     end = manager.index("$sourceIdentity = [string]$adapter.SourceIdentity", start)
     validation_block = manager[start:end]
