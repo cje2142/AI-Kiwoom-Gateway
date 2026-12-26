@@ -244,24 +244,26 @@ async def _verify_adapter_status(record: dict[str, Any]) -> None:
 
 
 def _verify_database_metadata(record: dict[str, Any], database_path: str) -> None:
-    """Verify approved DB and nullable sidecar file hashes before SQLite checks."""
+    """Verify the stable DB/WAL/SHM bundle around read-only SQLite checks."""
     import apsw
 
-    def file_sha256(path: Path) -> str | None:
-        if not path.exists():
-            return None
-        digest = hashlib.sha256()
-        with path.open("rb") as stream:
-            for block in iter(lambda: stream.read(1024 * 1024), b""):
-                digest.update(block)
-        return digest.hexdigest()
+    from ai_kiwoom_gateway.storage.database_file_snapshot import (
+        DatabaseFileSnapshotError,
+        capture_database_file_bundle,
+    )
 
-    database = Path(database_path)
-    if file_sha256(database) != record["database_sha256"]:
+    try:
+        before = capture_database_file_bundle(database_path)
+    except (OSError, DatabaseFileSnapshotError) as exc:
+        raise StorageHostActivationError(
+            "existing DB/WAL/SHM bundle is not exclusively stable"
+        ) from exc
+
+    if before.database.sha256 != record["database_sha256"]:
         raise StorageHostActivationError("existing DB SHA-256 differs from approved Gate A hash")
-    if file_sha256(Path(str(database) + "-wal")) != record["database_wal_sha256"]:
+    if before.wal.sha256 != record["database_wal_sha256"]:
         raise StorageHostActivationError("existing DB WAL changed after the approved preflight")
-    if file_sha256(Path(str(database) + "-shm")) != record["database_shm_sha256"]:
+    if before.shm.sha256 != record["database_shm_sha256"]:
         raise StorageHostActivationError("existing DB SHM changed after the approved preflight")
 
     connection = None
@@ -293,6 +295,17 @@ def _verify_database_metadata(record: dict[str, Any], database_path: str) -> Non
     finally:
         if connection is not None:
             connection.close()
+
+    try:
+        after = capture_database_file_bundle(database_path)
+    except (OSError, DatabaseFileSnapshotError) as exc:
+        raise StorageHostActivationError(
+            "existing DB/WAL/SHM bundle is not exclusively stable after SQLite checks"
+        ) from exc
+    if after != before:
+        raise StorageHostActivationError(
+            "existing DB/WAL/SHM bundle changed during read-only SQLite verification"
+        )
 
 
 def _require_local_service_token() -> None:
