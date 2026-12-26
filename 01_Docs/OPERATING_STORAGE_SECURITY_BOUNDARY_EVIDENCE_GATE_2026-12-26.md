@@ -145,3 +145,22 @@ The collector now:
 - Owner Windows collector execution: PENDING.
 - Actual intended G2 volume identity confirmation: PENDING Owner review.
 - Gate A: BLOCKED.
+
+
+### Source/API cross-check after implementation
+
+The implementation uses the documented Win32_Volume WMI/CIM properties:
+- Microsoft Learn identifies DeviceID as the unique identifier for a volume on the system.
+- Microsoft Learn identifies SerialNumber as a read-only UInt32 volume serial number.
+- Reference: https://learn.microsoft.com/en-us/previous-versions/windows/desktop/legacy/aa394515(v=vs.85)
+
+The Collector reads these properties using Get-CimInstance -ClassName Win32_Volume filtered by DriveLetter. It canonicalizes the actual DeviceID by removing the trailing slash and formats the UInt32 SerialNumber as eight hexadecimal digits. It deliberately labels this as a filesystem volume serial, not a disk hardware serial.
+
+Important historical limitation: G2 comments #7506185694 and #7536194526 identify the target drive letter as D: but do not include the old DeviceID or SerialNumber. A current read proves the present D: mapping, not by itself that this same underlying volume was continuously mounted since the G2 provisioning date. Owner must attest that the displayed current path is the intended G2 Storage target. The new GUID/serial pair then becomes the explicit current evidence baseline; do not backdate it as a 2026-12-09 measurement.
+
+Final implementation source at this documentation checkpoint:
+- Branch HEAD before this documentation-only update: 87d5ac2a6d5f9b6f08d3e8ca4bcc8d420fa936ee
+- Collector file SHA: 87cad4f46a084f7ed760c485eb73ef7682853caa
+- Service identity comparison string has one Windows account separator: undefined
+- Collector discovery has no SQLite connection, DB content read, ACL mutation, lock-file creation or service lifecycle action.
+- Owner PowerShell 5.1 Parser and discovery execution remain PENDING.
