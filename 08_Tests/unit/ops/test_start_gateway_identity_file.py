@@ -196,6 +196,8 @@ def test_powershell_identity_and_running_adapter_fail_closed_in_isolation(tmp_pa
         )
         run_ps(script, tmp_path)
 
+
+
 def test_manager_identity_fingerprint_accepts_canonical_uppercase_and_rejects_mismatch(tmp_path):
     import hashlib
     import shutil
