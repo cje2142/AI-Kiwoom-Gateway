@@ -305,7 +305,7 @@ finally:
             ) from close_error
     if close_succeeded:
         lease.release()
-'@@
+'@
 
 $writeResult = & $python -c $pythonWrite $database $sourceIdentity $collectorId '0'
 if ($LASTEXITCODE -ne 0) { throw "Bootstrap write failed: $writeResult" }
