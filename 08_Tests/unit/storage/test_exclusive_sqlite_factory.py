@@ -184,7 +184,7 @@ def test_factory_existing_database_never_creates_a_missing_target():
     target = Path(gettempdir()) / f"storage-open-existing-missing-{uuid4().hex}.sqlite3"
     factory = WindowsExclusiveAPSWDatabaseFactory()
     volume = factory._inspector.volume_identity(str(target.parent))
-    approved = existing_capability(target, volume, "0" * 64)
+    approved = existing_capability(target, volume)
     with pytest.raises(StorageError, match="must exist"):
         factory.open_existing_store(approved)
     assert not target.exists()
