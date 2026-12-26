@@ -76,7 +76,7 @@ def _write_service_diagnostic(
 _REQUIRED = {
     "version", "enabled", "activation_authorized", "mode", "service_name",
     "service_identity", "repository_root", "storage_root", "volume_identity",
-    "entrypoint_sha256", "schema_relative_path", "schema_version",
+    "database_sha256", "database_wal_sha256", "database_shm_sha256", "entrypoint_sha256", "schema_relative_path", "schema_version",
     "schema_git_blob_sha", "source_identity", "collector_id", "host_instance_id",
     "session_id", "config_hash", "storage_target_id", "store_factory_capability_id", "release_evidence_id",
     "database_open_authorization_id", "integrity_evidence_id",
