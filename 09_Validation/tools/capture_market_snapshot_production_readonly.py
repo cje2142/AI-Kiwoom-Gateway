@@ -63,6 +63,41 @@ def validation_resolver(source_endpoint: str, execution_enabled: bool):
     return replace(spec, enabled=True)
 
 
+_DEDICATED_PRODUCTION_DATABASE = Path(
+    r"D:\chatgpr\GatewayStorage\AI-Kiwoom-Gateway\v0.1\storage_raw.sqlite3"
+)
+
+
+def _reject_dedicated_production_database(db_path: Path) -> None:
+    """Reject the dedicated production DB before validation tools create/open it.
+
+    These one-shot validation captures own a disposable validation DB. They
+    must never be pointed at the Storage Host's dedicated production database.
+    """
+    candidate = Path(os.path.abspath(os.fspath(db_path)))
+    protected = _DEDICATED_PRODUCTION_DATABASE
+
+    if os.path.normcase(os.path.normpath(str(candidate))) == os.path.normcase(
+        os.path.normpath(str(protected))
+    ):
+        raise SystemExit(
+            "refusing dedicated production Storage DB; use a separate validation DB"
+        )
+
+    try:
+        if candidate.parent.exists():
+            resolved_candidate = candidate.parent.resolve(strict=True) / candidate.name
+            resolved_protected = protected.parent.resolve(strict=False) / protected.name
+            if os.path.normcase(os.path.normpath(str(resolved_candidate))) == os.path.normcase(
+                os.path.normpath(str(resolved_protected))
+            ):
+                raise SystemExit(
+                    "refusing dedicated production Storage DB through a resolved path alias"
+                )
+    except (OSError, RuntimeError):
+        raise SystemExit("cannot safely resolve validation DB path; refusing to continue")
+
+
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser()
     p.add_argument("--db")
@@ -117,16 +152,17 @@ async def run(args: argparse.Namespace) -> int:
 
     # Constructing the provider does not retrieve credentials. Actual credential
     # reads occur only when the issuer requests app key/secret after explicit ack.
-    secrets = create_secret_provider(args.secret_provider)
 
     now = datetime.now(timezone.utc)
     stamp = now.strftime("%Y%m%dT%H%M%SZ")
     run_dir = Path("runtime_data") / "validation" / f"market_snapshot_production_{stamp}"
     run_dir.mkdir(parents=True, exist_ok=True)
     db_path = Path(args.db) if args.db else run_dir / "raw.sqlite3"
+    _reject_dedicated_production_database(db_path)
     manifest_path = Path(args.manifest) if args.manifest else run_dir / "manifest.json"
     date_kst = datetime.now(_SEOUL).strftime("%Y%m%d")
 
+    secrets = create_secret_provider(args.secret_provider)
     transport = HttpxRestTransport()
     store = SQLiteStore.open(db_path)
     writer: StorageWriter | None = None
