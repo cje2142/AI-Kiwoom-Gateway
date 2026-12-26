@@ -76,7 +76,8 @@ def _write_service_diagnostic(
 _REQUIRED = {
     "version", "enabled", "activation_authorized", "mode", "service_name",
     "service_identity", "repository_root", "storage_root", "volume_identity",
-    "entrypoint_sha256", "schema_relative_path", "schema_version",
+    "entrypoint_sha256",
+    "schema_relative_path", "schema_version",
     "schema_git_blob_sha", "source_identity", "collector_id", "host_instance_id",
     "session_id", "config_hash", "storage_target_id", "store_factory_capability_id", "release_evidence_id",
     "database_open_authorization_id", "integrity_evidence_id",
@@ -202,11 +203,16 @@ def validate_activation_record(record: dict[str, Any], *, current_identity: str)
     ):
         _require_text(record, field)
     entrypoint_digest = record["entrypoint_sha256"]
-    if len(entrypoint_digest) != 64 or any(ch not in "0123456789abcdef" for ch in entrypoint_digest):
+    if (
+        not isinstance(entrypoint_digest, str)
+        or len(entrypoint_digest) != 64
+        or any(ch not in "0123456789abcdef" for ch in entrypoint_digest)
+    ):
         raise StorageHostActivationError("entrypoint_sha256 must be lowercase SHA-256 hex")
 
 
-async def _verify_adapter_status(record: dict[str, Any]) -> None:
+async def _read_current_adapter_status() -> dict[str, Any]:
+    """Read the live Adapter status used as the SourceIdentity trust anchor."""
     from ai_kiwoom_gateway.openapi_windows.client import OpenApiWindowsClient
 
     try:
@@ -223,10 +229,21 @@ async def _verify_adapter_status(record: dict[str, Any]) -> None:
         raise StorageHostActivationError("Adapter futures realtime registration is not ready")
     if status.get("ExecutionEnabled") is not False:
         raise StorageHostActivationError("Adapter execution must remain disabled")
+    source_identity = status.get("SourceIdentity")
+    if not isinstance(source_identity, str) or not source_identity.strip():
+        raise StorageHostActivationError("Adapter status omitted SourceIdentity")
+    sequence = status.get("AdapterSequence")
+    if not isinstance(sequence, int) or isinstance(sequence, bool) or sequence < 0:
+        raise StorageHostActivationError("Adapter status omitted a valid AdapterSequence")
+    return status
+
+
+def _verify_adapter_status(record: dict[str, Any], status: dict[str, Any]) -> None:
+    """Compare a live, previously read Adapter status with the pinned activation."""
     if status.get("SourceIdentity") != record["source_identity"]:
         raise StorageHostActivationError("current Adapter SourceIdentity changed")
     sequence = status.get("AdapterSequence")
-    if not isinstance(sequence, int) or sequence < record["initial_cursor"]:
+    if not isinstance(sequence, int) or isinstance(sequence, bool) or sequence < record["initial_cursor"]:
         raise StorageHostActivationError("Adapter sequence is behind the approved durable cursor")
 
 
@@ -338,8 +355,17 @@ def run_from_activation_file(
             raise StorageHostActivationError(
                 "entrypoint source SHA-256 does not match the approved release pin"
             )
-        adapter_identity = current_identity or record.get("source_identity")
+        # The live Adapter is the only SourceIdentity trust anchor. Never
+        # validate an activation record by comparing its identity to itself.
+        adapter_status = await _read_current_adapter_status()
+        adapter_identity = current_identity
+        if adapter_identity is not None and adapter_identity != adapter_status["SourceIdentity"]:
+            raise StorageHostActivationError(
+                "supplied Adapter SourceIdentity differs from the live Adapter status"
+            )
+        adapter_identity = adapter_status["SourceIdentity"]
         validate_activation_record(record, current_identity=adapter_identity)
+        _verify_adapter_status(record, adapter_status)
         resolved_repository_root = str(Path(repository_root).resolve())
         if os.path.normcase(resolved_repository_root) != os.path.normcase(
             str(Path(record["repository_root"]).resolve())
@@ -402,7 +428,6 @@ def run_from_activation_file(
                 "validated DB path is not the exact approved target"
             )
 
-        await _verify_adapter_status(record)
         _verify_database_metadata(record, target.database_path)
 
         schema_path = str(

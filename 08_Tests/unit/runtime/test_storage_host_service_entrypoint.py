@@ -137,6 +137,8 @@ def test_activation_manifest_fails_closed_on_gate_mismatch(field, value, message
         validate_activation_record(record, current_identity=IDENTITY)
 
 
+
+
 def test_activation_parser_rejects_duplicate_and_unknown_fields():
     content = json.dumps(activation_record())
     with pytest.raises(StorageHostActivationError, match="unknown"):
@@ -171,12 +173,29 @@ def test_service_diagnostic_records_dispatch_stage(tmp_path):
     assert report["message"] is None
 
 
-@pytest.mark.parametrize("field", ["database_wal_sha256", "database_shm_sha256", "entrypoint_sha256"])
-def test_activation_manifest_rejects_malformed_pinned_file_hashes(field):
+def test_activation_manifest_has_no_mutable_database_hash_fields():
     record = activation_record()
-    record[field] = "not-a-sha256"
-    with pytest.raises(StorageHostActivationError, match="SHA-256"):
-        validate_activation_record(record, current_identity=IDENTITY)
+    parse_activation_json(json.dumps(record))
+    validate_activation_record(record, current_identity=IDENTITY)
+
+
+def test_activation_manifest_rejects_legacy_mutable_database_hash_fields():
+    record = activation_record()
+    record["database_sha256"] = "a" * 64
+    with pytest.raises(StorageHostActivationError, match="unknown"):
+        parse_activation_json(json.dumps(record))
+
+
+def test_ops_manager_does_not_emit_mutable_database_hash_pins():
+    repository_root = Path(__file__).resolve().parents[3]
+    manager_path = repository_root / "10_Ops" / "scripts" / "manage_storage_ingestion_host.ps1"
+    manager = manager_path.read_text(encoding="utf-8-sig")
+    assert "database_sha256" not in manager
+    assert "database_wal_sha256" not in manager
+    assert "database_shm_sha256" not in manager
+    assert "entrypoint_sha256=$entrypointHash" in manager
+
+
 
 
 def test_verify_database_metadata_accepts_new_epoch_zero_with_existing_raw(tmp_path):
@@ -263,23 +282,29 @@ def test_storage_host_accepts_zero_cursor_for_new_epoch_with_existing_raw(tmp_pa
     connection = apsw.Connection(str(database))
     connection.execute("CREATE TABLE schema_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
     connection.execute("INSERT INTO schema_meta VALUES('storage_schema_version','0.2')")
+    collector_id = "kiwoom-openapi-windows-futures"
     connection.execute("CREATE TABLE raw_capture(collector_id TEXT, collector_sequence INTEGER)")
     connection.executemany(
-        "INSERT INTO raw_capture VALUES('collector', ?)",
-        ((sequence,) for sequence in range(1, 133)),
+        "INSERT INTO raw_capture VALUES(?, ?)",
+        ((collector_id, sequence) for sequence in range(1, 133)),
     )
     connection.execute(
         "CREATE TABLE source_cursor_checkpoint(source_identity TEXT, collector_id TEXT, last_adapter_sequence INTEGER)"
     )
-    connection.execute("INSERT INTO source_cursor_checkpoint VALUES('new-epoch','collector',0)")
+    connection.execute(
+        "INSERT INTO source_cursor_checkpoint VALUES(?,?,?)",
+        ("new-epoch", collector_id, 0),
+    )
     connection.close()
 
-    record = {
-        "source_identity": "new-epoch",
-        "collector_id": "collector",
-        "initial_cursor": 0,
-        "initial_raw_count": 132,
-    }
+    record = activation_record()
+    record.update(
+        {
+            "source_identity": "new-epoch",
+            "initial_cursor": 0,
+            "initial_raw_count": 132,
+        }
+    )
 
     _verify_database_metadata(record, str(database))
 
@@ -316,17 +341,17 @@ def test_entrypoint_connects_to_scm_before_activation_preflight(monkeypatch, tmp
 
 
 @pytest.mark.asyncio
-async def test_adapter_status_verification_awaits_inside_running_event_loop(monkeypatch):
+async def test_live_adapter_status_is_the_source_identity_trust_anchor(monkeypatch):
     import ai_kiwoom_gateway.runtime.storage_host_service_entrypoint as entrypoint
 
     calls = []
 
     class FakeAdapterClient:
         def __init__(self, **kwargs):
-            calls.append(("init", kwargs))
+            calls.append("init")
 
         async def status(self):
-            calls.append(("status",))
+            calls.append("status")
             return {
                 "State": "READY",
                 "Connected": True,
@@ -337,19 +362,98 @@ async def test_adapter_status_verification_awaits_inside_running_event_loop(monk
             }
 
         async def aclose(self):
-            calls.append(("close",))
+            calls.append("close")
 
     monkeypatch.setattr(
         "ai_kiwoom_gateway.openapi_windows.client.OpenApiWindowsClient",
         FakeAdapterClient,
     )
 
-    await entrypoint._verify_adapter_status({
-        "source_identity": IDENTITY,
-        "initial_cursor": 132,
-    })
+    status = await entrypoint._read_current_adapter_status()
+    assert status["SourceIdentity"] == IDENTITY
+    assert calls == ["init", "status", "close"]
 
-    assert [item[0] for item in calls] == ["init", "status", "close"]
+
+def test_entrypoint_does_not_fallback_to_activation_identity(monkeypatch, tmp_path):
+    import ai_kiwoom_gateway.runtime.storage_host_service_entrypoint as entrypoint
+
+    source = Path(entrypoint.__file__).read_text(encoding="utf-8")
+    assert "current_identity or record.get(\"source_identity\")" not in source
+    assert "adapter_status = await _read_current_adapter_status()" in source
+    assert "validate_activation_record(record, current_identity=adapter_identity)" in source
+    assert "_verify_adapter_status(record, adapter_status)" in source
+
+
+def test_adapter_status_verifier_rejects_identity_mismatch():
+    import ai_kiwoom_gateway.runtime.storage_host_service_entrypoint as entrypoint
+
+    record = {"source_identity": IDENTITY, "initial_cursor": 132}
+    live_status = {
+        "SourceIdentity": "different-installation/different-epoch",
+        "AdapterSequence": 132,
+    }
+    with pytest.raises(StorageHostActivationError, match="SourceIdentity changed"):
+        entrypoint._verify_adapter_status(record, live_status)
+
+
+def test_adapter_status_verifier_rejects_sequence_behind_cursor():
+    import ai_kiwoom_gateway.runtime.storage_host_service_entrypoint as entrypoint
+
+    record = {"source_identity": IDENTITY, "initial_cursor": 132}
+    live_status = {"SourceIdentity": IDENTITY, "AdapterSequence": 131}
+    with pytest.raises(StorageHostActivationError, match="behind the approved durable cursor"):
+        entrypoint._verify_adapter_status(record, live_status)
+
+
+def test_adapter_status_verifier_rejects_boolean_sequence():
+    import ai_kiwoom_gateway.runtime.storage_host_service_entrypoint as entrypoint
+
+    record = {"source_identity": IDENTITY, "initial_cursor": 0}
+    live_status = {"SourceIdentity": IDENTITY, "AdapterSequence": True}
+    with pytest.raises(StorageHostActivationError, match="behind the approved durable cursor"):
+        entrypoint._verify_adapter_status(record, live_status)
+
+
+def test_adapter_status_verifier_accepts_exact_live_identity_and_sequence():
+    import ai_kiwoom_gateway.runtime.storage_host_service_entrypoint as entrypoint
+
+    record = {"source_identity": IDENTITY, "initial_cursor": 132}
+    live_status = {"SourceIdentity": IDENTITY, "AdapterSequence": 132}
+    entrypoint._verify_adapter_status(record, live_status)
+
+
+
+@pytest.mark.asyncio
+async def test_read_current_adapter_status_requires_ready_read_only_identity(monkeypatch):
+    import ai_kiwoom_gateway.runtime.storage_host_service_entrypoint as entrypoint
+
+    calls = []
+
+    class FakeAdapterClient:
+        def __init__(self, **kwargs):
+            calls.append("init")
+
+        async def status(self):
+            calls.append("status")
+            return {
+                "State": "READY",
+                "Connected": True,
+                "RealtimeRegistered": True,
+                "ExecutionEnabled": False,
+                "SourceIdentity": IDENTITY,
+                "AdapterSequence": 132,
+            }
+
+        async def aclose(self):
+            calls.append("close")
+
+    monkeypatch.setattr(
+        "ai_kiwoom_gateway.openapi_windows.client.OpenApiWindowsClient",
+        FakeAdapterClient,
+    )
+    status = await entrypoint._read_current_adapter_status()
+    assert status["SourceIdentity"] == IDENTITY
+    assert calls == ["init", "status", "close"]
 
 
 def test_service_failure_report_preserves_wrapped_root_cause(tmp_path):
