@@ -78,7 +78,7 @@ async def run(args: argparse.Namespace) -> int:
     if manifest.get("execution_enabled") is not False:
         raise SystemExit("execution must remain disabled")
 
-    conn = sqlite3.connect(args.db)
+    conn = sqlite3.connect(f"{Path(args.db).resolve().as_uri()}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
 
     def record(capture_id: str) -> dict:
