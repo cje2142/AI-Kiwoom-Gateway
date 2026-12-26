@@ -20,6 +20,7 @@ $runtimeRoot = Join-Path $env:ProgramData 'AIKG-StorageHost-v0.1'
 $activationFile = Join-Path $runtimeRoot 'activation.json'
 $entrypoint = Join-Path $repo '04_Core\src\ai_kiwoom_gateway\runtime\storage_host_service_entrypoint.py'
 $metadataHelper = Join-Path $repo '10_Ops\scripts\g5_readonly_db_metadata.py'
+$snapshotHelper = Join-Path $repo '10_Ops\scripts\g5_readonly_db_file_bundle.py'
 $schema = Join-Path $repo '04_Core\storage\schema_v0.2.sql'
 $schemaBlob = 'b3875222347ad71d43ffc62a5744a1719940655b'
 $volumeIdentity = '\\?\volume{3dd8b79b-0000-0000-0000-100000000000}'
@@ -86,7 +87,7 @@ if ($branch -cne 'feat/g1-personal-minimum-20261223') { throw "Unexpected branch
 $dirty = & git @gitArgs status --porcelain --untracked-files=all
 if ($LASTEXITCODE -ne 0 -or $dirty) { throw 'Repository worktree must be clean at ExpectedHead.' }
 
-foreach ($path in @($python, $database, $entrypoint, $metadataHelper, $schema)) {
+foreach ($path in @($python, $database, $entrypoint, $metadataHelper, $snapshotHelper, $schema)) {
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Required reviewed input is missing: $path" }
 }
 Assert-NoReparsePath -Path $python
@@ -251,9 +252,37 @@ if ($adapterSequence -lt $cursor -or ($adapterSequence - $cursor) -gt 4096) {
 $schemaGitBlob = (& git @gitArgs hash-object --path=04_Core/storage/schema_v0.2.sql -- $schema).Trim()
 if ($LASTEXITCODE -ne 0 -or $schemaGitBlob -cne $schemaBlob) { throw 'Reviewed schema Git blob pin mismatch.' }
 $entrypointHash = (Get-FileHash -LiteralPath $entrypoint -Algorithm SHA256).Hash.ToLowerInvariant()
-$databaseHash = (Get-FileHash -LiteralPath $database -Algorithm SHA256).Hash.ToLowerInvariant()
-$walHash = Get-OptionalSha256 ($database + '-wal')
-$shmHash = Get-OptionalSha256 ($database + '-shm')
+
+# Capture the complete DB/WAL/SHM file bundle under Win32 FILE_SHARE_NONE
+# handles, read the SQLite metadata once more, then require a second identical
+# exclusive bundle sample before pinning the manifest.
+$snapshotBeforeText = & $python $snapshotHelper $database
+if ($LASTEXITCODE -ne 0) {
+    throw "Stable DB/WAL/SHM snapshot preflight failed: $snapshotBeforeText"
+}
+$snapshotBefore = $snapshotBeforeText | ConvertFrom-Json
+$metadataBeforeSnapshot = $metadata
+$metadataAfterSnapshot = Get-ReadOnlyDatabaseMetadata -Identity $sourceIdentity
+if ($metadataAfterSnapshot.integrity -cne 'ok' -or $metadataAfterSnapshot.schema -cne '0.2' -or
+    [int]$metadataAfterSnapshot.cursor_count -ne 1 -or $null -eq $metadataAfterSnapshot.cursor -or
+    [int64]$metadataAfterSnapshot.cursor -ne [int64]$metadataBeforeSnapshot.cursor -or
+    [int]$metadataAfterSnapshot.raw_count -ne [int]$metadataBeforeSnapshot.raw_count) {
+    throw 'DB metadata/cursor changed while establishing the stable activation baseline.'
+}
+$snapshotAfterText = & $python $snapshotHelper $database
+if ($LASTEXITCODE -ne 0) {
+    throw "Stable DB/WAL/SHM snapshot recheck failed: $snapshotAfterText"
+}
+$snapshotAfter = $snapshotAfterText | ConvertFrom-Json
+foreach ($field in @('database_sha256', 'database_wal_sha256', 'database_shm_sha256')) {
+    if ($snapshotBefore.$field -cne $snapshotAfter.$field) {
+        throw "DB/WAL/SHM file bundle changed during activation preflight: $field"
+    }
+}
+$databaseHash = [string]$snapshotAfter.database_sha256
+$walHash = $snapshotAfter.database_wal_sha256
+$shmHash = $snapshotAfter.database_shm_sha256
+$metadata = $metadataAfterSnapshot
 $volumeRoot = [IO.Path]::GetPathRoot($database)
 if (-not ([IO.DriveInfo]::new($volumeRoot)).IsReady) { throw 'Approved Storage volume is not ready.' }
 $driveLetter = $volumeRoot.TrimEnd('\')
