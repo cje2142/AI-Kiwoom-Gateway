@@ -16,6 +16,9 @@ from ai_kiwoom_gateway.storage.exclusive_sqlite_factory import (
     WindowsExclusiveAPSWDatabaseFactory,
     open_approved_existing_database,
 )
+from ai_kiwoom_gateway.storage.writer_admission_lease import (
+    WindowsStorageWriterAdmissionLease,
+)
 
 
 def capability(path: Path, volume: str = "VOL-TEST") -> ApprovedNewDatabaseTarget:
@@ -188,3 +191,68 @@ def test_factory_existing_database_never_creates_a_missing_target():
     with pytest.raises(StorageError, match="must exist"):
         factory.open_existing_store(approved)
     assert not target.exists()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows exclusive admission lease semantics only")
+def test_writer_admission_lease_blocks_second_holder_and_releases():
+    database = Path(gettempdir()) / f"storage-admission-{uuid4().hex}.sqlite3"
+    database.touch()
+    first = WindowsStorageWriterAdmissionLease(database).acquire()
+    second = WindowsStorageWriterAdmissionLease(database)
+    try:
+        assert first.acquired is True
+        assert first.identity is not None
+        with pytest.raises(StorageError, match="another Storage Writer"):
+            second.acquire()
+    finally:
+        first.release()
+    assert first.acquired is False
+    assert first.identity is None
+    with WindowsStorageWriterAdmissionLease(database):
+        pass
+    database.unlink(missing_ok=True)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows existing DB + SQLite writer admission semantics only")
+def test_factory_holds_admission_lease_until_store_connection_closes():
+    target = Path(gettempdir()) / f"storage-admission-store-{uuid4().hex}.sqlite3"
+    factory = WindowsExclusiveAPSWDatabaseFactory()
+    volume = factory._inspector.volume_identity(str(target.parent))
+    resources = factory.create_new_resources(capability(target, volume))
+    try:
+        resources.store.initialize_schema(
+            Path("04_Core/storage/schema_v0.2.sql"),
+            expected_version="0.2",
+        )
+    finally:
+        resources.close()
+
+    store = factory.open_existing_store(existing_capability(target, volume))
+    contender = WindowsStorageWriterAdmissionLease(target)
+    try:
+        assert getattr(store, "_admission_lease") is not None
+        with pytest.raises(StorageError, match="another Storage Writer"):
+            contender.acquire()
+        assert store.connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    finally:
+        store.close()
+
+    with WindowsStorageWriterAdmissionLease(target):
+        pass
+    target.unlink(missing_ok=True)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows lease lifetime with SQLite open only")
+def test_sqlite_wal_files_remain_usable_while_writer_admission_lease_is_held(tmp_path):
+    import apsw
+
+    database = tmp_path / "wal-under-admission.sqlite3"
+    connection = apsw.Connection(str(database))
+    try:
+        connection.execute("PRAGMA journal_mode=WAL")
+        connection.execute("CREATE TABLE sample(value INTEGER)")
+        with WindowsStorageWriterAdmissionLease(database):
+            connection.execute("INSERT INTO sample VALUES(1)")
+            assert connection.execute("SELECT value FROM sample").fetchall() == [(1,)]
+    finally:
+        connection.close()
