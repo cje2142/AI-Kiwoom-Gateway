@@ -62,7 +62,7 @@ function Get-PathFacts {
                 } catch {
                     $null
                 }
-                type = [string]$_.AccessControlType
+                'type' = [string]$_.AccessControlType
                 rights = [string]$_.FileSystemRights
                 inheritance = [string]$_.InheritanceFlags
                 propagation = [string]$_.PropagationFlags
