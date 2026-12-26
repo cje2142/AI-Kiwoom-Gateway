@@ -220,6 +220,69 @@ def test_activation_manifest_rejects_missing_required_hash_fields(field):
         parse_activation_json(json.dumps(record))
 
 
+def test_verify_database_metadata_accepts_matching_db_hash_and_null_sidecars(tmp_path):
+    import apsw
+
+    database = tmp_path / "manifest-contract.sqlite3"
+    connection = apsw.Connection(str(database))
+    connection.execute("CREATE TABLE schema_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+    connection.execute("INSERT INTO schema_meta VALUES('storage_schema_version','0.2')")
+    connection.execute("CREATE TABLE raw_capture(collector_id TEXT, collector_sequence INTEGER, payload BLOB)")
+    connection.execute("INSERT INTO raw_capture VALUES('kiwoom-openapi-windows-futures',1,X'CAFE')")
+    connection.execute("CREATE TABLE source_cursor_checkpoint(source_identity TEXT, collector_id TEXT, last_adapter_sequence INTEGER)")
+    connection.execute("INSERT INTO source_cursor_checkpoint VALUES(?,?,?)", (IDENTITY, "kiwoom-openapi-windows-futures", 132))
+    connection.close()
+
+    record = activation_record()
+    record["database_sha256"] = hashlib.sha256(database.read_bytes()).hexdigest()
+    record["database_wal_sha256"] = None
+    record["database_shm_sha256"] = None
+    _verify_database_metadata(record, str(database))
+
+
+def test_verify_database_metadata_rejects_database_hash_mismatch(tmp_path):
+    import apsw
+
+    database = tmp_path / "manifest-contract-db-mismatch.sqlite3"
+    connection = apsw.Connection(str(database))
+    connection.execute("CREATE TABLE schema_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+    connection.execute("INSERT INTO schema_meta VALUES('storage_schema_version','0.2')")
+    connection.execute("CREATE TABLE raw_capture(collector_id TEXT, collector_sequence INTEGER, payload BLOB)")
+    connection.execute("CREATE TABLE source_cursor_checkpoint(source_identity TEXT, collector_id TEXT, last_adapter_sequence INTEGER)")
+    connection.execute("INSERT INTO source_cursor_checkpoint VALUES(?,?,?)", (IDENTITY, "kiwoom-openapi-windows-futures", 132))
+    connection.close()
+
+    record = activation_record()
+    record["database_sha256"] = "0" * 64
+    record["database_wal_sha256"] = None
+    record["database_shm_sha256"] = None
+    with pytest.raises(StorageHostActivationError, match="DB SHA-256"):
+        _verify_database_metadata(record, str(database))
+
+
+@pytest.mark.parametrize("sidecar_name,field", [("-wal", "database_wal_sha256"), ("-shm", "database_shm_sha256")])
+def test_verify_database_metadata_rejects_sidecar_hash_mismatch(tmp_path, sidecar_name, field):
+    import apsw
+
+    database = tmp_path / "manifest-contract-sidecar-mismatch.sqlite3"
+    connection = apsw.Connection(str(database))
+    connection.execute("CREATE TABLE schema_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+    connection.execute("INSERT INTO schema_meta VALUES('storage_schema_version','0.2')")
+    connection.execute("CREATE TABLE raw_capture(collector_id TEXT, collector_sequence INTEGER, payload BLOB)")
+    connection.execute("CREATE TABLE source_cursor_checkpoint(source_identity TEXT, collector_id TEXT, last_adapter_sequence INTEGER)")
+    connection.execute("INSERT INTO source_cursor_checkpoint VALUES(?,?,?)", (IDENTITY, "kiwoom-openapi-windows-futures", 132))
+    connection.close()
+
+    sidecar = Path(str(database) + sidecar_name)
+    sidecar.write_bytes(b"synthetic-sidecar")
+    record = activation_record()
+    record["database_sha256"] = hashlib.sha256(database.read_bytes()).hexdigest()
+    record["database_wal_sha256"] = None
+    record["database_shm_sha256"] = None
+    record[field] = hashlib.sha256(b"different-sidecar").hexdigest()
+    with pytest.raises(StorageHostActivationError, match="changed after the approved preflight"):
+        _verify_database_metadata(record, str(database))
+
 def test_verify_database_metadata_accepts_new_epoch_zero_with_existing_raw(tmp_path):
     import apsw
 
