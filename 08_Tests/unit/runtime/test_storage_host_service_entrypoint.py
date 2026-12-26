@@ -171,11 +171,40 @@ def test_service_diagnostic_records_dispatch_stage(tmp_path):
     assert report["message"] is None
 
 
-@pytest.mark.parametrize("field", ["database_wal_sha256", "database_shm_sha256", "entrypoint_sha256"])
-def test_activation_manifest_rejects_malformed_pinned_file_hashes(field):
+@pytest.mark.parametrize("field", ["database_wal_sha256", "database_shm_sha256"])
+def test_activation_manifest_accepts_absent_optional_database_file_hashes(field):
+    record = activation_record()
+    validate_activation_record(record, current_identity=IDENTITY)
+    assert field not in record
+
+
+@pytest.mark.parametrize("field", ["database_wal_sha256", "database_shm_sha256"])
+def test_activation_manifest_rejects_malformed_optional_database_file_hashes(field):
     record = activation_record()
     record[field] = "not-a-sha256"
-    with pytest.raises(StorageHostActivationError, match="SHA-256"):
+    with pytest.raises(StorageHostActivationError, match=f"{field}.*SHA-256"):
+        validate_activation_record(record, current_identity=IDENTITY)
+
+
+@pytest.mark.parametrize("field", ["database_wal_sha256", "database_shm_sha256"])
+def test_activation_manifest_accepts_valid_optional_database_file_hashes(field):
+    record = activation_record()
+    record[field] = "a" * 64
+    validate_activation_record(record, current_identity=IDENTITY)
+
+
+@pytest.mark.parametrize("field", ["database_wal_sha256", "database_shm_sha256"])
+def test_activation_manifest_rejects_uppercase_optional_database_file_hashes(field):
+    record = activation_record()
+    record[field] = "A" * 64
+    with pytest.raises(StorageHostActivationError, match=f"{field}.*SHA-256"):
+        validate_activation_record(record, current_identity=IDENTITY)
+
+
+def test_activation_manifest_rejects_malformed_entrypoint_hash():
+    record = activation_record()
+    record["entrypoint_sha256"] = "not-a-sha256"
+    with pytest.raises(StorageHostActivationError, match="entrypoint_sha256.*SHA-256"):
         validate_activation_record(record, current_identity=IDENTITY)
 
 
