@@ -258,8 +258,13 @@ class _LockedFile:
     def close(self) -> None:
         if self.closed:
             return
+        try:
+            os.close(self.fd)
+        except OSError as exc:
+            raise DatabaseFileSnapshotError(
+                f"failed to release exclusive file handle: {self.path.name}"
+            ) from exc
         self.closed = True
-        os.close(self.fd)
 
 
 class _DatabaseFileBundleLock:
@@ -311,9 +316,14 @@ class _DatabaseFileBundleLock:
             self._assert_sidecar_presence()
             self._snapshot = snapshot
             return snapshot
-        except Exception:
-            self.close()
-            raise
+        except Exception as exc:
+            try:
+                self.close()
+            except Exception as close_exc:
+                raise DatabaseFileSnapshotError(
+                    "snapshot failed and one or more exclusive handles could not be released"
+                ) from close_exc
+            raise exc
 
     def _assert_sidecar_presence(self) -> None:
         expected_wal = self.wal is not None
@@ -344,15 +354,27 @@ class _DatabaseFileBundleLock:
 
     def close(self) -> None:
         # Release in reverse acquisition order, including partial acquisition.
-        for member in (self.shm, self.wal, self.database):
-            if member is not None:
+        errors: list[BaseException] = []
+        for attribute in ("shm", "wal", "database"):
+            member = getattr(self, attribute)
+            if member is None:
+                continue
+            try:
+                member.close()
+            except Exception as exc:
+                errors.append(exc)
                 try:
                     member.close()
-                except OSError:
-                    pass
-        self.shm = None
-        self.wal = None
-        self.database = None
+                except Exception as retry_exc:
+                    errors.append(retry_exc)
+                else:
+                    setattr(self, attribute, None)
+            else:
+                setattr(self, attribute, None)
+        if errors:
+            raise DatabaseFileSnapshotError(
+                "failed to release one or more exclusive DB file-bundle handles"
+            ) from errors[-1]
 
 
 @contextmanager
