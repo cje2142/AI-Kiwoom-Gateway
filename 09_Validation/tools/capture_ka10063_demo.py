@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import argparse
 import asyncio
 import json
@@ -9,6 +10,37 @@ import platform
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
+
+_DEDICATED_PRODUCTION_DATABASE = Path("D:\\chatgpr\\GatewayStorage\\AI-Kiwoom-Gateway\\v0.1\\storage_raw.sqlite3")
+
+
+def _reject_dedicated_production_database(db_path: Path) -> None:
+    candidate = Path(os.path.normcase(os.path.normpath(os.path.abspath(str(db_path)))))
+    protected = Path(
+        os.path.normcase(
+            os.path.normpath(os.path.abspath(str(_DEDICATED_PRODUCTION_DATABASE)))
+        )
+    )
+    if candidate == protected:
+        raise SystemExit(
+            "demo validation DB cannot target the dedicated production Storage DB"
+        )
+    if candidate.parent.exists():
+        try:
+            resolved_parent = candidate.parent.resolve(strict=True)
+            resolved_protected_parent = _DEDICATED_PRODUCTION_DATABASE.parent.resolve(
+                strict=True
+            )
+        except (OSError, RuntimeError) as exc:
+            raise SystemExit(
+                "cannot safely resolve demo validation DB parent; refusing open"
+            ) from exc
+        if os.path.normcase(str(resolved_parent)) == os.path.normcase(
+            str(resolved_protected_parent)
+        ):
+            raise SystemExit(
+                "demo validation DB cannot target the dedicated production Storage DB"
+            )
 from uuid import uuid4
 
 from ai_kiwoom_gateway.auth.kiwoom_issuer import KiwoomTokenIssuer
@@ -76,6 +108,7 @@ async def run(args: argparse.Namespace) -> int:
     db_path = Path(args.db) if args.db else (
         Path("runtime_data") / "validation" / f"ka10063_demo_{stamp}.sqlite3"
     )
+    _reject_dedicated_production_database(db_path)
     db_path.parent.mkdir(parents=True, exist_ok=True)
 
     transport = HttpxRestTransport()
