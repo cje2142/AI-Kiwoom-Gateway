@@ -98,14 +98,19 @@ class ApprovedExistingDatabaseTarget:
 
 @dataclass
 class APSWStorageResources:
-    """One connection owner and its Store/Allocator facades."""
+    """One connection and admission-lease owner for Store/Allocator facades."""
 
     connection: APSWConnectionAdapter
     store: SQLiteStore
     allocator: StoreSequenceAllocator
+    admission_lease: Any | None = None
 
     def close(self) -> None:
         self.connection.close()
+        lease = self.admission_lease
+        if lease is not None:
+            lease.release()
+            self.admission_lease = None
 
 
 class WindowsExclusiveAPSWDatabaseFactory:
@@ -291,9 +296,11 @@ class WindowsExclusiveAPSWDatabaseFactory:
         if timeout < 0 or range_size <= 0:
             raise ValueError("timeout must be non-negative and range_size positive")
         path = self._validate_target(target)
+        admission_lease = WindowsStorageWriterAdmissionLease(path).acquire()
         reservation = None
         adapter = None
         created = False
+        lease_transferred = False
         try:
             reservation = self._create_reservation(path)
             created = True
@@ -304,44 +311,61 @@ class WindowsExclusiveAPSWDatabaseFactory:
                 flags=apsw.SQLITE_OPEN_READWRITE | apsw.SQLITE_OPEN_CREATE,
             )
             adapter = APSWConnectionAdapter(raw)
-            # Apply the configured busy timeout on the exact SQLite connection.
             adapter.set_busy_timeout(int(timeout * 1000))
             sqlite_handle = sqlite_main_db_handle(raw)
             sqlite_identity = self._file_identity(sqlite_handle)
             if sqlite_identity != reserved_identity:
                 raise StorageError("SQLite-owned main DB HANDLE does not match CREATE_NEW reservation")
 
-            store = SQLiteStore(adapter, metrics=metrics)
+            store = SQLiteStore(adapter, admission_lease=admission_lease, metrics=metrics)
             allocator = StoreSequenceAllocator(adapter, range_size=range_size, metrics=metrics)
-            resources = APSWStorageResources(connection=adapter, store=store, allocator=allocator)
+            resources = APSWStorageResources(
+                connection=adapter,
+                store=store,
+                allocator=allocator,
+                admission_lease=admission_lease,
+            )
+            adapter = None
+            lease_transferred = True
 
-            # Keep reservation open until live SQLite HANDLE identity is proven.
+            # Keep the admission lease for the complete connection lifetime.
+            # The short-lived CREATE_NEW reservation may now be released.
             self._close_reservation(reservation)
             reservation = None
             return resources
         except Exception as exc:
+            close_error = None
             if adapter is not None:
                 try:
                     adapter.close()
-                except Exception:
-                    pass
-            close_error = None
+                except Exception as adapter_exc:
+                    close_error = adapter_exc
             if reservation is not None:
                 try:
                     self._close_reservation(reservation)
-                except Exception as close_exc:
-                    close_error = close_exc
-            if created and close_error is None:
+                except Exception as reservation_exc:
+                    if close_error is None:
+                        close_error = reservation_exc
+            if close_error is None:
+                if created:
+                    try:
+                        if path.exists():
+                            path.unlink()
+                    except OSError as cleanup_exc:
+                        close_error = cleanup_exc
+            if not lease_transferred and close_error is None:
                 try:
-                    if path.exists():
-                        path.unlink()
-                except OSError as cleanup_exc:
-                    raise StorageError("factory failed and safe new-file cleanup was not possible") from cleanup_exc
+                    admission_lease.release()
+                except Exception as lease_exc:
+                    close_error = lease_exc
             if close_error is not None:
-                raise StorageError("factory failed and reservation HANDLE close failed; manual inspection required") from close_error
+                raise StorageError(
+                    "new DB Factory cleanup failed; writer admission lease retained where possible"
+                ) from close_error
             if isinstance(exc, (FileExistsError, ValueError, StorageError)):
                 raise
             raise StorageError("failed to create exclusive APSW Storage resources") from exc
+
 
 
 def open_approved_existing_database(*_args, **_kwargs):
