@@ -22,7 +22,7 @@ SEOUL = ZoneInfo("Asia/Seoul")
 
 
 def _load_capture(db_path: Path) -> dict[str, Any]:
-    conn = sqlite3.connect(str(db_path))
+    conn = sqlite3.connect(f"{Path(str(db_path)).resolve().as_uri()}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     try:
         row = conn.execute(
