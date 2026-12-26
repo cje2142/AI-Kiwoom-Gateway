@@ -143,18 +143,12 @@ def test_activation_manifest_fails_closed_on_gate_mismatch(field, value, message
 
 def test_activation_manifest_has_no_mutable_database_hash_fields():
     record = activation_record()
-    record.pop("database_sha256", None)
-    record.pop("database_wal_sha256", None)
-    record.pop("database_shm_sha256", None)
     parse_activation_json(json.dumps(record))
     validate_activation_record(record, current_identity=IDENTITY)
 
 
 def test_activation_manifest_rejects_legacy_mutable_database_hash_fields():
     record = activation_record()
-    record.pop("database_sha256", None)
-    record.pop("database_wal_sha256", None)
-    record.pop("database_shm_sha256", None)
     record["database_sha256"] = "a" * 64
     with pytest.raises(StorageHostActivationError, match="unknown"):
         parse_activation_json(json.dumps(record))
