@@ -304,6 +304,9 @@ def test_verify_database_metadata_accepts_new_epoch_zero_with_existing_raw(tmp_p
     record["initial_cursor"] = 0
     record["initial_raw_count"] = 0
 
+    record["database_sha256"] = hashlib.sha256(database.read_bytes()).hexdigest()
+    record["database_wal_sha256"] = None
+    record["database_shm_sha256"] = None
     _verify_database_metadata(record, str(database))
 
 
@@ -326,6 +329,9 @@ def test_verify_database_metadata_rejects_cursor_mismatch(tmp_path):
     record["source_identity"] = IDENTITY
     record["initial_cursor"] = 0
     record["initial_raw_count"] = 0
+    record["database_sha256"] = hashlib.sha256(database.read_bytes()).hexdigest()
+    record["database_wal_sha256"] = None
+    record["database_shm_sha256"] = None
 
     with pytest.raises(StorageHostActivationError, match="durable cursor"):
         _verify_database_metadata(record, str(database))
