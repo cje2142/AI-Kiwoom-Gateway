@@ -68,7 +68,7 @@ def main() -> int:
 
     freeze = json.loads(Path(args.freeze).read_text(encoding="utf-8"))
 
-    conn = sqlite3.connect(args.db)
+    conn = sqlite3.connect(f"{Path(args.db).resolve().as_uri()}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     try:
         row = conn.execute(
