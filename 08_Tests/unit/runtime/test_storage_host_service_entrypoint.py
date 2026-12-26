@@ -512,11 +512,24 @@ async def test_live_adapter_status_is_the_source_identity_trust_anchor(monkeypat
     assert calls == ["init", "status", "close"]
 
 
-def test_adapter_status_verifier_rejects_activation_identity_mismatch():
+def test_entrypoint_does_not_fallback_to_activation_identity(monkeypatch, tmp_path):
+    import ai_kiwoom_gateway.runtime.storage_host_service_entrypoint as entrypoint
+
+    source = Path(entrypoint.__file__).read_text(encoding="utf-8")
+    assert "current_identity or record.get(\"source_identity\")" not in source
+    assert "adapter_status = await _read_current_adapter_status()" in source
+    assert "validate_activation_record(record, current_identity=adapter_identity)" in source
+    assert "_verify_adapter_status(record, adapter_status)" in source
+
+
+def test_adapter_status_verifier_rejects_identity_mismatch():
     import ai_kiwoom_gateway.runtime.storage_host_service_entrypoint as entrypoint
 
     record = {"source_identity": IDENTITY, "initial_cursor": 132}
-    live_status = {"SourceIdentity": "different-installation/different-epoch", "AdapterSequence": 132}
+    live_status = {
+        "SourceIdentity": "different-installation/different-epoch",
+        "AdapterSequence": 132,
+    }
     with pytest.raises(StorageHostActivationError, match="SourceIdentity changed"):
         entrypoint._verify_adapter_status(record, live_status)
 
@@ -537,16 +550,6 @@ def test_adapter_status_verifier_rejects_boolean_sequence():
     live_status = {"SourceIdentity": IDENTITY, "AdapterSequence": True}
     with pytest.raises(StorageHostActivationError, match="behind the approved durable cursor"):
         entrypoint._verify_adapter_status(record, live_status)
-
-
-def test_entrypoint_does_not_fallback_to_activation_identity(monkeypatch, tmp_path):
-    import ai_kiwoom_gateway.runtime.storage_host_service_entrypoint as entrypoint
-
-    source = Path(entrypoint.__file__).read_text(encoding="utf-8")
-    assert "current_identity or record.get(\"source_identity\")" not in source
-    assert "adapter_status = await _read_current_adapter_status()" in source
-    assert "validate_activation_record(record, current_identity=adapter_identity)" in source
-    assert "_verify_adapter_status(record, adapter_status)" in source
 
 
 def test_adapter_status_verifier_accepts_exact_live_identity_and_sequence():
