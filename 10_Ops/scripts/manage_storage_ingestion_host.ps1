@@ -139,7 +139,7 @@ $identityHash = [Security.Cryptography.SHA256]::Create()
 try {
     $identityFingerprint = ([BitConverter]::ToString(
         $identityHash.ComputeHash([Text.Encoding]::UTF8.GetBytes($installationId))
-    )).Replace('-', '').ToLowerInvariant()
+    )).Replace('-', '')
 } finally { $identityHash.Dispose() }
 if ($identityFingerprint -cne [string]$ownerIdentity.source_installation_id_sha256) {
     throw 'Owner IdentityFile fingerprint mismatch.'
