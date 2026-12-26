@@ -19,8 +19,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-# The legacy ExpectedVolumeIdentity argument is intentionally absent because
-# it did not distinguish the volume GUID path from the filesystem volume serial.
+# Keep the volume GUID path and filesystem volume serial as separate values.
 $serviceIdentity = 'NT AUTHORITY\LOCAL SERVICE'
 $serviceIdentity = 'NT AUTHORITY\\LOCAL SERVICE'
 if ([string]::IsNullOrWhiteSpace($StorageRoot)) {
@@ -181,6 +180,9 @@ function Get-VolumeIdentityFacts {
         throw "Win32_Volume returned an unexpected DeviceID format for $driveLetter."
     }
 
+    if ($null -eq $volumeRecord.SerialNumber) {
+        throw "Win32_Volume returned no SerialNumber for $driveLetter."
+    }
     $serialValue = [uint64]$volumeRecord.SerialNumber
     if ($serialValue -gt [uint32]::MaxValue) {
         throw 'Win32_Volume SerialNumber is outside the UInt32 range.'
