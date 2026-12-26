@@ -156,9 +156,9 @@ async def run(args: argparse.Namespace) -> int:
     now = datetime.now(timezone.utc)
     stamp = now.strftime("%Y%m%dT%H%M%SZ")
     run_dir = Path("runtime_data") / "validation" / f"market_snapshot_production_{stamp}"
-    run_dir.mkdir(parents=True, exist_ok=True)
     db_path = Path(args.db) if args.db else run_dir / "raw.sqlite3"
     _reject_dedicated_production_database(db_path)
+    run_dir.mkdir(parents=True, exist_ok=True)
     manifest_path = Path(args.manifest) if args.manifest else run_dir / "manifest.json"
     date_kst = datetime.now(_SEOUL).strftime("%Y%m%d")
 
