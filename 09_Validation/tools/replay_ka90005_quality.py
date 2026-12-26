@@ -94,7 +94,7 @@ def main() -> int:
             raise SystemExit(f"invalid Production freshness manifest: {exc}") from exc
 
     db = Path(args.db)
-    conn = sqlite3.connect(str(db))
+    conn = sqlite3.connect(f"{Path(str(db)).resolve().as_uri()}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     try:
         row = conn.execute(
