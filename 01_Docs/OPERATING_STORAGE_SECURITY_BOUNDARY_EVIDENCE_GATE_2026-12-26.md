@@ -95,3 +95,53 @@ E. Keep the preflight snapshot-to-lifetime-Lease handoff race visible. Any remed
 - Gate A / Production activation: BLOCKED.
 
 No ACL, service, SCM, Adapter, DB/WAL/SHM, Cursor/Raw, Activation, Actions, Main, PR state, or merge operation was performed or authorized by this review.
+
+
+## 2026-12-26 — Collector volume identity correction (Owner Windows validation pending)
+
+Implementation branch: fix/g1-writer-admission-lease-20261226
+Collector change commit: 4a9123435f1f70dcc4e72cc8dadbfac1067162cb
+Collector file: 10_Ops/scripts/inspect_storage_writer_security_boundary.ps1
+Current branch HEAD at documentation update: 4a9123435f1f70dcc4e72cc8dadbfac1067162cb
+
+### G2 record review — no historical literal identity found
+
+Reviewed G2 provisioning and alignment comments #7506185694 and #7536194526. They record the dedicated target on drive D: and the fact that the approved target is on the D: volume. They do not retain a literal volume GUID path or volume serial number. Comment #8088452734 describes serial capture in a separate synthetic snapshot implementation but does not establish the current production D: volume's historical identity.
+
+Therefore:
+- Do not copy a serial or GUID from the synthetic snapshot branch.
+- Do not infer the GUID/serial from the drive letter D:.
+- The current machine's observed identity must first be collected locally, then reviewed/confirmed by Owner as the same dedicated G2 target volume. It is not a retroactive cryptographic proof of the 2026-12-09 G2 copy.
+
+### Collector v1.1 changes
+
+The previous ExpectedVolumeIdentity field was an opaque string that was echoed without comparison. It has been replaced by two separately typed optional inputs:
+- ExpectedVolumeGuidPath — canonical Win32 volume GUID path (example shape: \\?\Volume{GUID}\\).
+- ExpectedVolumeSerialNumber — 1-to-8 hexadecimal digit input normalized to an eight-character UInt32 hex value.
+
+The collector now:
+1. Canonicalizes StorageRoot using GetFullPath and derives the exact drive root/database/lock paths from that canonical root.
+2. Queries Win32_Volume through Get-CimInstance, filtered by the target drive letter, and requires exactly one result.
+3. Reports DeviceID as the actual volume GUID path, SerialNumber as eight-digit hexadecimal and decimal, plus volume label, filesystem and capacity/free-space metadata.
+4. Compares GUID and serial independently when each expected value is supplied. It emits MATCH, MISMATCH or NOT_SUPPLIED for each comparison and aggregate MATCH/MISMATCH/NOT_SUPPLIED. It never derives an expected value from the current actual value.
+5. Emits a separate finding for an omitted expected identity and for GUID/serial mismatch.
+6. Remains EVIDENCE_ONLY_NOT_APPROVED regardless of match; this script is not an activation gate or effective-access proof.
+7. Continues to report LocalService AccessCheck NOT_PERFORMED. It does not open DB/WAL/SHM, create the .writer.lock file, change ACLs, or start/stop the service. Win32_Volume SerialNumber is a filesystem volume serial, not a physical disk hardware serial or immutable hardware identifier.
+
+### Owner validation required before accepting the collector
+
+- Run PowerShell 5.1 Parser against the exact branch HEAD above.
+- Run the collector once with no expected GUID/serial values against the exact approved StorageRoot. This is discovery only; expected comparisons should read NOT_SUPPLIED and the report remains evidence-only.
+- Review the returned volume GUID path and serial with Owner confirmation that this is the intended G2 dedicated target volume. The historic G2 comments did not record those literal values.
+- Only after Owner confirms the current values as the intended G2 volume should a second read-only collector call supply both ExpectedVolumeGuidPath and ExpectedVolumeSerialNumber and require both comparisons to MATCH.
+- Do not run with a placeholder or guessed expected value. Do not query the production database contents, open DB/WAL/SHM, create the lock file, change ACLs, invoke Bootstrap -Apply, or start/stop/query the running service process. The collector reads SCM configuration metadata only.
+- Preserve the complete JSON output outside the production Storage Root. Do not redirect output to the DB directory.
+
+### Validation state
+
+- Source correction: committed.
+- GitHub static source review: confirms Win32_Volume query, DeviceID/SerialNumber reporting, independent expected comparisons, NOT_SUPPLIED handling, evidence-only disposition, and no SQLite/ACL mutation call in this script.
+- Owner PowerShell 5.1 Parser: PENDING.
+- Owner Windows collector execution: PENDING.
+- Actual intended G2 volume identity confirmation: PENDING Owner review.
+- Gate A: BLOCKED.
