@@ -10,6 +10,7 @@ import pytest
 from ai_kiwoom_gateway.openapi_windows.client import OpenApiWindowsClient
 from ai_kiwoom_gateway.runtime.storage_host_service_entrypoint import (
     StorageHostActivationError,
+    _REQUIRED as ACTIVATION_REQUIRED,
     _verify_database_metadata,
     _write_service_diagnostic,
     parse_activation_json,
@@ -90,7 +91,7 @@ def test_ops_manager_manifest_emits_all_required_database_hash_fields():
         "entrypoint_sha256",
     }
     required_manifest_fields = {
-        field for field in _HELPER._REQUIRED
+        field for field in ACTIVATION_REQUIRED
         if field in required_hash_fields
     }
     assert required_manifest_fields == required_hash_fields
