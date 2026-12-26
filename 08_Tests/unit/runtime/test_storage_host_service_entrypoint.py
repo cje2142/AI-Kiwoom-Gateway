@@ -97,9 +97,11 @@ def test_ops_manager_manifest_emits_all_required_database_hash_fields():
     assert required_manifest_fields == required_hash_fields
     for field in required_hash_fields:
         assert field in manager
-    assert "$databaseHash = (Get-FileHash -LiteralPath $database -Algorithm SHA256).Hash.ToLowerInvariant()" in manager
-    assert "$walHash = Get-OptionalSha256 ($database + '-wal')" in manager
-    assert "$shmHash = Get-OptionalSha256 ($database + '-shm')" in manager
+    assert "$snapshotHelper = Join-Path $repo '10_Ops\\scripts\\g5_readonly_db_file_bundle.py'" in manager
+    assert "$snapshotBeforeText = & $python $snapshotHelper $database" in manager
+    assert "$snapshotAfterText = & $python $snapshotHelper $database" in manager
+    assert "DB metadata/cursor changed while establishing the stable activation baseline." in manager
+    assert "DB/WAL/SHM file bundle changed during activation preflight" in manager
     assert "database_sha256=$databaseHash" in manager
     assert "database_wal_sha256=$walHash" in manager
     assert "database_shm_sha256=$shmHash" in manager
