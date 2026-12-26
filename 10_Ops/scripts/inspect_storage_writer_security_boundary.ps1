@@ -21,7 +21,7 @@ $ErrorActionPreference = 'Stop'
 
 # Keep the volume GUID path and filesystem volume serial as separate values.
 $serviceIdentity = 'NT AUTHORITY\LOCAL SERVICE'
-$serviceIdentity = 'NT AUTHORITY\\LOCAL SERVICE'
+$serviceSid = 'S-1-5-19'
 if ([string]::IsNullOrWhiteSpace($StorageRoot)) {
     throw 'StorageRoot must not be blank.'
 }
@@ -215,14 +215,14 @@ function Get-VolumeIdentityFacts {
         }
     }
 
-    $hasExpectedIdentity = ($null -ne $expectedGuid -or $null -ne $expectedSerial)
+    # A combined identity match requires both independently sourced values.
+    $hasCompleteExpectedIdentity = ($null -ne $expectedGuid -and $null -ne $expectedSerial)
     $identityComparison = 'NOT_SUPPLIED'
-    if ($hasExpectedIdentity) {
-        if ($guidComparison -eq 'MISMATCH' -or $serialComparison -eq 'MISMATCH') {
-            $identityComparison = 'MISMATCH'
-        } else {
-            $identityComparison = 'MATCH'
-        }
+    if ($guidComparison -eq 'MISMATCH' -or $serialComparison -eq 'MISMATCH') {
+        $identityComparison = 'MISMATCH'
+    } elseif ($hasCompleteExpectedIdentity -and
+        $guidComparison -eq 'MATCH' -and $serialComparison -eq 'MATCH') {
+        $identityComparison = 'MATCH'
     }
 
     return [ordered]@{
@@ -279,7 +279,8 @@ if ($lockFacts.exists -and $lockFacts.is_reparse_point -eq $true) { $findings.Ad
 if (-not $lockFacts.exists) { $findings.Add('ADMISSION_LOCK_NOT_YET_CREATED') }
 if ($dbFacts.error) { $findings.Add('DATABASE_ACL_UNREADABLE') }
 if ($lockFacts.error) { $findings.Add('ADMISSION_LOCK_ACL_UNREADABLE') }
-if ($volume.identity_comparison -eq 'MISMATCH_OR_NOT_COMPARABLE') { $findings.Add('VOLUME_IDENTITY_MISMATCH_OR_NOT_COMPARABLE') }
+if ($volume.identity_comparison -eq 'MISMATCH') { $findings.Add('VOLUME_IDENTITY_MISMATCH') }
+if ($volume.identity_comparison -eq 'NOT_COMPARABLE') { $findings.Add('VOLUME_IDENTITY_NOT_COMPARABLE') }
 if ($volume.identity_comparison -eq 'NOT_SUPPLIED') { $findings.Add('VOLUME_IDENTITY_EXPECTED_VALUE_NOT_SUPPLIED') }
 if (-not $volume.volume_guid_path) { $findings.Add('VOLUME_GUID_QUERY_FAILED') }
 if (-not $volume.volume_serial_number_hex) { $findings.Add('VOLUME_SERIAL_QUERY_FAILED') }
