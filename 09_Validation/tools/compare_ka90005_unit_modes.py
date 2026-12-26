@@ -10,7 +10,7 @@ from typing import Any
 
 
 def _load(db_path: str, capture_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
-    conn = sqlite3.connect(db_path)
+    conn = sqlite3.connect(f"{Path(db_path).resolve().as_uri()}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     try:
         row = conn.execute(
