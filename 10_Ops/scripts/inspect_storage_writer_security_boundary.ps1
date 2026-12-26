@@ -19,10 +19,8 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-if ($PSBoundParameters.ContainsKey('ExpectedVolumeIdentity')) {
-    throw 'ExpectedVolumeIdentity is no longer supported. Supply ExpectedVolumeGuidPath and/or ExpectedVolumeSerialNumber using independently sourced values.'
-}
-
+# The legacy ExpectedVolumeIdentity argument is intentionally absent because
+# it did not distinguish the volume GUID path from the filesystem volume serial.
 $serviceSid = 'S-1-5-19'
 $serviceIdentity = 'NT AUTHORITY\\LOCAL SERVICE'
 if ([string]::IsNullOrWhiteSpace($StorageRoot)) {
@@ -254,6 +252,8 @@ try {
         volume_serial_number_hex = $null
         volume_guid_query_succeeded = $false
         volume_serial_query_succeeded = $false
+        guid_comparison = 'NOT_COMPARABLE'
+        serial_comparison = 'NOT_COMPARABLE'
         identity_comparison = 'NOT_COMPARABLE'
     }
 }
@@ -273,6 +273,8 @@ if ($volume.identity_comparison -eq 'MISMATCH_OR_NOT_COMPARABLE') { $findings.Ad
 if ($volume.identity_comparison -eq 'NOT_SUPPLIED') { $findings.Add('VOLUME_IDENTITY_EXPECTED_VALUE_NOT_SUPPLIED') }
 if (-not $volume.volume_guid_path) { $findings.Add('VOLUME_GUID_QUERY_FAILED') }
 if (-not $volume.volume_serial_number_hex) { $findings.Add('VOLUME_SERIAL_QUERY_FAILED') }
+if ($volume.guid_comparison -eq 'MISMATCH') { $findings.Add('VOLUME_GUID_PATH_MISMATCH') }
+if ($volume.serial_comparison -eq 'MISMATCH') { $findings.Add('VOLUME_SERIAL_NUMBER_MISMATCH') }
 
 $result = [ordered]@{
     report_version = '1.1'
