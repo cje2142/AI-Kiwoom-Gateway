@@ -100,7 +100,7 @@ def test_cleanup_targets_only_the_generated_temp_script() -> None:
     ) in block
     assert "Get-ChildItem" not in block
     assert "Remove-Item -Recurse" not in block
-    assert "Remove-Item -Force" in block
+    assert "Remove-Item -LiteralPath $tempPythonScript -Force -ErrorAction Stop" in block
 
 
 def test_execution_and_cleanup_failures_are_both_reported() -> None:
@@ -119,7 +119,7 @@ def test_bootstrap_identity_and_retention_guards_remain_present() -> None:
     assert "$collectorId = 'kiwoom-openapi-windows-futures'" in source
     assert "$maxRetainedWindow = [int64]4096" in source
     assert "New Epoch has exceeded the 4096 retained event window; Bootstrap refused." in source
-    assert "Adapter SourceIdentity does not match the Owner IdentityFile." in source
+    assert "Adapter SourceInstallationId does not match the Owner IdentityFile." in source
     assert "Adapter SourceIdentity does not match its InstallationId/StreamEpochId pair." in source
     assert "Existing exact-identity cursor is missing or invalid; refusing." in source
 
@@ -153,7 +153,7 @@ def test_script_declares_read_only_bootstrap_boundary() -> None:
     assert "ExecutionEnabled" not in source[source.index("$pythonWrite = @'"):]
     assert "Start-Process" not in source
     assert "Stop-Process" not in source
-    assert "Market Capture" in source
+    assert "Market Capture" not in source
     assert "ShouldProcess" in source
     assert "market_capture" not in lower
     assert "taskkill" not in lower
