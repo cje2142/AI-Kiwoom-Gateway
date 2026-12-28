@@ -287,7 +287,9 @@ $tempPythonScript = Join-Path $env:TEMP (
 )
 $writeResult = $null
 $pythonExitCode = $null
-$pythonFailure = $null
+$executionFailure = $null
+$cleanupFailure = $null
+
 try {
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
     [IO.File]::WriteAllText($tempPythonScript, $pythonWrite, $utf8NoBom)
@@ -295,23 +297,26 @@ try {
     $writeResult = & $python $tempPythonScript $database $sourceIdentity $collectorId '0'
     $pythonExitCode = $LASTEXITCODE
     if ($pythonExitCode -ne 0) {
-        $pythonFailure = "Bootstrap write failed (exit=$pythonExitCode): $($writeResult -join [Environment]::NewLine)"
-        throw $pythonFailure
+        throw "Bootstrap write failed (exit=$pythonExitCode): $($writeResult -join [Environment]::NewLine)"
     }
 } catch {
-    if (-not $pythonFailure) { $pythonFailure = $_.Exception.Message }
-    throw
-} finally {
+    $executionFailure = $_.Exception.Message
+}
+
+try {
     if (Test-Path -LiteralPath $tempPythonScript -PathType Leaf) {
-        try {
-            Remove-Item -LiteralPath $tempPythonScript -Force -ErrorAction Stop
-        } catch {
-            if ($pythonFailure) {
-                throw "$pythonFailure; additionally failed to remove temporary Python script '$tempPythonScript': $($_.Exception.Message)"
-            }
-            throw "Bootstrap Python script completed but temporary file cleanup failed: '$tempPythonScript': $($_.Exception.Message)"
-        }
+        Remove-Item -LiteralPath $tempPythonScript -Force -ErrorAction Stop
     }
+} catch {
+    $cleanupFailure = $_.Exception.Message
+}
+
+if ($executionFailure -and $cleanupFailure) {
+    throw "$executionFailure; additionally failed to remove temporary Python script '$tempPythonScript': $cleanupFailure"
+}
+if ($executionFailure) { throw $executionFailure }
+if ($cleanupFailure) {
+    throw "Bootstrap Python script completed but temporary file cleanup failed: '$tempPythonScript': $cleanupFailure"
 }
 
 $verified = Get-ReadOnlyMetadata
