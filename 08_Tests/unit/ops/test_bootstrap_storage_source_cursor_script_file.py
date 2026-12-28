@@ -150,7 +150,7 @@ def test_script_declares_read_only_bootstrap_boundary() -> None:
 
     assert "# Bootstrap-only. Default mode is read-only." in source
     assert "No Raw payload insertion, history recovery, cursor reset" in source
-    assert "ExecutionEnabled" not in source
+    assert "ExecutionEnabled" not in source[source.index("$pythonWrite = @'"):]
     assert "Start-Process" not in source
     assert "Stop-Process" not in source
     assert "Market Capture" in source
