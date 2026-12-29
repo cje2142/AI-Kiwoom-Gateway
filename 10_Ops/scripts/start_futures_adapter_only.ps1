@@ -76,7 +76,7 @@ function Assert-AdapterListenerOwned {
  $listener=$listeners[0]
  if([string]$listener.LocalAddress -notin @("127.0.0.1","::1")){throw "Adapter listener is not loopback-only"}
  $owner=[int]$listener.OwningProcess
- if($owner -ne $ProcessId -and $owner -ne 4){throw "Adapter listener owner is neither launched Adapter nor HTTP.sys"}
+ if($owner -ne $ProcessId){throw "Adapter listener owner does not match the launched Adapter process"}
 }
 function Get-AdapterProcessInfo {
  param([int]$ProcessId)

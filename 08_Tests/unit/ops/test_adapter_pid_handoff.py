@@ -202,3 +202,70 @@ def test_launcher_excludes_generic_process_management_and_out_of_scope_services(
     assert "save-legacyadapterarchive" in source
     assert "write-versionedadapterownerrecord" in source
     assert "filemode]::createnew" in source
+
+
+def test_legacy_cim_query_error_fails_closed(tmp_path):
+    marker, _ = _run_ps(tmp_path, r'''
+function Get-CimInstance {
+    param($ClassName, $Filter, $ErrorAction)
+    throw "synthetic CIM unavailable"
+}
+$legacy = [pscustomobject]@{ Pid = 4321; StartedAtUtc = [datetimeoffset]::Parse("2026-12-17T06:14:41Z") }
+Assert-LegacyProcessAbsent $legacy
+Write-Output "@@RESULT@@PASS"
+''')
+    assert marker.startswith("FAIL:")
+
+
+def test_any_existing_adapter_process_fails_closed(tmp_path):
+    marker, _ = _run_ps(tmp_path, r'''
+function Get-CimInstance {
+    param($ClassName, $Filter, $ErrorAction)
+    if($Filter -like "ProcessId*"){ return $null }
+    return ,([pscustomobject]@{ Name='AI.Kiwoom.OpenApi.WindowsAdapter.exe'; ProcessId=9999 })
+}
+function Get-NetTCPConnection { param($LocalPort,$State,$ErrorAction); return @() }
+$legacy = [pscustomobject]@{ Pid = 4321; StartedAtUtc = [datetimeoffset]::Parse("2026-12-17T06:14:41Z") }
+Assert-LegacyProcessAbsent $legacy
+Write-Output "@@RESULT@@PASS"
+''')
+    assert marker.startswith("FAIL:")
+
+
+def test_listener_query_error_fails_closed(tmp_path):
+    marker, _ = _run_ps(tmp_path, r'''
+function Get-CimInstance {
+    param($ClassName, $Filter, $ErrorAction)
+    if($Filter -like "ProcessId*"){ return $null }
+    return @()
+}
+function Get-NetTCPConnection { param($LocalPort,$State,$ErrorAction); throw "synthetic TCP query unavailable" }
+$legacy = [pscustomobject]@{ Pid = 4321; StartedAtUtc = [datetimeoffset]::Parse("2026-12-17T06:14:41Z") }
+Assert-LegacyProcessAbsent $legacy
+Write-Output "@@RESULT@@PASS"
+''')
+    assert marker.startswith("FAIL:")
+
+
+def test_adapter_listener_must_be_owned_by_exact_launched_pid(tmp_path):
+    marker, _ = _run_ps(tmp_path, r'''
+function Get-NetTCPConnection {
+    param($State,$ErrorAction)
+    return ,([pscustomobject]@{ LocalPort=18765; LocalAddress='127.0.0.1'; OwningProcess=4 })
+}
+Assert-AdapterListenerOwned 18765 4321
+Write-Output "@@RESULT@@PASS"
+''')
+    assert marker.startswith("FAIL:")
+
+
+def test_listener_owned_by_different_pid_is_rejected(tmp_path):
+    marker, _ = _run_ps(tmp_path, r'''
+function Get-NetTCPConnection {
+    param($State,$ErrorAction)
+    return ,([pscustomobject]@{ LocalPort=18765; LocalAddress='127.0.0.1'; OwningProcess=9999 })
+}
+Assert-AdapterListenerOwned 18765 4321
+Write-Output "@@RESULT@@PASS"
+''')
+    assert marker.startswith("FAIL:")
