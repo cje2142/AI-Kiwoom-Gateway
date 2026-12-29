@@ -198,11 +198,12 @@ internal sealed class OpenApiHostForm : Form
             return;
         }
 
+        var sequence = _state.NextSequence();
         var value = FuturesRealtimeExtractor.Extract(
             e.sRealKey,
             e.sRealType,
             fid => api.GetCommRealData(e.sRealKey, fid),
-            _state.NextSequence,
+            sequence,
             _state.Snapshot().SourceIdentity);
         if (value is null)
             return;

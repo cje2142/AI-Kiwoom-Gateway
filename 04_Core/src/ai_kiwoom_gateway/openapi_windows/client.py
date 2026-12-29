@@ -106,7 +106,7 @@ class OpenApiWindowsClient:
     ) -> dict[str, Any]:
         client = self._client
         if client is None:
-            client = httpx.AsyncClient(timeout=self._timeout_sec, trust_env=False)
+            client = httpx.AsyncClient(timeout=self._timeout_sec)
             self._client = client
 
         response = await client.get(
